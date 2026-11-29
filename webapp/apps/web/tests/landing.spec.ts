@@ -378,7 +378,7 @@ test("opens the optional verification story from the privacy section", async ({
   );
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     "content",
-    "index, follow",
+    "index, follow, max-image-preview:large",
   );
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.getByLabel("Illustrative Verified Message")).toBeVisible();

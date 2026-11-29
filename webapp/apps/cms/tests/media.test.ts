@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { createApp } from "../src/app";
+import { exportSite } from "../src/site/export";
 import { LocalObjectStore } from "../src/storage/object-store";
 import { createTestDatabase, serverUrl } from "./database";
 import { credentials, ownerSession, validPost } from "./fixtures";
@@ -77,5 +78,35 @@ describe.skipIf(!serverUrl)("CMS media", () => {
     const tooLarge = await call("PUT", `/v1/posts/${post.id}/media/huge.png`, new Uint8Array(10 * 1024 * 1024 + 1), "image/png");
     expect(tooLarge.status).toBe(413);
     expect((await read(await call("GET", `/v1/posts/${post.id}/media`))).media).toEqual([]);
+  });
+
+  test("CMS-MEDIA-003 publishes an article with a title image, the website's picture above it and its preview", async () => {
+    const created = await read(await call("POST", "/v1/posts", JSON.stringify(validPost({ slug: "with-title-image", keyword: "with title image", image: "media/with-title-image/title.png" }))));
+    expect(created.image).toBe("media/with-title-image/title.png");
+    // Not uploaded yet, then the wrong shape: the contract says what a title image is.
+    expect((await read(await call("POST", `/v1/posts/${created.id}/publish`))).error.problems).toContain('image "media/with-title-image/title.png" does not exist');
+    await call("PUT", `/v1/posts/${created.id}/media/title.png`, await png(1600), "image/png");
+    expect((await read(await call("POST", `/v1/posts/${created.id}/publish`))).error.problems)
+      .toContain('image "media/with-title-image/title.png" is 1600x400; a title image is 1200x630 or larger in that shape');
+    await call("PUT", `/v1/posts/${created.id}/media/title.png`, await png(2400, 1260), "image/png");
+
+    const preview = await read(await call("POST", `/v1/posts/${created.id}/preview`, JSON.stringify({})));
+    expect(preview.rendition.titleImage).toMatchObject({ width: 2400, height: 1260, alt: validPost().imageAlt, sizes: expect.any(String) });
+    expect(preview.rendition.titleImage.srcset).toMatch(/^\/blog\/media\/with-title-image-title-[a-f0-9]{10}-680\.webp 680w, \S+-1360\.webp 1360w$/);
+    const published = await read(await call("POST", `/v1/posts/${created.id}/publish`));
+    expect(published.status).toBe("published");
+    // A change that does not name the title image keeps it.
+    const edited = await read(await call("PATCH", `/v1/posts/${created.id}`, JSON.stringify({ imageAlt: "A Mac with a dictation waveform, edited." })));
+    expect(edited.image).toBe("media/with-title-image/title.png");
+    // The website gets the field with the post's file and image.
+    const file = (await exportSite(database.db)).files.find((entry) => entry.path === "en/with-title-image.md")!;
+    expect(file.markdown).toContain('image: "media/with-title-image/title.png"');
+    expect(file.media.map((entry) => entry.path)).toContain("en/media/with-title-image/title.png");
+
+    // Without a title image the file carries no image field, as before title images existed.
+    const plain = await read(await call("POST", "/v1/posts", JSON.stringify(validPost({ slug: "no-title-image", keyword: "no title image" }))));
+    expect(plain.image).toBe("");
+    await call("POST", `/v1/posts/${plain.id}/publish`);
+    expect((await exportSite(database.db)).files.find((entry) => entry.path === "en/no-title-image.md")!.markdown).not.toContain("\nimage:");
   });
 });

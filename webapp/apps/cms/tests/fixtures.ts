@@ -27,6 +27,7 @@ export function validPost(overrides: Partial<PostFields> = {}): PostFields {
     cluster: "local-dictation",
     author: "clemens-kressmann",
     imageAlt: "A Mac with a dictation waveform.",
+    image: "",
     markdown: [
       "# How to dictate on a Mac without the cloud",
       "",

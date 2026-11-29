@@ -50,7 +50,7 @@ export function DocumentMetadata(props: DocumentMetadataProps) {
       robots.name = "robots";
       document.head.append(robots);
     }
-    robots.content = indexable ? "index, follow" : "noindex, nofollow";
+    robots.content = indexable ? "index, follow, max-image-preview:large" : "noindex, nofollow";
   }, [canonicalPath, description, indexable, language, title]);
 
   return null;

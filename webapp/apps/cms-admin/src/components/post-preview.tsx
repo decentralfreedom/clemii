@@ -36,7 +36,7 @@ export function PostPreview({ open, onOpenChange, preview, problems, lang, lead,
 }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const rendition = preview?.rendition;
-  const article = rendition && <ArticlePreview heading={rendition.heading} lead={lead} html={rendition.html} lang={lang} className="size-full border-0" />;
+  const article = rendition && <ArticlePreview heading={rendition.heading} lead={lead} html={rendition.html} lang={lang} titleImage={rendition.titleImage} className="size-full border-0" />;
 
   return (
     <FullscreenDialog open={open} onOpenChange={onOpenChange} title="Preview" header={

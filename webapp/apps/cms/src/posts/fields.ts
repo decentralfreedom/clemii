@@ -19,6 +19,8 @@ export const postFields = frontMatterFields.pick({ lang: true, slug: true, type:
   keyword: z.string(),
   secondaryKeywords: z.array(z.string().min(1)).max(8),
   imageAlt: z.string(),
+  /** media/<slug>/<name> of one of the post's own images, shown above the article and as its preview; empty for none. */
+  image: z.string(),
   markdown: z.string(),
 });
 export type PostFields = z.infer<typeof postFields>;
@@ -29,5 +31,13 @@ export type PostPatch = z.infer<typeof postPatch>;
 /** What a new draft starts with where the request leaves a field out; its slug comes from its heading (posts/slug.ts). */
 export const draftDefaults: Omit<PostFields, "slug"> = {
   lang: "en", type: "how-to", cluster: blogClusterIds[0], author: blogAuthorIds[0],
-  title: "", description: "", keyword: "", secondaryKeywords: [], imageAlt: "", markdown: "",
+  title: "", description: "", keyword: "", secondaryKeywords: [], imageAlt: "", image: "", markdown: "",
 };
+
+/** A saved version's fields: versions saved before title images had none. */
+export const savedFields = (snapshot: unknown) => postFields.parse({ image: "", ...(snapshot as object) });
+
+/** A post's fields as article front matter: a title image only when it has one. */
+export function frontMatterOf<T extends { image: string }>({ image, ...fields }: T) {
+  return { ...fields, ...(image ? { image } : {}) };
+}

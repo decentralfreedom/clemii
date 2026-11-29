@@ -25,28 +25,40 @@ export type TocEntry = { id: string; text: string };
  * website and the CMS address the same image. apps/web/scripts/blog/cover-design.test.ts checks it
  * against those files: changing either fails until this is updated.
  */
-export const coverDesign = "b138afe208340719";
+export const coverDesign = "b3325f414d76675f";
 
 /**
- * The cover of an article, rendered from cover-template.html. The hash covers the
- * design and every value shown, so changes produce new file names.
+ * The cover of an article: its title image when it has one, else rendered from
+ * cover-template.html. The hash covers the image's bytes, or the design and every
+ * value shown, so changes produce new file names.
  */
 export type BlogCoverPlan = {
   hash: string;
   lang: BlogLanguage;
   title: string;
+  /** The title image's original, passed through from ArticleContext.loadImage; absent for a drawn cover. */
+  source?: string;
   /** The 1200x630 PNG for link previews. */
   path: string;
   /** The same artwork as an 800px WebP for article cards. */
   cardPath: string;
 };
 
-/** Where the website serves an article's cover, from its slug, language and heading. */
-export function coverPlan(slug: string, lang: BlogLanguage, title: string): BlogCoverPlan {
-  const hash = createHash("sha256").update(JSON.stringify([coverDesign, lang, title])).digest("hex").slice(0, 10);
+/**
+ * Where the website serves an article's cover, from its slug, language and heading,
+ * or from its title image (the SHA-256 of the image's bytes, as the CMS stores it).
+ */
+export function coverPlan(slug: string, lang: BlogLanguage, title: string, image?: { sha256: string; source: string }): BlogCoverPlan {
+  const hash = image ? image.sha256.slice(0, 10) : createHash("sha256").update(JSON.stringify([coverDesign, lang, title])).digest("hex").slice(0, 10);
   const base = `/blog/covers/${slug}-${hash}`;
-  return { hash, lang, title, path: `${base}-social.png`, cardPath: `${base}-card.webp` };
+  return { hash, lang, title, ...(image ? { source: image.source } : {}), path: `${base}-social.png`, cardPath: `${base}-card.webp` };
 }
+
+/** The title image's shape: Open Graph's 1200x630, which Google Search and Discover crop as they need. */
+export const titleImageSize = { width: 1200, height: 630 } as const;
+
+/** The title image shown above the article, as responsive WebP. */
+export type BlogTitleImage = { src: string; srcset: string; sizes: string; width: number; height: number; alt: string };
 
 /** One responsive rendition the generator writes to public/. */
 export type BlogImageOutput = { source: string; path: string; width: number };
@@ -70,6 +82,8 @@ export type BlogPost = {
   published: string;
   updated: string;
   imageAlt: string;
+  /** The title image above the article; absent when the article has none. */
+  titleImage?: BlogTitleImage;
   readingMinutes: number;
   toc: TocEntry[];
   html: string;
@@ -109,7 +123,7 @@ const bannedPhrases: Record<BlogLanguage, string[]> = {
 
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; value?: string; children?: HastNode[] };
 
-type ArticleImage = { url: string; alt: string; title?: string; width: number; height: number; renditions: BlogImageOutput[] };
+type ArticleImage = { url: string; alt: string; title?: string; width: number; height: number; sha256: string; source: string; renditions: BlogImageOutput[] };
 
 /** Validates an article image and plans its WebP renditions. */
 async function planImage(context: ArticleContext, slug: string, node: MdNode, problems: string[]): Promise<ArticleImage | undefined> {
@@ -125,11 +139,12 @@ async function planImage(context: ArticleContext, slug: string, node: MdNode, pr
   if (!width || !height) { problems.push(`image "${url}" cannot be read`); return; }
   if (width < imageWidths[0]!) problems.push(`image "${url}" is ${width}px wide; provide at least ${imageWidths[0]}px`);
   // Content-hashed names: a changed image gets new URLs, so caches never serve a stale one.
-  const hash = createHash("sha256").update(file.bytes).digest("hex").slice(0, 10);
+  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  const hash = sha256.slice(0, 10);
   const renditions = [...new Set(imageWidths.map((target) => Math.min(target, width)))].map((target) => ({
     source: file.source, width: target, path: `/blog/media/${slug}-${match[2]}-${hash}-${target}.webp`,
   }));
-  return { url, alt, title: node.title ?? undefined, width, height, renditions };
+  return { url, alt, title: node.title ?? undefined, width, height, sha256, source: file.source, renditions };
 }
 
 function walk<T extends { children?: T[] }>(node: T, visit: (node: T) => void) {
@@ -216,6 +231,16 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     const image = await planImage(context, front.slug, node, problems);
     if (image) images.set(image.url, image);
   }
+  // The title image: one of the article's own images, in Open Graph's shape, as the
+  // link preview, the card and the picture above the article all show it.
+  let titleImage: ArticleImage | undefined;
+  if (front.image !== undefined) {
+    titleImage = await planImage(context, front.slug, { type: "image", url: front.image, alt: front.imageAlt }, problems);
+    const ratio = titleImageSize.width / titleImageSize.height;
+    if (titleImage && (titleImage.width < titleImageSize.width || Math.abs(titleImage.width / titleImage.height - ratio) > 0.02)) {
+      problems.push(`image "${front.image}" is ${titleImage.width}x${titleImage.height}; a title image is ${titleImageSize.width}x${titleImageSize.height} or larger in that shape`);
+    }
+  }
 
   if (problems.length) return { problems };
 
@@ -257,7 +282,8 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     if (node.type === "element" && node.tagName === "p" && only?.tagName === "img") {
       const image = images.get(String(only.properties?.src));
       if (!image) return;
-      const leadImage = figures++ === 0 && sections === 0;
+      // Unless the title image above the article is.
+      const leadImage = !titleImage && figures++ === 0 && sections === 0;
       const first = image.renditions[0]!;
       const img: HastNode = {
         type: "element", tagName: "img", children: [], properties: {
@@ -305,12 +331,16 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     published: front.published,
     updated: front.updated,
     imageAlt: front.imageAlt,
+    ...(titleImage ? { titleImage: {
+      src: titleImage.renditions[0]!.path, srcset: titleImage.renditions.map((rendition) => `${rendition.path} ${rendition.width}w`).join(", "),
+      sizes: imageSizes, width: titleImage.width, height: titleImage.height, alt: front.imageAlt,
+    } } : {}),
     readingMinutes: Math.max(1, Math.round(words / 220)),
     toc,
     html,
     keyword: front.keyword,
-    images: [...images.values()].flatMap((image) => image.renditions),
-    cover: coverPlan(front.slug, lang, heading),
+    images: [...images.values(), ...(titleImage ? [titleImage] : [])].flatMap((image) => image.renditions),
+    cover: coverPlan(front.slug, lang, heading, titleImage),
   };
   return { post, problems };
 }

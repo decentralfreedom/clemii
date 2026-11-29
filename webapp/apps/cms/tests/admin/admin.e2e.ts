@@ -946,6 +946,34 @@ test("CMS-025 an agent's proposed update to a live post goes live only after the
   await expect(signedIn.getByRole("button", { name: "Accept update" }).first()).toBeDisabled();
 });
 
+test("CMS-027 the owner gives a post a title image, which the preview shows above the article", async ({ signedIn, draft }, testInfo) => {
+  const post = await draft();
+  await signedIn.goto(`/posts/${post.id}`);
+  if (!(await settings(signedIn).isVisible())) await settingsToggle(signedIn).click();
+  const picker = settings(signedIn).getByTestId("title-image");
+  // An image in the wrong shape is named as such.
+  const wide = await sharp({ create: { width: 1600, height: 400, channels: 3, background: "#7667d7" } }).png().toBuffer();
+  await picker.locator("input[type=file]").setInputFiles({ name: "Banner.png", mimeType: "image/png", buffer: wide });
+  await expect(picker).toContainText("1600×400: a title image is 1200×630 or larger in that shape.");
+  // Uploaded in the right shape, it is the title image.
+  const title = await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#5b47e0" } }).png().toBuffer();
+  await picker.getByRole("button", { name: "Remove the title image" }).click();
+  await picker.locator("input[type=file]").setInputFiles({ name: "Title Image.png", mimeType: "image/png", buffer: title });
+  await expect(picker.locator("img")).toBeVisible();
+  await expect.poll(() => picker.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
+  await expect(picker).not.toContainText("wrong shape:");
+  await settings(signedIn).getByLabel("Image alt text").fill("A purple title image for the test article.");
+  await signedIn.screenshot({ path: testInfo.outputPath("title-image.png") });
+  await settingsToggle(signedIn).click();
+  await signedIn.getByRole("button", { name: "Preview" }).click();
+  const figure = signedIn.frameLocator("iframe[title=Preview]").locator(".article-title-image img");
+  await expect(figure).toHaveAttribute("alt", "A purple title image for the test article.");
+  await expect.poll(() => figure.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await signedIn.keyboard.press("Escape");
+  await expect.poll(async () => (await (await signedIn.request.get(`/v1/posts/${post.id}`)).json() as { image: string }).image)
+    .toBe(`media/${post.slug}/title-image.png`);
+});
+
 test("the admin runs under its Content Security Policy without violations", async ({ signedIn, draft }) => {
   const violations: string[] = [];
   signedIn.on("console", (message) => { if (/Content.Security.Policy|Refused to/i.test(message.text())) violations.push(message.text()); });

@@ -139,6 +139,15 @@ export function BlogArticlePage({ lang, slug, html }: { lang: BlogLanguage; slug
           </header>
           <BlogShare lang={lang} path={post.path} title={post.title} className="blog-share-margin" />
           <div className="blog-body">
+            {/* The title image is the page's largest paint: in the HTML, loaded first, never lazily (web.dev). */}
+            {post.titleImage && (
+              <figure className="article-title-image">
+                <img
+                  src={post.titleImage.src} srcSet={post.titleImage.srcset} sizes={post.titleImage.sizes}
+                  width={post.titleImage.width} height={post.titleImage.height} alt={post.titleImage.alt} fetchPriority="high" decoding="async"
+                />
+              </figure>
+            )}
             <div className="article-prose" data-blog-body="" onClick={copyCode} dangerouslySetInnerHTML={articleHTML} />
             <BlogShare lang={lang} path={post.path} title={post.title} className="blog-share-end" />
             <BlogAuthorCard lang={lang} author={post.author} />

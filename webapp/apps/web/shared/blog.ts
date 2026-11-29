@@ -17,9 +17,11 @@ export type BlogPostMetadata = {
   published: string;
   updated: string;
   imageAlt: string;
+  /** The title image above the article, as responsive WebP; absent when the article has none. */
+  titleImage?: { src: string; srcset: string; sizes: string; width: number; height: number; alt: string };
   readingMinutes: number;
   toc: ReadonlyArray<{ id: string; text: string }>;
-  /** A 1200x630 PNG used only in link previews and structured data. */
+  /** A 1200x630 PNG used in link previews and structured data: the title image, or a cover drawn from the title. */
   socialImage: string;
   /** The same artwork as an 800px WebP for article cards. */
   cardImage: string;

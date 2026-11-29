@@ -25,7 +25,7 @@ import { writeRenditions, type Cms } from "../media/service";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
 import { checkPost, type CoPublished } from "./contract";
 import { PostError } from "./errors";
-import { draftDefaults, postFields, type PostFields, type PostPatch } from "./fields";
+import { draftDefaults, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
 import { freeSlug, isUntitled, suggestedSlug, untitledSlug } from "./slug";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -56,7 +56,7 @@ const pagePath = (post: Post) => blogPath(post.lang as BlogLanguage, post.slug);
 
 const withRelations = {
   secondaryKeywords: { columns: { keyword: true as const }, orderBy: [asc(postSecondaryKeywords.position)] },
-  rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, renderedAt: true as const } },
+  rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, card: true as const, renderedAt: true as const } },
   media: { columns: { name: true as const, sha256: true as const } },
   approval: { columns: { contentHash: true as const, approvedBy: true as const, approvedAt: true as const } },
   proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
@@ -94,7 +94,7 @@ export function editableFields(post: typeof posts.$inferSelect & { secondaryKeyw
   return postFields.parse({
     lang: post.lang, slug: post.slug, title: post.title, description: post.description,
     keyword: post.keyword, secondaryKeywords: post.secondaryKeywords, type: post.type,
-    cluster: post.cluster, author: post.author, imageAlt: post.imageAlt, markdown: post.markdown,
+    cluster: post.cluster, author: post.author, imageAlt: post.imageAlt, image: post.image, markdown: post.markdown,
   });
 }
 
@@ -215,7 +215,7 @@ async function render(cms: Cms, id: string, fields: PostFields, publishedAt: Dat
   const { post, problems } = await checkPost(cms, id, fields, publishedAt, updatedAt, coPublished);
   if (!post || problems.length) throw new PostError(422, "contract_failed", "The post does not meet the article contract.", problems);
   await writeRenditions(cms, post.images);
-  return { heading: post.heading, html: post.html, toc: post.toc, readingMinutes: post.readingMinutes };
+  return { heading: post.heading, html: post.html, toc: post.toc, readingMinutes: post.readingMinutes, card: post.cover.cardPath };
 }
 
 /**
@@ -230,7 +230,9 @@ export async function previewPost(cms: Cms, id: string, patch: PostPatch) {
   if (rendered) await writeRenditions(cms, rendered.images);
   return {
     problems,
-    rendition: rendered ? { heading: rendered.heading, html: rendered.html, toc: rendered.toc, readingMinutes: rendered.readingMinutes } : null,
+    rendition: rendered ? {
+      heading: rendered.heading, html: rendered.html, toc: rendered.toc, readingMinutes: rendered.readingMinutes, titleImage: rendered.titleImage ?? null,
+    } : null,
   };
 }
 
@@ -444,13 +446,14 @@ export async function applyProposal(cms: Cms, id: string, reviewedHash: string, 
 
 export async function listRevisions(db: Database, id: string) {
   await load(db, id);
-  return db.select().from(postRevisions).where(eq(postRevisions.postId, id)).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id));
+  const rows = await db.select().from(postRevisions).where(eq(postRevisions.postId, id)).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id));
+  return rows.map((row) => ({ ...row, snapshot: savedFields(row.snapshot) }));
 }
 
 export async function restoreRevision(cms: Cms, id: string, revisionId: string, actor: Actor) {
   const [revision] = await cms.db.select().from(postRevisions).where(and(eq(postRevisions.id, revisionId), eq(postRevisions.postId, id)));
   if (!revision) throw new PostError(404, "not_found", "No revision with this id for this post.");
-  return updatePost(cms, id, postFields.parse(revision.snapshot), actor);
+  return updatePost(cms, id, savedFields(revision.snapshot), actor);
 }
 
 /**

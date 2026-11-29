@@ -11,6 +11,7 @@ author: clemens-kressmann
 published: "2026-11-05"
 updated: "2026-11-05"
 imageAlt: A fixture illustration of dictation commands.
+image: media/fixture-dictation-commands/title-image.png
 schema: ["BlogPosting"]
 draft: false
 ---

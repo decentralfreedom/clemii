@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// Renders 1200x630 social previews (PNG) and 800px card images (WebP) from cover-template.html. Covers are
-// committed; this only runs for covers whose files are missing.
+// Renders 1200x630 social previews (PNG) and 800px card images (WebP) from cover-template.html, or converts
+// an article's title image to both. Covers are committed; this only runs for covers whose files are missing.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import sharp from "sharp";
@@ -13,7 +13,15 @@ import { coverTemplatePath } from "./build-blog";
 const escapeHTML = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-export async function renderCovers(covers: BlogCoverPlan[], publicDir = "public") {
+export async function renderCovers(all: BlogCoverPlan[], publicDir = "public") {
+  // An article's title image is its cover: converted, not drawn.
+  for (const cover of all.filter((cover) => cover.source)) {
+    const png = await sharp(cover.source).resize(1200, 630, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer();
+    await mkdir(dirname(`${publicDir}${cover.path}`), { recursive: true });
+    await writeFile(`${publicDir}${cover.path}`, png);
+    await writeFile(`${publicDir}${cover.cardPath}`, await sharp(png).resize({ width: 800 }).webp({ quality: 84 }).toBuffer());
+  }
+  const covers = all.filter((cover) => !cover.source);
   if (!covers.length) return;
   const template = await readFile(coverTemplatePath, "utf8");
   const browser = await chromium.launch();

@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_app/review/$id")({ component: ReviewUpda
 /** The fields a proposal can change besides the article text, as the owner reads them. */
 const labels: Array<[keyof Proposal["fields"], string]> = [
   ["title", "Meta title"], ["description", "Excerpt and meta description"], ["keyword", "Keyword"], ["secondaryKeywords", "Secondary keywords"],
-  ["imageAlt", "Image alt text"], ["type", "Type"], ["cluster", "Cluster"], ["author", "Author"],
+  ["image", "Title image"], ["imageAlt", "Image alt text"], ["type", "Type"], ["cluster", "Cluster"], ["author", "Author"],
 ];
 const shown = (value: unknown) => (Array.isArray(value) ? value.join(", ") : String(value ?? ""));
 const reason = (failure: unknown) => (failure instanceof CmsError ? [failure.message, ...failure.problems].join(" ") : "Something went wrong.");
@@ -197,6 +197,7 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
           {preview.data?.rendition ? (
             <ArticlePreview
               heading={preview.data.rendition.heading} lead={proposal.fields.description} html={preview.data.rendition.html} lang={post.lang as "en" | "de"}
+              titleImage={preview.data.rendition.titleImage}
               className="h-[70vh] w-full rounded-lg border border-border"
             />
           ) : (

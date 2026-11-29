@@ -164,6 +164,10 @@
 .article-prose > :is(p, ul, ol, blockquote) + figure { margin-top: 32px; }
 .article-prose :is(h2, h3, h4) + figure { margin-top: 16px; }
 .article-prose figure img { display: block; width: 100%; height: auto; border-radius: 10px; outline: 1px solid rgb(0 0 0 / 0.07); outline-offset: -1px; }
+/* The title image, above the text: as wide as the column, the article's first picture. */
+.article-title-image { margin: 0 0 48px; }
+.article-title-image img { display: block; width: 100%; height: auto; border-radius: 12px; outline: 1px solid rgb(0 0 0 / 0.07); outline-offset: -1px; background: #fff; }
+@media (max-width: 639px) { .article-title-image { margin-bottom: 36px; } }
 .article-prose figcaption { margin: 12px auto 0; max-width: 600px; font-family: var(--font-sans, sans-serif); font-size: 14px; line-height: 1.5; color: var(--color-muted); text-align: center; text-wrap: balance; }
 .article-prose .blog-image-full { display: block; cursor: zoom-in; }
 .article-prose .blog-image-full:focus-visible { outline: 2px solid var(--prose-accent); outline-offset: 4px; }

@@ -11,6 +11,7 @@ import { formatArticle } from "@clemii/article";
 import type { Database } from "../db/client";
 import { siteState } from "../db/schema";
 import { listMedia } from "../media/service";
+import { frontMatterOf } from "../posts/fields";
 import { editableFields, listPosts, type Post } from "../posts/service";
 
 export type ExportFile = { path: string; markdown: string; media: Array<{ path: string; sha256: string; contentType: string }> };
@@ -25,7 +26,7 @@ export function postFile(post: Post) {
   // An edit before the publication date (a scheduled post) is not an update.
   const updated = [published, isoDay(post.updatedAt)].sort().at(-1)!;
   return formatArticle({
-    front: { ...fields, published, updated, schema: ["BlogPosting"], draft: false },
+    front: { ...frontMatterOf(fields), published, updated, schema: ["BlogPosting"], draft: false },
     body: markdown,
   });
 }

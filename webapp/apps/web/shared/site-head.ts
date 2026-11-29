@@ -75,7 +75,8 @@ export function renderPageHead(page: PageMetadata): string {
   return [
     `<title>${title}</title>`,
     `<meta name="description" content="${description}">`,
-    `<meta name="robots" content="${page.indexable ? "index, follow" : "noindex, nofollow"}">`,
+    // Large image previews in Search and Discover (Google: max-image-preview:large).
+    `<meta name="robots" content="${page.indexable ? "index, follow, max-image-preview:large" : "noindex, nofollow"}">`,
     ...(page.indexable || page.canonicalPath !== "/" ? [`<link rel="canonical" href="${canonical}">`] : []),
     `<meta property="og:type" content="${article ? "article" : page.profile ? "profile" : "website"}">`,
     ...(article ? [
