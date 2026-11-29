@@ -9,7 +9,8 @@ import { bodyLimit } from "hono/body-limit";
 import { listMedia, maxImageBytes, uploadMedia, type Cms } from "../media/service";
 import { postFields, postPatch } from "../posts/fields";
 import {
-  approvePost, createDraft, deletePost, getPost, listPosts, listRevisions, previewPost, publishPost, restoreRevision, schedulePost, unpublishPost, updatePost,
+  applyProposal, approvePost, createDraft, deletePost, discardProposal, getPost, getProposal, listPosts, listRevisions, previewPost, proposeUpdate, publishPost,
+  restoreRevision, schedulePost, unpublishPost, updatePost,
   type Post,
 } from "../posts/service";
 
@@ -35,7 +36,18 @@ const postSchema = postFields.extend({
     approvedAt: z.iso.datetime(),
     current: z.boolean().describe("Whether it covers the post as it is now; any change to the text or an image leaves it lapsed."),
   }).nullable().describe("The owner's approval, which agents need to schedule or publish the post."),
+  proposal: z.object({
+    contentHash: z.string().describe("Names the proposed version; the owner applies it by this hash."),
+    note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
+    current: z.boolean().describe("Whether the live post is still as it was when proposed; only then can the owner apply it."),
+  }).nullable().describe("An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."),
 }).openapi("Post");
+
+const proposalSchema = z.object({
+  fields: postFields,
+  contentHash: z.string(), note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
+  current: z.boolean().describe("Whether the live post is still as it was when proposed."),
+}).openapi("Proposal");
 
 const revisionSchema = z.object({
   id: z.uuid(), postId: z.uuid(), status: statusSchema, snapshot: postFields, actor: z.string(),
@@ -53,6 +65,7 @@ const serializer = (siteUrl?: string) => (post: Post) => postSchema.parse({
     ? new URL(coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
     : null,
   approval: post.approval && { ...post.approval, approvedAt: post.approval.approvedAt.toISOString() },
+  proposal: post.proposal && { ...post.proposal, proposedAt: post.proposal.proposedAt.toISOString() },
 });
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -78,6 +91,8 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
   for (const action of ["schedule", "publish", "unpublish"]) app.use(`/v1/posts/:id/${action}`, requireScope(db, "posts:publish"));
   app.use("/v1/posts/:id/preview", requireScope(db, "posts:write"));
   app.use("/v1/posts/:id/approve", requireOwner(db));
+  app.use("/v1/posts/:id/proposal", async (context, next) => requireScope(db, context.req.method === "GET" ? "posts:read" : "posts:write")(context, next));
+  app.use("/v1/posts/:id/proposal/apply", requireOwner(db));
 
   app.openapi(createRoute({
     method: "get", path: "/v1/posts", operationId: "listPosts", tags: ["Posts"], security,
@@ -208,6 +223,51 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
     await getPost(db, id);
     return context.json({ media: (await listMedia(db, id)).map(serializeMedia) }, 200);
   });
+
+  app.openapi(createRoute({
+    method: "get", path: "/v1/posts/{id}/proposal", operationId: "getProposal", tags: ["Proposed updates"], security,
+    description: "The proposed update to a live post, with its fields, for review.",
+    request: { params: idParam },
+    responses: { 200: json(proposalSchema, "The proposed update"), 401: errors[401], 403: errors[403], 404: json(errorSchema, "No such post, or no proposed update") },
+  }), async (context) => {
+    const proposal = await getProposal(db, context.req.valid("param").id);
+    return context.json({ ...proposal, proposedAt: proposal.proposedAt.toISOString() }, 200);
+  });
+
+  app.openapi(createRoute({
+    method: "put", path: "/v1/posts/{id}/proposal", operationId: "proposeUpdate", tags: ["Proposed updates"], security,
+    description: "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.",
+    request: {
+      params: idParam,
+      body: { required: true, content: { "application/json": { schema: z.object({
+        fields: postPatch.describe("The fields to change; the rest stay as they are live"),
+        note: z.string().trim().min(1).max(300).describe("Why: what changed and why, shown to the owner"),
+      }) } } },
+    },
+    responses: { 200: json(postSchema, "The live post, carrying the proposal"), ...errors },
+  }), async (context) => {
+    const { fields, note } = context.req.valid("json");
+    return context.json(serialize(await proposeUpdate(cms, context.req.valid("param").id, fields, note, context.var.actor)), 200);
+  });
+
+  app.openapi(createRoute({
+    method: "delete", path: "/v1/posts/{id}/proposal", operationId: "discardProposal", tags: ["Proposed updates"], security,
+    description: "Withdraws the proposed update: the owner, or the agent that proposed it.",
+    request: { params: idParam },
+    responses: { 200: json(postSchema, "The post without a proposal"), 401: errors[401], 403: errors[403], 404: errors[404] },
+  }), async (context) => context.json(serialize(await discardProposal(db, context.req.valid("param").id, context.var.actor)), 200));
+
+  app.openapi(createRoute({
+    method: "post", path: "/v1/posts/{id}/proposal/apply", operationId: "applyProposal", tags: ["Proposed updates"], security,
+    description: "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
+    request: {
+      params: idParam,
+      body: { required: true, content: { "application/json": { schema: z.object({ contentHash: z.string().describe("The proposal's contentHash as the owner reviewed it") }) } } },
+    },
+    responses: { 200: json(postSchema, "The updated live post"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: errors[409], 422: errors[422] },
+  }), async (context) => context.json(serialize(await applyProposal(
+    cms, context.req.valid("param").id, context.req.valid("json").contentHash, context.var.actor,
+  )), 200));
 
   const binary = z.string().openapi({ type: "string", format: "binary" });
   app.openapi(createRoute({

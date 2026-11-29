@@ -144,7 +144,7 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     expect((await cli(["posts", "delete", "work-in-progress", "--lang", "de"])).stdout).toContain("Deleted de/work-in-progress.");
   });
 
-  test("CMS-CLI-004 an agent schedules or publishes only what the owner approved, and never changes a live post", async () => {
+  test("CMS-CLI-004 an agent schedules or publishes only what the owner approved, and proposes changes to a live post", async () => {
     const unscoped = await cli(["posts", "schedule", "dictate-from-the-terminal", "--at", "2099-12-01T08:00Z"]);
     expect([unscoped.exitCode, unscoped.stderr]).toEqual([1, "hush-cms: The token lacks the posts:publish scope.\n"]);
 
@@ -165,8 +165,16 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
 
     const source = await readFile(file(article), "utf8");
     await writeFile(file(article), source.replace("Only once, to download the model.", "Once, to download the model."));
-    const live = await cli(["posts", "push", file(article)]);
-    expect([live.exitCode, live.stderr]).toEqual([1, "hush-cms: Only the owner changes a scheduled or published post, in the admin.\n"]);
+    // A live post is never changed by an agent: a push proposes an update, which says why, for the owner to apply.
+    const unexplained = await cli(["posts", "push", file(article)]);
+    expect(unexplained.exitCode).toBe(2);
+    expect(unexplained.stderr).toContain("this becomes a proposed update for the owner: say why with --note");
+    const proposed = await cli(["posts", "push", file(article), "--note", "Shorter answer."]);
+    expect(proposed.stdout).toStartWith("Proposed an update to published en/dictate-from-the-terminal; readers see nothing of it until the owner reviews it and says yes in the admin: ");
+    const after = (await cli(["posts", "get", "dictate-from-the-terminal", "--json"])).json();
+    expect(after.markdown).toContain("Only once, to download the model.");
+    expect(after.proposal).toMatchObject({ note: "Shorter answer.", proposedBy: "token:hush-seo", current: true });
+    expect((await cli(["posts", "get", "dictate-from-the-terminal"])).stdout).toMatch(/^proposed update\s+"Shorter answer\." by token:hush-seo, .*waiting for the owner$/m);
     expect((await cli(["posts", "unpublish", "dictate-from-the-terminal"], publisher)).stderr).toContain("Only the owner unpublishes a post");
     await writeFile(file(article), source);
   });

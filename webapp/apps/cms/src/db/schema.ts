@@ -169,8 +169,27 @@ export const postApprovals = pgTable("post_approvals", {
   approvedAt: timestamp("approved_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * An agent's proposed update to a live post (PRD: proposed updates). Agents
+ * never change what readers see; they propose the post's new fields here, and
+ * the owner applies them in the admin. One row per post, replaced by a newer
+ * proposal. `baseHash` is the live content it was made from, so it is never
+ * applied over a live change; `contentHash` names the proposal as reviewed.
+ */
+export const postProposals = pgTable("post_proposals", {
+  postId: uuid("post_id").primaryKey().references(() => posts.id, { onDelete: "cascade" }),
+  fields: jsonb("fields").notNull(),
+  contentHash: text("content_hash").notNull(),
+  baseHash: text("base_hash").notNull(),
+  /** Why the agent proposes it, shown to the owner. */
+  note: text("note").notNull(),
+  proposedBy: text("proposed_by").notNull(),
+  proposedAt: timestamp("proposed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const auditAction = pgEnum("audit_action", [
   "post.created", "post.edited", "post.image_uploaded", "post.scheduled", "post.published", "post.unpublished", "post.approved", "post.deleted",
+  "post.update_proposed", "post.update_applied", "post.update_discarded",
   "token.created", "token.revoked", "device.approved", "device.denied", "owner.signed_in",
   "link.created", "link.archived", "link.shortened",
   "goal.proposed", "goal.created", "goal.approved", "goal.archived", "goal.checked_in",
@@ -406,6 +425,7 @@ export const postRelations = relations(posts, ({ many, one }) => ({
   media: many(media),
   rendition: one(postRenditions, { fields: [posts.id], references: [postRenditions.postId] }),
   approval: one(postApprovals, { fields: [posts.id], references: [postApprovals.postId] }),
+  proposal: one(postProposals, { fields: [posts.id], references: [postProposals.postId] }),
 }));
 export const mediaRelations = relations(media, ({ one }) => ({
   post: one(posts, { fields: [media.postId], references: [posts.id] }),

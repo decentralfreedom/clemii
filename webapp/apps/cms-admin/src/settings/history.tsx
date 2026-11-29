@@ -8,7 +8,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Archive, Ban, Check, Flag, KeyRound, Link2, ListFilter, LogIn, Pencil, Plus, Send, Trash2, Undo2, ImageUp, CalendarClock, History as HistoryIcon } from "lucide-react";
+import { Archive, Ban, Check, Flag, KeyRound, Link2, ListFilter, LogIn, Pencil, Plus, Send, Sparkles, Trash2, Undo2, ImageUp, CalendarClock, History as HistoryIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { listAudit, type AuditEntry, type ListAuditArea } from "@/api/cms.generated";
 import { actorName } from "@/lib/actor-name";
@@ -32,6 +32,9 @@ const actions: Record<AuditEntry["action"], { title: string; icon: ReactNode }> 
   "post.unpublished": { title: "Post unpublished", icon: <Undo2 /> },
   "post.approved": { title: "Post approved", icon: <Check /> },
   "post.deleted": { title: "Post deleted", icon: <Trash2 /> },
+  "post.update_proposed": { title: "Update proposed", icon: <Sparkles /> },
+  "post.update_applied": { title: "Proposed update applied", icon: <Check /> },
+  "post.update_discarded": { title: "Proposed update discarded", icon: <Undo2 /> },
   "link.created": { title: "Tracked link made", icon: <Link2 /> },
   "link.archived": { title: "Tracked link archived", icon: <Archive /> },
   "link.shortened": { title: "Short link given", icon: <Link2 /> },
