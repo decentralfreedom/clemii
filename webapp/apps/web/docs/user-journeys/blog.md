@@ -10,7 +10,7 @@ builds them in at deploy time.
 
 | ID | Journey | Test |
 | --- | --- | --- |
-| BLOG-001 | Read a prerendered article without JavaScript: one H1, the full body, `og:type article` and `BlogPosting` data with timezone-qualified dates and the author as a `Person` identified by their author page. | `tests/blog.spec.ts` BLOG-001 |
+| BLOG-001 | Read a prerendered article without JavaScript: one H1, the full body, one date in the byline ("Updated" once the article changed after publication, else "Published"), `og:type article` and `BlogPosting` data with timezone-qualified dates and the author as a `Person` identified by their author page. | `tests/blog.spec.ts` BLOG-001 |
 | BLOG-002 | The article hydrates without console or page errors and stays visible. | BLOG-002 |
 | BLOG-003 | Desktop gets the real download, counted for the article (`/download?from=<article path>`, DOWNLOAD-004); phones and iPads get the "Get clemii for Mac" handoff and never a disk image (LANDING-DOWNLOAD-002). | BLOG-003 |
 | BLOG-004 | Section headings carry anchors, so links into a section land there; the reader continues to a related article from the same cluster. | BLOG-004 |

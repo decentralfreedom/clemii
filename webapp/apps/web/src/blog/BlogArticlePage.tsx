@@ -130,8 +130,10 @@ export function BlogArticlePage({ lang, slug, html }: { lang: BlogLanguage; slug
             <p className="article-lead">{post.description}</p>
             <p className="blog-byline">
               <span>{copy.by} <a href={authorPath(lang, post.author)} rel="author">{blogAuthors[post.author].name}</a></span>
-              <span>{copy.published} <BlogDate lang={lang} value={post.published} /></span>
-              {post.updated !== post.published && <span>{copy.updated} <BlogDate lang={lang} value={post.updated} /></span>}
+              {/* One date, the newer: readers want to know how current it is. Both stay in the BlogPosting data. */}
+              {post.updated !== post.published
+                ? <span>{copy.updated} <BlogDate lang={lang} value={post.updated} /></span>
+                : <span>{copy.published} <BlogDate lang={lang} value={post.published} /></span>}
               <span>{copy.readingTime(post.readingMinutes)}</span>
             </p>
           </header>

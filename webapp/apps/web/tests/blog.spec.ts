@@ -19,6 +19,16 @@ test("BLOG-001 reads a prerendered article without JavaScript", async ({ browser
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1")).toHaveText("Fixture article body heading");
   await expect(page.getByText("This fixture paragraph answers the question first.")).toBeVisible();
+  // The byline shows one date: the update, since the fixture was updated after it was published.
+  const byline = page.locator(".blog-byline");
+  await expect(byline).toContainText("Updated November 10, 2026");
+  await expect(byline).not.toContainText("Published");
+  await expect(byline.locator("time")).toHaveAttribute("datetime", "2026-11-10");
+  // An article never changed since it was published shows when it was published.
+  await page.goto("/blog/fixture-dictation-commands");
+  await expect(page.locator(".blog-byline")).toContainText("Published November 5, 2026");
+  await expect(page.locator(".blog-byline")).not.toContainText("Updated");
+  await page.goto(article);
   await expect(page.locator('meta[property="og:type"]')).toHaveAttribute("content", "article");
   const scripts = await page.locator('script[type="application/ld+json"]').allInnerTexts();
   const data = JSON.parse(scripts[0]!);
