@@ -430,6 +430,10 @@ export const postRelations = relations(posts, ({ many, one }) => ({
   rendition: one(postRenditions, { fields: [posts.id], references: [postRenditions.postId] }),
   approval: one(postApprovals, { fields: [posts.id], references: [postApprovals.postId] }),
   proposal: one(postProposals, { fields: [posts.id], references: [postProposals.postId] }),
+  revisions: many(postRevisions),
+}));
+export const postRevisionRelations = relations(postRevisions, ({ one }) => ({
+  post: one(posts, { fields: [postRevisions.postId], references: [posts.id] }),
 }));
 export const mediaRelations = relations(media, ({ one }) => ({
   post: one(posts, { fields: [media.postId], references: [posts.id] }),

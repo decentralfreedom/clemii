@@ -29,6 +29,7 @@ const postSchema = postFields.extend({
     readingMinutes: z.number().int(),
     renderedAt: z.iso.datetime(),
   }).nullable().describe("What the post renders to; present while it is scheduled or published."),
+  lastEditedBy: z.string().nullable().describe("Who saved the post's latest version: token:<name>[ on <device>] for an agent, github:<login> for the owner"),
   cover: z.string().nullable().describe("The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."),
   contentHash: z.string().describe("Names the post's fields and images as they are now; the owner approves a post by it."),
   approval: z.object({

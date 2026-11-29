@@ -42,6 +42,8 @@ export type Post = typeof posts.$inferSelect & {
   proposal: ProposalSummary | null;
   /** The SHA-256 of the title image's original, when the post names one it has. */
   titleImageSha256: string | null;
+  /** Who saved the post's latest version: an agent's token or the owner. */
+  lastEditedBy: string | null;
 };
 
 /** An agent's proposed update to a live post, as the post carries it; its fields come from getProposal. */
@@ -62,6 +64,7 @@ const withRelations = {
   media: { columns: { name: true as const, sha256: true as const } },
   approval: { columns: { contentHash: true as const, approvedBy: true as const, approvedAt: true as const } },
   proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
+  revisions: { columns: { actor: true as const }, orderBy: [desc(postRevisions.createdAt), desc(postRevisions.id)], limit: 1 },
 };
 
 type Loaded = typeof posts.$inferSelect & {
@@ -70,14 +73,15 @@ type Loaded = typeof posts.$inferSelect & {
   media: Array<{ name: string; sha256: string }>;
   approval: { contentHash: string; approvedBy: string; approvedAt: Date } | null;
   proposal: { contentHash: string; baseHash: string; note: string; proposedBy: string; proposedAt: Date } | null;
+  revisions: Array<{ actor: string }>;
 };
 
-const compose = ({ secondaryKeywords, media, approval, proposal, ...row }: Loaded): Post => {
+const compose = ({ secondaryKeywords, media, approval, proposal, revisions, ...row }: Loaded): Post => {
   const post = { ...row, secondaryKeywords: secondaryKeywords.map((keyword) => keyword.keyword) };
   const hash = contentHash(editableFields(post), media);
   const titleImage = post.image ? media.find((item) => `media/${post.slug}/${item.name}` === post.image) : undefined;
   return {
-    ...post, contentHash: hash, titleImageSha256: titleImage?.sha256 ?? null,
+    ...post, contentHash: hash, titleImageSha256: titleImage?.sha256 ?? null, lastEditedBy: revisions[0]?.actor ?? null,
     approval: approval && { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt, current: approval.contentHash === hash },
     proposal: proposal && {
       contentHash: proposal.contentHash, note: proposal.note, proposedBy: proposal.proposedBy, proposedAt: proposal.proposedAt,
@@ -185,14 +189,15 @@ async function write(db: Database, actor: Actor, change: {
         if (latest?.autosave && latest.actor === actor.name && latest.status === post.status
           && Date.now() - latest.createdAt.getTime() < autosaveRunMs) {
           await tx.update(postRevisions).set({ snapshot }).where(eq(postRevisions.id, latest.id));
-          return post;
+          return { ...post, lastEditedBy: actor.name };
         }
       }
       const [revision] = await tx.insert(postRevisions)
         .values({ postId: id, status: post.status, snapshot, actor: actor.name, autosave: Boolean(change.autosave) })
         .returning({ id: postRevisions.id });
       await recordAudit(tx, actor, change.action, { postId: id, subject: subjectOf(post), revisionId: revision!.id });
-      return post;
+      // Loaded before this version was written: it is the actor's.
+      return { ...post, lastEditedBy: actor.name };
     });
   } catch (error) {
     throw uniqueSlug(error);

@@ -100,7 +100,11 @@ function transitionsOf(element: Element | null, subtree = false) {
 
 type SaveState = "idle" | "saving" | "error";
 
-export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreated?: (id: string) => void; onReopen?: () => void }) {
+export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
+  post?: Post; onCreated?: (id: string) => void; onReopen?: () => void;
+  /** Opens with the preview showing, as Review opens a draft for the owner to approve. */
+  openPreview?: boolean;
+}) {
   const queryClient = useQueryClient();
   const { darkMode } = useShade();
 
@@ -122,7 +126,7 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
   const [busy, setBusy] = useState(false);
   const [words, setWords] = useState({ all: 0, selected: 0 });
   const [typing, setTyping] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(openPreview && Boolean(post));
   const [publishOpen, setPublishOpen] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const navigate = useNavigate();
