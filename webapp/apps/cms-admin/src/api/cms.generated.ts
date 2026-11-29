@@ -1159,6 +1159,11 @@ export interface Post {
      */
   rendition: PostRendition;
   /**
+     * Who saved the post's latest version: token:<name>[ on <device>] for an agent, github:<login> for the owner
+     * @nullable
+     */
+  lastEditedBy: string | null;
+  /**
      * The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL).
      * @nullable
      */

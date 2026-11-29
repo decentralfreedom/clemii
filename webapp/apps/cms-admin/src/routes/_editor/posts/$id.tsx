@@ -13,12 +13,15 @@ import { PostEditor } from "@/components/post-editor";
 const createdHere = new Set<string>();
 
 export const Route = createFileRoute("/_editor/posts/$id")({
+  // From Review: the draft opens in its preview, where the owner approves it.
+  validateSearch: (search: Record<string, unknown>): { review?: boolean } => (search.review === true || search.review === "true" ? { review: true } : {}),
   loader: ({ context, params }) => (params.id === "new" ? undefined : context.queryClient.ensureQueryData(getGetPostQueryOptions(params.id))),
   component: EditPost,
 });
 
 function EditPost() {
   const { id } = Route.useParams();
+  const { review } = Route.useSearch();
   const navigate = Route.useNavigate();
   const isNew = id === "new";
   const post = useGetPost(id, { query: { enabled: !isNew } });
@@ -31,6 +34,7 @@ function EditPost() {
     <PostEditor
       key={`${key}:${generation}`}
       post={data}
+      openPreview={review}
       onCreated={(created) => {
         createdHere.add(created);
         void navigate({ to: "/posts/$id", params: { id: created }, replace: true });

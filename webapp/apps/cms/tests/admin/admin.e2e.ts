@@ -987,6 +987,33 @@ test("CMS-027 the owner adds a title image above the headline, as in Ghost, and 
   await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
 });
 
+test("CMS-028 a draft an agent wrote waits in Review, opens in its preview and leaves Review once approved", async ({ signedIn, baseURL }, testInfo) => {
+  // An agent's CLI, signed in through /device.
+  const device = `hush-cms on a ${testInfo.project.name} Mac ${crypto.randomUUID().slice(0, 8)}`;
+  const { deviceCode, userCode } = await (await signedIn.request.post("/v1/auth/device", { data: { clientName: device } })).json() as { deviceCode: string; userCode: string };
+  expect((await signedIn.request.post(`/v1/auth/device/${userCode}/approve`, { headers: { origin: baseURL! } })).status()).toBe(204);
+  const { token } = await (await signedIn.request.post("/v1/auth/device/token", { data: { deviceCode } })).json() as { token: string };
+  const slug = `agent-draft-${testInfo.project.name}-${Date.now().toString(36)}`;
+  const written = validPost({ slug, keyword: slug.replaceAll("-", " ") });
+  const created = await signedIn.request.post("/v1/posts", { data: written, headers: { authorization: `Bearer ${token}` } });
+  expect(created.status()).toBe(201);
+  const post = await created.json() as Post & { lastEditedBy: string };
+  expect(post.lastEditedBy).toBe(`token:${device}`);
+
+  await signedIn.goto("/review");
+  const section = signedIn.getByRole("list", { name: "New articles to approve" });
+  const row = section.getByRole("link").filter({ hasText: written.title }).filter({ has: signedIn.locator(`[href^="/posts/${post.id}"]`) }).or(section.locator(`a[href^="/posts/${post.id}"]`)).first();
+  await expect(row).toContainText("wrote it");
+  await row.click();
+  // The draft opens in its preview, with Approve.
+  const preview = signedIn.getByRole("dialog", { name: "Preview" });
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "Approve" }).click();
+  await expect(preview.getByText("Approved")).toBeVisible();
+  await signedIn.goto("/review");
+  await expect(signedIn.locator(`a[href^="/posts/${post.id}"]`)).toHaveCount(0);
+});
+
 test("the admin runs under its Content Security Policy without violations", async ({ signedIn, draft }) => {
   const violations: string[] = [];
   signedIn.on("console", (message) => { if (/Content.Security.Policy|Refused to/i.test(message.text())) violations.push(message.text()); });

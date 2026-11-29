@@ -2230,6 +2230,13 @@
             ],
             "description": "What the post renders to; present while it is scheduled or published."
           },
+          "lastEditedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who saved the post's latest version: token:<name>[ on <device>] for an agent, github:<login> for the owner"
+          },
           "cover": {
             "type": [
               "string",
@@ -2320,6 +2327,7 @@
           "createdAt",
           "updatedAt",
           "rendition",
+          "lastEditedBy",
           "cover",
           "contentHash",
           "approval",

@@ -28,7 +28,7 @@ import { GlobalSearchProvider, SearchButton } from "@/search/global-search";
 import { SettingsProvider } from "@/settings/settings-context";
 import { SettingsNav } from "@/settings/settings-nav";
 import { SidebarBodySwap } from "@/components/sidebar-body-swap";
-import { useProposals } from "@/review/use-proposals";
+import { useReviewQueue } from "@/review/use-proposals";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: requireSession,
@@ -70,20 +70,20 @@ function AnalyticsNavItem() {
   );
 }
 
-/** Review: the updates agents propose to live posts, counted while any wait for the owner. */
+/** Review: what agents wrote or propose, counted while any of it waits for the owner. */
 function ReviewNavItem() {
   const close = useCloseMobileSidebar();
   const active = useRouterState({ select: (state) => state.location.pathname.startsWith("/review") });
-  const { waiting } = useProposals();
+  const { count } = useReviewQueue();
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active}>
-        <Link to="/review" onClick={close} aria-label={waiting.length > 0 ? `Review, ${waiting.length} waiting` : undefined}>
+        <Link to="/review" onClick={close} aria-label={count > 0 ? `Review, ${count} waiting` : undefined}>
           <Inbox /><span>Review</span>
         </Link>
       </SidebarMenuButton>
-      {waiting.length > 0 && (
-        <SidebarMenuBadge aria-hidden className="top-1.5! h-5 min-w-5 rounded-full bg-purple px-1.5 text-xs font-semibold text-white dark:text-white">{waiting.length}</SidebarMenuBadge>
+      {count > 0 && (
+        <SidebarMenuBadge aria-hidden className="top-1.5! h-5 min-w-5 rounded-full bg-purple px-1.5 text-xs font-semibold text-white dark:text-white">{count}</SidebarMenuBadge>
       )}
     </SidebarMenuItem>
   );
@@ -209,7 +209,7 @@ function MobileNavBar() {
   const onPosts = useRouterState({ select: (state) => state.location.pathname === "/" });
   const onAnalytics = useRouterState({ select: (state) => state.location.pathname === "/analytics" });
   const onReview = useRouterState({ select: (state) => state.location.pathname.startsWith("/review") });
-  const { waiting } = useProposals();
+  const { count } = useReviewQueue();
   if (!isMobile) return null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 h-(--mobile-navbar-height) border-t border-sidebar-border bg-sidebar/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sidebar:hidden">
@@ -222,8 +222,8 @@ function MobileNavBar() {
         </Button>
         <Button asChild size="icon" variant="ghost" data-active={onReview} className={cn(mobileNavButton, "relative", onReview ? "bg-sidebar-accent text-sidebar-accent-foreground" : "bg-transparent")}>
           <Link to="/review">
-            <Inbox strokeWidth={1.5} /><span className="sr-only">{waiting.length > 0 ? `Review, ${waiting.length} waiting` : "Review"}</span>
-            {waiting.length > 0 && <span aria-hidden className="absolute top-0.5 right-[calc(50%-18px)] size-2 rounded-full bg-purple ring-2 ring-sidebar" />}
+            <Inbox strokeWidth={1.5} /><span className="sr-only">{count > 0 ? `Review, ${count} waiting` : "Review"}</span>
+            {count > 0 && <span aria-hidden className="absolute top-0.5 right-[calc(50%-18px)] size-2 rounded-full bg-purple ring-2 ring-sidebar" />}
           </Link>
         </Button>
         <Button asChild size="icon" variant="ghost" className={cn(mobileNavButton, "bg-transparent")}>
