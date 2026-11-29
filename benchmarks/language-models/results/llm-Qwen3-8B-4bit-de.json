@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-8B-4bit",
+ "lang": "de",
+ "load_s": 1.5,
+ "prompt_tokens": 75,
+ "generated_tokens": 186,
+ "prompt_tps": 465.0,
+ "generation_tps": 26.7,
+ "generation_tps_runs": [
+  26.6,
+  26.7,
+  26.7
+ ],
+ "wall_s": 7.14,
+ "peak_mem_gb": 4.81,
+ "text": "**Betreff:** Terminvereinbarung – Sam, bitte Termin prüfen  \n\nHallo Sam,  \n\nich hoffe, es geht dir gut. Ich wollte kurz nachfragen, ob der Termin am Dienstag für dich passt. Falls nicht, wäre Donnerstag für mich gut. Falls du den Termin bereits festgelegt hast, melde dich einfach, damit wir uns abstimmen können.  \n\nAußerdem würde ich gerne die Folien vor dem Termin von dir erhalten, damit wir alles gut vorbereiten können.  \n\nZur Tagesordnung hätte ich zwei Themen im Sinn:  \n1. Aktueller Stand der Projekte  \n2. Planung der nächsten Projektphasen  \n\nFalls du weitere Punkte vorschlägst, können wi"
+}

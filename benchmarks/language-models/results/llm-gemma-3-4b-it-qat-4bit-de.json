@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/gemma-3-4b-it-qat-4bit",
+ "lang": "de",
+ "load_s": 1.7,
+ "prompt_tokens": 66,
+ "generated_tokens": 256,
+ "prompt_tps": 764.8,
+ "generation_tps": 49.9,
+ "generation_tps_runs": [
+  49.3,
+  49.9,
+  50.2
+ ],
+ "wall_s": 5.22,
+ "peak_mem_gb": 2.69,
+ "text": "Hallo Sam,\n\nich hoffe, du hast einen guten Start in die Woche!\n\nIch wollte kurz die Details für unser Meeting klären. Ich hatte geplant, das Meeting am Dienstag zu führen, aber da das für dich nicht passt, wäre Donnerstag eine gute Alternative. \n\nUm sicherzustellen, dass wir optimal vorbereitet sind, wäre es super, wenn du mir die Folien vor dem Termin zukommen lassen könntest. Das würde uns beiden helfen, uns gut zu orientieren und die Diskussionen effizienter zu gestalten.\n\nIch habe mir schon ein paar Themen für die Tagesordnung überlegt, die wir gerne besprechen könnten:\n\n1.  **[Thema 1: z."
+}

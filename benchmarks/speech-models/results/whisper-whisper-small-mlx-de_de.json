@@ -1,0 +1,24 @@
+{
+ "kind": "whisper",
+ "model": "mlx-community/whisper-small-mlx",
+ "lang": "de_de",
+ "clips": 100,
+ "audio_min": 24.9,
+ "wer_pct": 9.57,
+ "rtf": 0.0183,
+ "speed_x": 54.8,
+ "median_ms": 264,
+ "p90_ms": 365,
+ "peak_mem_gb": 1.23,
+ "load_s": 0.8,
+ "samples": [
+  {
+   "ref": "f\u00fcr die besten aussichten auf hongkong sollten sie die insel verlassen und zum gegen\u00fcberliegenden ufer von kowloon fahren",
+   "hyp": "f\u00fcr die besten aussichten auf hongkong sollten sie die insel verlassen und zum gegen\u00fcberliegenden ufer von kowloon fahren"
+  },
+  {
+   "ref": "er griff auch alles an was ins wasser kam selbst ein gro\u00dfer dinosaurier wie der t rex war ihm nicht gewachsen",
+   "hyp": "er griff auch alles an was ins wasser kam selbst ein gro\u00dfer dinosaurier wie der t rex war ihm nicht gewachsen"
+  }
+ ]
+}

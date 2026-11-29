@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-4B-4bit",
+ "lang": "de",
+ "load_s": 0.9,
+ "prompt_tokens": 75,
+ "generated_tokens": 198,
+ "prompt_tps": 863.9,
+ "generation_tps": 48.8,
+ "generation_tps_runs": [
+  48.0,
+  48.8,
+  49.3
+ ],
+ "wall_s": 4.16,
+ "peak_mem_gb": 2.48,
+ "text": "Sehr geehrter Sam,  \n\nvielen Dank für deine Nachricht. Ich habe deine E-Mail gut verstanden und habe die Termine abgeklärt. Da Dienstag nicht passt, habe ich Donnerstag für uns ausgewählt. Vor dem Termin wäre es toll, wenn du die Folien schickst, damit wir gut vorbereitet sind.  \n\nZur Tagesordnung habe ich zwei Vorschläge, die ich gerne mit dir besprechen würde: Erstens die aktuellen Projekte, die wir im Rahmen des Seminars bearbeiten, und zweitens die Planung für die nächste Sitzung. Ich denke, das wäre eine gute Grundlage, um den Austausch zu strukturieren.  \n\nFalls du Fragen hast oder weite"
+}
