@@ -26,7 +26,7 @@ The [clemii blog](https://clemii.com/blog) cites these numbers.
 | `Qwen3-8B-4bit` | 27.1 | 26.7 | 452 / 465 | 4.81 GB | 1.6 s |
 
 A token is roughly three quarters of an English word. Each file in `results/`
-holds all three runs and the text the model wrote.
+holds all three runs and the beginning (first 600 characters) of the text the model wrote.
 
 ## Limits
 
