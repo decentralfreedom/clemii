@@ -9,7 +9,7 @@
 import { blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
 import { blogClusters, type BlogClusterId } from "@clemii/article/taxonomy";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowUpDown, ChartNoAxesColumn, Pen, PenLine, Plus, SearchX } from "lucide-react";
+import { ArrowUpDown, ChartNoAxesColumn, Pen, PenLine, Plus, SearchX, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useGetPost, useListPosts, type ListPostsStatus, type Post } from "@/api/cms.generated";
 import { PostCelebrationModal } from "@/components/post-celebration-modal";
@@ -61,7 +61,12 @@ function Status({ post }: { post: Post }) {
       </span>
     );
   }
-  return <span className="text-muted-foreground">Published</span>;
+  return (
+    <span className="text-muted-foreground">
+      Published
+      {post.proposal && <span className="ms-2 inline-flex items-center gap-1 font-medium text-purple"><Sparkles className="size-3.5" aria-hidden />Update to review</span>}
+    </span>
+  );
 }
 
 function PostRow({ post }: { post: Post }) {

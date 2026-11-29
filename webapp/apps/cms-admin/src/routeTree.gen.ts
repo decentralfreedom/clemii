@@ -15,6 +15,8 @@ import { Route as DeviceRouteImport } from './routes/device'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
+import { Route as AppReviewIndexRouteImport } from './routes/_app/review.index'
+import { Route as AppReviewIdRouteImport } from './routes/_app/review.$id'
 import { Route as AppSettingsChar123SectionChar125RouteImport } from './routes/_app/settings.{-$section}'
 import { Route as EditorPostsIdRouteImport } from './routes/_editor/posts/$id'
 import { Route as AppPostsIdAnalyticsRouteImport } from './routes/_app/posts.$id.analytics'
@@ -47,6 +49,16 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AppRoute,
 } as any)
+const AppReviewIndexRoute = AppReviewIndexRouteImport.update({
+  id: '/review/',
+  path: '/review/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReviewIdRoute = AppReviewIdRouteImport.update({
+  id: '/review/$id',
+  path: '/review/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsChar123SectionChar125Route =
   AppSettingsChar123SectionChar125RouteImport.update({
     id: '/settings/{-$section}',
@@ -69,8 +81,10 @@ export interface FileRoutesByFullPath {
   '/device': typeof DeviceRoute
   '/sign-in': typeof SignInRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/review/$id': typeof AppReviewIdRoute
   '/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/posts/$id': typeof EditorPostsIdRoute
+  '/review/': typeof AppReviewIndexRoute
   '/posts/$id/analytics': typeof AppPostsIdAnalyticsRoute
 }
 export interface FileRoutesByTo {
@@ -78,8 +92,10 @@ export interface FileRoutesByTo {
   '/device': typeof DeviceRoute
   '/sign-in': typeof SignInRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/review/$id': typeof AppReviewIdRoute
   '/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/posts/$id': typeof EditorPostsIdRoute
+  '/review': typeof AppReviewIndexRoute
   '/posts/$id/analytics': typeof AppPostsIdAnalyticsRoute
 }
 export interface FileRoutesById {
@@ -90,8 +106,10 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/review/$id': typeof AppReviewIdRoute
   '/_app/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/_editor/posts/$id': typeof EditorPostsIdRoute
+  '/_app/review/': typeof AppReviewIndexRoute
   '/_app/posts/$id/analytics': typeof AppPostsIdAnalyticsRoute
 }
 export interface FileRouteTypes {
@@ -101,8 +119,10 @@ export interface FileRouteTypes {
     | '/device'
     | '/sign-in'
     | '/analytics'
+    | '/review/$id'
     | '/settings/{-$section}'
     | '/posts/$id'
+    | '/review/'
     | '/posts/$id/analytics'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -110,8 +130,10 @@ export interface FileRouteTypes {
     | '/device'
     | '/sign-in'
     | '/analytics'
+    | '/review/$id'
     | '/settings/{-$section}'
     | '/posts/$id'
+    | '/review'
     | '/posts/$id/analytics'
   id:
     | '__root__'
@@ -121,8 +143,10 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/analytics'
     | '/_app/'
+    | '/_app/review/$id'
     | '/_app/settings/{-$section}'
     | '/_editor/posts/$id'
+    | '/_app/review/'
     | '/_app/posts/$id/analytics'
   fileRoutesById: FileRoutesById
 }
@@ -177,6 +201,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/review/': {
+      id: '/_app/review/'
+      path: '/review'
+      fullPath: '/review/'
+      preLoaderRoute: typeof AppReviewIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/review/$id': {
+      id: '/_app/review/$id'
+      path: '/review/$id'
+      fullPath: '/review/$id'
+      preLoaderRoute: typeof AppReviewIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/{-$section}': {
       id: '/_app/settings/{-$section}'
       path: '/settings/{-$section}'
@@ -204,14 +242,18 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppReviewIdRoute: typeof AppReviewIdRoute
   AppSettingsChar123SectionChar125Route: typeof AppSettingsChar123SectionChar125Route
+  AppReviewIndexRoute: typeof AppReviewIndexRoute
   AppPostsIdAnalyticsRoute: typeof AppPostsIdAnalyticsRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppReviewIdRoute: AppReviewIdRoute,
   AppSettingsChar123SectionChar125Route: AppSettingsChar123SectionChar125Route,
+  AppReviewIndexRoute: AppReviewIndexRoute,
   AppPostsIdAnalyticsRoute: AppPostsIdAnalyticsRoute,
 }
 

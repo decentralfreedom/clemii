@@ -630,13 +630,7 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
                   <div className="relative mx-auto w-full max-w-[740px]">
                     {opened.article ? (
                       <>
-                        {live && post && (
-                          <PostProposal
-                            post={post} unsaved={dirty}
-                            // The editor holds the text it opened with: open the updated post afresh.
-                            onApplied={async (updated) => { await reopen(updated); toast.success("Updated. Readers see it with the next site build."); }}
-                          />
-                        )}
+                        {live && post && <PostProposal post={post} />}
                         <textarea
                           ref={titleRef} aria-label="Post title" placeholder="Post title" rows={1} autoFocus={!post} value={heading}
                           onChange={(event) => { setHeading(event.target.value.replace(/\s*\n\s*/g, " ")); changedContent(); }}
