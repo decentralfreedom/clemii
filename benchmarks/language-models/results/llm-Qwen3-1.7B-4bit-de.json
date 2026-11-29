@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-1.7B-4bit",
+ "lang": "de",
+ "load_s": 0.6,
+ "prompt_tokens": 75,
+ "generated_tokens": 140,
+ "prompt_tps": 1989.4,
+ "generation_tps": 100.6,
+ "generation_tps_runs": [
+  100.5,
+  100.6,
+  102.0
+ ],
+ "wall_s": 1.44,
+ "peak_mem_gb": 1.11,
+ "text": "Sehr geehrter Sam,\n\nvielen Dank für den Hinweis. Es ist wichtig, dass die Folien am Dienstag nicht vorliegen, daher bitte ich Sie, die Folien vor dem Termin vorzusenden. Zudem möchte ich zwei Themen für die Tagesordnung vorschlagen: „Kritische Reflexion im Zeitalter der Digitalisierung“ und „Kommunikationsstrategien in der Multikulturalität“. \n\nIch hoffe, das hilft Ihnen bei der Vorbereitung. Falls noch etwas unklar ist, bin ich gerne zuverlässig und erreichbar. Mit freundlichen Grüßen,  \nAlex"
+}

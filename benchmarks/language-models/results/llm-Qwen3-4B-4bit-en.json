@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-4B-4bit",
+ "lang": "en",
+ "load_s": 1.1,
+ "prompt_tokens": 58,
+ "generated_tokens": 139,
+ "prompt_tps": 835.4,
+ "generation_tps": 48.2,
+ "generation_tps_runs": [
+  47.2,
+  48.2,
+  49.2
+ ],
+ "wall_s": 2.96,
+ "peak_mem_gb": 2.49,
+ "text": "Subject: Meeting Reminder and Agenda Suggestions\n\nHi Sam,\n\nI hope you're doing well. I just wanted to let you know that I won't be able to attend the meeting on Tuesday. I'm available on Thursday, though, so let me know if that works for you.\n\nBefore the meeting, could you please send me the deck so I can review it in advance? I’d really appreciate it if you could share it by the end of the day on Thursday.\n\nAlso, could you suggest two topics you’d like to include in the agenda? I’d love to hear your thoughts on what we should focus on during the discussion.\n\nLooking forward to talking soon.\n\n"
+}

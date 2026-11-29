@@ -17,4 +17,5 @@
 `macos/` contains the native app; `webapp/` is a Bun workspace with deployable
 apps in `webapp/apps/` (the website and proof service in `apps/web`) and shared
 libraries in `webapp/packages/`.
-Both directories are part of this repository, not submodules.
+`benchmarks/` holds the measurements the blog cites, with scripts to rerun them.
+All three are part of this repository, not submodules.

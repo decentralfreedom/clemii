@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-1.7B-4bit",
+ "lang": "en",
+ "load_s": 0.8,
+ "prompt_tokens": 58,
+ "generated_tokens": 58,
+ "prompt_tps": 1749.8,
+ "generation_tps": 102.0,
+ "generation_tps_runs": [
+  102.0,
+  102.0,
+  103.5
+ ],
+ "wall_s": 0.61,
+ "peak_mem_gb": 1.12,
+ "text": "Subject: Let You Know About the Meeting\n\nHi Sam,\n\nI’m sorry I can’t make the meeting on Tuesday and Thursday. Could you please send the deck before the meeting and let me know two topics to include in the agenda?\n\nLooking forward to your update.\n\nBest,  \nAlex"
+}

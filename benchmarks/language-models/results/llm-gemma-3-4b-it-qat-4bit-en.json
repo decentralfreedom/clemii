@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/gemma-3-4b-it-qat-4bit",
+ "lang": "en",
+ "load_s": 1.6,
+ "prompt_tokens": 55,
+ "generated_tokens": 241,
+ "prompt_tps": 764.0,
+ "generation_tps": 50.6,
+ "generation_tps_runs": [
+  50.4,
+  50.6,
+  51.0
+ ],
+ "wall_s": 4.84,
+ "peak_mem_gb": 2.7,
+ "text": "Subject: Regarding our meeting next week\n\nHey Sam,\n\nJust wanted to give you a quick heads-up – unfortunately, I won’t be able to make our meeting on Tuesday. I’m so sorry for any inconvenience this causes!\n\nHowever, I’m definitely still keen to connect and discuss everything. Thursday afternoon works perfectly for me, and I’m happy to jump on a call then. \n\nTo make the most of our time together, could you please send over the deck beforehand? That would really help me get up to speed and contribute effectively. \n\nAlso, while we’re at it, I was thinking we could focus on two key areas during th"
+}

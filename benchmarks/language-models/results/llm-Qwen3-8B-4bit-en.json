@@ -1,0 +1,17 @@
+{
+ "model": "mlx-community/Qwen3-8B-4bit",
+ "lang": "en",
+ "load_s": 1.6,
+ "prompt_tokens": 58,
+ "generated_tokens": 180,
+ "prompt_tps": 451.8,
+ "generation_tps": 27.1,
+ "generation_tps_runs": [
+  26.3,
+  27.1,
+  27.1
+ ],
+ "wall_s": 6.79,
+ "peak_mem_gb": 4.81,
+ "text": "Subject: Meeting Update and Agenda Suggestions\n\nHi Sam,\n\nI hope you're doing well. I wanted to let you know I won't be able to make the meeting on Tuesday. However, I'm available on Thursday, so that would work for me. \n\nCould you please send over the deck before our meeting so I can review it in advance? That would help me come prepared and make the most of our time together.\n\nAlso, if you're open to it, I’d love to suggest a couple of topics for the agenda. I’ve been thinking about a few ideas that might be useful to discuss, such as [Topic 1] and [Topic 2]. Let me know if those fit with you"
+}
