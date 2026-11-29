@@ -9,7 +9,9 @@
 //
 // Agents (every token) change what readers see only with the owner's approval:
 // they schedule or publish a post only while the owner's approval covers its
-// content, and never change, restore or unpublish a live one. These checks run
+// content, and never change, restore or unpublish a live one; they propose an
+// update to a live post instead, which only the owner applies, in the admin
+// (PRD: proposed updates). These checks run
 // on the post as it is inside the write's transaction. Every change also
 // writes its audit log entry (PRD R13) in that transaction; a run of autosaves
 // is one entry, as it is one revision.
@@ -18,7 +20,7 @@ import { and, asc, desc, eq, inArray, like, lte, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits, type AuditAction } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
 import type { Database } from "../db/client";
-import { postApprovals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
+import { media, postApprovals, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
 import { checkPost, type CoPublished } from "./contract";
@@ -37,6 +39,14 @@ export type Post = typeof posts.$inferSelect & {
   /** Names the post's fields and images as they are now (posts/approval.ts). */
   contentHash: string;
   approval: Approval | null;
+  proposal: ProposalSummary | null;
+};
+
+/** An agent's proposed update to a live post, as the post carries it; its fields come from getProposal. */
+export type ProposalSummary = {
+  contentHash: string; note: string; proposedBy: string; proposedAt: Date;
+  /** Whether the live post is still as it was when proposed: only then can it be applied. */
+  current: boolean;
 };
 
 export { PostError };
@@ -49,6 +59,7 @@ const withRelations = {
   rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, renderedAt: true as const } },
   media: { columns: { name: true as const, sha256: true as const } },
   approval: { columns: { contentHash: true as const, approvedBy: true as const, approvedAt: true as const } },
+  proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
 };
 
 type Loaded = typeof posts.$inferSelect & {
@@ -56,14 +67,19 @@ type Loaded = typeof posts.$inferSelect & {
   rendition: Rendition | null;
   media: Array<{ name: string; sha256: string }>;
   approval: { contentHash: string; approvedBy: string; approvedAt: Date } | null;
+  proposal: { contentHash: string; baseHash: string; note: string; proposedBy: string; proposedAt: Date } | null;
 };
 
-const compose = ({ secondaryKeywords, media, approval, ...row }: Loaded): Post => {
+const compose = ({ secondaryKeywords, media, approval, proposal, ...row }: Loaded): Post => {
   const post = { ...row, secondaryKeywords: secondaryKeywords.map((keyword) => keyword.keyword) };
   const hash = contentHash(editableFields(post), media);
   return {
     ...post, contentHash: hash,
     approval: approval && { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt, current: approval.contentHash === hash },
+    proposal: proposal && {
+      contentHash: proposal.contentHash, note: proposal.note, proposedBy: proposal.proposedBy, proposedAt: proposal.proposedAt,
+      current: proposal.baseHash === hash,
+    },
   };
 };
 
@@ -118,12 +134,16 @@ async function write(db: Database, actor: Actor, change: {
   named?: (fields: PostFields) => PostFields;
   /** Refuses the change by throwing, given the post as it is now, locked until the transaction ends. */
   check?: (current: Post) => void;
+  /** More writes and checks in the same transaction, after `check`, with the post as it was before this change. */
+  alsoInTransaction?: (tx: Transaction, current: Post) => Promise<void>;
 }) {
   try {
     return await db.transaction(async (tx) => {
-      if (change.id && change.check) {
+      if (change.id && (change.check || change.alsoInTransaction)) {
         await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, change.id)).for("update");
-        change.check(await load(tx, change.id));
+        const current = await load(tx, change.id);
+        change.check?.(current);
+        await change.alsoInTransaction?.(tx, current);
       }
       let fields = change.fields;
       if (fields && change.slugFrom) {
@@ -308,7 +328,11 @@ export async function unpublishPost(db: Database, id: string, actor: Actor) {
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner unpublishes a post, in the admin.");
   const keepDate = post.publishedAt && post.publishedAt.getTime() <= Date.now();
   const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
-  return write(db, actor, { action: "post.unpublished", id, row: { status: "draft", publishedAt: keepDate ? post.publishedAt : null }, rendition: null, sitePaths });
+  return write(db, actor, {
+    action: "post.unpublished", id, row: { status: "draft", publishedAt: keepDate ? post.publishedAt : null }, rendition: null, sitePaths,
+    // A proposal updates a live post; a draft is changed directly.
+    alsoInTransaction: async (tx) => { await tx.delete(postProposals).where(eq(postProposals.postId, id)); },
+  });
 }
 
 /**
@@ -326,6 +350,95 @@ export async function approvePost(db: Database, id: string, reviewedHash: string
     await tx.insert(postApprovals).values({ postId: id, ...approval }).onConflictDoUpdate({ target: postApprovals.postId, set: approval });
     await recordAudit(tx, actor, "post.approved", { postId: id, subject: subjectOf(post) });
     return load(tx, id);
+  });
+}
+
+const noProposal = () => new PostError(404, "no_proposal", "This post has no proposed update.");
+
+/**
+ * An agent proposes an update to a live post (PRD: proposed updates): the
+ * post's fields as they should become, checked against the article contract
+ * now, so the owner only ever reviews a valid version. Readers see nothing of
+ * it until the owner applies it. The address stays (only the owner changes a
+ * post's language or slug), and its images are the post's own. A newer
+ * proposal replaces the last, which leaves any review of the last lapsed.
+ */
+export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note: string, actor: Actor) {
+  const post = await load(cms.db, id);
+  if (post.status === "draft") throw new PostError(409, "not_live", "This post is a draft: change it directly.");
+  const fields = postFields.parse({ ...editableFields(post), ...patch });
+  if (fields.lang !== post.lang || fields.slug !== post.slug) {
+    throw new PostError(422, "address_change", "A proposed update keeps the post's language and slug; only the owner changes its address, in the admin.");
+  }
+  const images = await cms.db.select({ name: media.name, sha256: media.sha256 }).from(media).where(eq(media.postId, id));
+  const hash = contentHash(fields, images);
+  if (hash === post.contentHash) throw new PostError(422, "no_change", "The proposed update is the live post as it is.");
+  // Images a proposal references must be the post's own: an agent cannot add images to a live post.
+  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date());
+  if (problems.length) throw new PostError(422, "contract_failed", "The proposed update does not meet the article contract.", problems);
+  const text = note.trim();
+  return cms.db.transaction(async (tx) => {
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
+    const current = await load(tx, id);
+    if (current.status === "draft") throw new PostError(409, "not_live", "This post is a draft: change it directly.");
+    const proposal = { fields, contentHash: hash, baseHash: current.contentHash, note: text, proposedBy: actor.name, proposedAt: new Date() };
+    await tx.insert(postProposals).values({ postId: id, ...proposal }).onConflictDoUpdate({ target: postProposals.postId, set: proposal });
+    await recordAudit(tx, actor, "post.update_proposed", { postId: id, subject: subjectOf(current) });
+    return load(tx, id);
+  });
+}
+
+/** The proposed update in full: its fields, with what the post carries about it. */
+export async function getProposal(db: Executor, id: string) {
+  const post = await load(db, id);
+  const [row] = await db.select().from(postProposals).where(eq(postProposals.postId, id));
+  if (!row || !post.proposal) throw noProposal();
+  return { ...post.proposal, fields: postFields.parse(row.fields) };
+}
+
+/** Withdraws a proposed update: the owner, or the agent that proposed it. */
+export async function discardProposal(db: Database, id: string, actor: Actor) {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
+    const post = await load(tx, id);
+    if (!post.proposal) throw noProposal();
+    if (isAgent(actor) && post.proposal.proposedBy !== actor.name) {
+      throw new PostError(403, "owner_only", "Only the owner or the agent that proposed it discards a proposed update.");
+    }
+    await tx.delete(postProposals).where(eq(postProposals.postId, id));
+    await recordAudit(tx, actor, "post.update_discarded", { postId: id, subject: subjectOf(post) });
+    return load(tx, id);
+  });
+}
+
+/**
+ * The owner applies a proposed update as reviewed: `reviewedHash` is the
+ * proposal's contentHash they saw, so a newer proposal is never applied unseen,
+ * and a live post that changed since the proposal is never overwritten by it.
+ * The live post takes the proposal's fields and today's update date, which the
+ * website shows next to the publication date.
+ */
+export async function applyProposal(cms: Cms, id: string, reviewedHash: string, actor: Actor) {
+  if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner applies a proposed update, in the admin.");
+  const post = await load(cms.db, id);
+  if (post.status === "draft") throw new PostError(409, "not_live", "This post is a draft now; the proposed update no longer applies.");
+  const { fields, contentHash: proposed } = await getProposal(cms.db, id);
+  if (proposed !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
+  const updatedAt = new Date();
+  const rendition = await render(cms, id, fields, post.publishedAt!, updatedAt);
+  const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
+  return write(cms.db, actor, {
+    action: "post.update_applied", id, fields, row: { updatedAt }, rendition, sitePaths,
+    check: sameStatus(post),
+    alsoInTransaction: async (tx, current) => {
+      const [row] = await tx.select().from(postProposals).where(eq(postProposals.postId, id)).for("update");
+      if (!row) throw noProposal();
+      if (row.contentHash !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
+      if (row.baseHash !== current.contentHash) {
+        throw new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
+      }
+      await tx.delete(postProposals).where(eq(postProposals.postId, id));
+    },
   });
 }
 

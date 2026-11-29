@@ -13,11 +13,11 @@ import { hostname } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  archiveLink, createDraft, createLink, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
+  archiveLink, createDraft, createLink, proposeUpdate, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
   restoreRevision, revokeCaller, schedulePost, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
   type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post,
 } from "./api/cms.generated";
-import { connect } from "./api/fetcher";
+import { cmsOrigin, connect } from "./api/fetcher";
 import { CredentialError, deleteToken, promptToken, readToken, saveToken, storedToken } from "./credentials";
 
 export const defaultUrl = "https://cms.clemii.com";
@@ -29,9 +29,11 @@ Usage: hush-cms <command> [options]
 Posts
   posts list [--lang en|de] [--status draft|scheduled|published]
   posts get <post>                   Fields, status, dates and the owner's approval
-  posts push <file.md>               Saves an article file as a draft, or updates the draft with
+  posts push <file.md> [--note <why>]
+                                     Saves an article file as a draft, or updates the draft with
                                      its language and slug; uploads the images in media/<slug>/
-                                     beside it
+                                     beside it. For a scheduled or published post it proposes an
+                                     update instead, with --note saying why; the owner applies it
   posts pull <post> [--out <dir>]    Writes <dir>/<lang>/<slug>.md and its images (default dir: .)
   posts check <post>                 What the article contract refuses; exit 1 if anything
   posts schedule <post> --at <time>  Goes live at an ISO 8601 time, such as 2026-12-01T08:00Z
@@ -148,7 +150,31 @@ async function pushMedia(post: Post, file: string) {
   return { uploaded, unchanged };
 }
 
-async function push(file: string | undefined) {
+/**
+ * A live post is never changed by an agent: its changed fields become a
+ * proposed update, which the owner applies in the admin. Its images must be
+ * the ones it has; adding images to a live post is the owner's.
+ */
+async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string, note: string | undefined) {
+  const directory = join(dirname(file), "media", post.slug);
+  const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => imageTypes[extname(name).toLowerCase()]).sort();
+  const { media } = ok(await listMedia(post.id));
+  for (const name of names) {
+    const sha256 = createHash("sha256").update(new Uint8Array(await Bun.file(join(directory, name)).arrayBuffer())).digest("hex");
+    if (!media.some((stored) => stored.name === name && stored.sha256 === sha256)) {
+      throw new Failure(`${post.lang}/${post.slug} is ${post.status}: a proposed update keeps its images, and ${name} is new or changed. The owner adds images in the admin.`);
+    }
+  }
+  const { lang: _lang, slug: _slug, ...rest } = fields;
+  const changed = Object.fromEntries((Object.keys(rest) as Array<keyof typeof rest>)
+    .filter((key) => JSON.stringify(rest[key]) !== JSON.stringify(post[key])).map((key) => [key, rest[key]]));
+  if (!Object.keys(changed).length) return { action: "unchanged" as const, post, media: { uploaded: [], unchanged: names }, problems: [] as string[] };
+  if (!note?.trim()) throw usageError(`${post.lang}/${post.slug} is ${post.status}, so this becomes a proposed update for the owner: say why with --note "<what changed and why>".`);
+  const proposed = ok(await proposeUpdate(post.id, { fields: changed, note: note.trim() }));
+  return { action: "proposed" as const, post: proposed, media: { uploaded: [], unchanged: names }, problems: [] as string[] };
+}
+
+async function push(file: string | undefined, note?: string) {
   if (!file) throw usageError("Name the article file to push.");
   const source = Bun.file(file);
   if (!await source.exists()) throw new Failure(`${file} does not exist.`);
@@ -159,6 +185,7 @@ async function push(file: string | undefined) {
   const existing = typeof fields.slug === "string"
     ? ok(await listPosts({ lang: lang as ListPostsLang })).posts.find((post) => post.slug === fields.slug)
     : undefined;
+  if (existing && existing.status !== "draft") return proposeFromFile(existing, fields, file, note);
   let post = existing ?? ok(await createDraft(fields));
   // Images first: the CMS checks the post with its images, and a live one refuses an agent's change before anything is written.
   const media = await pushMedia(post, file);
@@ -209,12 +236,17 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["author", post.author], ["image alt", post.imageAlt], ["updated", when(post.updatedAt)],
         ["approval", !post.approval ? "not approved by the owner"
           : `${post.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${post.approval.approvedBy}, ${when(post.approval.approvedAt)}`],
+        ["proposed update", !post.proposal ? "none"
+          : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${post.proposal.current ? ", waiting for the owner" : ", outdated: the live post changed since"}`],
       ];
       return { json: post, text: table(lines) };
     }
     case "push": {
-      const result = await push(args[0]);
+      const result = await push(args[0], values.note as string | undefined);
       const { post, media, problems } = result;
+      if (result.action === "proposed") {
+        return { json: result, text: `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}` };
+      }
       const lines = [`${result.action === "created" ? "Created" : result.action === "updated" ? "Updated" : "No change to"} ${post.status} ${post.lang}/${post.slug} (${post.id}).`];
       if (media.uploaded.length) lines.push(`Uploaded ${media.uploaded.join(", ")}.`);
       lines.push(problems.length ? `The article contract still refuses:\n${problems.map((problem) => `  - ${problem}`).join("\n")}` : "It meets the article contract.");
@@ -454,7 +486,7 @@ export async function run(argv: string[]): Promise<number> {
             json: { type: "boolean" }, url: { type: "string" }, help: { type: "boolean", short: "h" },
             lang: { type: "string" }, status: { type: "string" }, at: { type: "string" }, out: { type: "string" }, days: { type: "string" }, since: { type: "string" }, queries: { type: "boolean" },
             quarter: { type: "string" },
-            to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" }, short: { type: "string" },
+            to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" }, short: { type: "string" }, note: { type: "string" },
             "with-token": { type: "boolean" }, "no-browser": { type: "boolean" },
           },
         });

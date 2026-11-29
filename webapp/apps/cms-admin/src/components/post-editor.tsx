@@ -40,6 +40,7 @@ import { EditorHostContext, type EditorHost } from "@/editor/host";
 import type { ArticleEditorHandle } from "@/editor/plugins";
 import { articleUrl } from "@/lib/article-url";
 import { cn } from "@/lib/utils";
+import { PostProposal } from "@/components/post-proposal";
 import { useShade } from "@/providers/shade-context";
 
 type Fields = Omit<PostDraft, "markdown">;
@@ -619,6 +620,13 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
                   <div className="relative mx-auto w-full max-w-[740px]">
                     {opened.article ? (
                       <>
+                        {live && post && (
+                          <PostProposal
+                            post={post} unsaved={dirty}
+                            // The editor holds the text it opened with: start again from the updated post.
+                            onApplied={() => { toast.success("Updated. Readers see it with the next site build."); setTimeout(() => window.location.reload(), 900); }}
+                          />
+                        )}
                         <textarea
                           ref={titleRef} aria-label="Post title" placeholder="Post title" rows={1} autoFocus={!post} value={heading}
                           onChange={(event) => { setHeading(event.target.value.replace(/\s*\n\s*/g, " ")); changedContent(); }}

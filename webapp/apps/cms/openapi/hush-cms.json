@@ -246,6 +246,9 @@
               "post.unpublished",
               "post.approved",
               "post.deleted",
+              "post.update_proposed",
+              "post.update_applied",
+              "post.update_discarded",
               "token.created",
               "token.revoked",
               "device.approved",
@@ -2259,6 +2262,40 @@
               "current"
             ],
             "description": "The owner's approval, which agents need to schedule or publish the post."
+          },
+          "proposal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "contentHash": {
+                "type": "string",
+                "description": "Names the proposed version; the owner applies it by this hash."
+              },
+              "note": {
+                "type": "string"
+              },
+              "proposedBy": {
+                "type": "string"
+              },
+              "proposedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "current": {
+                "type": "boolean",
+                "description": "Whether the live post is still as it was when proposed; only then can the owner apply it."
+              }
+            },
+            "required": [
+              "contentHash",
+              "note",
+              "proposedBy",
+              "proposedAt",
+              "current"
+            ],
+            "description": "An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."
           }
         },
         "required": [
@@ -2281,7 +2318,8 @@
           "rendition",
           "cover",
           "contentHash",
-          "approval"
+          "approval",
+          "proposal"
         ],
         "additionalProperties": false
       },
@@ -2503,6 +2541,118 @@
           "width",
           "height",
           "createdAt"
+        ]
+      },
+      "Proposal": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "object",
+            "properties": {
+              "lang": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "de"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "how-to",
+                  "comparison",
+                  "guide",
+                  "listicle",
+                  "essay",
+                  "news"
+                ]
+              },
+              "cluster": {
+                "type": "string",
+                "enum": [
+                  "local-dictation",
+                  "dictation-on-mac",
+                  "local-ai",
+                  "speech-models",
+                  "voice-writing",
+                  "typing-less",
+                  "verified-messages"
+                ]
+              },
+              "author": {
+                "type": "string",
+                "enum": [
+                  "clemens-kressmann"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "keyword": {
+                "type": "string"
+              },
+              "secondaryKeywords": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 8
+              },
+              "imageAlt": {
+                "type": "string"
+              },
+              "markdown": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lang",
+              "slug",
+              "type",
+              "cluster",
+              "author",
+              "title",
+              "description",
+              "keyword",
+              "secondaryKeywords",
+              "imageAlt",
+              "markdown"
+            ],
+            "additionalProperties": false
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "proposedBy": {
+            "type": "string"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the live post is still as it was when proposed."
+          }
+        },
+        "required": [
+          "fields",
+          "contentHash",
+          "note",
+          "proposedBy",
+          "proposedAt",
+          "current"
         ]
       },
       "SiteExport": {
@@ -6111,6 +6261,421 @@
           },
           "404": {
             "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/posts/{id}/proposal": {
+      "get": {
+        "operationId": "getProposal",
+        "tags": [
+          "Proposed updates"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The proposed update to a live post, with its fields, for review.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposed update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post, or no proposed update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "proposeUpdate",
+        "tags": [
+          "Proposed updates"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "properties": {
+                      "lang": {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "de"
+                        ]
+                      },
+                      "slug": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "how-to",
+                          "comparison",
+                          "guide",
+                          "listicle",
+                          "essay",
+                          "news"
+                        ]
+                      },
+                      "cluster": {
+                        "type": "string",
+                        "enum": [
+                          "local-dictation",
+                          "dictation-on-mac",
+                          "local-ai",
+                          "speech-models",
+                          "voice-writing",
+                          "typing-less",
+                          "verified-messages"
+                        ]
+                      },
+                      "author": {
+                        "type": "string",
+                        "enum": [
+                          "clemens-kressmann"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "keyword": {
+                        "type": "string"
+                      },
+                      "secondaryKeywords": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "maxItems": 8
+                      },
+                      "imageAlt": {
+                        "type": "string"
+                      },
+                      "markdown": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The fields to change; the rest stay as they are live"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Why: what changed and why, shown to the owner"
+                  }
+                },
+                "required": [
+                  "fields",
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The live post, carrying the proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the post's state or another post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The post does not meet the article contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardProposal",
+        "tags": [
+          "Proposed updates"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Withdraws the proposed update: the owner, or the agent that proposed it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The post without a proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/posts/{id}/proposal/apply": {
+      "post": {
+        "operationId": "applyProposal",
+        "tags": [
+          "Proposed updates"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contentHash": {
+                    "type": "string",
+                    "description": "The proposal's contentHash as the owner reviewed it"
+                  }
+                },
+                "required": [
+                  "contentHash"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated live post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the post's state or another post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The post does not meet the article contract",
             "content": {
               "application/json": {
                 "schema": {

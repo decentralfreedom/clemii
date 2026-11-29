@@ -134,6 +134,9 @@ export const AuditEntryAction = {
   postunpublished: 'post.unpublished',
   postapproved: 'post.approved',
   postdeleted: 'post.deleted',
+  postupdate_proposed: 'post.update_proposed',
+  postupdate_applied: 'post.update_applied',
+  postupdate_discarded: 'post.update_discarded',
   tokencreated: 'token.created',
   tokenrevoked: 'token.revoked',
   deviceapproved: 'device.approved',
@@ -1112,6 +1115,20 @@ export type PostApproval = {
   current: boolean;
 } | null;
 
+/**
+ * An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields).
+ * @nullable
+ */
+export type PostProposal = {
+  /** Names the proposed version; the owner applies it by this hash. */
+  contentHash: string;
+  note: string;
+  proposedBy: string;
+  proposedAt: string;
+  /** Whether the live post is still as it was when proposed; only then can the owner apply it. */
+  current: boolean;
+} | null;
+
 export interface Post {
   lang: PostLang;
   /** @pattern ^[a-z0-9]+(-[a-z0-9]+)*$ */
@@ -1152,6 +1169,11 @@ export interface Post {
      * @nullable
      */
   approval: PostApproval;
+  /**
+     * An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields).
+     * @nullable
+     */
+  proposal: PostProposal;
 }
 
 export type PreviewRenditionTocItem = {
@@ -1263,6 +1285,75 @@ export interface Media {
   width: number;
   height: number;
   createdAt: string;
+}
+
+export type ProposalFieldsLang = typeof ProposalFieldsLang[keyof typeof ProposalFieldsLang];
+
+
+export const ProposalFieldsLang = {
+  en: 'en',
+  de: 'de',
+} as const;
+
+export type ProposalFieldsType = typeof ProposalFieldsType[keyof typeof ProposalFieldsType];
+
+
+export const ProposalFieldsType = {
+  'how-to': 'how-to',
+  comparison: 'comparison',
+  guide: 'guide',
+  listicle: 'listicle',
+  essay: 'essay',
+  news: 'news',
+} as const;
+
+export type ProposalFieldsCluster = typeof ProposalFieldsCluster[keyof typeof ProposalFieldsCluster];
+
+
+export const ProposalFieldsCluster = {
+  'local-dictation': 'local-dictation',
+  'dictation-on-mac': 'dictation-on-mac',
+  'local-ai': 'local-ai',
+  'speech-models': 'speech-models',
+  'voice-writing': 'voice-writing',
+  'typing-less': 'typing-less',
+  'verified-messages': 'verified-messages',
+} as const;
+
+export type ProposalFieldsAuthor = typeof ProposalFieldsAuthor[keyof typeof ProposalFieldsAuthor];
+
+
+export const ProposalFieldsAuthor = {
+  'clemens-kressmann': 'clemens-kressmann',
+} as const;
+
+export type ProposalFields = {
+  lang: ProposalFieldsLang;
+  /** @pattern ^[a-z0-9]+(-[a-z0-9]+)*$ */
+  slug: string;
+  type: ProposalFieldsType;
+  cluster: ProposalFieldsCluster;
+  author: ProposalFieldsAuthor;
+  title: string;
+  description: string;
+  keyword: string;
+  /**
+     * @maxItems 8
+     * @items.minLength 1
+     */
+  secondaryKeywords: string[];
+  imageAlt: string;
+  markdown: string;
+};
+
+export interface Proposal {
+  fields: ProposalFields;
+  contentHash: string;
+  note: string;
+  proposedBy: string;
+  proposedAt: string;
+  /** Whether the live post is still as it was when proposed. */
+  current: boolean;
 }
 
 export type SiteExportFilesItemMediaItem = {
@@ -1756,6 +1847,84 @@ export type ListRevisions200 = {
 
 export type ListMedia200 = {
   media: Media[];
+};
+
+export type ProposeUpdateBodyFieldsLang = typeof ProposeUpdateBodyFieldsLang[keyof typeof ProposeUpdateBodyFieldsLang];
+
+
+export const ProposeUpdateBodyFieldsLang = {
+  en: 'en',
+  de: 'de',
+} as const;
+
+export type ProposeUpdateBodyFieldsType = typeof ProposeUpdateBodyFieldsType[keyof typeof ProposeUpdateBodyFieldsType];
+
+
+export const ProposeUpdateBodyFieldsType = {
+  'how-to': 'how-to',
+  comparison: 'comparison',
+  guide: 'guide',
+  listicle: 'listicle',
+  essay: 'essay',
+  news: 'news',
+} as const;
+
+export type ProposeUpdateBodyFieldsCluster = typeof ProposeUpdateBodyFieldsCluster[keyof typeof ProposeUpdateBodyFieldsCluster];
+
+
+export const ProposeUpdateBodyFieldsCluster = {
+  'local-dictation': 'local-dictation',
+  'dictation-on-mac': 'dictation-on-mac',
+  'local-ai': 'local-ai',
+  'speech-models': 'speech-models',
+  'voice-writing': 'voice-writing',
+  'typing-less': 'typing-less',
+  'verified-messages': 'verified-messages',
+} as const;
+
+export type ProposeUpdateBodyFieldsAuthor = typeof ProposeUpdateBodyFieldsAuthor[keyof typeof ProposeUpdateBodyFieldsAuthor];
+
+
+export const ProposeUpdateBodyFieldsAuthor = {
+  'clemens-kressmann': 'clemens-kressmann',
+} as const;
+
+/**
+ * The fields to change; the rest stay as they are live
+ */
+export type ProposeUpdateBodyFields = {
+  lang?: ProposeUpdateBodyFieldsLang;
+  /** @pattern ^[a-z0-9]+(-[a-z0-9]+)*$ */
+  slug?: string;
+  type?: ProposeUpdateBodyFieldsType;
+  cluster?: ProposeUpdateBodyFieldsCluster;
+  author?: ProposeUpdateBodyFieldsAuthor;
+  title?: string;
+  description?: string;
+  keyword?: string;
+  /**
+     * @maxItems 8
+     * @items.minLength 1
+     */
+  secondaryKeywords?: string[];
+  imageAlt?: string;
+  markdown?: string;
+};
+
+export type ProposeUpdateBody = {
+  /** The fields to change; the rest stay as they are live */
+  fields: ProposeUpdateBodyFields;
+  /**
+     * Why: what changed and why, shown to the owner
+     * @minLength 1
+     * @maxLength 300
+     */
+  note: string;
+};
+
+export type ApplyProposalBody = {
+  /** The proposal's contentHash as the owner reviewed it */
+  contentHash: string;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -6805,6 +6974,461 @@ export function useListMedia<TData = Awaited<ReturnType<typeof listMedia>>, TErr
 
 
 
+
+export type getProposalResponse200 = {
+  data: Proposal
+  status: 200
+}
+
+export type getProposalResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type getProposalResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type getProposalResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type getProposalResponseSuccess = (getProposalResponse200) & {
+  headers: Headers;
+};
+export type getProposalResponseError = (getProposalResponse401 | getProposalResponse403 | getProposalResponse404) & {
+  headers: Headers;
+};
+
+export type getProposalResponse = (getProposalResponseSuccess | getProposalResponseError)
+
+export const getGetProposalUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/proposal`
+}
+
+/**
+ * The proposed update to a live post, with its fields, for review.
+ */
+export const getProposal = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<getProposalResponse> => {
+
+  return cmsFetch<getProposalResponse>(getGetProposalUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProposalQueryKey = (id: string,) => {
+    return [
+    `/v1/posts/${id}/proposal`
+    ] as const;
+    }
+
+
+export const getGetProposalQueryOptions = <TData = Awaited<ReturnType<typeof getProposal>>, TError = Error>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProposalQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProposal>>> = ({ signal }) => getProposal(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProposalQueryResult = NonNullable<Awaited<ReturnType<typeof getProposal>>>
+export type GetProposalQueryError = Error
+
+
+/** The proposed update to a live post, with its fields, for review. */
+export function useGetProposal<TData = Awaited<ReturnType<typeof getProposal>>, TError = Error>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProposal>>,
+          TError,
+          Awaited<ReturnType<typeof getProposal>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The proposed update to a live post, with its fields, for review. */
+export function useGetProposal<TData = Awaited<ReturnType<typeof getProposal>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProposal>>,
+          TError,
+          Awaited<ReturnType<typeof getProposal>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The proposed update to a live post, with its fields, for review. */
+export function useGetProposal<TData = Awaited<ReturnType<typeof getProposal>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The proposed update to a live post, with its fields, for review. */
+export function useGetProposal<TData = Awaited<ReturnType<typeof getProposal>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProposal>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProposalQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type proposeUpdateResponse200 = {
+  data: Post
+  status: 200
+}
+
+export type proposeUpdateResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type proposeUpdateResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type proposeUpdateResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type proposeUpdateResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type proposeUpdateResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type proposeUpdateResponseSuccess = (proposeUpdateResponse200) & {
+  headers: Headers;
+};
+export type proposeUpdateResponseError = (proposeUpdateResponse401 | proposeUpdateResponse403 | proposeUpdateResponse404 | proposeUpdateResponse409 | proposeUpdateResponse422) & {
+  headers: Headers;
+};
+
+export type proposeUpdateResponse = (proposeUpdateResponseSuccess | proposeUpdateResponseError)
+
+export const getProposeUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/proposal`
+}
+
+/**
+ * Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.
+ */
+export const proposeUpdate = async (id: string,
+    proposeUpdateBody: ProposeUpdateBody, options?: Parameters<typeof cmsFetch>[1]): Promise<proposeUpdateResponse> => {
+
+  return cmsFetch<proposeUpdateResponse>(getProposeUpdateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(proposeUpdateBody)
+  }
+);}
+
+
+
+
+
+export const getProposeUpdateMutationKey = () => ['proposeUpdate'] as const;
+
+export const getProposeUpdateMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeUpdate>>, TError,ProposeUpdateMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeUpdate>>, TError,ProposeUpdateMutationVariables, TContext> => {
+
+const mutationKey = getProposeUpdateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeUpdate>>, ProposeUpdateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  proposeUpdate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof proposeUpdate>>>
+    export type ProposeUpdateMutationBody = ProposeUpdateBody
+    export type ProposeUpdateMutationError = Error
+    export type ProposeUpdateMutationVariables = {id: string;data: ProposeUpdateBody}
+
+    /** Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. */
+export const useProposeUpdate = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeUpdate>>, TError,ProposeUpdateMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proposeUpdate>>,
+        TError,
+        ProposeUpdateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProposeUpdateMutationOptions(options), queryClient);
+    }
+
+export type discardProposalResponse200 = {
+  data: Post
+  status: 200
+}
+
+export type discardProposalResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type discardProposalResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type discardProposalResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type discardProposalResponseSuccess = (discardProposalResponse200) & {
+  headers: Headers;
+};
+export type discardProposalResponseError = (discardProposalResponse401 | discardProposalResponse403 | discardProposalResponse404) & {
+  headers: Headers;
+};
+
+export type discardProposalResponse = (discardProposalResponseSuccess | discardProposalResponseError)
+
+export const getDiscardProposalUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/proposal`
+}
+
+/**
+ * Withdraws the proposed update: the owner, or the agent that proposed it.
+ */
+export const discardProposal = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<discardProposalResponse> => {
+
+  return cmsFetch<discardProposalResponse>(getDiscardProposalUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscardProposalMutationKey = () => ['discardProposal'] as const;
+
+export const getDiscardProposalMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardProposal>>, TError,DiscardProposalMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardProposal>>, TError,DiscardProposalMutationVariables, TContext> => {
+
+const mutationKey = getDiscardProposalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardProposal>>, DiscardProposalMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  discardProposal(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardProposalMutationResult = NonNullable<Awaited<ReturnType<typeof discardProposal>>>
+
+    export type DiscardProposalMutationError = Error
+    export type DiscardProposalMutationVariables = {id: string}
+
+    /** Withdraws the proposed update: the owner, or the agent that proposed it. */
+export const useDiscardProposal = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardProposal>>, TError,DiscardProposalMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardProposal>>,
+        TError,
+        DiscardProposalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardProposalMutationOptions(options), queryClient);
+    }
+
+export type applyProposalResponse200 = {
+  data: Post
+  status: 200
+}
+
+export type applyProposalResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type applyProposalResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type applyProposalResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type applyProposalResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type applyProposalResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type applyProposalResponseSuccess = (applyProposalResponse200) & {
+  headers: Headers;
+};
+export type applyProposalResponseError = (applyProposalResponse401 | applyProposalResponse403 | applyProposalResponse404 | applyProposalResponse409 | applyProposalResponse422) & {
+  headers: Headers;
+};
+
+export type applyProposalResponse = (applyProposalResponseSuccess | applyProposalResponseError)
+
+export const getApplyProposalUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/proposal/apply`
+}
+
+/**
+ * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
+ */
+export const applyProposal = async (id: string,
+    applyProposalBody: ApplyProposalBody, options?: Parameters<typeof cmsFetch>[1]): Promise<applyProposalResponse> => {
+
+  return cmsFetch<applyProposalResponse>(getApplyProposalUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(applyProposalBody)
+  }
+);}
+
+
+
+
+
+export const getApplyProposalMutationKey = () => ['applyProposal'] as const;
+
+export const getApplyProposalMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyProposal>>, TError,ApplyProposalMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyProposal>>, TError,ApplyProposalMutationVariables, TContext> => {
+
+const mutationKey = getApplyProposalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyProposal>>, ApplyProposalMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  applyProposal(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyProposalMutationResult = NonNullable<Awaited<ReturnType<typeof applyProposal>>>
+    export type ApplyProposalMutationBody = ApplyProposalBody
+    export type ApplyProposalMutationError = Error
+    export type ApplyProposalMutationVariables = {id: string;data: ApplyProposalBody}
+
+    /** The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed). */
+export const useApplyProposal = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyProposal>>, TError,ApplyProposalMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyProposal>>,
+        TError,
+        ApplyProposalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyProposalMutationOptions(options), queryClient);
+    }
 
 export type uploadMediaResponse200 = {
   data: Media

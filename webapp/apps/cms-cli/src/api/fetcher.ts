@@ -7,6 +7,9 @@
 let connection: { url: string; token?: string } | undefined;
 
 /** Without a token only the sign-in itself can be called. */
+/** The CMS this CLI talks to, for links to its admin. */
+export const cmsOrigin = () => connection?.url ?? "";
+
 export function connect(url: string, token?: string) {
   connection = { url: url.replace(/\/+$/, ""), token };
 }
