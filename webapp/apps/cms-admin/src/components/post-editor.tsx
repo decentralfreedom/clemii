@@ -40,6 +40,7 @@ import { EditorHostContext, type EditorHost } from "@/editor/host";
 import type { ArticleEditorHandle } from "@/editor/plugins";
 import { articleUrl } from "@/lib/article-url";
 import { cn } from "@/lib/utils";
+import { EditorTitleImage } from "@/components/editor-title-image";
 import { PostProposal } from "@/components/post-proposal";
 import { useShade } from "@/providers/shade-context";
 
@@ -631,6 +632,9 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
                     {opened.article ? (
                       <>
                         {live && post && <PostProposal post={post} />}
+                        {post && (
+                          <EditorTitleImage postId={post.id} slug={fields.slug} image={fields.image} alt={fields.imageAlt} onChange={changedFields} />
+                        )}
                         <textarea
                           ref={titleRef} aria-label="Post title" placeholder="Post title" rows={1} autoFocus={!post} value={heading}
                           onChange={(event) => { setHeading(event.target.value.replace(/\s*\n\s*/g, " ")); changedContent(); }}

@@ -946,32 +946,45 @@ test("CMS-025 an agent's proposed update to a live post goes live only after the
   await expect(signedIn.getByRole("button", { name: "Accept update" }).first()).toBeDisabled();
 });
 
-test("CMS-027 the owner gives a post a title image, which the preview shows above the article", async ({ signedIn, draft }, testInfo) => {
+test("CMS-027 the owner adds a title image above the headline, as in Ghost, and the preview shows it above the article", async ({ signedIn, draft }, testInfo) => {
   const post = await draft();
   await signedIn.goto(`/posts/${post.id}`);
-  if (!(await settings(signedIn).isVisible())) await settingsToggle(signedIn).click();
-  const picker = settings(signedIn).getByTestId("title-image");
+  const field = signedIn.getByTestId("editor-title-image");
+  // Without one, a strip above the headline offers it.
+  await expect(field.getByRole("button", { name: "Add title image" })).toBeVisible();
+  const [strip, heading] = [await field.boundingBox(), await signedIn.getByRole("textbox", { name: "Post title" }).boundingBox()];
+  expect(strip!.y + strip!.height).toBeLessThanOrEqual(heading!.y);
+  await signedIn.screenshot({ path: testInfo.outputPath("empty.png") });
   // An image in the wrong shape is named as such.
   const wide = await sharp({ create: { width: 1600, height: 400, channels: 3, background: "#7667d7" } }).png().toBuffer();
-  await picker.locator("input[type=file]").setInputFiles({ name: "Banner.png", mimeType: "image/png", buffer: wide });
-  await expect(picker).toContainText("1600×400: a title image is 1200×630 or larger in that shape.");
-  // Uploaded in the right shape, it is the title image.
+  await field.getByLabel("Add title image").setInputFiles({ name: "Banner.png", mimeType: "image/png", buffer: wide });
+  await expect(field.getByRole("alert")).toHaveText("1600×400: a title image is 1200×630 or larger in that shape.");
+  // Removed, then uploaded in the right shape, with its alt text on the line below.
+  await field.hover();
+  await field.getByRole("button", { name: "Remove title image" }).click();
   const title = await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#5b47e0" } }).png().toBuffer();
-  await picker.getByRole("button", { name: "Remove the title image" }).click();
-  await picker.locator("input[type=file]").setInputFiles({ name: "Title Image.png", mimeType: "image/png", buffer: title });
-  await expect(picker.locator("img")).toBeVisible();
-  await expect.poll(() => picker.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
-  await expect(picker).not.toContainText("wrong shape:");
-  await settings(signedIn).getByLabel("Image alt text").fill("A purple title image for the test article.");
+  await field.getByLabel("Add title image").setInputFiles({ name: "Title Image.png", mimeType: "image/png", buffer: title });
+  await field.getByRole("textbox", { name: "Alt text for title image" }).fill("A purple title image for the test article.");
+  const picture = field.getByRole("img", { name: "A purple title image for the test article." });
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
+  await expect(field.getByRole("alert")).toHaveCount(0);
+  const [image, below] = [await picture.boundingBox(), await signedIn.getByRole("textbox", { name: "Post title" }).boundingBox()];
+  expect(image!.y + image!.height).toBeLessThanOrEqual(below!.y);
   await signedIn.screenshot({ path: testInfo.outputPath("title-image.png") });
-  await settingsToggle(signedIn).click();
+  // The preview shows it above the article, as the website will.
   await signedIn.getByRole("button", { name: "Preview" }).click();
-  const figure = signedIn.frameLocator("iframe[title=Preview]").locator(".article-title-image img");
-  await expect(figure).toHaveAttribute("alt", "A purple title image for the test article.");
-  await expect.poll(() => figure.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  const shown = signedIn.frameLocator("iframe[title=Preview]").locator(".article-title-image img");
+  await expect(shown).toHaveAttribute("alt", "A purple title image for the test article.");
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await signedIn.keyboard.press("Escape");
   await expect.poll(async () => (await (await signedIn.request.get(`/v1/posts/${post.id}`)).json() as { image: string }).image)
     .toBe(`media/${post.slug}/title-image.png`);
+  // A draft's thumbnail in the posts list is its title image, before the website has a card for it.
+  await signedIn.goto("/");
+  const thumbnail = signedIn.getByRole("listitem").filter({ has: signedIn.locator(`a[href="/posts/${post.id}"]`) }).locator("img").first();
+  await expect(thumbnail).toHaveAttribute("src", /^\/v1\/media\/[0-9a-f]{64}$/);
+  await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
 });
 
 test("the admin runs under its Content Security Policy without violations", async ({ signedIn, draft }) => {
@@ -980,7 +993,7 @@ test("the admin runs under its Content Security Policy without violations", asyn
   const post = await draft();
   // The posts list loads thumbnails from the website.
   await signedIn.goto("/");
-  const thumbnail = signedIn.locator("main li img").first();
+  const thumbnail = signedIn.locator('main li img[src^="http"]').first();
   await thumbnail.scrollIntoViewIfNeeded();
   await expect.poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(800);
   const response = await signedIn.goto(`/posts/${post.id}`);

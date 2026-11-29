@@ -40,6 +40,8 @@ export type Post = typeof posts.$inferSelect & {
   contentHash: string;
   approval: Approval | null;
   proposal: ProposalSummary | null;
+  /** The SHA-256 of the title image's original, when the post names one it has. */
+  titleImageSha256: string | null;
 };
 
 /** An agent's proposed update to a live post, as the post carries it; its fields come from getProposal. */
@@ -73,8 +75,9 @@ type Loaded = typeof posts.$inferSelect & {
 const compose = ({ secondaryKeywords, media, approval, proposal, ...row }: Loaded): Post => {
   const post = { ...row, secondaryKeywords: secondaryKeywords.map((keyword) => keyword.keyword) };
   const hash = contentHash(editableFields(post), media);
+  const titleImage = post.image ? media.find((item) => `media/${post.slug}/${item.name}` === post.image) : undefined;
   return {
-    ...post, contentHash: hash,
+    ...post, contentHash: hash, titleImageSha256: titleImage?.sha256 ?? null,
     approval: approval && { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt, current: approval.contentHash === hash },
     proposal: proposal && {
       contentHash: proposal.contentHash, note: proposal.note, proposedBy: proposal.proposedBy, proposedAt: proposal.proposedAt,

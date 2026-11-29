@@ -29,7 +29,7 @@ const postSchema = postFields.extend({
     readingMinutes: z.number().int(),
     renderedAt: z.iso.datetime(),
   }).nullable().describe("What the post renders to; present while it is scheduled or published."),
-  cover: z.string().nullable().describe("The published article's thumbnail on the website: its cover card (800px WebP), as the blog shows it. Null until the post is published, or when the CMS does not know the website's address (CMS_SITE_URL)."),
+  cover: z.string().nullable().describe("The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."),
   contentHash: z.string().describe("Names the post's fields and images as they are now; the owner approves a post by it."),
   approval: z.object({
     approvedBy: z.string(),
@@ -54,7 +54,7 @@ const revisionSchema = z.object({
   autosave: z.boolean().describe("Written by the editor's autosave; holds the last state of that run."), createdAt: z.iso.datetime(),
 }).openapi("Revision");
 
-const serializer = (siteUrl?: string) => (post: Post) => postSchema.parse({
+const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) => postSchema.parse({
   ...post,
   publishedAt: post.publishedAt?.toISOString() ?? null,
   createdAt: post.createdAt.toISOString(),
@@ -63,7 +63,7 @@ const serializer = (siteUrl?: string) => (post: Post) => postSchema.parse({
   // The website renders covers for the articles it shows, so a draft or scheduled post has none yet.
   cover: siteUrl && post.status === "published" && post.rendition
     ? new URL(post.rendition.card ?? coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
-    : null,
+    : titleImageSha256 ? `/v1/media/${titleImageSha256}` : null,
   approval: post.approval && { ...post.approval, approvedAt: post.approval.approvedAt.toISOString() },
   proposal: post.proposal && { ...post.proposal, proposedAt: post.proposal.proposedAt.toISOString() },
 });
