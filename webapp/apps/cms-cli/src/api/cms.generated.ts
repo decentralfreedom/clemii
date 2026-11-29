@@ -1140,7 +1140,7 @@ export interface Post {
      */
   rendition: PostRendition;
   /**
-     * The published article's thumbnail on the website: its cover card (800px WebP), as the blog shows it. Null until the post is published, or when the CMS does not know the website's address (CMS_SITE_URL).
+     * The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL).
      * @nullable
      */
   cover: string | null;
