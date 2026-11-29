@@ -4,12 +4,14 @@
 // Tracked links (PRD: tracked links): make a link with campaign tags for a
 // place it will be shared, list the links with their page views and tagged
 // downloads, and archive one. Reading needs posts:read, changing posts:write.
+// Each link has a short code (PRD: short links) for go.clemii.com/<code>; links
+// made before short links get theirs once, on request.
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { and, asc, desc, gte, isNull, lte, sql } from "drizzle-orm";
 import { requireScope, type AuthVariables } from "../auth/tokens";
 import type { Database } from "../db/client";
 import { trackedLinks, trafficSourceDaily } from "../db/schema";
-import { archiveLink, createLink, linkQuery, sharedOn, tagPattern, type SharedOn } from "../links/service";
+import { archiveLink, createLink, linkQuery, sharedOn, shortCodePattern, shortenLink, tagPattern, type SharedOn } from "../links/service";
 import { clampedStart } from "../search/analytics";
 import { readTrafficState } from "../traffic/import";
 import { errorSchema, validationHook } from "./errors";
@@ -25,6 +27,8 @@ const linkSchema = z.object({
   source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(),
   query: z.string().describe("The tags to append to the page's address, starting with ?"),
   url: z.string().nullable().describe("The whole link to share; null when the CMS does not know the website's address (CMS_SITE_URL)"),
+  shortCode: z.string().nullable().describe("The short link's code; null for a link made before short links until it is given one"),
+  shortUrl: z.string().nullable().describe("The short link to share, e.g. https://go.clemii.com/yt-demo; null without a code or without CMS_SHORT_LINK_URL"),
   createdAt: z.iso.datetime(),
   createdBy: z.string(),
   archivedAt: z.iso.datetime().nullable(),
@@ -39,17 +43,26 @@ const newLinkSchema = z.object({
   who: z.string().max(60).optional().describe("For creator, partner and ad: their name as lowercase words joined by hyphens"),
   campaign: z.string().max(60).regex(tagPattern, "lowercase words joined by hyphens"),
   content: z.string().max(60).regex(tagPattern, "lowercase words joined by hyphens").optional(),
+  shortCode: z.string().max(48).regex(shortCodePattern, "2 to 48 lowercase letters, digits or hyphens").optional()
+    .describe("The short link's code, e.g. yt-demo; left out, the CMS draws 6 random characters. Never changed or reused."),
 }).openapi("NewTrackedLink");
+
+const shortCodeSchema = z.object({
+  shortCode: z.string().max(48).regex(shortCodePattern, "2 to 48 lowercase letters, digits or hyphens").optional()
+    .describe("The code to give the link; left out, the CMS draws 6 random characters"),
+}).openapi("NewShortCode");
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
 
-export function linksRoutes(db: Database, siteUrl?: string) {
+export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: string) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
   app.use("/v1/links", async (context, next) => requireScope(db, context.req.method === "GET" ? "posts:read" : "posts:write")(context, next));
   app.use("/v1/links/:id", requireScope(db, "posts:write"));
+  app.use("/v1/links/:id/short-code", requireScope(db, "posts:write"));
   const errors = { 401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks the scope"), 400: json(errorSchema, "Invalid request") };
   const present = (link: typeof trackedLinks.$inferSelect, stats = { pageviews: 0, downloads: 0 }) => ({
     ...link, sharedOn: link.sharedOn as SharedOn, query: linkQuery(link), url: siteUrl ? `${new URL(link.path, siteUrl)}${linkQuery(link)}` : null,
+    shortUrl: shortLinkUrl && link.shortCode ? `${new URL(link.shortCode, shortLinkUrl)}` : null,
     createdAt: link.createdAt.toISOString(), archivedAt: link.archivedAt?.toISOString() ?? null, ...stats,
   });
 
@@ -88,6 +101,17 @@ export function linksRoutes(db: Database, siteUrl?: string) {
   }), async (context) => {
     const link = await createLink(db, context.req.valid("json"), context.get("actor"));
     return context.json(present(link), 201);
+  });
+
+  app.openapi(createRoute({
+    method: "post", path: "/v1/links/{id}/short-code", operationId: "shortenLink", tags: ["Links"], security: [{ bearer: [] }],
+    description: "Gives a link made before short links its short code, once: codes never change, so a short link that is out there keeps its destination.",
+    request: { params: z.object({ id: z.uuid() }), body: { content: { "application/json": { schema: shortCodeSchema } }, required: false } },
+    responses: { 200: json(linkSchema, "The link with its short code"), 404: json(errorSchema, "No such link"), 409: json(errorSchema, "The link has a code already, or the code is taken"), 422: json(errorSchema, "Not a valid code"), ...errors },
+  }), async (context) => {
+    const body = context.req.header("content-type")?.includes("application/json") ? context.req.valid("json") : {};
+    const link = await shortenLink(db, context.req.valid("param").id, body.shortCode, context.get("actor"));
+    return context.json(present(link), 200);
   });
 
   app.openapi(createRoute({

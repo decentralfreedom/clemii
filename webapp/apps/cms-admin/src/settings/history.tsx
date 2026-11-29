@@ -34,6 +34,7 @@ const actions: Record<AuditEntry["action"], { title: string; icon: ReactNode }> 
   "post.deleted": { title: "Post deleted", icon: <Trash2 /> },
   "link.created": { title: "Tracked link made", icon: <Link2 /> },
   "link.archived": { title: "Tracked link archived", icon: <Archive /> },
+  "link.shortened": { title: "Short link given", icon: <Link2 /> },
   "goal.proposed": { title: "Goal proposed", icon: <Flag /> },
   "goal.created": { title: "Goal set", icon: <Flag /> },
   "goal.approved": { title: "Goal approved", icon: <Check /> },

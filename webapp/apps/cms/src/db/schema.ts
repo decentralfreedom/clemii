@@ -172,7 +172,7 @@ export const postApprovals = pgTable("post_approvals", {
 export const auditAction = pgEnum("audit_action", [
   "post.created", "post.edited", "post.image_uploaded", "post.scheduled", "post.published", "post.unpublished", "post.approved", "post.deleted",
   "token.created", "token.revoked", "device.approved", "device.denied", "owner.signed_in",
-  "link.created", "link.archived",
+  "link.created", "link.archived", "link.shortened",
   "goal.proposed", "goal.created", "goal.approved", "goal.archived", "goal.checked_in",
 ]);
 
@@ -331,7 +331,16 @@ export const trackedLinks = pgTable("tracked_links", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   createdBy: text("created_by").notNull(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
-}, (table) => [uniqueIndex("tracked_links_tags").on(table.path, table.source, table.medium, table.campaign, table.content)]);
+  /**
+   * The short link's code (PRD: short links), e.g. yt-demo for go.clemii.com/yt-demo.
+   * Set once and never changed or reused: a printed or posted short link keeps
+   * working, archived or not. Links made before short links have none until given one.
+   */
+  shortCode: text("short_code"),
+}, (table) => [
+  uniqueIndex("tracked_links_tags").on(table.path, table.source, table.medium, table.campaign, table.content),
+  uniqueIndex("tracked_links_short_code").on(table.shortCode),
+]);
 
 /**
  * Goals (PRD: the Goals tab): a quarter's objectives and their key results.
