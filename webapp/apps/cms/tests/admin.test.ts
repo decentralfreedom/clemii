@@ -190,7 +190,14 @@ describe.skipIf(!serverUrl)("CMS admin", () => {
     expect((await app.request("/v1/posts")).status).toBe(401);
     expect((await app.request("/health/live")).status).toBe(200);
     expect(await (await app.request("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
-    expect(await (await app.request("/..%2f..%2fpackage.json")).text()).toContain("<title>clemii CMS</title>");
+    // A file that is not there, such as a script of an earlier build, is a 404 and never the admin's page (CMS-026).
+    const gone = await app.request("/assets/app-0ld8uild.js");
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).not.toContain("<title>clemii CMS</title>");
+    // Nothing outside the admin's files is served.
+    const outside = await app.request("/..%2f..%2fpackage.json");
+    expect(outside.status).toBe(404);
+    expect(await outside.text()).not.toContain("\"name\"");
   });
 
   test("CMS-ADMIN-007 sign-in is configured completely or not at all", () => {
