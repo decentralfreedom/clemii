@@ -141,6 +141,7 @@ export const AuditEntryAction = {
   ownersigned_in: 'owner.signed_in',
   linkcreated: 'link.created',
   linkarchived: 'link.archived',
+  linkshortened: 'link.shortened',
   goalproposed: 'goal.proposed',
   goalcreated: 'goal.created',
   goalapproved: 'goal.approved',
@@ -706,6 +707,16 @@ export interface TrackedLink {
      * @nullable
      */
   url: string | null;
+  /**
+     * The short link's code; null for a link made before short links until it is given one
+     * @nullable
+     */
+  shortCode: string | null;
+  /**
+     * The short link to share, e.g. https://go.clemii.com/yt-demo; null without a code or without CMS_SHORT_LINK_URL
+     * @nullable
+     */
+  shortUrl: string | null;
   createdAt: string;
   createdBy: string;
   /** @nullable */
@@ -770,6 +781,21 @@ export interface NewTrackedLink {
      * @pattern ^[a-z0-9]+(?:-[a-z0-9]+)*$
      */
   content?: string;
+  /**
+     * The short link's code, e.g. yt-demo; left out, the CMS draws 6 random characters. Never changed or reused.
+     * @maxLength 48
+     * @pattern ^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$
+     */
+  shortCode?: string;
+}
+
+export interface NewShortCode {
+  /**
+     * The code to give the link; left out, the CMS draws 6 random characters
+     * @maxLength 48
+     * @pattern ^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$
+     */
+  shortCode?: string;
 }
 
 export type GoalCatalogMetricsItemName = typeof GoalCatalogMetricsItemName[keyof typeof GoalCatalogMetricsItemName];
@@ -4269,6 +4295,123 @@ export const useCreateLink = <TError = Error,
         TContext
       > => {
       return useMutation(getCreateLinkMutationOptions(options), queryClient);
+    }
+
+export type shortenLinkResponse200 = {
+  data: TrackedLink
+  status: 200
+}
+
+export type shortenLinkResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type shortenLinkResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type shortenLinkResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type shortenLinkResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type shortenLinkResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type shortenLinkResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type shortenLinkResponseSuccess = (shortenLinkResponse200) & {
+  headers: Headers;
+};
+export type shortenLinkResponseError = (shortenLinkResponse400 | shortenLinkResponse401 | shortenLinkResponse403 | shortenLinkResponse404 | shortenLinkResponse409 | shortenLinkResponse422) & {
+  headers: Headers;
+};
+
+export type shortenLinkResponse = (shortenLinkResponseSuccess | shortenLinkResponseError)
+
+export const getShortenLinkUrl = (id: string,) => {
+
+
+
+
+  return `/v1/links/${id}/short-code`
+}
+
+/**
+ * Gives a link made before short links its short code, once: codes never change, so a short link that is out there keeps its destination.
+ */
+export const shortenLink = async (id: string,
+    newShortCode?: NewShortCode, options?: Parameters<typeof cmsFetch>[1]): Promise<shortenLinkResponse> => {
+
+  return cmsFetch<shortenLinkResponse>(getShortenLinkUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(newShortCode)
+  }
+);}
+
+
+
+
+
+export const getShortenLinkMutationKey = () => ['shortenLink'] as const;
+
+export const getShortenLinkMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shortenLink>>, TError,ShortenLinkMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof shortenLink>>, TError,ShortenLinkMutationVariables, TContext> => {
+
+const mutationKey = getShortenLinkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof shortenLink>>, ShortenLinkMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  shortenLink(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ShortenLinkMutationResult = NonNullable<Awaited<ReturnType<typeof shortenLink>>>
+    export type ShortenLinkMutationBody = NewShortCode | undefined
+    export type ShortenLinkMutationError = Error
+    export type ShortenLinkMutationVariables = {id: string;data?: NewShortCode}
+
+    /** Gives a link made before short links its short code, once: codes never change, so a short link that is out there keeps its destination. */
+export const useShortenLink = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shortenLink>>, TError,ShortenLinkMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof shortenLink>>,
+        TError,
+        ShortenLinkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getShortenLinkMutationOptions(options), queryClient);
     }
 
 export type archiveLinkResponse200 = {

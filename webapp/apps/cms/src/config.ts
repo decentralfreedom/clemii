@@ -23,6 +23,8 @@ export type CmsConfig = {
   searchConsole?: SearchConsoleConfig;
   /** Page views and downloads per post from Umami (PRD R11, the funnel), read by the scheduler; absent, nothing is imported. */
   umami?: UmamiConfig;
+  /** The short links' origin (PRD: short links), e.g. https://go.clemii.com; absent, links have no short URL and no host redirects. */
+  shortLinkUrl?: string;
 };
 
 /** Read access to one Umami website, behind Cloudflare Access when a service token is given. */
@@ -78,7 +80,22 @@ export function loadConfig(env: Env = process.env): CmsConfig {
     admin: adminConfig(env),
     searchConsole: searchConsoleConfig(env),
     umami: umamiConfig(env),
+    shortLinkUrl: shortLinkUrl(env),
   };
+}
+
+/** CMS_SHORT_LINK_URL: its own host, on HTTPS, leading only to the website, so it needs CMS_SITE_URL. */
+function shortLinkUrl(env: Env) {
+  const value = env.CMS_SHORT_LINK_URL;
+  if (!value) return undefined;
+  if (!env.CMS_SITE_URL) throw new Error("CMS_SITE_URL is required when CMS_SHORT_LINK_URL is set: short links lead to the website");
+  const url = new URL(value);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") throw new Error("CMS_SHORT_LINK_URL must use HTTPS");
+  if (url.pathname !== "/" || url.search || url.hash) throw new Error("CMS_SHORT_LINK_URL is an origin only, e.g. https://go.clemii.com");
+  for (const other of ["CMS_SITE_URL", "CMS_PUBLIC_URL"]) {
+    if (env[other] && new URL(env[other]!).host === url.host) throw new Error(`CMS_SHORT_LINK_URL needs a host of its own, not ${other}'s`);
+  }
+  return url.origin;
 }
 
 /**

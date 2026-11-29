@@ -253,6 +253,7 @@
               "owner.signed_in",
               "link.created",
               "link.archived",
+              "link.shortened",
               "goal.proposed",
               "goal.created",
               "goal.approved",
@@ -1459,6 +1460,20 @@
             ],
             "description": "The whole link to share; null when the CMS does not know the website's address (CMS_SITE_URL)"
           },
+          "shortCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The short link's code; null for a link made before short links until it is given one"
+          },
+          "shortUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The short link to share, e.g. https://go.clemii.com/yt-demo; null without a code or without CMS_SHORT_LINK_URL"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -1494,6 +1509,8 @@
           "content",
           "query",
           "url",
+          "shortCode",
+          "shortUrl",
           "createdAt",
           "createdBy",
           "archivedAt",
@@ -1546,6 +1563,12 @@
             "type": "string",
             "maxLength": 60,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "shortCode": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$",
+            "description": "The short link's code, e.g. yt-demo; left out, the CMS draws 6 random characters. Never changed or reused."
           }
         },
         "required": [
@@ -1554,6 +1577,17 @@
           "sharedOn",
           "campaign"
         ]
+      },
+      "NewShortCode": {
+        "type": "object",
+        "properties": {
+          "shortCode": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$",
+            "description": "The code to give the link; left out, the CMS draws 6 random characters"
+          }
+        }
       },
       "GoalCatalog": {
         "type": "object",
@@ -4131,6 +4165,113 @@
           },
           "422": {
             "description": "Not a valid link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/links/{id}/short-code": {
+      "post": {
+        "operationId": "shortenLink",
+        "tags": [
+          "Links"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Gives a link made before short links its short code, once: codes never change, so a short link that is out there keeps its destination.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShortCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The link with its short code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The link has a code already, or the code is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a valid code",
             "content": {
               "application/json": {
                 "schema": {

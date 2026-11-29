@@ -20,6 +20,7 @@ import { siteSearchRoutes } from "./routes/site-search";
 import { blogRoutes } from "./routes/blog";
 import { trafficRoutes } from "./routes/traffic";
 import { linksRoutes } from "./routes/links";
+import { shortLinkHost } from "./routes/short-links";
 import { goalsRoutes } from "./routes/goals";
 import { siteRoutes } from "./routes/site";
 import { tokenRoutes } from "./routes/tokens";
@@ -34,6 +35,8 @@ export type AppOptions = {
   adminDir?: string;
   /** The website's address (CMS_SITE_URL), for whole tracked links. */
   siteUrl?: string;
+  /** The short links' own origin (CMS_SHORT_LINK_URL, e.g. https://go.clemii.com); needs siteUrl. */
+  shortLinkUrl?: string;
 };
 
 /** Paths the admin app never owns; everything else falls back to its index.html. */
@@ -41,6 +44,8 @@ const apiPaths = /^\/(v1|auth|health|openapi\.json|blog\/media|robots\.txt)(\/|$
 
 export function createApp(cms: Cms, options: AppOptions = {}) {
   const app = new OpenAPIHono({ defaultHook: validationHook });
+  // The short host first: on it nothing of the CMS but the redirect answers.
+  if (options.shortLinkUrl && options.siteUrl) app.use("*", shortLinkHost(cms.db, options.shortLinkUrl, options.siteUrl));
   app.use("*", secureHeaders({
     // The admin loads only its own scripts. Styles may be inline (Radix positions
     // popovers with style attributes; the preview frame inlines article.css).
@@ -91,7 +96,7 @@ export function createApp(cms: Cms, options: AppOptions = {}) {
   app.route("/", siteSearchRoutes(cms.db));
   app.route("/", blogRoutes(cms.db));
   app.route("/", trafficRoutes(cms.db));
-  app.route("/", linksRoutes(cms.db, options.siteUrl));
+  app.route("/", linksRoutes(cms.db, options.siteUrl, options.shortLinkUrl));
   app.route("/", goalsRoutes(cms.db));
   app.route("/", postRoutes(cms, options.siteUrl));
   app.route("/", siteRoutes(cms));

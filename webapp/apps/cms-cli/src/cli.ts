@@ -13,7 +13,7 @@ import { hostname } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  archiveLink, createDraft, createLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
+  archiveLink, createDraft, createLink, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
   restoreRevision, revokeCaller, schedulePost, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
   type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post,
 } from "./api/cms.generated";
@@ -50,11 +50,13 @@ Posts
 Tracked links (campaign tags for the links you share)
   links list [--days <n> | --since <YYYY-MM-DD>] [--archived]
                                      Each link with its page views and downloads
-  links create --to <post|path> --on <place> --campaign <name> [--who <name>] [--content <name>] [--name <text>]
+  links create --to <post|path> --on <place> --campaign <name> [--who <name>] [--content <name>] [--name <text>] [--short <code>]
                                      Prints the link to share. <place>: reddit, linkedin, x,
                                      hackernews, bluesky, youtube, newsletter, email, creator,
                                      partner, ad; creator, partner and ad need --who. Names are
                                      lowercase words joined by hyphens, e.g. launch-2026-12
+  links shorten <id> [--short <code>]
+                                     Gives a link made before short links its short link, once
   links archive <id>                 Keeps its numbers, stops listing it
 
 Goals (objectives and key results, measured from the CMS's numbers)
@@ -339,9 +341,9 @@ async function linksCommand(action: string | undefined, args: string[], values: 
       if (!Number.isInteger(days) || days < 1 || days > 3650) throw usageError("--days is a whole number from 1 to 3650.");
       const answer = ok(await listLinks({ days, since: values.since as string | undefined, archived: values.archived ? "true" : "false" }));
       if (!answer.links.length) return { json: answer, text: "No tracked links yet: make one with hush-cms links create." };
-      const rows = answer.links.map((link) => [link.name, link.path, `${link.source}/${link.medium}/${link.campaign}${link.content ? `/${link.content}` : ""}`, String(link.pageviews), String(link.downloads), link.id]);
+      const rows = answer.links.map((link) => [link.name, link.shortUrl ?? "-", link.path, `${link.source}/${link.medium}/${link.campaign}${link.content ? `/${link.content}` : ""}`, String(link.pageviews), String(link.downloads), link.id]);
       const window = answer.to ? `Page views and downloads ${answer.from} to ${answer.to}:` : "No page views imported yet.";
-      return { json: answer, text: `${window}\n\n${table([["NAME", "PAGE", "SOURCE/MEDIUM/CAMPAIGN", "PAGE VIEWS", "DOWNLOADS", "ID"], ...rows])}` };
+      return { json: answer, text: `${window}\n\n${table([["NAME", "SHORT LINK", "PAGE", "SOURCE/MEDIUM/CAMPAIGN", "PAGE VIEWS", "DOWNLOADS", "ID"], ...rows])}` };
     }
     case "create": {
       const to = values.to as string | undefined;
@@ -357,8 +359,15 @@ async function linksCommand(action: string | undefined, args: string[], values: 
         name: (values.name as string | undefined) ?? `${place} ${campaign}`,
         path: destination, sharedOn: place as NewTrackedLinkSharedOn, campaign,
         ...(values.who ? { who: values.who as string } : {}), ...(values.content ? { content: values.content as string } : {}),
+        ...(values.short ? { shortCode: values.short as string } : {}),
       }));
-      return { json: link, text: link.url ?? `${link.path}${link.query}` };
+      // The short link reads clean where it is shared; the long one is what it leads to.
+      return { json: link, text: link.shortUrl ?? link.url ?? `${link.path}${link.query}` };
+    }
+    case "shorten": {
+      if (!args[0]) throw usageError("links shorten needs the link's id (hush-cms links list).");
+      const link = ok(await shortenLink(args[0], values.short ? { shortCode: values.short as string } : {}));
+      return { json: link, text: link.shortUrl ?? `Short code ${link.shortCode}; the CMS has no CMS_SHORT_LINK_URL to make it a link.` };
     }
     case "archive": {
       if (!args[0]) throw usageError("links archive needs the link's id (hush-cms links list).");
@@ -445,7 +454,7 @@ export async function run(argv: string[]): Promise<number> {
             json: { type: "boolean" }, url: { type: "string" }, help: { type: "boolean", short: "h" },
             lang: { type: "string" }, status: { type: "string" }, at: { type: "string" }, out: { type: "string" }, days: { type: "string" }, since: { type: "string" }, queries: { type: "boolean" },
             quarter: { type: "string" },
-            to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" },
+            to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" }, short: { type: "string" },
             "with-token": { type: "boolean" }, "no-browser": { type: "boolean" },
           },
         });

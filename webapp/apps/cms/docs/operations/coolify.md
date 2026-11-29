@@ -224,6 +224,39 @@ a session.
 Protect the allowed GitHub accounts with a passkey or two-factor
 authentication: the admin inherits their sign-in.
 
+## Short links at go.clemii.com
+
+The same app answers `go.clemii.com/<code>` with a 302 to the tracked link's
+tagged address on the website (PRD: short links). On that host nothing else of
+the CMS runs: no admin, no API, no health check. New links need no deploy; the
+CLI makes them (`hush-cms links create … --short <code>`).
+
+1. **Cloudflare DNS**: `go.clemii.com`, A, the app server's address, proxied.
+2. **Coolify, hush-cms-api > General**: add `https://go.clemii.com` to the
+   domains, after `https://cms.clemii.com`, separated by a comma.
+3. **Environment variables**, runtime only: `CMS_SHORT_LINK_URL=https://go.clemii.com`.
+   It needs `CMS_SITE_URL` (the website the links lead to) and refuses to share
+   a host with it or with `CMS_PUBLIC_URL`.
+4. **Cloudflare rate limiting rule** "Short links": when
+   `http.host eq "go.clemii.com"`, counting by IP, 30 requests in 10 seconds,
+   block for 10 seconds. A person follows one link; this only stops code
+   guessing.
+   Steps 1 and 4 with the `cf` CLI (`cf auth whoami` first; `<zone>` from
+   `cf zones list`; set up on 29 Nov 2026):
+
+   ```sh
+   cf dns records create -z <zone> --body '{"type":"A","name":"go.clemii.com","content":"<app server address>","proxied":true,"ttl":1}'
+   cf rulesets account-rulesets phases update http_ratelimit -z <zone> --body '{"rules":[{"description":"Short links: stop code guessing on go.clemii.com","expression":"(http.host eq \"go.clemii.com\")","action":"block","ratelimit":{"characteristics":["ip.src","cf.colo.id"],"period":10,"requests_per_period":30,"mitigation_timeout":10},"enabled":true}]}'
+   ```
+
+   The second replaces the zone's whole rate limiting ruleset: read it first with
+   `cf rulesets account-rulesets phases get http_ratelimit -z <zone>` and keep
+   its other rules in the body.
+5. Redeploy, then check:
+   `curl -sI https://go.clemii.com/<code>` answers `302` with `location:` the
+   link's tagged address and `cache-control: no-store`;
+   `curl -sI https://go.clemii.com/v1/links` answers `404`.
+
 ## After the first deploy
 
 1. Connect the CLI on the owner's Mac with `hush-cms auth login` and approve
