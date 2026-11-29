@@ -62,7 +62,7 @@ const serializer = (siteUrl?: string) => (post: Post) => postSchema.parse({
   rendition: post.rendition && { ...post.rendition, renderedAt: post.rendition.renderedAt.toISOString() },
   // The website renders covers for the articles it shows, so a draft or scheduled post has none yet.
   cover: siteUrl && post.status === "published" && post.rendition
-    ? new URL(coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
+    ? new URL(post.rendition.card ?? coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
     : null,
   approval: post.approval && { ...post.approval, approvedAt: post.approval.approvedAt.toISOString() },
   proposal: post.proposal && { ...post.proposal, proposedAt: post.proposal.proposedAt.toISOString() },
@@ -172,6 +172,8 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   const renditionSchema = z.object({
     heading: z.string(), html: z.string(), toc: z.array(z.object({ id: z.string(), text: z.string() })), readingMinutes: z.number().int(),
+    titleImage: z.object({ src: z.string(), srcset: z.string(), sizes: z.string(), width: z.number().int(), height: z.number().int(), alt: z.string() })
+      .nullable().describe("The title image above the article, as the website shows it; null without one"),
   });
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/preview", operationId: "previewPost", tags: ["Posts"], security,

@@ -47,12 +47,12 @@ type Fields = Omit<PostDraft, "markdown">;
 
 const emptyFields: Fields = {
   lang: "en", slug: "", title: "", description: "", keyword: "", secondaryKeywords: [],
-  type: "how-to", cluster: "local-dictation", author: "clemens-kressmann", imageAlt: "",
+  type: "how-to", cluster: "local-dictation", author: "clemens-kressmann", imageAlt: "", image: "",
 };
 
 const fieldsOf = (post: Post): Fields => ({
   lang: post.lang, slug: post.slug, title: post.title, description: post.description, keyword: post.keyword,
-  secondaryKeywords: post.secondaryKeywords, type: post.type, cluster: post.cluster, author: post.author, imageAlt: post.imageAlt,
+  secondaryKeywords: post.secondaryKeywords, type: post.type, cluster: post.cluster, author: post.author, imageAlt: post.imageAlt, image: post.image,
 });
 
 /** The CMS's message and the contract's problems, for a toast and the problems list. */

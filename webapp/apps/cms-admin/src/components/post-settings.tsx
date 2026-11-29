@@ -18,6 +18,7 @@ import {
 } from "react";
 import type { CreateDraftBody, Post } from "@/api/cms.generated";
 import { PostMedia } from "@/components/post-media";
+import { PostTitleImage } from "@/components/post-title-image";
 import { PostDelete } from "@/components/post-delete";
 import { PostRevisions } from "@/components/post-revisions";
 import { PostSearch } from "@/components/post-search";
@@ -313,6 +314,17 @@ export function PostSettingsSidebar({ fields, onChange, post, heading, markdownM
         </SettingsSection>
       ),
     },
+    ...(post ? [{
+      key: "title-image",
+      node: (
+        <SettingsSection>
+          <PostTitleImage postId={post.id} slug={fields.slug} image={fields.image} onChange={(image) => onChange({ image })} />
+          <Label htmlFor={`${id}-image-alt`} className="mt-2">Image alt text</Label>
+          <Textarea id={`${id}-image-alt`} aria-describedby={`${id}-image-alt-count`} rows={2} value={fields.imageAlt} onChange={(event) => onChange({ imageAlt: event.target.value })} />
+          <Countdown id={`${id}-image-alt-count`} value={fields.imageAlt} min={10} max={160} />
+        </SettingsSection>
+      ),
+    }] : []),
     ...(post && published ? [{
       key: "search",
       node: (
@@ -419,11 +431,6 @@ export function PostSettingsSidebar({ fields, onChange, post, heading, markdownM
               }}
             />
             <Hint id={`${id}-secondary-hint`}>Comma-separated, up to 8.</Hint>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-image-alt`}>Cover alt text</Label>
-            <Textarea id={`${id}-image-alt`} aria-describedby={`${id}-image-alt-count`} rows={2} value={fields.imageAlt} onChange={(event) => onChange({ imageAlt: event.target.value })} />
-            <Countdown id={`${id}-image-alt-count`} value={fields.imageAlt} min={10} max={160} />
           </div>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Search Engine Result Preview</p>

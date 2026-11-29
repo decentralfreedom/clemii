@@ -27,6 +27,8 @@ export const posts = pgTable("posts", {
   cluster: text("cluster").notNull(),
   author: text("author").notNull(),
   imageAlt: text("image_alt").notNull(),
+  /** The title image, media/<slug>/<name> of one of the post's own images; empty for none. */
+  image: text("image").notNull().default(""),
   markdown: text("markdown").notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -66,6 +68,8 @@ export const postRenditions = pgTable("post_renditions", {
   html: text("html").notNull(),
   toc: jsonb("toc").$type<TocEntry[]>().notNull(),
   readingMinutes: integer("reading_minutes").notNull(),
+  /** The website's card image for the post (its title image's or its drawn cover's); renditions before title images lack it. */
+  card: text("card"),
   renderedAt: timestamp("rendered_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

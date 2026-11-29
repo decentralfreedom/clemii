@@ -1126,6 +1126,7 @@ export interface Post {
      */
   secondaryKeywords: string[];
   imageAlt: string;
+  image: string;
   markdown: string;
   id: string;
   status: PostStatus;
@@ -1163,6 +1164,19 @@ export type PreviewRenditionTocItem = {
 };
 
 /**
+ * The title image above the article, as the website shows it; null without one
+ * @nullable
+ */
+export type PreviewRenditionTitleImage = {
+  src: string;
+  srcset: string;
+  sizes: string;
+  width: number;
+  height: number;
+  alt: string;
+} | null;
+
+/**
  * @nullable
  */
 export type PreviewRendition = {
@@ -1170,6 +1184,11 @@ export type PreviewRendition = {
   html: string;
   toc: PreviewRenditionTocItem[];
   readingMinutes: number;
+  /**
+     * The title image above the article, as the website shows it; null without one
+     * @nullable
+     */
+  titleImage: PreviewRenditionTitleImage;
 } | null;
 
 export interface Preview {
@@ -1243,6 +1262,7 @@ export type RevisionSnapshot = {
      */
   secondaryKeywords: string[];
   imageAlt: string;
+  image: string;
   markdown: string;
 };
 
@@ -1324,6 +1344,7 @@ export type ProposalFields = {
      */
   secondaryKeywords: string[];
   imageAlt: string;
+  image: string;
   markdown: string;
 };
 
@@ -1680,6 +1701,7 @@ export type CreateDraftBody = {
      */
   secondaryKeywords?: string[];
   imageAlt?: string;
+  image?: string;
   markdown?: string;
 };
 
@@ -1751,6 +1773,7 @@ export type UpdatePostBody = {
      */
   secondaryKeywords?: string[];
   imageAlt?: string;
+  image?: string;
   markdown?: string;
 };
 
@@ -1819,6 +1842,7 @@ export type PreviewPostBody = {
      */
   secondaryKeywords?: string[];
   imageAlt?: string;
+  image?: string;
   markdown?: string;
 };
 
@@ -1889,6 +1913,7 @@ export type ProposeUpdateBodyFields = {
      */
   secondaryKeywords?: string[];
   imageAlt?: string;
+  image?: string;
   markdown?: string;
 };
 

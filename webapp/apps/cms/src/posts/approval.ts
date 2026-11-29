@@ -8,12 +8,13 @@
 import { createHash } from "node:crypto";
 import { isAgent, type Actor } from "../auth/tokens";
 import { PostError } from "./errors";
-import type { PostFields } from "./fields";
+import { frontMatterOf, type PostFields } from "./fields";
 import type { Post } from "./service";
 
 export function contentHash(fields: PostFields, images: ReadonlyArray<{ name: string; sha256: string }>) {
   const media = [...images].sort((a, b) => a.name.localeCompare(b.name)).map(({ name, sha256 }) => [name, sha256]);
-  return createHash("sha256").update(JSON.stringify({ fields, media })).digest("hex");
+  // Without a title image the fields hash as before it existed, so approvals and proposals made then still hold.
+  return createHash("sha256").update(JSON.stringify({ fields: frontMatterOf(fields), media })).digest("hex");
 }
 
 export type Approval = { approvedBy: string; approvedAt: Date; current: boolean };

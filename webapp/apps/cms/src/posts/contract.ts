@@ -10,7 +10,7 @@ import { blogPath, editorialPolicyPath, linkableSitePaths, type BlogLanguage } f
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadMedia, type Cms } from "../media/service";
 import { posts } from "../db/schema";
-import type { PostFields } from "./fields";
+import { frontMatterOf, type PostFields } from "./fields";
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -21,7 +21,7 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
   : Promise<{ post?: BlogPost; problems: string[] }> {
   const { markdown, ...metadata } = fields;
   const front = frontMatterSchema.safeParse({
-    ...metadata, schema: ["BlogPosting"], draft: false,
+    ...frontMatterOf(metadata), schema: ["BlogPosting"], draft: false,
     published: isoDate(publishedAt), updated: isoDate(updatedAt < publishedAt ? publishedAt : updatedAt),
   });
   if (!front.success) {

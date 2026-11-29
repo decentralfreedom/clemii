@@ -2150,6 +2150,9 @@
           "imageAlt": {
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "markdown": {
             "type": "string"
           },
@@ -2309,6 +2312,7 @@
           "keyword",
           "secondaryKeywords",
           "imageAlt",
+          "image",
           "markdown",
           "id",
           "status",
@@ -2364,13 +2368,49 @@
               },
               "readingMinutes": {
                 "type": "integer"
+              },
+              "titleImage": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "src": {
+                    "type": "string"
+                  },
+                  "srcset": {
+                    "type": "string"
+                  },
+                  "sizes": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "alt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "src",
+                  "srcset",
+                  "sizes",
+                  "width",
+                  "height",
+                  "alt"
+                ],
+                "description": "The title image above the article, as the website shows it; null without one"
               }
             },
             "required": [
               "heading",
               "html",
               "toc",
-              "readingMinutes"
+              "readingMinutes",
+              "titleImage"
             ]
           }
         },
@@ -2461,6 +2501,9 @@
               "imageAlt": {
                 "type": "string"
               },
+              "image": {
+                "type": "string"
+              },
               "markdown": {
                 "type": "string"
               }
@@ -2476,6 +2519,7 @@
               "keyword",
               "secondaryKeywords",
               "imageAlt",
+              "image",
               "markdown"
             ],
             "additionalProperties": false
@@ -2609,6 +2653,9 @@
               "imageAlt": {
                 "type": "string"
               },
+              "image": {
+                "type": "string"
+              },
               "markdown": {
                 "type": "string"
               }
@@ -2624,6 +2671,7 @@
               "keyword",
               "secondaryKeywords",
               "imageAlt",
+              "image",
               "markdown"
             ],
             "additionalProperties": false
@@ -5164,6 +5212,9 @@
                   "imageAlt": {
                     "type": "string"
                   },
+                  "image": {
+                    "type": "string"
+                  },
                   "markdown": {
                     "type": "string"
                   }
@@ -5381,6 +5432,9 @@
                     "maxItems": 8
                   },
                   "imageAlt": {
+                    "type": "string"
+                  },
+                  "image": {
                     "type": "string"
                   },
                   "markdown": {
@@ -5970,6 +6024,9 @@
                   "imageAlt": {
                     "type": "string"
                   },
+                  "image": {
+                    "type": "string"
+                  },
                   "markdown": {
                     "type": "string"
                   }
@@ -6428,6 +6485,9 @@
                         "maxItems": 8
                       },
                       "imageAlt": {
+                        "type": "string"
+                      },
+                      "image": {
                         "type": "string"
                       },
                       "markdown": {

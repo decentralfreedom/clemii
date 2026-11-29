@@ -23,6 +23,8 @@ export const frontMatterFields = z.object({
   published: z.iso.date(),
   updated: z.iso.date(),
   imageAlt: z.string().min(10).max(160),
+  /** The title image: one of the article's own images (media/<slug>/<name>), 1200x630 or larger in that shape. Without it the website draws a cover from the title. */
+  image: z.string().optional(),
   schema: z.tuple([z.literal("BlogPosting")]),
   draft: z.boolean(),
 }).strict();
@@ -64,7 +66,7 @@ export function parseArticle(source: string): { article?: ParsedArticle; problem
  * parseArticle(formatArticle(article)) returns the same article.
  */
 export function formatArticle({ front, body }: ParsedArticle): string {
-  const fields = Object.keys(frontMatterFields.shape) as Array<keyof FrontMatter>;
+  const fields = (Object.keys(frontMatterFields.shape) as Array<keyof FrontMatter>).filter((field) => front[field] !== undefined);
   const lines = fields.map((field) => `${field}: ${JSON.stringify(front[field])}`);
   return `---\n${lines.join("\n")}\n---\n${body}`;
 }

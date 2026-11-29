@@ -180,7 +180,8 @@ async function push(file: string | undefined, note?: string) {
   if (!await source.exists()) throw new Failure(`${file} does not exist.`);
   const { content, problems: fileProblems } = readDraftContent(await source.text());
   if (!content) throw new Failure(`${file} is not an article file.`, fileProblems);
-  const fields = content as CreateDraftBody;
+  // The file is the article: without an image field it has no title image.
+  const fields = { image: "", ...content } as CreateDraftBody;
   const lang = fields.lang ?? "en";
   const existing = typeof fields.slug === "string"
     ? ok(await listPosts({ lang: lang as ListPostsLang })).posts.find((post) => post.slug === fields.slug)
@@ -202,7 +203,7 @@ async function pull(post: Post, outDir: string) {
     title: post.title, description: post.description, slug: post.slug, lang: post.lang, keyword: post.keyword,
     secondaryKeywords: post.secondaryKeywords, type: post.type, cluster: post.cluster, author: post.author,
     published, updated: [published, day(post.updatedAt)].sort().at(-1)!,
-    imageAlt: post.imageAlt, schema: ["BlogPosting"], draft: post.status !== "published",
+    imageAlt: post.imageAlt, ...(post.image ? { image: post.image } : {}), schema: ["BlogPosting"], draft: post.status !== "published",
   };
   const file = join(outDir, post.lang, `${post.slug}.md`);
   await Bun.write(file, formatArticle({ front, body: post.markdown }));
@@ -233,7 +234,7 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["id", post.id], ["status", post.status], ["address", address(post)], ["goes live", when(post.publishedAt) || "-"],
         ["title", post.title], ["description", post.description], ["keyword", post.keyword],
         ["secondary keywords", post.secondaryKeywords.join(", ") || "-"], ["type", post.type], ["cluster", post.cluster],
-        ["author", post.author], ["image alt", post.imageAlt], ["updated", when(post.updatedAt)],
+        ["author", post.author], ["title image", post.image || "-"], ["image alt", post.imageAlt], ["updated", when(post.updatedAt)],
         ["approval", !post.approval ? "not approved by the owner"
           : `${post.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${post.approval.approvedBy}, ${when(post.approval.approvedAt)}`],
         ["proposed update", !post.proposal ? "none"

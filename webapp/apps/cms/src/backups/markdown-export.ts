@@ -12,6 +12,7 @@
 import { formatArticle, type FrontMatter } from "@clemii/article/file";
 import type { Database } from "../db/client";
 import { listMedia } from "../media/service";
+import { frontMatterOf } from "../posts/fields";
 import { editableFields, listPosts, type Post } from "../posts/service";
 import type { ObjectStore } from "../storage/object-store";
 import { backupKey, pruneBackups, type BackupSeries } from "./backups";
@@ -29,7 +30,7 @@ export function archiveFile(post: Post) {
   const { markdown, ...fields } = editableFields(post);
   const published = isoDay(post.publishedAt ?? post.createdAt);
   const front: FrontMatter = {
-    ...fields, published, updated: [published, isoDay(post.updatedAt)].sort().at(-1)!,
+    ...frontMatterOf(fields), published, updated: [published, isoDay(post.updatedAt)].sort().at(-1)!,
     schema: ["BlogPosting"], draft: post.status !== "published",
   };
   return formatArticle({ front, body: markdown });

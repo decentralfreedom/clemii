@@ -156,7 +156,7 @@ test("BLOG-008 keeps the way back and sharing in a quiet margin, with no content
   }
 });
 
-test("BLOG-009 serves the article artwork as the social preview and on cards, never as an article hero", async ({ page, request }) => {
+test("BLOG-009 serves the article artwork as the social preview and on cards; only a title image shows above the text", async ({ page, request }) => {
   await page.goto(article);
   const image = await page.locator('meta[property="og:image"]').getAttribute("content");
   expect(image).toMatch(/^https:\/\/clemii\.com\/blog\/covers\/fixture-dictation-without-cloud-[a-f0-9]{10}-social\.png$/);
@@ -177,10 +177,31 @@ test("BLOG-009 serves the article artwork as the social preview and on cards, ne
   expect(response.headers()["content-type"]).toContain("image/png");
   const png = await response.body();
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
-  // On the article itself the artwork appears only on cards for other articles, never above the text.
+  // A drawn cover only repeats the title: it never appears above the text.
   await expect(page.locator('.blog-article img[src*="/blog/covers/"]')).toHaveCount(0);
+  await expect(page.locator(".article-title-image")).toHaveCount(0);
   await page.goto("/blog");
   await expect(page.locator('.blog-card img[src*="/blog/covers/"][src$="-card.webp"]')).toHaveCount(2);
+
+  // An article with a title image shows it above the text, as its first and most urgent picture,
+  // and the same picture is its link preview and card.
+  await page.goto("/blog/fixture-dictation-commands");
+  const title = page.locator(".article-title-image img");
+  await expect(title).toHaveAttribute("alt", "A fixture illustration of dictation commands.");
+  await expect(title).toHaveAttribute("fetchpriority", "high");
+  await expect(title).not.toHaveAttribute("loading", /.+/);
+  await expect(title).toHaveAttribute("width", "1200");
+  await expect(title).toHaveAttribute("height", "630");
+  await expect(title).toHaveAttribute("srcset", /fixture-dictation-commands-title-image-[a-f0-9]{10}-680\.webp 680w, .+-1200\.webp 1200w$/);
+  await expect.poll(() => title.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const box = (await title.boundingBox())!;
+  expect(box.y).toBeLessThan(page.viewportSize()!.height * 1.2);
+  const social = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const socialPng = await (await request.get(new URL(social!).pathname)).body();
+  expect([socialPng.readUInt32BE(16), socialPng.readUInt32BE(20)]).toEqual([1200, 630]);
+  const titled = JSON.parse((await page.locator('script[type="application/ld+json"]').allInnerTexts())[0]!);
+  expect(titled.image).toEqual([social]);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow, max-image-preview:large");
 });
 
 test("BLOG-010 opens an article image at full size over the article, and closes it again", async ({ page }) => {
