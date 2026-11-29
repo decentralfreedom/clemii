@@ -942,3 +942,25 @@ test("the admin never scrolls sideways, also on a phone", async ({ signedIn, dra
     expect(await signedIn.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
+
+test("CMS-026 an admin open across a deploy loads the new version instead of failing", async ({ signedIn, draft, browserName }) => {
+  const post = await draft();
+  // A file of an earlier build is gone after a deploy: the CMS answers 404, never the app's page.
+  const stale = await signedIn.request.get("/assets/index-0ld8uild.js");
+  expect(stale.status()).toBe(404);
+  expect(stale.headers()["content-type"] ?? "").not.toContain("text/html");
+
+  // WebKit keeps the simulated 404 in memory under the same name across the
+  // reload; a real deploy names its scripts anew, so this half runs in Chromium.
+  test.skip(browserName === "webkit", "the simulated deploy reuses file names");
+  await signedIn.goto("/");
+  await expect(signedIn.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
+  // The deploy: the scripts this page knows are gone until it loads the new build.
+  let deployed = true;
+  signedIn.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === signedIn.mainFrame()) deployed = false; });
+  await signedIn.route("**/assets/*.js", (route) => (deployed ? route.fulfill({ status: 404, headers: { "cache-control": "no-store" }, body: "Not found." }) : route.continue()));
+  await signedIn.locator(`a[href="/posts/${post.id}"][aria-label^="Edit"]`).click();
+  await expect(signedIn).toHaveURL(new RegExp(`/posts/${post.id}$`));
+  await expect(signedIn.getByRole("textbox", { name: "Post title" })).toBeVisible({ timeout: 15_000 });
+  await expect(signedIn.getByText("Something went wrong!")).toHaveCount(0);
+});

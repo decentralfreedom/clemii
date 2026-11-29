@@ -110,9 +110,15 @@ export function createApp(cms: Cms, options: AppOptions = {}) {
       root,
       onFound: (path, found) => { found.header("cache-control", path.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache"); },
     })(context, next) : next());
-    // Any other admin address is a client-side route: answer with the app.
+    // Any other admin address is a client-side route: answer with the app. A
+    // missing file (a script of an earlier build, after a deploy) is a 404, so
+    // the open admin sees it fail and reloads, instead of running HTML as a script.
     app.get("*", async (context, next) => {
       if (!adminPath(context.req.path)) return next();
+      if (/^\/assets\/|\.[a-z0-9]+$/i.test(context.req.path)) {
+        context.header("cache-control", "no-store");
+        return context.text("Not found.", 404);
+      }
       context.header("cache-control", "no-cache");
       return context.html(await Bun.file(`${root}/index.html`).text());
     });

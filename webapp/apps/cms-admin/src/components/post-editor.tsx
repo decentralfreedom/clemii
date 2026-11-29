@@ -239,13 +239,23 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
         setProblems(refused);
         setSaveError(message);
         setSaveState("error");
-        if (kind === "manual") toast.error(message);
+        if (kind === "manual") toast.error(message, refused.length ? { description: refused.join(" ") } : undefined);
         return undefined;
       }
     })();
     saving.current = run;
     try { return await run; } finally { saving.current = null; }
   }, [articleMarkdown, adopt, onCreated, refresh]);
+
+  /** Opens the post afresh as the CMS now has it (a restored revision, an applied update): nothing of the old text is left to save. */
+  const reopen = useCallback(async (stored: Post) => {
+    queryClient.setQueryData(getGetPostQueryKey(stored.id), { data: stored, status: 200, headers: new Headers() });
+    await refresh(stored.id);
+    clearTimeout(timer.current);
+    changes.current.savedContent = changes.current.content;
+    changes.current.savedFields = changes.current.fields;
+    onReopen?.();
+  }, [queryClient, refresh, onReopen]);
 
   /** A draft saves three seconds after its author stops, and once a minute while they keep writing. */
   const autosave = useCallback(() => {
@@ -623,8 +633,8 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
                         {live && post && (
                           <PostProposal
                             post={post} unsaved={dirty}
-                            // The editor holds the text it opened with: start again from the updated post.
-                            onApplied={() => { toast.success("Updated. Readers see it with the next site build."); setTimeout(() => window.location.reload(), 900); }}
+                            // The editor holds the text it opened with: open the updated post afresh.
+                            onApplied={async (updated) => { await reopen(updated); toast.success("Updated. Readers see it with the next site build."); }}
                           />
                         )}
                         <textarea
@@ -686,15 +696,8 @@ export function PostEditor({ post, onCreated, onReopen }: { post?: Post; onCreat
               frameRef={settingsFrameRef} opensInPlace={settingsMemory.restored}
               fields={fields} onChange={changedFields} post={post} heading={heading} markdownMode={!opened.article}
               onDelete={deleteDraft}
-              onRestored={async (restored) => {
-                queryClient.setQueryData(getGetPostQueryKey(restored.id), { data: restored, status: 200, headers: new Headers() });
-                await refresh(restored.id);
-                // Nothing of the old text is left to save: the restored post is opened afresh, as blocks or as Markdown.
-                clearTimeout(timer.current);
-                changes.current.savedContent = changes.current.content;
-                changes.current.savedFields = changes.current.fields;
-                onReopen?.();
-              }}
+              // Nothing of the old text is left to save: the restored post is opened afresh, as blocks or as Markdown.
+              onRestored={reopen}
             />
           )}
         </div>

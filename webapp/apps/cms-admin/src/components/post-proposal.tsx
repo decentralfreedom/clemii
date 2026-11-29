@@ -26,7 +26,8 @@ const labels: Array<[keyof Proposal["fields"], string]> = [
   ["imageAlt", "Image alt text"], ["type", "Type"], ["cluster", "Cluster"], ["author", "Author"],
 ];
 const shown = (value: unknown) => (Array.isArray(value) ? value.join(", ") : String(value ?? ""));
-const message = (failure: unknown) => (failure instanceof CmsError ? failure.message : "Something went wrong.");
+/** The CMS's reason, with what it refused, so a failure can be acted on. */
+const message = (failure: unknown) => (failure instanceof CmsError ? [failure.message, ...failure.problems].join(" ") : "Something went wrong.");
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function PostProposal({ post, unsaved, onApplied }: {
