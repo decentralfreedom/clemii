@@ -241,6 +241,17 @@ CLI makes them (`hush-cms links create … --short <code>`).
    `http.host eq "go.clemii.com"`, counting by IP, 30 requests in 10 seconds,
    block for 10 seconds. A person follows one link; this only stops code
    guessing.
+   Steps 1 and 4 with the `cf` CLI (`cf auth whoami` first; `<zone>` from
+   `cf zones list`; set up on 29 Nov 2026):
+
+   ```sh
+   cf dns records create -z <zone> --body '{"type":"A","name":"go.clemii.com","content":"<app server address>","proxied":true,"ttl":1}'
+   cf rulesets account-rulesets phases update http_ratelimit -z <zone> --body '{"rules":[{"description":"Short links: stop code guessing on go.clemii.com","expression":"(http.host eq \"go.clemii.com\")","action":"block","ratelimit":{"characteristics":["ip.src","cf.colo.id"],"period":10,"requests_per_period":30,"mitigation_timeout":10},"enabled":true}]}'
+   ```
+
+   The second replaces the zone's whole rate limiting ruleset: read it first with
+   `cf rulesets account-rulesets phases get http_ratelimit -z <zone>` and keep
+   its other rules in the body.
 5. Redeploy, then check:
    `curl -sI https://go.clemii.com/<code>` answers `302` with `location:` the
    link's tagged address and `cache-control: no-store`;
