@@ -232,11 +232,17 @@ the CMS runs: no admin, no API, no health check. New links need no deploy; the
 CLI makes them (`hush-cms links create … --short <code>`).
 
 1. **Cloudflare DNS**: `go.clemii.com`, A, the app server's address, proxied.
-2. **Coolify, hush-cms-api > General**: add `https://go.clemii.com` to the
-   domains, after `https://cms.clemii.com`, separated by a comma.
-3. **Environment variables**, runtime only: `CMS_SHORT_LINK_URL=https://go.clemii.com`.
-   It needs `CMS_SITE_URL` (the website the links lead to) and refuses to share
-   a host with it or with `CMS_PUBLIC_URL`.
+2. **Coolify, hush-cms-api > Domains > Add Domain**: `https`, `go.clemii.com`,
+   port `3100`. Coolify adds `www.go.clemii.com` beside it, as it did for
+   `cms.clemii.com`; it has no DNS record and does no harm. If Coolify warns
+   that `cms.behu.sh` is in use by `hush-cms`, that is the old Compose resource
+   (see "Move from one Compose resource"), not the new domain.
+3. **Environment variables**, as every `CMS_*` value: the shared variable
+   `CMS_SHORT_LINK_URL=https://go.clemii.com` in **Shared Variables >
+   Environments > hush/production**, and on hush-cms-api the reference
+   `CMS_SHORT_LINK_URL={{environment.CMS_SHORT_LINK_URL}}`, runtime only (not
+   build time). It needs `CMS_SITE_URL` (the website the links lead to) and
+   refuses to share a host with it or with `CMS_PUBLIC_URL`.
 4. **Cloudflare rate limiting rule** "Short links": when
    `http.host eq "go.clemii.com"`, counting by IP, 30 requests in 10 seconds,
    block for 10 seconds. A person follows one link; this only stops code
@@ -255,7 +261,10 @@ CLI makes them (`hush-cms links create … --short <code>`).
 5. Redeploy, then check:
    `curl -sI https://go.clemii.com/<code>` answers `302` with `location:` the
    link's tagged address and `cache-control: no-store`;
-   `curl -sI https://go.clemii.com/v1/links` answers `404`.
+   `curl -sI https://go.clemii.com/v1/links` answers `404`. A Mac that asked
+   for the name before the record existed may keep the miss cached for a
+   while; `dig +short go.clemii.com @1.1.1.1` and `curl --resolve` test past it.
+   Live since 29 Nov 2026 (`go.clemii.com/demo`, `go.clemii.com/youtube`).
 
 ## After the first deploy
 
