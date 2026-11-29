@@ -7,7 +7,7 @@
 // The editor (_editor) has no shell, as in Ghost.
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { AppWindow, ChartNoAxesColumn, Check, ChevronRight, ChevronsUpDown, Ellipsis, ExternalLink, LogOut, Monitor, Moon, Palette, PenLine, Plus, Settings, Sun } from "lucide-react";
+import { AppWindow, ChartNoAxesColumn, Check, ChevronRight, ChevronsUpDown, Ellipsis, ExternalLink, Inbox, LogOut, Monitor, Moon, Palette, PenLine, Plus, Settings, Sun } from "lucide-react";
 import { useMemo, useState, type CSSProperties } from "react";
 import { requireSession } from "@/api/require-session";
 import { sessionQuery, signOut } from "@/api/session";
@@ -19,7 +19,7 @@ import {
   DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton,
   SidebarMenuItem, SidebarProvider, SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useSidebar } from "@/components/ui/sidebar-context";
@@ -28,6 +28,7 @@ import { GlobalSearchProvider, SearchButton } from "@/search/global-search";
 import { SettingsProvider } from "@/settings/settings-context";
 import { SettingsNav } from "@/settings/settings-nav";
 import { SidebarBodySwap } from "@/components/sidebar-body-swap";
+import { useProposals } from "@/review/use-proposals";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: requireSession,
@@ -65,6 +66,25 @@ function AnalyticsNavItem() {
       <SidebarMenuButton asChild isActive={active}>
         <Link to="/analytics" search={{}} onClick={close}><ChartNoAxesColumn /><span>Analytics</span></Link>
       </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+/** Review: the updates agents propose to live posts, counted while any wait for the owner. */
+function ReviewNavItem() {
+  const close = useCloseMobileSidebar();
+  const active = useRouterState({ select: (state) => state.location.pathname.startsWith("/review") });
+  const { waiting } = useProposals();
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active}>
+        <Link to="/review" onClick={close} aria-label={waiting.length > 0 ? `Review, ${waiting.length} waiting` : undefined}>
+          <Inbox /><span>Review</span>
+        </Link>
+      </SidebarMenuButton>
+      {waiting.length > 0 && (
+        <SidebarMenuBadge aria-hidden className="top-1.5! h-5 min-w-5 rounded-full bg-purple px-1.5 text-xs font-semibold text-white dark:text-white">{waiting.length}</SidebarMenuBadge>
+      )}
     </SidebarMenuItem>
   );
 }
@@ -188,15 +208,23 @@ function MobileNavBar() {
   const { isMobile } = useSidebar();
   const onPosts = useRouterState({ select: (state) => state.location.pathname === "/" });
   const onAnalytics = useRouterState({ select: (state) => state.location.pathname === "/analytics" });
+  const onReview = useRouterState({ select: (state) => state.location.pathname.startsWith("/review") });
+  const { waiting } = useProposals();
   if (!isMobile) return null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 h-(--mobile-navbar-height) border-t border-sidebar-border bg-sidebar/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sidebar:hidden">
-      <div className="mx-auto grid size-full max-w-[300px] grid-cols-4 items-center justify-items-center px-5">
+      <div className="mx-auto grid size-full max-w-[360px] grid-cols-5 items-center justify-items-center px-5">
         <Button asChild size="icon" variant="ghost" data-active={onPosts} className={cn(mobileNavButton, onPosts ? "bg-sidebar-accent text-sidebar-accent-foreground" : "bg-transparent")}>
           <Link to="/" search={{}}><PenLine strokeWidth={1.5} /><span className="sr-only">Posts</span></Link>
         </Button>
         <Button asChild size="icon" variant="ghost" data-active={onAnalytics} className={cn(mobileNavButton, onAnalytics ? "bg-sidebar-accent text-sidebar-accent-foreground" : "bg-transparent")}>
           <Link to="/analytics" search={{}}><ChartNoAxesColumn strokeWidth={1.5} /><span className="sr-only">Analytics</span></Link>
+        </Button>
+        <Button asChild size="icon" variant="ghost" data-active={onReview} className={cn(mobileNavButton, "relative", onReview ? "bg-sidebar-accent text-sidebar-accent-foreground" : "bg-transparent")}>
+          <Link to="/review">
+            <Inbox strokeWidth={1.5} /><span className="sr-only">{waiting.length > 0 ? `Review, ${waiting.length} waiting` : "Review"}</span>
+            {waiting.length > 0 && <span aria-hidden className="absolute top-0.5 right-[calc(50%-18px)] size-2 rounded-full bg-purple ring-2 ring-sidebar" />}
+          </Link>
         </Button>
         <Button asChild size="icon" variant="ghost" className={cn(mobileNavButton, "bg-transparent")}>
           <a href="https://clemii.com/blog" target="_blank" rel="noreferrer"><AppWindow strokeWidth={1.5} /><span className="sr-only">View site</span></a>
@@ -248,6 +276,7 @@ function AppLayout() {
                 </SidebarMenuItem>
                 {/* Below View site, as Ghost's nav-content.tsx. */}
                 <AnalyticsNavItem />
+                <ReviewNavItem />
               </SidebarMenu>
             </SidebarGroup>
             <SidebarGroup>

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// Review: the updates agents propose to live posts, waiting for the owner. An
+// agent never changes what readers see; each row opens the full review, where
+// only the owner's confirmed yes puts an update live.
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { Bot, ChevronRight, CircleCheck, TriangleAlert, User } from "lucide-react";
+
+import { sessionQuery } from "@/api/session";
+import { PostCover } from "@/components/post-cover";
+import { ago, proposer } from "@/review/proposer";
+import { useProposals, type ProposedPost } from "@/review/use-proposals";
+
+export const Route = createFileRoute("/_app/review/")({ component: ReviewInbox });
+
+function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
+  const who = proposer(post.proposal.proposedBy, login);
+  const Icon = who.agent ? Bot : User;
+  return (
+    <li className="group border-b border-border-default hover:bg-table-row-hover">
+      <Link
+        to="/review/$id" params={{ id: post.id }}
+        className="flex items-start gap-4 px-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:ring-inset"
+      >
+        <PostCover src={post.cover} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate text-md font-semibold text-foreground">{post.rendition?.heading ?? post.title}</span>
+          <span className="line-clamp-2 text-sm text-foreground/80">{post.proposal.note}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-secondary">
+            <Icon className="size-3.5 shrink-0 text-purple" aria-hidden />
+            <span className="font-medium text-purple">{who.name}</span>
+            <span>proposed {ago(post.proposal.proposedAt)}</span>
+            {post.lang === "de" && <span>- Deutsch</span>}
+            {!post.proposal.current && (
+              <span className="inline-flex items-center gap-1 font-medium text-orange"><TriangleAlert className="size-3.5" />Outdated</span>
+            )}
+          </span>
+        </span>
+        <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+function ReviewInbox() {
+  const { data: session } = useSuspenseQuery(sessionQuery);
+  const { waiting, isPending, isError } = useProposals();
+  return (
+    <div className="mx-auto flex h-full w-full max-w-(--content-width) flex-col px-(--page-gutter)">
+      <header className="sticky top-0 z-50 -mx-(--page-gutter) flex flex-col gap-1 bg-gradient-to-b from-background via-background/70 to-background/70 px-(--page-gutter) pt-[28px] pb-5 backdrop-blur-md">
+        <h1 className="flex min-h-(--control-height) items-center text-lg font-semibold tracking-[0.1px]">Review</h1>
+        <p className="text-sm text-text-secondary">Updates agents propose to live posts. Readers see none of them until you accept.</p>
+      </header>
+      {isPending && <div className="flex grow items-center justify-center py-24 text-sm text-muted-foreground">Loading…</div>}
+      {isError && <p className="py-24 text-center text-sm text-destructive">Error loading the updates to review</p>}
+      {!isPending && !isError && waiting.length === 0 && (
+        <div className="flex grow flex-col items-center justify-center gap-3 py-24 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-muted [&_svg]:size-5"><CircleCheck /></span>
+          <p className="text-md font-medium">Nothing to review</p>
+          <p className="max-w-xs text-sm text-text-secondary">When an agent proposes an update to a live post, it waits here for your yes.</p>
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <ul aria-label="Updates to review" className="border-t border-border-default pb-8">
+          {waiting.map((post) => <ProposalRow key={post.id} post={post} login={session.login} />)}
+        </ul>
+      )}
+    </div>
+  );
+}

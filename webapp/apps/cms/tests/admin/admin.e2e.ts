@@ -870,47 +870,80 @@ test("CMS-023 a goal an agent proposed waits on Analytics until the owner approv
   await expect(history.getByTestId("history-entry").filter({ hasText: "Goal proposed" }).first()).toContainText("by hush-seo");
 });
 
-test("CMS-025 an agent's proposed update to a live post goes live only after the owner reviews it and says yes", async ({ signedIn, draft, baseURL }) => {
+test("CMS-025 an agent's proposed update to a live post goes live only after the owner reviews it and says yes", async ({ signedIn, draft, baseURL }, testInfo) => {
   const live = async () => {
     const post = await draft();
     expect((await signedIn.request.post(`/v1/posts/${post.id}/publish`, { headers: { origin: baseURL! } })).status()).toBe(200);
     return post;
   };
   const propose = async (id: string) => expect((await signedIn.request.put(`/v1/posts/${id}/proposal`, { headers: { origin: baseURL! }, data: {
-    fields: { markdown: validPost().markdown.replace("The speech model runs on your Mac.", "The speech model runs on your Mac, as clemii now says.") },
+    fields: {
+      markdown: validPost().markdown.replace("The speech model runs on your Mac.", "The speech model runs on your Mac, as clemii now says."),
+      imageAlt: "A Mac with the clemii dictation waveform.",
+    },
     note: "Rename hush to clemii.",
   } })).status()).toBe(200);
 
   const post = await live();
   await propose(post.id);
+  // The editor says an update waits, and readers see nothing of it yet.
   await signedIn.goto(`/posts/${post.id}`);
-  // Readers see nothing yet; the owner sees what is proposed and why.
-  const banner = signedIn.getByTestId("proposal-banner");
-  await expect(banner).toContainText("An update to this published post is proposed");
-  await expect(banner).toContainText("Rename hush to clemii.");
+  await expect(signedIn.getByTestId("proposal-banner")).toContainText("An update to this live post is waiting for your review.");
   await expect(article(signedIn)).not.toContainText("as clemii now says");
-  await banner.getByRole("button", { name: "Review update" }).click();
-  const review = signedIn.getByRole("dialog", { name: "Review the proposed update" });
-  await expect(review.getByTestId("proposal-diff")).toContainText("The speech model runs on your Mac, as clemii now says.");
+
+  // Review lists it, counted in the navigation.
+  await signedIn.goto("/review");
+  await expect(signedIn.getByRole("link", { name: /^Review, \d+ waiting$/ }).first()).toBeAttached();
+  const row = signedIn.getByRole("list", { name: "Updates to review" }).getByRole("link").filter({ hasText: "Rename hush to clemii." }).first();
+  await expect(row).toContainText("proposed");
+  await signedIn.goto(`/review/${post.id}`);
+  await expect(signedIn.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(signedIn.getByTestId("proposal-note")).toHaveText("Rename hush to clemii.");
+  // Each changed field, and every changed line with its changed words marked.
+  await expect(signedIn.getByTestId("proposal-field")).toContainText("Image alt text");
+  const diff = signedIn.getByTestId("proposal-diff");
+  await expect(diff.locator('[data-diff="add"]')).toContainText("The speech model runs on your Mac, as clemii now says.");
+  await expect(diff.locator('[data-diff="del"]')).toContainText("The speech model runs on your Mac.");
+  await expect(diff.locator('[data-diff="add"] span.rounded-xs')).toContainText("as clemii now says");
+  await signedIn.screenshot({ path: testInfo.outputPath("review.png"), fullPage: true });
+  await signedIn.getByRole("tab", { name: "Preview" }).click();
+  await expect(signedIn.frameLocator('iframe[title="Preview"]').locator("body")).toContainText("as clemii now says");
+  await signedIn.getByRole("tab", { name: "Changes" }).click();
+
   // Nothing changes without the confirmation.
-  await review.getByRole("button", { name: "Yes, update live post" }).click();
+  await signedIn.getByRole("button", { name: "Accept update" }).first().click();
   const confirm = signedIn.getByRole("alertdialog", { name: "Update the live post?" });
   await expect(confirm).toContainText("next site build");
+  await signedIn.screenshot({ path: testInfo.outputPath("confirm.png") });
   await confirm.getByRole("button", { name: "Yes, update" }).click();
-  await expect(article(signedIn)).toContainText("as clemii now says", { timeout: 10_000 });
-  await expect(signedIn.getByTestId("proposal-banner")).toHaveCount(0);
-  const updated = await (await signedIn.request.get(`/v1/posts/${post.id}`)).json() as { proposal: unknown; markdown: string };
+  await expect(signedIn).toHaveURL(/\/review$/);
+  await expect(signedIn.getByText(/^Updated “.+”\. Readers see it with the next site build\.$/)).toBeVisible();
+  const updated = await (await signedIn.request.get(`/v1/posts/${post.id}`)).json() as { proposal: unknown; markdown: string; imageAlt: string };
   expect(updated.proposal).toBeNull();
   expect(updated.markdown).toContain("as clemii now says");
+  expect(updated.imageAlt).toBe("A Mac with the clemii dictation waveform.");
+  await signedIn.goto(`/posts/${post.id}`);
+  await expect(article(signedIn)).toContainText("as clemii now says");
+  await expect(signedIn.getByTestId("proposal-banner")).toHaveCount(0);
 
   // A discarded proposal leaves the live post as it was.
   const other = await live();
   await propose(other.id);
   await signedIn.goto(`/posts/${other.id}`);
-  await signedIn.getByTestId("proposal-banner").getByRole("button", { name: "Review update" }).click();
-  await signedIn.getByRole("dialog", { name: "Review the proposed update" }).getByRole("button", { name: "Discard update" }).click();
-  await expect(signedIn.getByTestId("proposal-banner")).toHaveCount(0);
-  expect((await (await signedIn.request.get(`/v1/posts/${other.id}`)).json() as { markdown: string }).markdown).toContain("The speech model runs on your Mac.");
+  await signedIn.getByTestId("proposal-banner").getByRole("link", { name: "Review update" }).click();
+  await expect(signedIn).toHaveURL(new RegExp(`/review/${other.id}$`));
+  await signedIn.getByRole("button", { name: "Discard" }).first().click();
+  await expect(signedIn).toHaveURL(/\/review$/);
+  expect((await (await signedIn.request.get(`/v1/posts/${other.id}`)).json() as { markdown: string; proposal: unknown }))
+    .toMatchObject({ proposal: null, markdown: expect.stringContaining("The speech model runs on your Mac.") });
+
+  // An update proposed before the owner changed the live post cannot overwrite that change.
+  const changed = await live();
+  await propose(changed.id);
+  expect((await signedIn.request.patch(`/v1/posts/${changed.id}`, { headers: { origin: baseURL! }, data: { imageAlt: "A Mac, as its owner described it." } })).status()).toBe(200);
+  await signedIn.goto(`/review/${changed.id}`);
+  await expect(signedIn.getByRole("alert").filter({ hasText: "The live post changed after this was proposed" })).toBeVisible();
+  await expect(signedIn.getByRole("button", { name: "Accept update" }).first()).toBeDisabled();
 });
 
 test("the admin runs under its Content Security Policy without violations", async ({ signedIn, draft }) => {
