@@ -20,6 +20,7 @@ export const sharedOn = {
   linkedin: { source: "linkedin", medium: "social" },
   x: { source: "x", medium: "social" },
   hackernews: { source: "hackernews", medium: "social" },
+  producthunt: { source: "producthunt", medium: "social" },
   bluesky: { source: "bluesky", medium: "social" },
   youtube: { source: "youtube", medium: "social" },
   newsletter: { source: "newsletter", medium: "email" },
