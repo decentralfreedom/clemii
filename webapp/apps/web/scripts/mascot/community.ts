@@ -65,6 +65,9 @@ const poses: Record<string, Pose> = {
   thinking: { arms: [down, [2.35, 1.25, 2.05]], nod: [0.18, 0.2, -0.16], mood: { open: 0.85, cross: 0, fond: 0 } },
   // One arm straight out to the side: look there.
   pointing: { arms: [down, [1.5, 0.15, 0.05]], nod: [0, -0.2, 0.06], mood: { open: 1, cross: 0, fond: 0 } },
+  // Turned to whoever stands beside him, pointing, eyes a little narrowed: "is this one real?".
+  // (A hand at the chin cannot read with these figures: their big heads hide any fist at chin height.)
+  examining: { arms: [down, [1.75, -0.3, 0.1]], nod: [0.12, 0.4, -0.12], mood: { open: 0.85, cross: 0, fond: 0 } },
   // A hand at his headset: he listens.
   listening: { arms: [down, [1.8, 0.35, 1.7]], nod: [0, 0, -0.1], mood: { open: 1, cross: 0, fond: 0 } },
   // Arms down, a tear: something broke.
@@ -90,7 +93,7 @@ function pose({ figure }: (typeof brothers)["clemii"], { arms, nod, mood }: Pose
 }
 
 declare global { interface Window { picture: (name: string) => string; pictures: string[] } }
-/** `clemii-<pose>`, `big-<pose>`, `duo`: both side by side, waving, glad; and `question`: the big one thinking, clemii listening. */
+/** `clemii-<pose>`, `big-<pose>`, `duo`: both side by side, waving, glad; and `question`: the big one examining clemii, who listens. */
 window.pictures = [...Object.keys(poses).flatMap((name) => [`clemii-${name}`, `big-${name}`]), "duo", "question"];
 window.picture = (name) => {
   const [who, what] = name.split("-") as [string, string];
@@ -99,10 +102,10 @@ window.picture = (name) => {
   brothers.clemii.holder.position.x = brothers.big.holder.position.x = 0;
   let camera: THREE.OrthographicCamera;
   if (who === "question") {
-    // "Is this a real person?": the big one weighs it, a hand at his chin; clemii, beside him, listens.
+    // "Is this a real person?": the big one turns and points at clemii, examining; clemii listens.
     brothers.big.holder.position.set(-0.6, 0.06, -0.2);
     brothers.clemii.holder.position.set(0.58, 0, 0);
-    pose(brothers.big, poses.thinking!);
+    pose(brothers.big, poses.examining!);
     pose(brothers.clemii, poses.listening!);
     camera = new THREE.OrthographicCamera(-1.55, 1.55, 0.95, -1.05, 0.1, 20);
     renderer.setSize(1600, 1032, false);

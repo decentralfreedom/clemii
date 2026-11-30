@@ -9,7 +9,7 @@
 //   src/media/mascot/clemii-<pose>-soft.webp   peeking and grip, toned down to sit in the marble collage
 //   src/media/mascot/clemii-avatar.webp        his profile picture: head and shoulders on the logo's globe
 //   src/media/mascot/brothers[-small].webp     clemii and his big brother, waving (the about page)
-//   src/media/mascot/brothers-question[-small].webp  the big one thinking, clemii listening (Verified Messages)
+//   src/media/mascot/brothers-question[-small].webp  the big one examining clemii, who listens (Verified Messages)
 //   src/media/mascot/big-avatar.webp           the big brother's profile picture, on the same globe
 import { chromium, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -71,7 +71,7 @@ try {
     await sharp(globe(256)).composite([{ input: face }]).webp({ quality: 88 }).toFile(`${out}/big-avatar.webp`);
   }
   if (want("question")) {
-    // The Verified Messages opening: the big one thinking, clemii listening; trimmed to the brothers.
+    // The Verified Messages opening: the big one examining clemii, who listens; trimmed to the brothers.
     const question = await sharp(png(await page.evaluate(() => window.picture("question")))).trim({ threshold: 1 }).png().toBuffer();
     for (const [suffix, width] of [["", 960], ["-small", 560]] as const) {
       await sharp(question).resize({ width }).webp({ quality: 86, alphaQuality: 90 }).toFile(`${out}/brothers-question${suffix}.webp`);

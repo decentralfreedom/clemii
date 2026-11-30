@@ -32,9 +32,10 @@
 .vm-portrait-art { position: relative; height: 610px; isolation: isolate; }
 .vm-portrait-orbit { position: absolute; inset: 4% -8% 6%; border: 1px solid #99b7cf70; border-radius: 50%; transform: rotate(28deg) scaleX(.8); }
 .vm-portrait-orbit::after { content: ""; position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #a8bbc8; top: 13%; left: 12%; }
-.vm-matrix { position: absolute; inset: 4% -3%; display: flex; justify-content: space-between; align-items: center; color: #6b879a; opacity: .26; font: 11px/3.7 var(--font-mono); overflow: hidden; mask-image: linear-gradient(180deg, transparent, black 22%, black 75%, transparent); }
+/* The binary columns keep to the clear corner above clemii and right of the globe; they never cross the art. */
+.vm-matrix { position: absolute; top: 0; right: -2%; width: 13%; height: 31%; display: flex; justify-content: space-between; color: #6b879a; opacity: .3; font: 11px/3.7 var(--font-mono); overflow: hidden; mask-image: linear-gradient(180deg, transparent, black 25%, black 70%, transparent); }
 .vm-matrix span { writing-mode: vertical-rl; transform: rotate(-8deg); }
-.vm-matrix span:nth-child(even) { translate: 0 55px; color: #9b789c; }
+.vm-matrix span:nth-child(even) { translate: 0 30px; color: #9b789c; }
 /* The brothers before the logo's globe. The globe is cut into six bands, each nudged sideways and
    one printed pink: the fragmented feed of the old robot opening, now in clemii's own colours. */
 .vm-portrait-art::before { content: ""; position: absolute; inset: -12% -20%; z-index: -1; background: radial-gradient(ellipse 40% 45% at 52% 46%, #6a4afd24, transparent 70%), radial-gradient(ellipse 30% 36% at 30% 64%, #ff9a3c1c, transparent 70%), radial-gradient(ellipse 30% 36% at 76% 36%, #16b4f824, transparent 70%); pointer-events: none; }
@@ -65,22 +66,25 @@
   .vm-opening-copy { grid-column: 1 / 9; }
   .vm-opening-thought { max-width: 290px; font-size: 16px; }
   .vm-portrait-figure { grid-column: 8 / -1; margin-right: -20px; }
-  .vm-portrait-art { height: 495px; }
+  .vm-portrait-art { height: auto; aspect-ratio: 1 / 1.02; }
+  .vm-portrait-orbit, .vm-matrix { display: none; }
+  .vm-globe::before { content: ""; position: absolute; inset: -9%; border: 1px solid #99b7cf70; border-radius: 50%; }
   .vm-question-one, .vm-question-two { font-size: 23px; }
 }
 @media (max-width: 760px) {
-  .vm-opening { padding: 42px 24px 58px; }
+  .vm-opening { padding: 42px 24px 28px; }
   .vm-opening-inner { grid-template-columns: 1fr; min-height: 0; max-width: 520px; }
   .vm-opening-copy { grid-column: 1; grid-row: 1; padding: 0; }
   .vm-opening h1 { font-size: clamp(46px, 11.7vw, 76px); line-height: 1; }
   .vm-opening-thought { font-size: 15px; margin: 25px 0 0; max-width: 335px; }
-  .vm-portrait-figure { grid-column: 1; grid-row: 2; margin: 23px -8px 0 12px; }
-  .vm-portrait-art { height: min(114vw, 540px); max-width: 480px; margin: auto; }
-  .vm-portrait-orbit { inset: 5% 1%; }
+  .vm-portrait-figure { grid-column: 1; grid-row: 2; margin: 8px 0 0; }
+  .vm-portrait-art { height: auto; aspect-ratio: 1 / 1.02; max-width: 480px; margin: auto; }
+  .vm-portrait-orbit, .vm-matrix { display: none; }
+  .vm-globe::before { content: ""; position: absolute; inset: -9%; border: 1px solid #99b7cf70; border-radius: 50%; }
   .vm-question-one, .vm-question-two { font-size: 25px; }
   .vm-question-one { left: 0; }
   .vm-question-two { right: 0; }
-    .verified-editorial h2 { font-size: clamp(43px, 10.9vw, 66px); }
+  .verified-editorial h2 { font-size: clamp(43px, 10.9vw, 66px); }
   .vm-finale { padding: 90px 24px 75px; }
   .vm-finale h2 { font-size: clamp(40px, 9.5vw, 56px); }
   .vm-finale .vm-download { margin-top: 32px; }

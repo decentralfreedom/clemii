@@ -21,14 +21,14 @@ export function VerifiedMessagesPage() {
             <h1 id="vm-title">Make your voice<br />more than a post.</h1>
             <p className="vm-opening-thought">In a feed full of bots and AI, share more than words. Let people check how your message began and what changed.</p>
           </div>
-          {/* Is it a real person? The big brother weighs it, a hand at his chin; clemii listens. Behind
+          {/* Is it a real person? The big brother turns and points at clemii, examining; clemii listens. Behind
               them the logo's globe, cut into displaced bands like a feed you can't quite trust. */}
           <figure className="vm-portrait-figure">
             <div className="vm-portrait-art">
               <div className="vm-portrait-orbit" aria-hidden="true" />
-              <div className="vm-matrix" aria-hidden="true">{["0101 1100 0010 1011", "copy / voice / copy", "1010 0011 0101 1010", "source ? source ?", "0110 0101 1100 0011"].map((line, i) => <span key={i}>{line}<br />{line}<br />{line}<br />{line}<br />{line}</span>)}</div>
+              <div className="vm-matrix" aria-hidden="true">{["0101 1100 0010 1011", "copy / voice / copy"].map((line, i) => <span key={i}>{line}<br />{line}<br />{line}<br />{line}<br />{line}</span>)}</div>
               <div className="vm-globe" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <span key={i} />)}</div>
-              <img className="vm-brothers" src={brothers} srcSet={`${brothersSmall} 560w, ${brothers} 960w`} sizes="(max-width: 760px) 86vw, 520px" width="960" height="654" fetchPriority="high" decoding="async" alt="clemii's two superhero brothers: the big one, a hand at his chin, wonders; clemii, the little one with the headset, listens." />
+              <img className="vm-brothers" src={brothers} srcSet={`${brothersSmall} 560w, ${brothers} 960w`} sizes="(max-width: 760px) 86vw, 520px" width="960" height="663" fetchPriority="high" decoding="async" alt="clemii's two superhero brothers: the big one turns and points at clemii as if to ask whether he is real; clemii, the little one with the headset, listens." />
               <span className="vm-question-one" aria-hidden="true">a person?</span>
               <span className="vm-question-two" aria-hidden="true">an imitation?</span>
             </div>
