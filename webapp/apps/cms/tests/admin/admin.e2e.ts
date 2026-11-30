@@ -465,6 +465,18 @@ test("CMS-029 a draft linking to a draft previews in full, names the pending lin
   const post = await draft({ markdown: validPost().markdown.replace("## How does it work?", `Start with [the first part](/blog/${first.slug}).\n\n## How does it work?`) });
   await signedIn.goto(`/posts/${post.id}`);
   await expect(status(signedIn)).toHaveText("Draft - Saved");
+
+  // Going live now is refused until the linked post is live, with the reason in the final review.
+  await signedIn.getByRole("banner").getByRole("button", { name: "Publish", exact: true }).click();
+  const flow = signedIn.getByRole("dialog", { name: "Publish" });
+  await flow.getByRole("button", { name: /Continue, final review/ }).click();
+  await flow.getByRole("button", { name: "Publish post, right now" }).click();
+  await expect(flow.getByRole("alert")).toContainText(`internal link /blog/${first.slug} points to ${first.slug}, which is not live yet (a draft); publish or schedule it first`);
+  expect(await statusOf(signedIn, post.id)).toBe("draft");
+  await signedIn.keyboard.press("Escape");
+  await expect(flow).toHaveCount(0);
+
+  // The preview shows the article and the pending link, not that refusal, and the owner approves it.
   await signedIn.keyboard.press("ControlOrMeta+p");
   const preview = signedIn.getByRole("dialog", { name: "Preview" });
   await expect(signedIn.frameLocator("iframe[title=Preview]").getByRole("link", { name: "the first part" })).toBeVisible();
@@ -473,14 +485,6 @@ test("CMS-029 a draft linking to a draft previews in full, names the pending lin
   await signedIn.screenshot({ path: testInfo.outputPath("pending-links.png") });
   await preview.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(preview.getByText("Approved", { exact: true })).toBeVisible();
-
-  // Going live now is refused until the linked post is live, with the reason in the final review.
-  await preview.getByRole("button", { name: "Publish", exact: true }).click();
-  const flow = signedIn.getByRole("dialog", { name: "Publish" });
-  await flow.getByRole("button", { name: /Continue, final review/ }).click();
-  await flow.getByRole("button", { name: "Publish post, right now" }).click();
-  await expect(flow.getByRole("alert")).toContainText(`internal link /blog/${first.slug} points to ${first.slug}, which is not live yet (a draft); publish or schedule it first`);
-  expect(await statusOf(signedIn, post.id)).toBe("draft");
 });
 
 test("CMS-012 the owner connects the CLI on the device page, like github.com/login/device", async ({ signedIn, browser, baseURL }) => {

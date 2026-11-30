@@ -539,7 +539,9 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     }, 600);
     return () => clearTimeout(wait);
   }, [post, showPreview, fields, heading, markdown, words.all, articleMarkdown]);
-  const shownProblems = useMemo(() => [...new Set([...problems, ...(preview?.problems ?? [])])], [problems, preview]);
+  // Once the preview answers, its problems are the post's as it is now, unsaved changes included; an
+  // earlier refusal (a publish refused for a linked draft) would otherwise linger and hold back Approve.
+  const shownProblems = useMemo(() => preview?.problems ?? problems, [problems, preview]);
 
   const titleKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const end = event.currentTarget.selectionStart === event.currentTarget.value.length;

@@ -35,8 +35,8 @@ export function parseMarkdown(source: string): MdNode {
   return unified().use(remarkParse).use(remarkGfm).parse(source) as unknown as MdNode;
 }
 
-/** Whether a node links somewhere: an inline link, or the definition a reference-style link uses. */
-export const isLink = (node: MdNode) => node.type === "link" || node.type === "definition";
+/** Whether a node is a link the article contract checks. */
+export const isLink = (node: MdNode) => node.type === "link";
 
 /** The site path a link points to, without query, fragment or trailing slash; undefined when it leaves the site or stays on the page. */
 export function sitePathOf(url: string) {
