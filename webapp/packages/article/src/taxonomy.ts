@@ -43,6 +43,6 @@ export function editorialPolicyPath(lang: BlogLanguage) {
  * each one exists; link to /releases rather than a single release.
  */
 export const linkableSitePaths: readonly string[] = [
-  "/", "/de", "/verified-messages", "/releases",
+  "/", "/de", "/verified-messages", "/releases", "/about", "/de/ueber-clemii",
   "/impressum", "/datenschutz", "/de/impressum", "/de/datenschutz",
 ];

@@ -41,6 +41,8 @@ const pageModules: Record<string, string> = {
   "/": "src/app/App.tsx",
   "/de": "src/landing/GermanLanding.tsx",
   "/verified-messages": "src/verified/VerifiedMessagesPage.tsx",
+  "/about": "src/about/AboutPage.tsx",
+  "/de/ueber-clemii": "src/about/AboutPage.tsx",
   "/releases": "src/releases/ReleaseNotesPage.tsx",
   "/releases/latest": "src/releases/ReleaseNotesPage.tsx",
   "/impressum": "src/legal/LegalPages.tsx",

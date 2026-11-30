@@ -1,6 +1,6 @@
 import { artwork } from "../media/artwork";
 
-import { ClemiiMascotArtwork, ClemiiMascotGrip } from "./ClemiiMascot";
+import { ClemiiAvatar, ClemiiMascotArtwork, ClemiiMascotGrip } from "./ClemiiMascot";
 import { ProvenanceStory } from "./ProvenanceStory";
 import { FreedomBloom } from "./FreedomBloom";
 import { Lines } from "../i18n/Lines";
@@ -83,7 +83,7 @@ export function VisionStory() {
               width="960" height="1076" loading="lazy" decoding="async" fetchPriority="low"
               alt={m.intelligence_alt()}
             />
-            <div className="local-window-label"><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /><b>{m.intelligence_window_label()}</b><div className="window-companion" role="img" aria-label={m.intelligence_companion_label()}><ClemiiMascotArtwork state="listening" portrait /></div></div>
+            <div className="local-window-label"><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /><b>{m.intelligence_window_label()}</b><ClemiiAvatar className="window-companion" label={m.intelligence_companion_label()} /></div>
           </div>
           <figcaption className="art-credit"><a href={geographerSource} target="_blank" rel="noreferrer">{m.intelligence_credit_link()}</a><span><Lines text={m.intelligence_credit()} /></span></figcaption>
         </figure>

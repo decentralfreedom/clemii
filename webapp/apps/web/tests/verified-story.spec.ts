@@ -32,9 +32,16 @@ test("LANDING-VM-003 follows one message through the illustrated story", async (
   await story.getByRole("button", { name: "Share", exact: true }).click();
   await expect(story.getByLabel("Illustrative shared message").locator(".message-post-content")).toContainText("Let’s build something that matters, together.");
   await expect(story.locator(".message-post-content").getByRole("link", { name: "- verified by clemii" })).toBeVisible();
-  await expect(story.getByRole("img", { name: "clemii, the mascot" })).toBeVisible();
+  const avatar = story.getByRole("img", { name: "clemii, the mascot" });
+  await expect(avatar).toBeVisible();
+  // A real profile picture: a filled circle whose picture is sharp on a 2x screen.
+  await expect.poll(() => avatar.evaluate((element) => {
+    const picture = element.querySelector("img")!, box = element.getBoundingClientRect();
+    return { round: getComputedStyle(element).borderRadius, square: box.width === box.height, sharp: picture.complete && picture.naturalWidth >= box.width * 2, filled: picture.getBoundingClientRect().width === box.width };
+  })).toEqual({ round: "50%", square: true, sharp: true, filled: true });
+  await avatar.screenshot({ path: testInfo.outputPath("story-avatar.png") });
   await expect(story.getByText("clemii", { exact: true })).toBeVisible();
-  await expect(story.getByText("@heyhush", { exact: true })).toBeVisible();
+  await expect(story.getByText("@heyclemii", { exact: true })).toBeVisible();
   await expect(story.locator(".message-post-content br")).toHaveCount(0);
   await expect(story.getByText(/Illustrative record and times/)).toHaveCount(0);
   await story.screenshot({ path: testInfo.outputPath("story-share.png") });
