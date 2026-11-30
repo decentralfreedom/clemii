@@ -80,25 +80,40 @@ describe("clemii provenance API", () => {
       for (const chunked of [false, true]) {
         const oversized = new Uint8Array(8_000_001);
         const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+          let answered = false;
           const request = httpRequest(url, {
             method: "PUT",
-            // A rejection may arrive before the request body is drained.
-            // Do not reuse that connection for the next framing variant.
+            // The rejection arrives before the request is complete, so the
+            // connection is closed afterwards and never reused.
             agent: false,
             headers: {
               "content-type": "application/vnd.hush.proof+encrypted",
               ...(chunked ? { "transfer-encoding": "chunked" } : { "content-length": String(oversized.length) }),
             },
           }, response => {
+            answered = true;
             let body = "";
             response.setEncoding("utf8");
             response.on("data", chunk => { body += chunk; });
-            response.on("end", () => resolve({ status: response.statusCode!, body }));
+            response.on("end", () => {
+              resolve({ status: response.statusCode!, body });
+              request.destroy();
+            });
             response.on("error", reject);
           });
-          request.on("error", reject);
-          request.write(oversized.subarray(0, 4_000_000));
-          request.end(oversized.subarray(4_000_000));
+          // The server answers before the body is complete and then closes
+          // the connection, so a write still in flight can fail with EPIPE or
+          // ECONNRESET. Only an error before the answer fails the test.
+          request.on("error", error => { if (!answered) reject(error); });
+          if (chunked) {
+            // A chunked body is refused once more than 8 MB has been read: send
+            // all of it, but no final chunk, so nothing is left unread.
+            request.write(oversized);
+          } else {
+            // The declared length is refused before the body is read: send
+            // the head only, so no body bytes race the rejection.
+            request.flushHeaders();
+          }
         });
         expect(response.status).toBe(413);
         expect(JSON.parse(response.body).error.code).toBe("body_too_large");

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Built from the workspace root: docker build --file apps/cms/Dockerfile .
 # The CMS serves its admin (apps/cms-admin), built in the first stage.
-FROM oven/bun:1.3.9-alpine AS admin
+FROM oven/bun:1.4.4-alpine AS admin
 
 WORKDIR /app
 COPY --parents package.json bun.lock apps/*/package.json packages/*/package.json ./
@@ -13,7 +13,7 @@ WORKDIR /app/apps/cms-admin
 COPY apps/cms-admin ./
 RUN bun run build
 
-FROM oven/bun:1.3.9-alpine AS runtime-base
+FROM oven/bun:1.4.4-alpine AS runtime-base
 
 # pg_dump and pg_restore for backups, matching the PostgreSQL 17 server.
 RUN apk add --no-cache postgresql17-client
