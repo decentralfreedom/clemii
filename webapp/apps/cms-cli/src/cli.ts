@@ -13,8 +13,8 @@ import { hostname } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  archiveLink, createDraft, createLink, proposeUpdate, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
-  restoreRevision, revokeCaller, schedulePost, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
+  archiveLink, clearGoLivePlan, createDraft, createLink, proposeUpdate, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
+  restoreRevision, revokeCaller, schedulePost, setGoLivePlan, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
   type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post, type Preview,
 } from "./api/cms.generated";
 import { cmsOrigin, connect } from "./api/fetcher";
@@ -28,12 +28,18 @@ Usage: hush-cms <command> [options]
 
 Posts
   posts list [--lang en|de] [--status draft|scheduled|published]
-  posts get <post>                   Fields, status, dates and the owner's approval
-  posts push <file.md> [--note <why>]
+  posts get <post>                   Fields, status, dates, the owner's approval and the go-live plan
+  posts push <file.md> [--go-live now|<time>] [--note <why>]
                                      Saves an article file as a draft, or updates the draft with
                                      its language and slug; uploads the images in media/<slug>/
-                                     beside it. For a scheduled or published post it proposes an
-                                     update instead, with --note saying why; the owner applies it
+                                     beside it. --go-live sets its go-live plan (see posts plan).
+                                     For a scheduled or published post it proposes an update
+                                     instead, with --note saying why; the owner applies it
+  posts plan <post> --now | --at <time> | --clear
+                                     How the draft goes live once the owner approves it in the
+                                     admin: --now publishes it on approval, --at schedules it for an
+                                     ISO 8601 time (at once if that has passed by then); --clear
+                                     removes the plan. The owner's Approve carries it out
   posts pull <post> [--out <dir>]    Writes <dir>/<lang>/<slug>.md and its images (default dir: .)
   posts check <post>                 What the article contract refuses (exit 1 if anything) and the
                                      posts it links to that are not live yet (it goes live after them)
@@ -81,7 +87,8 @@ Access
 <post> is a post's id or its slug; add --lang when both languages use the slug.
 
 A token is an agent's: it schedules or publishes a post only once the owner has
-approved it as it is now, in the admin, and it changes drafts only.
+approved it as it is now, in the admin, and it changes drafts only. A go-live plan
+puts nothing live by itself: the owner's approval carries it out.
 
 Options
   --json                             Prints the CMS's JSON answer, errors included
@@ -112,6 +119,30 @@ function ok<R extends Answer>(answer: R): Success<R> {
 const imageTypes: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const day = (iso: string) => iso.slice(0, 10);
+
+/** An ISO 8601 time such as 2026-12-01T08:00Z, or undefined. */
+function isoTime(value: string | undefined) {
+  const time = value ? new Date(value) : undefined;
+  return value && time && !Number.isNaN(time.getTime()) && /^\d{4}-\d{2}-\d{2}T/.test(value) ? time : undefined;
+}
+
+/** A --go-live value: "now", or a time. */
+function goLiveOption(value: string | undefined) {
+  if (value === undefined) return undefined;
+  if (value === "now") return { publishAt: null };
+  const time = isoTime(value);
+  if (!time) throw usageError(`--go-live is now or an ISO 8601 time such as 2026-12-01T08:00Z, not ${value}.`);
+  return { publishAt: time.toISOString() };
+}
+
+/** The go-live plan in words. */
+function planText(post: Post) {
+  const plan = post.goLivePlan;
+  if (!plan) return "none: the owner's approval only approves";
+  const what = plan.publishAt ? `goes live at ${when(plan.publishAt)} once the owner approves it (at once if that has passed)` : "publishes when the owner approves it";
+  const refusal = plan.refusal ? `; the owner approved it, but going live was refused ${when(plan.refusal.at)}: ${plan.refusal.message}${plan.refusal.problems.length ? ` (${plan.refusal.problems.join("; ")})` : ""}` : "";
+  return `${what}, set by ${plan.setBy}${refusal}`;
+}
 const when = (iso: string | null) => iso ? `${iso.slice(0, 16).replace("T", " ")} UTC` : "";
 const address = (post: Post) => blogPath(post.lang as BlogLanguage, post.slug);
 const languages = ["en", "de"] as const;
@@ -175,7 +206,7 @@ async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string
   return { action: "proposed" as const, post: proposed, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
 }
 
-async function push(file: string | undefined, note?: string) {
+async function push(file: string | undefined, note?: string, goLive?: { publishAt: string | null }) {
   if (!file) throw usageError("Name the article file to push.");
   const source = Bun.file(file);
   if (!await source.exists()) throw new Failure(`${file} does not exist.`);
@@ -187,13 +218,18 @@ async function push(file: string | undefined, note?: string) {
   const existing = typeof fields.slug === "string"
     ? ok(await listPosts({ lang: lang as ListPostsLang })).posts.find((post) => post.slug === fields.slug)
     : undefined;
-  if (existing && existing.status !== "draft") return proposeFromFile(existing, fields, file, note);
+  if (existing && existing.status !== "draft") {
+    if (goLive) throw new Failure(`${existing.lang}/${existing.slug} is ${existing.status}: it is live or going live already, so it takes no go-live plan.`);
+    return proposeFromFile(existing, fields, file, note);
+  }
   let post = existing ?? ok(await createDraft(fields));
   // Images first: the CMS checks the post with its images, and a live one refuses an agent's change before anything is written.
   const media = await pushMedia(post, file);
   const changed = existing && (Object.keys(fields) as Array<keyof CreateDraftBody>)
     .some((key) => JSON.stringify(fields[key]) !== JSON.stringify(existing[key]));
   if (changed) post = ok(await updatePost(post.id, fields));
+  // After the content: a plan names how this version goes live once the owner approves it.
+  if (goLive) post = ok(await setGoLivePlan(post.id, goLive));
   const { problems, pending } = ok(await previewPost(post.id, {}));
   return { action: existing ? (changed ? "updated" : "unchanged") : "created", post, media, problems, pending };
 }
@@ -243,13 +279,14 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["author", post.author], ["title image", post.image || "-"], ["image alt", post.imageAlt], ["updated", when(post.updatedAt)],
         ["approval", !post.approval ? "not approved by the owner"
           : `${post.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${post.approval.approvedBy}, ${when(post.approval.approvedAt)}`],
+        ["go-live plan", planText(post)],
         ["proposed update", !post.proposal ? "none"
           : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${post.proposal.current ? ", waiting for the owner" : ", outdated: the live post changed since"}`],
       ];
       return { json: post, text: table(lines) };
     }
     case "push": {
-      const result = await push(args[0], values.note as string | undefined);
+      const result = await push(args[0], values.note as string | undefined, goLiveOption(values["go-live"] as string | undefined));
       const { post, media, problems } = result;
       if (result.action === "proposed") {
         return { json: result, text: `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}` };
@@ -258,6 +295,7 @@ async function postsCommand(action: string | undefined, args: string[], values: 
       if (media.uploaded.length) lines.push(`Uploaded ${media.uploaded.join(", ")}.`);
       lines.push(problems.length ? `The article contract still refuses:\n${problems.map((problem) => `  - ${problem}`).join("\n")}` : "It meets the article contract.");
       if (result.pending.length) lines.push(pendingText(result.pending));
+      if (values["go-live"] !== undefined) lines.push(`Go-live plan: ${planText(post)}.`);
       return { json: result, text: lines.join("\n") };
     }
     case "pull": {
@@ -275,10 +313,19 @@ async function postsCommand(action: string | undefined, args: string[], values: 
       if (preview.pending.length) lines.push(pendingText(preview.pending));
       return { json: { problems: preview.problems, pending: preview.pending }, text: lines.join("\n"), exitCode: preview.problems.length ? 1 : 0 };
     }
-    case "schedule": {
+    case "plan": {
       const at = values.at as string | undefined;
-      const time = at ? new Date(at) : undefined;
-      if (!at || !time || Number.isNaN(time.getTime()) || !/^\d{4}-\d{2}-\d{2}T/.test(at)) throw usageError("Give the time with --at, in ISO 8601 such as 2026-12-01T08:00Z.");
+      const chosen = [values.now === true, at !== undefined, values.clear === true].filter(Boolean).length;
+      if (chosen !== 1) throw usageError("posts plan needs one of --now, --at <time> or --clear.");
+      const time = at === undefined ? undefined : isoTime(at);
+      if (at !== undefined && !time) throw usageError("Give the time with --at, in ISO 8601 such as 2026-12-01T08:00Z.");
+      const post = await findPost(args[0], lang);
+      const planned = values.clear ? ok(await clearGoLivePlan(post.id)) : ok(await setGoLivePlan(post.id, { publishAt: time?.toISOString() ?? null }));
+      return { json: planned, text: `${planned.lang}/${planned.slug}: go-live plan ${planText(planned)}.` };
+    }
+    case "schedule": {
+      const time = isoTime(values.at as string | undefined);
+      if (!time) throw usageError("Give the time with --at, in ISO 8601 such as 2026-12-01T08:00Z.");
       const post = await findPost(args[0], lang);
       const scheduled = ok(await schedulePost(post.id, { publishedAt: time.toISOString() }));
       return { json: scheduled, text: `Scheduled ${address(scheduled)} for ${when(scheduled.publishedAt)}.` };
@@ -498,6 +545,7 @@ export async function run(argv: string[]): Promise<number> {
             quarter: { type: "string" },
             to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" }, short: { type: "string" }, note: { type: "string" },
             "with-token": { type: "boolean" }, "no-browser": { type: "boolean" },
+            now: { type: "boolean" }, clear: { type: "boolean" }, "go-live": { type: "string" },
           },
         });
       } catch (error) {

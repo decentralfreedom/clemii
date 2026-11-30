@@ -152,6 +152,29 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     });
   });
 
+  test("CMS-CLI-012 a go-live plan is set with posts plan or push --go-live, shown by posts get and cleared again", async () => {
+    const planned = await cli(["posts", "plan", "terminal-next-steps", "--now"]);
+    expect(planned.stdout).toBe("en/terminal-next-steps: go-live plan publishes when the owner approves it, set by token:hush-seo.\n");
+    expect((await cli(["posts", "get", "terminal-next-steps"])).stdout).toMatch(/^go-live plan\s+publishes when the owner approves it, set by token:hush-seo$/m);
+    const timed = await cli(["posts", "plan", "terminal-next-steps", "--at", "2099-12-01T08:00Z"]);
+    expect(timed.stdout).toBe("en/terminal-next-steps: go-live plan goes live at 2099-12-01 08:00 UTC once the owner approves it (at once if that has passed), set by token:hush-seo.\n");
+    expect((await cli(["posts", "get", "terminal-next-steps", "--json"])).json().goLivePlan).toMatchObject({ publishAt: "2099-12-01T08:00:00.000Z", setBy: "token:hush-seo", refusal: null });
+
+    // One choice at a time, and a time the CMS can read; a past time is the CMS's refusal.
+    expect((await cli(["posts", "plan", "terminal-next-steps"])).exitCode).toBe(2);
+    expect((await cli(["posts", "plan", "terminal-next-steps", "--now", "--clear"])).exitCode).toBe(2);
+    const past = await cli(["posts", "plan", "terminal-next-steps", "--at", "2020-01-01T08:00Z"]);
+    expect([past.exitCode, past.stderr]).toEqual([1, "hush-cms: Plan a time in the future, or plan to publish when approved.\n"]);
+
+    // A push sets it with the content; an unreadable --go-live sends nothing.
+    expect((await cli(["posts", "push", file("en/terminal-next-steps.md"), "--go-live", "tomorrow"])).exitCode).toBe(2);
+    const pushed = await cli(["posts", "push", file("en/terminal-next-steps.md"), "--go-live", "now"]);
+    expect(pushed.stdout).toContain("No change to draft en/terminal-next-steps");
+    expect(pushed.stdout).toEndWith("Go-live plan: publishes when the owner approves it, set by token:hush-seo.\n");
+
+    expect((await cli(["posts", "plan", "terminal-next-steps", "--clear"])).stdout).toBe("en/terminal-next-steps: go-live plan none: the owner's approval only approves.\n");
+  });
+
   test("CMS-CLI-003 finds posts by slug and asks for the language when both have it", async () => {
     await mkdir(file("de"), { recursive: true });
     await writeFile(file("de/work-in-progress.md"), "---\nslug: \"work-in-progress\"\nlang: \"de\"\n---\n# In Arbeit\n");
