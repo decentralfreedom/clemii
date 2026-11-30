@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { createApp } from "../../src/app";
 import { createSession, setSessionCookie } from "../../src/auth/sessions";
 import { systemActor } from "../../src/auth/tokens";
-import { searchConsoleState, searchDaily, searchQueries, searchSiteDaily, trafficDaily, trafficPageDaily, trafficSiteDaily, trafficSourceDaily, trafficState } from "../../src/db/schema";
+import { siteState, searchConsoleState, searchDaily, searchQueries, searchSiteDaily, trafficDaily, trafficPageDaily, trafficSiteDaily, trafficSourceDaily, trafficState } from "../../src/db/schema";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createDraft, publishPost } from "../../src/posts/service";
 import { proposeObjective } from "../../src/goals/service";
@@ -35,6 +36,9 @@ const admin = {
 const e2e = systemActor("e2e");
 const live = await createDraft(cms.db, validPost({ slug: "dictate-without-cloud", keyword: "dictate without cloud" }), e2e);
 await publishPost(cms, live.id, e2e);
+// The website has built what was seeded, as the scheduler sees it (site/deploy.ts); posts the journeys
+// publish stay "going live", as no website builds here.
+await cms.db.update(siteState).set({ notifiedRevision: sql`${siteState.revision}` });
 // What the scheduler's Search Console import leaves for the live post (src/search/import.ts).
 // Google was still counting 19 and 20 November.
 await cms.db.insert(searchConsoleState).values({ id: 1, importedAt: new Date(), importedFrom: "2025-07-24", importedThrough: "2026-11-20", incompleteFrom: "2026-11-19" });

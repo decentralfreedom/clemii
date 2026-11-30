@@ -57,7 +57,7 @@ export function PostCelebrationModal({ post, wasPublished, postCount, onClose }:
           </ShareModal.Title>
         </ShareModal.Header>
         <ShareModal.Preview href={url}>
-          {post.cover && <PostCover src={post.cover} className="aspect-video" />}
+          {post.cover && <PostCover src={post.cover} fallback={post.thumbnail} className="aspect-video" />}
           <div className="p-6 pt-5">
             <h3 className="scroll-m-20 text-lg font-semibold tracking-tight text-text-primary">{title}</h3>
             {post.description && <p className="line-clamp-2">{post.description}</p>}
@@ -71,6 +71,11 @@ export function PostCelebrationModal({ post, wasPublished, postCount, onClose }:
             </div>
           </div>
         </ShareModal.Preview>
+        {post.onSite === false && (
+          <p className="-mt-2 text-sm text-text-secondary" data-testid="going-live">
+            Going live on clemii.com: the website takes a few minutes to build it.
+          </p>
+        )}
         <ShareModal.Footer>
           <ShareModal.SocialLinks links={socialLinks} />
           <ShareModal.CopyButton className="ml-0! grow cursor-pointer" copyURL={url} icon="link" />

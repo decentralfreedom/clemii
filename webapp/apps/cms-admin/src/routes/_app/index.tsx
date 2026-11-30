@@ -64,6 +64,8 @@ function Status({ post }: { post: Post }) {
   return (
     <span className="text-muted-foreground">
       Published
+      {/* The website builds a few minutes after publishing; until then its address answers 404. */}
+      {post.onSite === false && <span className="ms-2 font-medium whitespace-nowrap text-green" data-testid="going-live">Going live<span className="max-sm:hidden"> on clemii.com</span>…</span>}
       {post.proposal && <span className="ms-2 inline-flex items-center gap-1 font-medium text-purple"><Sparkles className="size-3.5" aria-hidden />Update to review</span>}
     </span>
   );
@@ -77,7 +79,7 @@ function PostRow({ post }: { post: Post }) {
     <li className="group border-b border-border-default hover:bg-table-row-hover">
       <div className="flex items-center gap-3 pr-4">
         <Link to="/posts/$id" params={{ id: post.id }} className="flex min-w-0 flex-1 items-start gap-4 py-4 pl-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:ring-inset">
-          <PostCover src={post.cover} className="aspect-[16/10] w-[80px] shrink-0 rounded-sm lg:w-[100px]" />
+          <PostCover src={post.cover} fallback={post.thumbnail} className="aspect-[16/10] w-[80px] shrink-0 rounded-sm lg:w-[100px]" />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <h3 className="truncate text-md font-semibold tracking-normal text-foreground">{post.rendition?.heading ?? post.title}</h3>
             <span className="truncate text-sm text-text-secondary">
@@ -113,7 +115,13 @@ function usePublishCelebration() {
     read.current = true;
     setCelebration(readPublishCelebration());
   }, []);
-  const post = useGetPost(celebration?.id ?? "", { query: { enabled: Boolean(celebration) } });
+  const post = useGetPost(celebration?.id ?? "", {
+    query: {
+      enabled: Boolean(celebration),
+      // Until the website serves it, so "Going live" turns into the post on clemii.com.
+      refetchInterval: (query) => { const data = query.state.data?.data; return data && "onSite" in data && data.onSite === false ? 15_000 : false; },
+    },
+  });
   // The count does not hold the celebration back: the copy says "Spread the word!" until it lands.
   const published = useListPosts({ status: "published" }, { query: { enabled: celebration?.wasPublished === true } });
   const list = published.data?.data;
@@ -129,7 +137,10 @@ function Posts() {
   const celebration = usePublishCelebration();
   const { status } = Route.useSearch();
   const [sort, setSort] = useState<Sort>("newest");
-  const posts = useListPosts(status ? { status } : undefined);
+  // While a published post waits for the website to build, the list asks again until it is on the site.
+  const posts = useListPosts(status ? { status } : undefined, {
+    query: { refetchInterval: (query) => { const data = query.state.data?.data; return data && "posts" in data && data.posts.some((post) => post.onSite === false) ? 15_000 : false; } },
+  });
   const data = posts.data?.data;
   const rows = [...(data && "posts" in data ? data.posts : [])].sort((a, b) => {
     if (sort === "updated") return b.updatedAt.localeCompare(a.updatedAt);

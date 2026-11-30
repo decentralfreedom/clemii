@@ -18,6 +18,26 @@ const imageTypes: Record<string, string> = { png: "image/png", jpg: "image/jpeg"
 export const maxImageBytes = 10 * 1024 * 1024;
 export const originalKey = (sha256: string) => `originals/${sha256}`;
 
+/** How wide the admin's thumbnails are: the posts list's rows at 2x and the publish celebration's card. */
+const thumbnailWidth = 800;
+
+/**
+ * An image as the admin's lists show it, an 800px WebP made from its original
+ * on first use and kept, named by the original's hash. Undefined for an
+ * unknown hash.
+ */
+export async function mediaThumbnail(cms: Cms, sha256: string) {
+  const key = `thumbnails/${sha256}-${thumbnailWidth}.webp`;
+  const kept = await cms.media.get(key);
+  if (kept) return kept;
+  const [row] = await cms.db.select({ sha256: media.sha256 }).from(media).where(eq(media.sha256, sha256)).limit(1);
+  const original = row && await cms.media.get(originalKey(sha256));
+  if (!original) return undefined;
+  const bytes = await sharp(original).resize({ width: thumbnailWidth, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+  await cms.media.put(key, bytes, "image/webp");
+  return new Uint8Array(bytes);
+}
+
 /**
  * Stores an image a post references as media/<slug>/<name>, replacing one of
  * the same name. Agents add images to drafts only (posts/approval.ts).

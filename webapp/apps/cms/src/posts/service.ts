@@ -15,16 +15,21 @@
 // on the post as it is inside the write's transaction. Every change also
 // writes its audit log entry (PRD R13) in that transaction; a run of autosaves
 // is one entry, as it is one revision.
+//
+// An agent may attach a go-live plan to its draft (publish when approved, or at
+// a time); the owner's approval then carries it out in the same transaction,
+// through the same checks as publishing or scheduling by hand. A refused plan
+// leaves the approval standing and records why.
 import { linkedSitePaths } from "@clemii/article/markdown";
 import { blogLanguages, blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, asc, desc, eq, inArray, like, lte, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits, type AuditAction } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
 import type { Database } from "../db/client";
-import { media, postApprovals, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
+import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
-import { checkPost, sitePaths, type CoPublished } from "./contract";
+import { checkPost, sitePaths, type CoPublished, type LinkWait } from "./contract";
 import { PostError } from "./errors";
 import { draftDefaults, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
 import { freeSlug, isUntitled, suggestedSlug, untitledSlug } from "./slug";
@@ -45,6 +50,18 @@ export type Post = typeof posts.$inferSelect & {
   titleImageSha256: string | null;
   /** Who saved the post's latest version: an agent's token or the owner. */
   lastEditedBy: string | null;
+  goLivePlan: GoLivePlan | null;
+  /** For a published post, whether the website serves it yet (as the scheduler last saw it); null otherwise. */
+  onSite: boolean | null;
+};
+
+/** How a draft goes live once the owner approves it (db/schema.ts postGoLivePlans). */
+export type GoLivePlan = {
+  /** When it goes live; null: as soon as the owner approves it. */
+  publishAt: Date | null;
+  setBy: string; setAt: Date;
+  /** Why the last approval could not carry it out. */
+  refusal: { code: string; message: string; problems: string[]; at: Date } | null;
 };
 
 /** An agent's proposed update to a live post, as the post carries it; its fields come from getProposal. */
@@ -61,10 +78,11 @@ const pagePath = (post: Post) => blogPath(post.lang as BlogLanguage, post.slug);
 
 const withRelations = {
   secondaryKeywords: { columns: { keyword: true as const }, orderBy: [asc(postSecondaryKeywords.position)] },
-  rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, card: true as const, renderedAt: true as const } },
+  rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, card: true as const, publishedRevision: true as const, renderedAt: true as const } },
   media: { columns: { name: true as const, sha256: true as const } },
   approval: { columns: { contentHash: true as const, approvedBy: true as const, approvedAt: true as const } },
   proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
+  goLivePlan: { columns: { postId: false as const } },
   revisions: { columns: { actor: true as const }, orderBy: [desc(postRevisions.createdAt), desc(postRevisions.id)], limit: 1 },
 };
 
@@ -74,15 +92,30 @@ type Loaded = typeof posts.$inferSelect & {
   media: Array<{ name: string; sha256: string }>;
   approval: { contentHash: string; approvedBy: string; approvedAt: Date } | null;
   proposal: { contentHash: string; baseHash: string; note: string; proposedBy: string; proposedAt: Date } | null;
+  goLivePlan: Omit<typeof postGoLivePlans.$inferSelect, "postId"> | null;
   revisions: Array<{ actor: string }>;
 };
 
-const compose = ({ secondaryKeywords, media, approval, proposal, revisions, ...row }: Loaded): Post => {
+/** The site revision the website serves, as the scheduler last saw it (site/deploy.ts). */
+async function siteLiveRevision(db: Executor) {
+  const [state] = await db.select({ live: siteState.notifiedRevision }).from(siteState);
+  return state?.live ?? 0;
+}
+
+const planOf = (plan: Loaded["goLivePlan"]): GoLivePlan | null => plan && {
+  publishAt: plan.publishAt, setBy: plan.setBy, setAt: plan.setAt,
+  refusal: plan.refusedAt ? { code: plan.refusalCode ?? "refused", message: plan.refusalMessage ?? "", problems: plan.refusalProblems ?? [], at: plan.refusedAt } : null,
+};
+
+const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval, proposal, goLivePlan, revisions, ...row }: Loaded): Post => {
   const post = { ...row, secondaryKeywords: secondaryKeywords.map((keyword) => keyword.keyword) };
   const hash = contentHash(editableFields(post), media);
   const titleImage = post.image ? media.find((item) => `media/${post.slug}/${item.name}` === post.image) : undefined;
   return {
     ...post, contentHash: hash, titleImageSha256: titleImage?.sha256 ?? null, lastEditedBy: revisions[0]?.actor ?? null,
+    goLivePlan: planOf(goLivePlan),
+    // A rendition from before the revision was recorded went live long ago.
+    onSite: post.status !== "published" ? null : (post.rendition?.publishedRevision ?? 0) <= liveRevision,
     approval: approval && { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt, current: approval.contentHash === hash },
     proposal: proposal && {
       contentHash: proposal.contentHash, note: proposal.note, proposedBy: proposal.proposedBy, proposedAt: proposal.proposedAt,
@@ -94,7 +127,7 @@ const compose = ({ secondaryKeywords, media, approval, proposal, revisions, ...r
 async function load(db: Executor, id: string) {
   const post: Loaded | undefined = await db.query.posts.findFirst({ where: eq(posts.id, id), with: withRelations });
   if (!post) throw new PostError(404, "not_found", "No post with this id.");
-  return compose(post);
+  return compose(await siteLiveRevision(db))(post);
 }
 
 /** The fields an author or agent writes, as stored in revisions. */
@@ -119,19 +152,20 @@ async function recordSiteChange(tx: Transaction, articlePaths: string[]) {
   const paths = new Set(articlePaths.flatMap((path) => [path, path.slice(0, path.lastIndexOf("/"))]));
   const [state] = await tx.update(siteState).set({ revision: sql`${siteState.revision} + 1` }).returning({ revision: siteState.revision });
   await tx.insert(siteChanges).values([...paths].map((path) => ({ revision: state!.revision, path })));
+  return state!.revision;
 }
 
 /**
  * Writes a post's state in one transaction: its row, its keywords, its
  * rendition (set, removed or left alone) and a revision.
  */
-async function write(db: Database, actor: Actor, change: {
+async function write(db: Database | Transaction, actor: Actor, change: {
   /** What the audit log records this change as. */
   action: AuditAction;
   id?: string;
   fields?: PostFields;
   row?: Partial<typeof posts.$inferInsert>;
-  rendition?: Omit<Rendition, "renderedAt"> | null;
+  rendition?: Omit<Rendition, "renderedAt" | "publishedRevision"> | null;
   /** Public pages this change alters. */
   sitePaths?: string[];
   /** The editor saving while its author writes: one revision per run, not one per save. */
@@ -144,6 +178,8 @@ async function write(db: Database, actor: Actor, change: {
   check?: (current: Post) => void;
   /** More writes and checks in the same transaction, after `check`, with the post as it was before this change. */
   alsoInTransaction?: (tx: Transaction, current: Post) => Promise<void>;
+  /** More writes after the post's, such as the audit entries that follow its own. */
+  afterwards?: (tx: Transaction) => Promise<void>;
 }) {
   try {
     return await db.transaction(async (tx) => {
@@ -181,7 +217,13 @@ async function write(db: Database, actor: Actor, change: {
         await tx.insert(postRenditions).values({ postId: id, ...rendition })
           .onConflictDoUpdate({ target: postRenditions.postId, set: rendition });
       }
-      if (change.sitePaths?.length) await recordSiteChange(tx, change.sitePaths);
+      if (change.sitePaths?.length) {
+        const revision = await recordSiteChange(tx, change.sitePaths);
+        // The revision that puts the post live: the website serves it once it reaches this one.
+        if (change.row?.status === "published") await tx.update(postRenditions).set({ publishedRevision: revision }).where(eq(postRenditions.postId, id));
+      }
+      // A plan says how a draft goes live; once it is scheduled or published, it is done.
+      if (change.row?.status && change.row.status !== "draft") await tx.delete(postGoLivePlans).where(eq(postGoLivePlans.postId, id));
       const post = await load(tx, id);
       const snapshot = editableFields(post);
       if (change.autosave) {
@@ -197,6 +239,7 @@ async function write(db: Database, actor: Actor, change: {
         .values({ postId: id, status: post.status, snapshot, actor: actor.name, autosave: Boolean(change.autosave) })
         .returning({ id: postRevisions.id });
       await recordAudit(tx, actor, change.action, { postId: id, subject: subjectOf(post), revisionId: revision!.id });
+      await change.afterwards?.(tx);
       // Loaded before this version was written: it is the actor's.
       return { ...post, lastEditedBy: actor.name };
     });
@@ -227,10 +270,15 @@ const liveAtOf = (post: Post) => (post.status === "scheduled" ? post.publishedAt
  * the contract's problems, among them links to posts that will not be live by then.
  */
 async function render(cms: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, liveAt: Date | "now", coPublished: CoPublished = []) {
-  const { post, problems } = await checkPost(cms, id, fields, publishedAt, updatedAt, { liveAt, coPublished });
+  return (await renderFor(cms, id, fields, publishedAt, updatedAt, { liveAt, coPublished })).rendition;
+}
+
+/** As render, also for a go-live plan (contract.ts linkedPlans), whose linked posts it may wait for. */
+async function renderFor(cms: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, options: { liveAt: Date | "now"; coPublished?: CoPublished; linkedPlans?: boolean }) {
+  const { post, problems, waits } = await checkPost(cms, id, fields, publishedAt, updatedAt, options);
   if (problems.length) throw new PostError(422, "contract_failed", "The post does not meet the article contract.", problems);
   await writeRenditions(cms, post.images);
-  return { heading: post.heading, html: post.html, toc: post.toc, readingMinutes: post.readingMinutes, card: post.cover.cardPath };
+  return { rendition: { heading: post.heading, html: post.html, toc: post.toc, readingMinutes: post.readingMinutes, card: post.cover.cardPath }, waits };
 }
 
 /**
@@ -260,7 +308,7 @@ export async function listPosts(db: Executor, filter: { lang?: string; status?: 
     with: withRelations,
     orderBy: [desc(posts.updatedAt)],
   });
-  return rows.map(compose);
+  return rows.map(compose(await siteLiveRevision(db)));
 }
 
 export const getPost = load;
@@ -355,20 +403,122 @@ export async function unpublishPost(db: Database, id: string, actor: Actor) {
   });
 }
 
+/** What carrying out a plan writes: the post published now, or scheduled at a time. */
+type GoLive = { action: "post.published" | "post.scheduled"; row: Partial<typeof posts.$inferInsert>; rendition: Omit<Rendition, "renderedAt" | "publishedRevision">; sitePaths?: string[] };
+
+const sameMoment = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
+/** The latest time a linked post goes live, and at least `now`. */
+const latest = (now: Date, waits: LinkWait[]) => new Date(Math.max(now.getTime(), ...waits.map((wait) => wait.at?.getTime() ?? 0)));
+
+/**
+ * Prepares carrying out a plan as publishPost and schedulePost would, with their
+ * checks, except that linked drafts with plans count as going live (contract.ts):
+ * at a time that has not passed, the post is scheduled for it; otherwise it goes
+ * live now or, when posts it links to go live later, as soon as they do (scheduled,
+ * and held by the scheduler while a linked draft waits for its approval).
+ */
+async function prepareGoLive(cms: Cms, post: Post, plan: GoLivePlan): Promise<GoLive> {
+  if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Only a draft goes live by its plan.");
+  const fields = editableFields(post);
+  const now = new Date();
+  if (plan.publishAt && plan.publishAt > now) {
+    const at = plan.publishAt;
+    const { rendition } = await renderFor(cms, post.id, fields, at, at, { liveAt: at, linkedPlans: true });
+    return { action: "post.scheduled", row: { status: "scheduled", publishedAt: at }, rendition };
+  }
+  const publishedAt = post.publishedAt && post.publishedAt <= now ? post.publishedAt : now;
+  const { rendition, waits } = await renderFor(cms, post.id, fields, publishedAt, post.updatedAt, { liveAt: "now", linkedPlans: true });
+  if (!waits.length) return { action: "post.published", row: { status: "published", publishedAt, updatedAt: post.updatedAt }, rendition, sitePaths: [pagePath(post)] };
+  const at = latest(now, waits);
+  const scheduled = await renderFor(cms, post.id, fields, at, at, { liveAt: at, linkedPlans: true });
+  return { action: "post.scheduled", row: { status: "scheduled", publishedAt: at }, rendition: scheduled.rendition };
+}
+
+const changedSinceReview = () => new PostError(409, "changed_since_review", "The post changed after you reviewed it; review it again before approving.");
+const planChangedSinceReview = () => new PostError(409, "plan_changed", "The go-live plan changed after you reviewed it; review it again before approving.");
+
 /**
  * The owner approves a post as they reviewed it: `reviewedHash` is the
  * contentHash they saw, so a change made meanwhile is never approved unseen.
+ * With `reviewedPlan`, the go-live plan they saw, the approval also carries it
+ * out (published or scheduled by the owner) in the same transaction; a plan
+ * changed meanwhile is refused (409 plan_changed). When going live is refused,
+ * the approval still stands and the plan keeps the refusal.
  */
-export async function approvePost(db: Database, id: string, reviewedHash: string, actor: Actor) {
-  return db.transaction(async (tx) => {
+export async function approvePost(cms: Cms, id: string, reviewedHash: string, actor: Actor, reviewedPlan?: { publishAt: Date | null }) {
+  const planChanged = (plan: GoLivePlan | null) => Boolean(reviewedPlan) && (!plan || !sameMoment(plan.publishAt, reviewedPlan!.publishAt));
+  const seen = await load(cms.db, id);
+  if (seen.contentHash !== reviewedHash) throw changedSinceReview();
+  if (planChanged(seen.goLivePlan)) throw planChangedSinceReview();
+  // Rendered before the transaction, as publishing does; the transaction checks the post is still as seen.
+  let goLive: GoLive | undefined;
+  let refusal: PostError | undefined;
+  if (reviewedPlan) {
+    try {
+      goLive = await prepareGoLive(cms, seen, seen.goLivePlan!);
+    } catch (error) {
+      if (!(error instanceof PostError)) throw error;
+      refusal = error;
+    }
+  }
+  return cms.db.transaction(async (tx) => {
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const post = await load(tx, id);
-    if (post.contentHash !== reviewedHash) {
-      throw new PostError(409, "changed_since_review", "The post changed after you reviewed it; review it again before approving.");
-    }
+    if (post.contentHash !== reviewedHash) throw changedSinceReview();
+    if (planChanged(post.goLivePlan)) throw planChangedSinceReview();
     const approval = { contentHash: post.contentHash, approvedBy: actor.name, approvedAt: new Date() };
     await tx.insert(postApprovals).values({ postId: id, ...approval }).onConflictDoUpdate({ target: postApprovals.postId, set: approval });
     await recordAudit(tx, actor, "post.approved", { postId: id, subject: subjectOf(post) });
+    if (goLive) {
+      try {
+        // In a savepoint: a refusal undoes going live, never the approval.
+        await write(tx, actor, {
+          ...goLive, id,
+          check: sameContent(seen),
+          afterwards: (inner) => recordAudit(inner, actor, "post.go_live_applied", { postId: id, subject: subjectOf(post) }),
+        });
+      } catch (error) {
+        if (!(error instanceof PostError)) throw error;
+        refusal = error;
+      }
+    }
+    if (refusal) {
+      await tx.update(postGoLivePlans).set({
+        refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems ?? [], refusedAt: new Date(),
+      }).where(eq(postGoLivePlans.postId, id));
+    }
+    return load(tx, id);
+  });
+}
+
+/**
+ * Attaches how a draft should go live once the owner approves it: at
+ * `publishAt`, or at once when null. Agents and the owner set it on drafts
+ * only; a new plan replaces the last and its refusal. It is no content, so an
+ * approval stays as it was.
+ */
+export async function setGoLivePlan(db: Database, id: string, publishAt: Date | null, actor: Actor) {
+  if (publishAt && publishAt.getTime() <= Date.now()) throw new PostError(422, "not_in_future", "Plan a time in the future, or plan to publish when approved.");
+  return db.transaction(async (tx) => {
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
+    const post = await load(tx, id);
+    if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Only a draft has a go-live plan; this post is already scheduled or published.");
+    const plan = { publishAt, setBy: actor.name, setAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null };
+    await tx.insert(postGoLivePlans).values({ postId: id, ...plan }).onConflictDoUpdate({ target: postGoLivePlans.postId, set: plan });
+    await recordAudit(tx, actor, "post.go_live_planned", { postId: id, subject: subjectOf(post) });
+    return load(tx, id);
+  });
+}
+
+/** Removes a draft's go-live plan: the owner's approval then only approves. */
+export async function clearGoLivePlan(db: Database, id: string, actor: Actor) {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
+    const post = await load(tx, id);
+    if (!post.goLivePlan) return post;
+    await tx.delete(postGoLivePlans).where(eq(postGoLivePlans.postId, id));
+    await recordAudit(tx, actor, "post.go_live_cleared", { postId: id, subject: subjectOf(post) });
     return load(tx, id);
   });
 }
@@ -506,7 +656,7 @@ export async function publishDuePosts(db: Database) {
       .where(and(inArray(posts.id, going.map((post) => post.id)), eq(posts.status, "scheduled")))
       .returning({ id: posts.id });
     const rows: Loaded[] = await tx.query.posts.findMany({ where: inArray(posts.id, flipped.map((row) => row.id)), with: withRelations });
-    const published = rows.map(compose);
+    const published = rows.map(compose(await siteLiveRevision(tx)));
     const scheduler = systemActor("scheduler");
     const revisions = await tx.insert(postRevisions)
       .values(published.map((post) => ({ postId: post.id, status: post.status, snapshot: editableFields(post), actor: scheduler.name })))
@@ -514,7 +664,8 @@ export async function publishDuePosts(db: Database) {
     await recordAudits(tx, scheduler, "post.published", published.map((post) => ({
       postId: post.id, subject: subjectOf(post), revisionId: revisions.find((revision) => revision.postId === post.id)?.id,
     })));
-    await recordSiteChange(tx, published.map(pagePath));
-    return { published, held };
+    const revision = await recordSiteChange(tx, published.map(pagePath));
+    await tx.update(postRenditions).set({ publishedRevision: revision }).where(inArray(postRenditions.postId, published.map((post) => post.id)));
+    return { published: published.map((post) => ({ ...post, onSite: false })), held };
   });
 }

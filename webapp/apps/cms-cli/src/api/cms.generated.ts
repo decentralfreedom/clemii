@@ -118,6 +118,9 @@ export const AuditEntryAction = {
   postupdate_proposed: 'post.update_proposed',
   postupdate_applied: 'post.update_applied',
   postupdate_discarded: 'post.update_discarded',
+  postgo_live_planned: 'post.go_live_planned',
+  postgo_live_cleared: 'post.go_live_cleared',
+  postgo_live_applied: 'post.go_live_applied',
   tokencreated: 'token.created',
   tokenrevoked: 'token.revoked',
   deviceapproved: 'device.approved',
@@ -1110,6 +1113,39 @@ export type PostProposal = {
   current: boolean;
 } | null;
 
+/**
+ * Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again.
+ * @nullable
+ */
+export type GoLivePlanRefusal = {
+  /** The CMS's error code, such as contract_failed */
+  code: string;
+  message: string;
+  /** What the article contract refused, if anything */
+  problems: string[];
+  at: string;
+} | null;
+
+/**
+ * How the draft goes live once the owner approves it, set by its agent or the owner; the approval carries it out. Null without one; a scheduled or published post has none.
+ * @nullable
+ */
+export type GoLivePlan = {
+  /**
+     * When the post goes live; null: as soon as the owner approves it. A time that has passed by then means at once.
+     * @nullable
+     */
+  publishAt: string | null;
+  /** Who set the plan: token:<name>[ on <device>] for an agent, github:<login> for the owner */
+  setBy: string;
+  setAt: string;
+  /**
+     * Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again.
+     * @nullable
+     */
+  refusal: GoLivePlanRefusal;
+} | null;
+
 export interface Post {
   lang: PostLang;
   /** @pattern ^[a-z0-9]+(-[a-z0-9]+)*$ */
@@ -1145,10 +1181,21 @@ export interface Post {
      */
   lastEditedBy: string | null;
   /**
-     * The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL).
+     * The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image's thumbnail from the CMS. Null without either, or when the CMS does not know the website's address (CMS_SITE_URL).
      * @nullable
      */
   cover: string | null;
+  /**
+     * The title image as an 800px WebP from the CMS (/v1/media/{sha256}/thumbnail), whatever the post's status: what to show while the website has not built a published post's card yet. Null without a title image.
+     * @nullable
+     */
+  thumbnail: string | null;
+  /**
+     * For a published post, whether the website serves it yet, as the scheduler last saw (it is built a few minutes after publishing); null for drafts and scheduled posts, or when the CMS does not know the website's address.
+     * @nullable
+     */
+  onSite: boolean | null;
+  goLivePlan: GoLivePlan | null;
   /** Names the post's fields and images as they are now; the owner approves a post by it. */
   contentHash: string;
   /**
@@ -1811,9 +1858,27 @@ export type SchedulePostBody = {
   publishedAt: string;
 };
 
+/**
+ * The post's go-live plan as the owner reviewed it, to carry it out; omitted, the approval only approves
+ */
+export type ApprovePostBodyGoLivePlan = {
+  /** @nullable */
+  publishAt: string | null;
+};
+
 export type ApprovePostBody = {
   /** The post's contentHash as the owner reviewed it */
   contentHash: string;
+  /** The post's go-live plan as the owner reviewed it, to carry it out; omitted, the approval only approves */
+  goLivePlan?: ApprovePostBodyGoLivePlan;
+};
+
+export type SetGoLivePlanBody = {
+  /**
+     * When to go live; null: as soon as the owner approves
+     * @nullable
+     */
+  publishAt: string | null;
 };
 
 export type PreviewPostBodyLang = typeof PreviewPostBodyLang[keyof typeof PreviewPostBodyLang];
@@ -4022,7 +4087,7 @@ export const getApprovePostUrl = (id: string,) => {
 }
 
 /**
- * The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. Tokens are refused, also with posts:publish.
+ * The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. With goLivePlan, the post's go-live plan as reviewed, the approval also carries it out with the checks of publish and schedule: it publishes now, or schedules at the plan's time (at once when that has passed); a post linking to posts that go live later waits for them, scheduled. If going live is refused, the post is still approved and its plan names the refusal. Tokens are refused, also with posts:publish.
  */
 export const approvePost = async (id: string,
     approvePostBody: ApprovePostBody, options?: Parameters<typeof cmsFetch>[1]): Promise<approvePostResponse> => {
@@ -4033,6 +4098,123 @@ export const approvePost = async (id: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(approvePostBody)
+  }
+);}
+
+
+
+export type setGoLivePlanResponse200 = {
+  data: Post
+  status: 200
+}
+
+export type setGoLivePlanResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type setGoLivePlanResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type setGoLivePlanResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type setGoLivePlanResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type setGoLivePlanResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type setGoLivePlanResponseSuccess = (setGoLivePlanResponse200) & {
+  headers: Headers;
+};
+export type setGoLivePlanResponseError = (setGoLivePlanResponse401 | setGoLivePlanResponse403 | setGoLivePlanResponse404 | setGoLivePlanResponse409 | setGoLivePlanResponse422) & {
+  headers: Headers;
+};
+
+export type setGoLivePlanResponse = (setGoLivePlanResponseSuccess | setGoLivePlanResponseError)
+
+export const getSetGoLivePlanUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/go-live-plan`
+}
+
+/**
+ * Plans how the draft goes live once the owner approves it: at publishAt, or as soon as approved when null. Agents and the owner set it on drafts only (409 not_a_draft); a time must be in the future (422 not_in_future). It replaces any plan and its refusal, and leaves the approval as it is. Nothing goes live without the owner's approval.
+ */
+export const setGoLivePlan = async (id: string,
+    setGoLivePlanBody: SetGoLivePlanBody, options?: Parameters<typeof cmsFetch>[1]): Promise<setGoLivePlanResponse> => {
+
+  return cmsFetch<setGoLivePlanResponse>(getSetGoLivePlanUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setGoLivePlanBody)
+  }
+);}
+
+
+
+export type clearGoLivePlanResponse200 = {
+  data: Post
+  status: 200
+}
+
+export type clearGoLivePlanResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type clearGoLivePlanResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type clearGoLivePlanResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type clearGoLivePlanResponseSuccess = (clearGoLivePlanResponse200) & {
+  headers: Headers;
+};
+export type clearGoLivePlanResponseError = (clearGoLivePlanResponse401 | clearGoLivePlanResponse403 | clearGoLivePlanResponse404) & {
+  headers: Headers;
+};
+
+export type clearGoLivePlanResponse = (clearGoLivePlanResponseSuccess | clearGoLivePlanResponseError)
+
+export const getClearGoLivePlanUrl = (id: string,) => {
+
+
+
+
+  return `/v1/posts/${id}/go-live-plan`
+}
+
+/**
+ * Removes the draft's go-live plan, so the owner's approval only approves.
+ */
+export const clearGoLivePlan = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<clearGoLivePlanResponse> => {
+
+  return cmsFetch<clearGoLivePlanResponse>(getClearGoLivePlanUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 
@@ -4794,6 +4976,59 @@ export const getGetMediaOriginalUrl = (sha256: string,) => {
 export const getMediaOriginal = async (sha256: string, options?: Parameters<typeof cmsFetch>[1]): Promise<getMediaOriginalResponse> => {
 
   return cmsFetch<getMediaOriginalResponse>(getGetMediaOriginalUrl(sha256),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getMediaThumbnailResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getMediaThumbnailResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type getMediaThumbnailResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type getMediaThumbnailResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type getMediaThumbnailResponseSuccess = (getMediaThumbnailResponse200) & {
+  headers: Headers;
+};
+export type getMediaThumbnailResponseError = (getMediaThumbnailResponse401 | getMediaThumbnailResponse403 | getMediaThumbnailResponse404) & {
+  headers: Headers;
+};
+
+export type getMediaThumbnailResponse = (getMediaThumbnailResponseSuccess | getMediaThumbnailResponseError)
+
+export const getGetMediaThumbnailUrl = (sha256: string,) => {
+
+
+
+
+  return `/v1/media/${sha256}/thumbnail`
+}
+
+/**
+ * The image as an 800px-wide WebP, for the admin's lists: a post's title image, also while the website has not built a published post's card yet. Made once, then kept.
+ */
+export const getMediaThumbnail = async (sha256: string, options?: Parameters<typeof cmsFetch>[1]): Promise<getMediaThumbnailResponse> => {
+
+  return cmsFetch<getMediaThumbnailResponse>(getGetMediaThumbnailUrl(sha256),
   {
     ...options,
     method: 'GET'

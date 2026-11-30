@@ -9,9 +9,12 @@
 // posts not live yet, which hold back going live but not approval (the post
 // goes live once they are live by then). For a draft, the owner approves what they see here
 // for an agent to schedule or publish (clemii's own step; Ghost has no agents).
-import { Check, Clock, Laptop, Smartphone } from "lucide-react";
+// When the draft carries a go-live plan, Approve says what happens and carries
+// it out (go-live-plan.tsx); a plan the CMS could not carry out says why here.
+import { CalendarClock, Check, Clock, Laptop, Send, Smartphone } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { Preview } from "@/api/cms.generated";
+import type { GoLivePlan, Preview } from "@/api/cms.generated";
+import { ApproveControl, planAuthor, planWords, plannedTime } from "@/components/go-live-plan";
 import { ArticlePreview } from "@/components/article-preview";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -34,14 +37,25 @@ export function PostPreview({ open, onOpenChange, preview, problems, lang, lead,
   lang: "en" | "de";
   /** The excerpt, shown as the article's lead as on clemii.com. */
   lead: string;
-  /** The owner's approval of a draft for agents: whether it covers the post as it is, or lapsed since. */
-  approval?: { current: boolean; lapsed: boolean; busy: boolean; onApprove: () => void };
+  /** The owner's approval of a draft for agents: whether it covers the post as it is, or lapsed since, and the draft's go-live plan. */
+  approval?: {
+    current: boolean; lapsed: boolean; busy: boolean; plan: GoLivePlan; login: string;
+    onApprove: (withPlan: boolean) => void; onChangePlan: () => void;
+  };
   /** The Publish button, for a draft. */
   publish?: ReactNode;
 }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const rendition = preview?.rendition;
   const pending = preview?.pending ?? [];
+  const plan = approval?.plan ?? null;
+  const refusal = plan?.refusal ?? null;
+  // The plan as a note above the article while it waits for the owner's approval.
+  const planNote = plan && approval && !approval.current ? {
+    icon: plannedTime(plan) ? <CalendarClock /> : <Send />,
+    title: planWords(plan).sentence,
+    description: `Planned by ${planAuthor(plan, approval.login)}. Change it, or approve without it, from the arrow beside Approve.`,
+  } : null;
   const article = rendition && <ArticlePreview heading={rendition.heading} lead={lead} html={rendition.html} lang={lang} titleImage={rendition.titleImage} className="size-full border-0" />;
 
   return (
@@ -61,19 +75,35 @@ export function PostPreview({ open, onOpenChange, preview, problems, lang, lead,
             {approval && (approval.current ? (
               <span className="flex h-(--control-height) items-center gap-1.5 px-2.5 text-sm font-medium text-state-success"><Check className="size-4" />Approved</span>
             ) : (
-              <Button variant="outline" className="shrink-0" disabled={approval.busy || problems.length > 0} onClick={approval.onApprove}
-                aria-label={approval.lapsed ? "Approve again" : "Approve"} title="Lets an agent schedule or publish the post as it is now">
-                {/* The narrowest phones have room for one word. One span, so the button's gap stays out of the label. */}
-                <span>Approve{approval.lapsed && <span className="max-[359px]:hidden"> again</span>}</span>
-              </Button>
+              <ApproveControl
+                plan={approval.plan} lapsed={approval.lapsed} busy={approval.busy} disabled={problems.length > 0}
+                onApprove={approval.onApprove} onChangePlan={approval.onChangePlan}
+              />
             ))}
-            {publish}
+            {/* With a plan, Approve is the way live; Publish stays in the editor. */}
+            {!(approval?.plan && !approval.current) && publish}
           </div>
         </DialogHeader>
       }>
         <div className={cn("flex min-h-0 flex-col overflow-auto", device === "mobile" ? "items-center bg-muted p-6" : "bg-surface-panel")}>
-          {(problems.length > 0 || pending.length > 0) && (
+          {(problems.length > 0 || pending.length > 0 || refusal || planNote) && (
             <div className={cn("w-full", device === "desktop" && "px-4 pt-4")}>
+              {refusal && (
+                <Alert variant="destructive" className="mx-auto mb-4 max-w-[740px] bg-background" data-testid="plan-refusal">
+                  <AlertTitle>Approved, but it could not go live</AlertTitle>
+                  <AlertDescription>
+                    <p>{refusal.message}</p>
+                    {refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {planNote && !refusal && (
+                <Alert className="mx-auto mb-4 max-w-[740px] bg-background" data-testid="plan-note">
+                  {planNote.icon}
+                  <AlertTitle>{planNote.title}</AlertTitle>
+                  <AlertDescription>{planNote.description}</AlertDescription>
+                </Alert>
+              )}
               {problems.length > 0 && (
                 <Alert variant="destructive" className="mx-auto mb-4 max-w-[740px] bg-background">
                   <AlertTitle>Not ready to publish</AlertTitle>

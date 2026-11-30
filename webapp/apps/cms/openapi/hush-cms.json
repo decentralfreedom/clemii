@@ -249,6 +249,9 @@
               "post.update_proposed",
               "post.update_applied",
               "post.update_discarded",
+              "post.go_live_planned",
+              "post.go_live_cleared",
+              "post.go_live_applied",
               "token.created",
               "token.revoked",
               "device.approved",
@@ -2242,7 +2245,24 @@
               "string",
               "null"
             ],
-            "description": "The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."
+            "description": "The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image's thumbnail from the CMS. Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title image as an 800px WebP from the CMS (/v1/media/{sha256}/thumbnail), whatever the post's status: what to show while the website has not built a published post's card yet. Null without a title image."
+          },
+          "onSite": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a published post, whether the website serves it yet, as the scheduler last saw (it is built a few minutes after publishing); null for drafts and scheduled posts, or when the CMS does not know the website's address."
+          },
+          "goLivePlan": {
+            "$ref": "#/components/schemas/GoLivePlan"
           },
           "contentHash": {
             "type": "string",
@@ -2329,11 +2349,78 @@
           "rendition",
           "lastEditedBy",
           "cover",
+          "thumbnail",
+          "onSite",
+          "goLivePlan",
           "contentHash",
           "approval",
           "proposal"
         ],
         "additionalProperties": false
+      },
+      "GoLivePlan": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "publishAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the post goes live; null: as soon as the owner approves it. A time that has passed by then means at once."
+          },
+          "setBy": {
+            "type": "string",
+            "description": "Who set the plan: token:<name>[ on <device>] for an agent, github:<login> for the owner"
+          },
+          "setAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refusal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The CMS's error code, such as contract_failed"
+              },
+              "message": {
+                "type": "string"
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the article contract refused, if anything"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "problems",
+              "at"
+            ],
+            "description": "Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again."
+          }
+        },
+        "required": [
+          "publishAt",
+          "setBy",
+          "setAt",
+          "refusal"
+        ],
+        "description": "How the draft goes live once the owner approves it, set by its agent or the owner; the approval carries it out. Null without one; a scheduled or published post has none."
       },
       "Preview": {
         "type": "object",
@@ -5745,7 +5832,7 @@
             "bearer": []
           }
         ],
-        "description": "The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. Tokens are refused, also with posts:publish.",
+        "description": "The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. With goLivePlan, the post's go-live plan as reviewed, the approval also carries it out with the checks of publish and schedule: it publishes now, or schedules at the plan's time (at once when that has passed); a post linking to posts that go live later waits for them, scheduled. If going live is refused, the post is still approved and its plan names the refusal. Tokens are refused, also with posts:publish.",
         "parameters": [
           {
             "schema": {
@@ -5767,6 +5854,22 @@
                   "contentHash": {
                     "type": "string",
                     "description": "The post's contentHash as the owner reviewed it"
+                  },
+                  "goLivePlan": {
+                    "type": "object",
+                    "properties": {
+                      "publishAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "publishAt"
+                    ],
+                    "description": "The post's go-live plan as the owner reviewed it, to carry it out; omitted, the approval only approves"
                   }
                 },
                 "required": [
@@ -5778,7 +5881,7 @@
         },
         "responses": {
           "200": {
-            "description": "The approved post",
+            "description": "The approved post: published or scheduled when its plan was carried out",
             "content": {
               "application/json": {
                 "schema": {
@@ -5818,7 +5921,182 @@
             }
           },
           "409": {
-            "description": "The post changed after the review",
+            "description": "The post or its plan changed after the review (changed_since_review, plan_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/posts/{id}/go-live-plan": {
+      "put": {
+        "operationId": "setGoLivePlan",
+        "tags": [
+          "Lifecycle"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Plans how the draft goes live once the owner approves it: at publishAt, or as soon as approved when null. Agents and the owner set it on drafts only (409 not_a_draft); a time must be in the future (422 not_in_future). It replaces any plan and its refusal, and leaves the approval as it is. Nothing goes live without the owner's approval.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "publishAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "When to go live; null: as soon as the owner approves"
+                  }
+                },
+                "required": [
+                  "publishAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft with its plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the post's state or another post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The post does not meet the article contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearGoLivePlan",
+        "tags": [
+          "Lifecycle"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Removes the draft's go-live plan, so the owner's approval only approves.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft without a plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such post",
             "content": {
               "application/json": {
                 "schema": {
@@ -7009,6 +7287,74 @@
             "description": "The original image as uploaded",
             "content": {
               "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No image with this hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/media/{sha256}/thumbnail": {
+      "get": {
+        "operationId": "getMediaThumbnail",
+        "tags": [
+          "Site"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The image as an 800px-wide WebP, for the admin's lists: a post's title image, also while the website has not built a published post's card yet. Made once, then kept.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "required": true,
+            "name": "sha256",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail",
+            "content": {
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

@@ -70,6 +70,11 @@ export const postRenditions = pgTable("post_renditions", {
   readingMinutes: integer("reading_minutes").notNull(),
   /** The website's card image for the post (its title image's or its drawn cover's); renditions before title images lack it. */
   card: text("card"),
+  /**
+   * The site revision that put the post live, so the admin knows when the website serves it
+   * (site_state.notified_revision reaches it). Edits keep it; renditions before it lack it.
+   */
+  publishedRevision: bigint("published_revision", { mode: "number" }),
   renderedAt: timestamp("rendered_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -191,9 +196,30 @@ export const postProposals = pgTable("post_proposals", {
   proposedAt: timestamp("proposed_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * How a draft should go live once the owner approves it, set by its agent or the
+ * owner: at `publish_at`, or at once when it is null (or has passed by then). The
+ * owner's approval carries it out (posts/service.ts approvePost). It is no
+ * content, so it never lapses an approval. When carrying it out is refused, the
+ * approval stands and the refusal stays here until the plan is set again. A
+ * post leaves its plan behind once it is scheduled or published.
+ */
+export const postGoLivePlans = pgTable("post_go_live_plans", {
+  postId: uuid("post_id").primaryKey().references(() => posts.id, { onDelete: "cascade" }),
+  publishAt: timestamp("publish_at", { withTimezone: true }),
+  setBy: text("set_by").notNull(),
+  setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Why the last approval could not carry it out: the CMS's error code, message and the contract's problems. */
+  refusalCode: text("refusal_code"),
+  refusalMessage: text("refusal_message"),
+  refusalProblems: jsonb("refusal_problems").$type<string[]>(),
+  refusedAt: timestamp("refused_at", { withTimezone: true }),
+});
+
 export const auditAction = pgEnum("audit_action", [
   "post.created", "post.edited", "post.image_uploaded", "post.scheduled", "post.published", "post.unpublished", "post.approved", "post.deleted",
   "post.update_proposed", "post.update_applied", "post.update_discarded",
+  "post.go_live_planned", "post.go_live_cleared", "post.go_live_applied",
   "token.created", "token.revoked", "device.approved", "device.denied", "owner.signed_in",
   "link.created", "link.archived", "link.shortened",
   "goal.proposed", "goal.created", "goal.approved", "goal.archived", "goal.checked_in",
@@ -430,6 +456,7 @@ export const postRelations = relations(posts, ({ many, one }) => ({
   rendition: one(postRenditions, { fields: [posts.id], references: [postRenditions.postId] }),
   approval: one(postApprovals, { fields: [posts.id], references: [postApprovals.postId] }),
   proposal: one(postProposals, { fields: [posts.id], references: [postProposals.postId] }),
+  goLivePlan: one(postGoLivePlans, { fields: [posts.id], references: [postGoLivePlans.postId] }),
   revisions: many(postRevisions),
 }));
 export const postRevisionRelations = relations(postRevisions, ({ one }) => ({

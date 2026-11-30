@@ -7,10 +7,11 @@
 // confirmed yes puts them live. An agent never changes what readers see.
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Bot, ChevronRight, CircleCheck, TriangleAlert, User } from "lucide-react";
+import { Bot, CalendarClock, ChevronRight, CircleAlert, CircleCheck, Send, TriangleAlert, User } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Post } from "@/api/cms.generated";
 import { sessionQuery } from "@/api/session";
+import { planAuthor, planWords, plannedTime } from "@/components/go-live-plan";
 import { PostCover } from "@/components/post-cover";
 import { ago, proposer } from "@/review/proposer";
 import { useReviewQueue, type ProposedPost } from "@/review/use-proposals";
@@ -26,7 +27,7 @@ function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
         to="/review/$id" params={{ id: post.id }}
         className="flex items-start gap-4 px-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:ring-inset"
       >
-        <PostCover src={post.cover} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
+        <PostCover src={post.cover} fallback={post.thumbnail} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-md font-semibold text-foreground">{post.rendition?.heading ?? post.title}</span>
           <span className="line-clamp-2 text-sm text-foreground/80">{post.proposal.note}</span>
@@ -46,6 +47,27 @@ function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
   );
 }
 
+/** The draft's go-live plan, as Approve will carry it out, or why the last approval could not. */
+function PlanLine({ post, login }: { post: Post; login: string }) {
+  const plan = post.goLivePlan;
+  if (!plan) return null;
+  if (plan.refusal && post.approval?.current) {
+    return (
+      <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-destructive" data-testid="plan-line">
+        <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span className="line-clamp-2">Approved, but it could not go live: {plan.refusal.problems[0] ?? plan.refusal.message}</span>
+      </span>
+    );
+  }
+  const Icon = plannedTime(plan) ? CalendarClock : Send;
+  return (
+    <span className="flex min-w-0 items-start gap-1.5 text-sm text-foreground" data-testid="plan-line">
+      <Icon className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden />
+      <span className="line-clamp-2"><span className="font-medium">{planWords(plan).sentence}</span><span className="text-text-secondary"> - planned by {planAuthor(plan, login)}</span></span>
+    </span>
+  );
+}
+
 function DraftRow({ post, login }: { post: Post; login: string }) {
   const who = proposer(post.lastEditedBy ?? "", login);
   return (
@@ -54,10 +76,11 @@ function DraftRow({ post, login }: { post: Post; login: string }) {
         to="/posts/$id" params={{ id: post.id }} search={{ review: true }}
         className="flex items-start gap-4 px-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:ring-inset"
       >
-        <PostCover src={post.cover} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
+        <PostCover src={post.cover} fallback={post.thumbnail} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-md font-semibold text-foreground">{post.title}</span>
           <span className="line-clamp-2 text-sm text-foreground/80">{post.description}</span>
+          <PlanLine post={post} login={login} />
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-secondary">
             <Bot className="size-3.5 shrink-0 text-purple" aria-hidden />
             <span className="font-medium text-purple">{who.name}</span>
@@ -68,7 +91,7 @@ function DraftRow({ post, login }: { post: Post; login: string }) {
             )}
           </span>
         </span>
-        <span className="mt-0.5 shrink-0 text-sm font-medium text-text-secondary group-hover:text-foreground">Preview and approve</span>
+        <span className="mt-0.5 shrink-0 text-sm font-medium text-text-secondary group-hover:text-foreground max-sm:hidden">{post.approval?.current ? "Open" : "Preview and approve"}</span>
         <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
       </Link>
     </li>
@@ -104,7 +127,7 @@ function ReviewInbox() {
         </div>
       )}
       {drafts.length > 0 && (
-        <Section title="New articles to approve" hint="Approve one in its preview, and an agent may schedule or publish it as it is.">
+        <Section title="New articles to approve" hint="Approve one in its preview. With a go-live plan, approving puts it live as planned; without one, an agent may schedule or publish it as it is.">
           {drafts.map((post) => <DraftRow key={post.id} post={post} login={session.login} />)}
         </Section>
       )}

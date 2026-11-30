@@ -7,6 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
+import { sql } from "drizzle-orm";
 import { createApp } from "../src/app";
 import { exportSite } from "../src/site/export";
 import { LocalObjectStore } from "../src/storage/object-store";
@@ -108,5 +109,38 @@ describe.skipIf(!serverUrl)("CMS media", () => {
     expect(plain.image).toBe("");
     await call("POST", `/v1/posts/${plain.id}/publish`);
     expect((await exportSite(database.db)).files.find((entry) => entry.path === "en/no-title-image.md")!.markdown).not.toContain("\nimage:");
+  });
+
+  test("CMS-MEDIA-004 a published post keeps its title image's thumbnail and says whether the website serves it yet", async () => {
+    // As production runs: the CMS knows the website, whose cards it gives as covers.
+    const site = createApp({ db: database.db, media: store }, { siteUrl: "https://clemii.com" });
+    const as = (method: string, path: string, body?: RequestInit["body"], type = "application/json") => site.request(path, {
+      method, body, headers: { ...credentials(token), ...(body ? { "content-type": type } : {}) },
+    });
+    const created = await read(await as("POST", "/v1/posts", JSON.stringify(validPost({ slug: "thumbnail-post", keyword: "thumbnail post", image: "media/thumbnail-post/title.png" }))));
+    expect([created.thumbnail, created.onSite]).toEqual([null, null]);
+    const { sha256 } = await read(await as("PUT", `/v1/posts/${created.id}/media/title.png`, await png(2400, 1260), "image/png"));
+    const draft = await read(await as("GET", `/v1/posts/${created.id}`));
+    expect(draft.thumbnail).toBe(`/v1/media/${sha256}/thumbnail`);
+    expect(draft.cover).toBe(draft.thumbnail);
+
+    // A small WebP, made once and kept.
+    const thumbnail = await as("GET", draft.thumbnail);
+    expect([thumbnail.status, thumbnail.headers.get("content-type")]).toEqual([200, "image/webp"]);
+    expect(await sharp(new Uint8Array(await thumbnail.arrayBuffer())).metadata()).toMatchObject({ format: "webp", width: 800, height: 420 });
+    expect((await as("GET", `/v1/media/${"0".repeat(64)}/thumbnail`)).status).toBe(404);
+
+    // Published, the cover is the website's card, which it builds minutes later: the thumbnail stays to show meanwhile.
+    const published = await read(await as("POST", `/v1/posts/${created.id}/publish`));
+    expect(published.cover).toMatch(/^https:\/\/clemii\.com\/blog\/covers\/thumbnail-post-[a-f0-9]+-card\.webp$/);
+    expect([published.thumbnail, published.onSite]).toEqual([draft.thumbnail, false]);
+    // The scheduler sees the website serve the revision that published it (site/deploy.ts).
+    await database.db.execute(sql`update site_state set notified_revision = revision`);
+    expect((await read(await as("GET", `/v1/posts/${created.id}`))).onSite).toBe(true);
+    // An edit to the live post leaves it served.
+    const edited = await read(await as("PATCH", `/v1/posts/${created.id}`, JSON.stringify({ imageAlt: "A Mac with a dictation waveform, edited again." })));
+    expect(edited.onSite).toBe(true);
+    // Without the website's address the CMS cannot tell.
+    expect((await read(await call("GET", `/v1/posts/${created.id}`))).onSite).toBeNull();
   });
 });

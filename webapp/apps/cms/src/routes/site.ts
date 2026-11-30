@@ -9,7 +9,7 @@ import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { eq } from "drizzle-orm";
 import { requireScope, type AuthVariables } from "../auth/tokens";
 import { media, siteState } from "../db/schema";
-import { originalKey, type Cms } from "../media/service";
+import { mediaThumbnail, originalKey, type Cms } from "../media/service";
 import { exportSite } from "../site/export";
 import { errorSchema, validationHook } from "./errors";
 
@@ -37,6 +37,7 @@ export function siteRoutes(cms: Cms) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
   app.use("/v1/site/export", requireScope(cms.db, "posts:read"));
   app.use("/v1/media/:sha256", requireScope(cms.db, "posts:read"));
+  app.use("/v1/media/:sha256/thumbnail", requireScope(cms.db, "posts:read"));
 
   app.openapi(createRoute({
     method: "get", path: "/v1/site/revision", operationId: "getSiteRevision", tags: ["Site"],
@@ -67,6 +68,21 @@ export function siteRoutes(cms: Cms) {
     const bytes = row && await cms.media.get(originalKey(sha256));
     if (!row || !bytes) return context.json({ error: { code: "not_found", message: "No image with this hash." } }, 404);
     return context.body(bytes as Uint8Array<ArrayBuffer>, 200, { "content-type": row.contentType, "cache-control": "private, max-age=31536000, immutable" });
+  });
+
+  app.openapi(createRoute({
+    method: "get", path: "/v1/media/{sha256}/thumbnail", operationId: "getMediaThumbnail", tags: ["Site"], security,
+    description: "The image as an 800px-wide WebP, for the admin's lists: a post's title image, also while the website has not built a published post's card yet. Made once, then kept.",
+    request: { params: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }) },
+    responses: {
+      200: { description: "The thumbnail", content: { "image/webp": { schema: z.string().openapi({ type: "string", format: "binary" }) } } },
+      ...auth,
+      404: json(errorSchema, "No image with this hash"),
+    },
+  }), async (context) => {
+    const bytes = await mediaThumbnail(cms, context.req.valid("param").sha256);
+    if (!bytes) return context.json({ error: { code: "not_found", message: "No image with this hash." } }, 404);
+    return context.body(bytes as Uint8Array<ArrayBuffer>, 200, { "content-type": "image/webp", "cache-control": "private, max-age=31536000, immutable" });
   });
 
   // Rendered images for the admin's preview, by their content-hashed names
