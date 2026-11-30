@@ -25,6 +25,12 @@ describe("release catalogue", () => {
     }
   });
 
+  test("the release notes' heading art is the brothers on a clear background", async () => {
+    const metadata = await sharp(resolve(import.meta.dir, "../../public/media/releases/brothers.webp")).metadata();
+    expect({ format: metadata.format, width: metadata.width, height: metadata.height, alpha: metadata.hasAlpha })
+      .toEqual({ format: "webp", width: 760, height: 506, alpha: true });
+  });
+
   test("downloads keep their immutable addresses", () => {
     expect(latestRelease).toBe(releases[0]);
     expect(releases.find((release) => release.build === 19)?.downloadURL)

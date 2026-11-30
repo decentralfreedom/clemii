@@ -20,6 +20,8 @@ import sharp from "sharp";
 
 export const cardWidth = 1200;
 export const cardHeight = 630;
+/** The heading art's width; its height follows the pose. */
+export const brothersWidth = 760;
 const output = resolve(import.meta.dir, "../../public/media/releases");
 
 /** The logo's globe gradient, its sheen, a warm glow from the big brother's colours and the orbit of the logo's ribbons. */
@@ -61,3 +63,9 @@ for (const image of releaseImages) {
   await card.clone().jpeg({ quality: 84, mozjpeg: true }).toFile(join(output, `${image}.jpg`));
   console.info(`Wrote ${image}`);
 }
+// The release notes' heading art: both brothers on a clear background.
+await sharp(await sharp(join(art, "duo.png")).trim().toBuffer())
+  .resize({ width: brothersWidth })
+  .webp({ quality: 82, alphaQuality: 90, effort: 6 })
+  .toFile(join(output, "brothers.webp"));
+console.info("Wrote brothers");

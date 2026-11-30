@@ -20,7 +20,7 @@ test("RELEASES-001 lists every published release with its picture, newest first"
   await expect(page.getByRole("heading", { level: 1, name: "Release notes." })).toBeVisible();
   // The header carries only the site's own navigation: no link floats beneath it.
   await expect(page.locator(".site-header").getByRole("link", { name: /All releases/ })).toHaveCount(0);
-  const articles = page.locator("main article");
+  const articles = page.locator("main ol > li");
   const [newest] = releases;
   await expect(articles).toHaveCount(releases.length);
   await expect(articles.first().getByRole("heading", { level: 2 })).toHaveText(newest!.title);
@@ -32,7 +32,7 @@ test("RELEASES-001 lists every published release with its picture, newest first"
   await expect(articles.nth(1).locator("img")).toHaveAttribute("loading", "lazy");
   await expect(page.getByRole("heading", { level: 3, name: "New" }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("releases-top.png") });
-  await expectPicturesLoaded(page, "main article img");
+  await expectPicturesLoaded(page, "main ol img");
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath("releases.png"), fullPage: true });

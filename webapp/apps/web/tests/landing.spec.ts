@@ -435,7 +435,7 @@ test("lists the corrected installer and retains the first notarized milestone", 
   await expect(page.getByRole("heading", { name: "No more password prompts." })).toBeVisible();
   // The notes name the full public release as a future intention.
   await expect(page.getByText(/full public release/).first()).toBeVisible();
-  await expect(page.locator("main article")).toHaveCount(releases.length);
+  await expect(page.locator("main ol > li")).toHaveCount(releases.length);
   await expect(page.getByRole("link", { name: "Open permanent page for 0.1 alpha 4" }))
     .toHaveAttribute("href", "/releases/0.1.0-alpha.4");
   await expect(page.getByText(/A smoother way into clemii|Your voice, typed privately/)).toHaveCount(0);

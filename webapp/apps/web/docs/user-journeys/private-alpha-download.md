@@ -36,15 +36,19 @@ Download selected
 
 ### DOWNLOAD-001 - Show current download availability
 
-Selecting a download action starts the exact alpha.11 build 20 DMG and the visitor stays on the page: no new tab and no other page, because Safari asks "Do you want to allow downloads?" in the tab that started the download, and that question must stay in front of the visitor. The matching release notes stay one click away in the release index. The shared header offers the same current download on release pages; their article content contains no redundant or older download. The release index retains the alpha.4 milestone. If the catalog is empty in the future, download actions lead to the availability page.
+Selecting a download action starts the exact alpha.11 build 20 DMG and the visitor stays on the page: no new tab and no other page, because Safari asks "Do you want to allow downloads?" in the tab that started the download, and that question must stay in front of the visitor. The matching release notes stay one click away in the release index. The shared header offers the same current download on release pages, and the release index's heading offers it once more; a release's own page contains no redundant or older download. The release index retains the alpha.4 milestone. If the catalog is empty in the future, download actions lead to the availability page.
 
 ### RELEASES-001 - See what changed in every release
 
-Given a visitor opens `/releases`, every published release is listed newest first: its version, date and channel, its title and summary, a picture of the brothers on the brand gradient, and its New, Improved and Fixed items. The header carries only the site's navigation. Pictures are sized before they load, only the first loads at once, and the page never scrolls sideways on a phone.
+Given a visitor opens `/releases`, the page looks like the rest of clemii.com: the landing page's halos and dotted texture behind a large navy title and the brothers, the current download, and the brand's ribbon of colour. Below it a timeline lists every published release newest first: its version, date and channel beside a rail, then its title and summary, a picture of the brothers on the brand gradient, and its New, Improved and Fixed items under coloured labels. An invitation to the Discord community and the source closes the page. The header carries only the site's navigation. Pictures are sized before they load, only the first release's loads at once, and the page never scrolls sideways on a phone.
 
 ### RELEASES-002 - Read one release
 
-Given a visitor opens `/releases/<version>`, the page shows the release's picture, its changes, its "Good to know" notes, its build and system requirements, and a way back to all releases. A shared link previews the same picture.
+Given a visitor opens `/releases/<version>`, the page shows the release's picture, its changes, its "Good to know" notes, its build and system requirements, links to the next older and newer releases, and a way back to all releases. A shared link previews the same picture.
+
+### RELEASES-004 - Keep unverified releases off the website
+
+A release whose notes say `published: false` is not listed, and its page returns 404.
 
 ### RELEASES-003 - Serve the release pictures
 
@@ -67,7 +71,7 @@ Given a visitor selects a download action on any page, the button leads through 
 | Journey | Automated evidence |
 | --- | --- |
 | DOWNLOAD-001 | `tests/landing.spec.ts` checks the immutable alpha.11 download, download event in Chromium, the visitor staying on the page with no new tab in all browsers, the matching release notes, retained alpha.4 milestone, and that no note promises open source for the future, on desktop, mobile, and WebKit. |
-| RELEASES-001, RELEASES-002, RELEASES-003 | `tests/releases.spec.ts` on desktop, mobile and WebKit. `scripts/releases/releases.test.ts` checks the catalogue matches `macos/release-notes`, every picture exists at 1200x630, download addresses and that unpublished releases stay unlisted (RELEASES-004 in `tests/releases.spec.ts` checks their pages return 404). `webapp/packages/release-notes` tests the file format. |
+| RELEASES-001 to RELEASES-004 | `tests/releases.spec.ts` on desktop, mobile and WebKit. `scripts/releases/releases.test.ts` checks the catalogue matches `macos/release-notes`, every picture exists at 1200x630, download addresses and that unpublished releases stay unlisted (RELEASES-004 in `tests/releases.spec.ts` checks their pages return 404). `webapp/packages/release-notes` tests the file format. |
 | DOWNLOAD-002 | `tests/landing.spec.ts` verifies removed release URLs return 404, retain no-index/no-store headers, contain no bypass command or download link, and allow returning to the release index. |
 | DOWNLOAD-004 | `server/analytics.test.ts` checks the redirect, its headers, that a phone goes back to its page uncounted, the recorded event and its fields, the shortened address, Do Not Track and Global Privacy Control (also in the page-view proxy), page views off by default, the per-client limit, an unreachable Umami and the empty catalog. `tests/landing.spec.ts`, `tests/blog.spec.ts`, `tests/proof.spec.ts` and `tests/verified-story.spec.ts` check that buttons lead through `/download?from=<page>`. |
 | DOWNLOAD-003 | `macos/scripts/verify-update-feed.sh` checks public feed metadata and archive availability. The release's public-download verification report records byte equality, Gatekeeper, layout and Sparkle EdDSA signature checks. `macos/Clemii/ClemiiUITests/AppUpdateJourneyTests.swift` verifies the in-app update entry point. |
