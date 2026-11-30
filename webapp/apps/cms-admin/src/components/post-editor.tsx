@@ -11,7 +11,7 @@
 // publishing ends on the posts list, which celebrates the post, as in Ghost.
 import { readArticle, writeArticle } from "@clemii/article/blocks";
 import { tldrTitles } from "@clemii/article/markdown";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, PanelRight } from "lucide-react";
 import {
@@ -19,10 +19,12 @@ import {
 } from "react";
 import { toast } from "sonner";
 import {
-  approvePost, createDraft, deletePost, getGetPostQueryKey, getListMediaQueryKey, getListPostsQueryKey, getListRevisionsQueryKey, previewPost, publishPost,
-  schedulePost, unpublishPost, updatePost, uploadMedia, useListMedia, type listMediaResponse, type Media, type Post, type Preview,
+  approvePost, clearGoLivePlan, createDraft, deletePost, getGetPostQueryKey, getListMediaQueryKey, getListPostsQueryKey, getListRevisionsQueryKey, previewPost, publishPost,
+  schedulePost, setGoLivePlan, unpublishPost, updatePost, uploadMedia, useListMedia, type listMediaResponse, type Media, type Post, type Preview,
 } from "@/api/cms.generated";
 import { CmsError } from "@/api/fetcher";
+import { sessionQuery } from "@/api/session";
+import { GoLivePlanDialog, planAuthor, plannedTime } from "@/components/go-live-plan";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { writePublishCelebration } from "@/components/publish-celebration";
 import { PostSettingsSidebar, type PostDraft } from "@/components/post-settings";
@@ -129,7 +131,9 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
   const [showPreview, setShowPreview] = useState(openPreview && Boolean(post));
   const [publishOpen, setPublishOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
   const navigate = useNavigate();
+  const login = useQuery(sessionQuery).data?.login ?? "";
 
   // The settings panel opens as the writer last left it; restored open, it is in place from the first paint.
   const settingsMemory = useSettingsOpen();
@@ -447,23 +451,47 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
   /**
    * Approves the draft as previewed, after saving it, so an agent may schedule
    * or publish it as it is. The CMS refuses if it changed since this editor
-   * last read it, so nothing is approved unseen.
+   * last read it, so nothing is approved unseen. With its go-live plan, as the
+   * owner saw it, the approval also carries it out: then, as after publishing,
+   * the posts list celebrates it. A plan the CMS could not carry out leaves the
+   * draft approved, and the preview says why.
    */
-  const approve = async () => {
+  const approve = async (withPlan: boolean) => {
     setBusy(true);
     try {
       const id = await save("manual");
       if (!id) return void toast.error(lastRefusal.current?.message ?? "The post could not be saved.");
       const reviewed = (queryClient.getQueryData(getGetPostQueryKey(id)) as { data: Post } | undefined)?.data;
       if (!reviewed) return;
-      const stored = (await approvePost(id, { contentHash: reviewed.contentHash })).data as Post;
+      const plan = withPlan && reviewed.goLivePlan ? { goLivePlan: { publishAt: reviewed.goLivePlan.publishAt } } : {};
+      const stored = (await approvePost(id, { contentHash: reviewed.contentHash, ...plan })).data as Post;
       queryClient.setQueryData(getGetPostQueryKey(id), { data: stored, status: 200, headers: new Headers() });
       await refresh(id);
-      toast.success("Approved. An agent may now schedule or publish it as it is.");
+      if (stored.status !== "draft") {
+        writePublishCelebration({ id, scheduled: stored.status === "scheduled" });
+        void navigate({ to: "/", search: {} });
+      } else if (stored.goLivePlan?.refusal && withPlan) {
+        toast.error("Approved, but it could not go live. The preview says why.");
+      } else {
+        toast.success("Approved. An agent may now schedule or publish it as it is.");
+      }
     } catch (error) {
       toast.error(describe(error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** The owner sets or removes the draft's go-live plan; answers with the CMS's refusal, if any. */
+  const changePlan = async (choice: Date | null | "none"): Promise<string | undefined> => {
+    if (!post) return undefined;
+    try {
+      const stored = (choice === "none" ? await clearGoLivePlan(post.id) : await setGoLivePlan(post.id, { publishAt: choice?.toISOString() ?? null })).data as Post;
+      queryClient.setQueryData(getGetPostQueryKey(post.id), { data: stored, status: 200, headers: new Headers() });
+      await queryClient.invalidateQueries({ queryKey: getListPostsQueryKey() });
+      return undefined;
+    } catch (error) {
+      return describe(error).message;
     }
   };
 
@@ -568,6 +596,8 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     }
     if (saveState === "saving" && !live) return "Saving…";
     if (!post) return dirty ? "New" : "";
+    // Until the website has built it, its address answers 404: no link to it yet.
+    if (post.status === "published" && post.onSite === false) return <span title="The website builds a few minutes after publishing">Published - going live on clemii.com…</span>;
     if (post.status === "published") return <a href={articleUrl(post.lang, post.slug)} target="_blank" rel="noreferrer" className="hover:text-foreground">Published</a>;
     if (post.status === "scheduled") return <span className="text-state-success">Scheduled</span>;
     return dirty ? "Draft" : "Draft - Saved";
@@ -707,10 +737,11 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
         </div>
 
         {post && (
-          <PublishFlow
+          <PublishFlow key={post.goLivePlan?.setAt ?? "no-plan"}
             open={publishOpen} onClose={() => setPublishOpen(false)}
             mode={post.status === "draft" ? "publish" : post.status === "scheduled" ? "unpublish-scheduled" : "unpublish-published"}
             publishedAt={post.publishedAt ? new Date(post.publishedAt) : undefined}
+            plan={post.goLivePlan && { at: plannedTime(post.goLivePlan), by: planAuthor(post.goLivePlan, login).replace(/^you$/, "You") }}
             onPreview={() => { setPublishOpen(false); setShowPreview(true); }}
             onPublish={(at) => act(at ? { scheduleAt: at } : "publish")}
             onUnpublish={() => act("unpublish")}
@@ -719,9 +750,16 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
 
         <PostPreview
           open={showPreview && Boolean(post)} onOpenChange={setShowPreview} preview={preview} problems={shownProblems} lang={fields.lang} lead={fields.description}
-          approval={post?.status === "draft" ? { current: Boolean(post.approval?.current), lapsed: post.approval?.current === false, busy, onApprove: () => void approve() } : undefined}
+          approval={post?.status === "draft" ? {
+            current: Boolean(post.approval?.current), lapsed: post.approval?.current === false, busy, plan: post.goLivePlan, login,
+            onApprove: (withPlan) => void approve(withPlan), onChangePlan: () => setPlanOpen(true),
+          } : undefined}
           publish={post?.status === "draft" && <Button className="w-20 shrink-0" disabled={busy} onClick={() => { setShowPreview(false); setPublishOpen(true); }}>Publish</Button>}
         />
+
+        {post?.status === "draft" && (
+          <GoLivePlanDialog key={post.goLivePlan?.setAt ?? "none"} open={planOpen} onOpenChange={setPlanOpen} plan={post.goLivePlan} onSave={changePlan} />
+        )}
 
         <AlertDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }}>
           <AlertDialogContent>

@@ -243,7 +243,8 @@ test("CMS-003 publishing now takes a valid draft live", async ({ signedIn, draft
   expect(await statusOf(signedIn, post.id)).toBe("published");
   await signedIn.getByRole("button", { name: "Close" }).click();
   await signedIn.locator(`a[href="/posts/${post.id}"]`).first().click();
-  await expect(status(signedIn)).toHaveText("Published");
+  // No website builds here: the post stays on its way to clemii.com, and the editor does not link to it yet (CMS-031).
+  await expect(status(signedIn)).toHaveText("Published - going live on clemii.com…");
   await expect(signedIn.getByRole("button", { name: "Unpublish" })).toBeVisible();
 });
 
@@ -1016,8 +1017,8 @@ test("CMS-027 the owner adds a title image above the headline, as in Ghost, and 
   // A draft's thumbnail in the posts list is its title image, before the website has a card for it.
   await signedIn.goto("/");
   const thumbnail = signedIn.getByRole("listitem").filter({ has: signedIn.locator(`a[href="/posts/${post.id}"]`) }).locator("img").first();
-  await expect(thumbnail).toHaveAttribute("src", /^\/v1\/media\/[0-9a-f]{64}$/);
-  await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
+  await expect(thumbnail).toHaveAttribute("src", /^\/v1\/media\/[0-9a-f]{64}\/thumbnail$/);
+  await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
 });
 
 test("CMS-028 a draft an agent wrote waits in Review, opens in its preview and leaves Review once approved", async ({ signedIn, baseURL }, testInfo) => {
@@ -1045,6 +1046,132 @@ test("CMS-028 a draft an agent wrote waits in Review, opens in its preview and l
   await expect(preview.getByText("Approved")).toBeVisible();
   await signedIn.goto("/review");
   await expect(signedIn.locator(`a[href^="/posts/${post.id}"]`)).toHaveCount(0);
+});
+
+/** An agent's token, as hush-cms gets one through /device, and a writer of drafts with it. */
+async function agent(page: Page, baseURL: string, name: string) {
+  const { deviceCode, userCode } = await (await page.request.post("/v1/auth/device", { data: { clientName: name } })).json() as { deviceCode: string; userCode: string };
+  expect((await page.request.post(`/v1/auth/device/${userCode}/approve`, { headers: { origin: baseURL } })).status()).toBe(204);
+  const { token } = await (await page.request.post("/v1/auth/device/token", { data: { deviceCode } })).json() as { token: string };
+  const headers = { authorization: `Bearer ${token}` };
+  return {
+    write: async (slug: string, overrides: Record<string, unknown> = {}) => {
+      const created = await page.request.post("/v1/posts", { data: validPost({ slug, keyword: slug.replaceAll("-", " "), ...overrides }), headers });
+      expect(created.status()).toBe(201);
+      return await created.json() as Post & { title: string };
+    },
+    plan: async (id: string, publishAt: string | null) => expect((await page.request.put(`/v1/posts/${id}/go-live-plan`, { data: { publishAt }, headers })).status()).toBe(200),
+  };
+}
+
+test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carries it out; the owner changes it or approves without it", async ({ signedIn, baseURL }, testInfo) => {
+  const writer = await agent(signedIn, baseURL!, `hush-cms on a ${testInfo.project.name} Mac ${crypto.randomUUID().slice(0, 8)}`);
+  const slug = (name: string) => `${name}-${testInfo.project.name}-${Date.now().toString(36)}`;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+  const post = await writer.write(slug("planned"));
+  await writer.plan(post.id, tomorrow.toISOString());
+
+  // Review shows the plan with the draft, and Approve says what it will do.
+  await signedIn.goto("/review");
+  const row = signedIn.getByRole("list", { name: "New articles to approve" }).locator(`a[href^="/posts/${post.id}"]`);
+  await expect(row.getByTestId("plan-line")).toContainText(/Goes live \d+ \w{3} \d{4} at 08:00 once you approve it - planned by hush-cms on a/);
+  await row.scrollIntoViewIfNeeded();
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("review.png") });
+  await row.click();
+  const preview = signedIn.getByRole("dialog", { name: "Preview" });
+  const approve = preview.getByTestId("approve-with-plan");
+  await expect(approve).toHaveAccessibleName(/^Approve, goes live \d+ \w{3} at 08:00$/);
+  await expect(preview.getByTestId("plan-note")).toContainText("once you approve it");
+  await expect(signedIn.frameLocator("iframe[title=Preview]").getByRole("heading", { name: "How does it work?" })).toBeVisible();
+  // With a plan, Approve is the way live: Publish stays in the editor.
+  await expect(preview.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("preview-planned.png") });
+
+  // The owner changes the plan: publish as soon as approved.
+  await preview.getByRole("button", { name: "Approval options" }).click();
+  await signedIn.getByRole("menuitem", { name: "Change go-live…" }).click();
+  const dialog = signedIn.getByTestId("go-live-plan-dialog");
+  await expect(dialog.getByLabel("Go-live time")).toHaveValue("08:00");
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("plan-dialog.png") });
+  await dialog.getByLabel("Publish as soon as I approve").check();
+  await dialog.getByRole("button", { name: "Save plan" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(approve).toHaveAccessibleName("Approve and publish");
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("preview-publish.png") });
+
+  // Approving carries it out: the post is live, and the posts list celebrates it.
+  await approve.click();
+  await expect(signedIn).toHaveURL(/\/$/);
+  await expect(signedIn.getByRole("dialog").filter({ hasText: "Boom! It’s out there." })).toBeVisible();
+  expect(await statusOf(signedIn, post.id)).toBe("published");
+  const history = await (await signedIn.request.get(`/v1/audit?postId=${post.id}&limit=20`)).json() as { entries: Array<{ action: string; actor: string }> };
+  expect(history.entries.map((entry) => entry.action)).toEqual(expect.arrayContaining(["post.go_live_planned", "post.approved", "post.published", "post.go_live_applied"]));
+
+  // Approve only: the plan stays, nothing goes live.
+  const kept = await writer.write(slug("kept"));
+  await writer.plan(kept.id, null);
+  await signedIn.goto(`/posts/${kept.id}?review=true`);
+  await preview.getByRole("button", { name: "Approval options" }).click();
+  await signedIn.getByRole("menuitem", { name: "Approve only, without going live" }).click();
+  await expect(preview.getByText("Approved", { exact: true })).toBeVisible();
+  expect(await statusOf(signedIn, kept.id)).toBe("draft");
+});
+
+test("CMS-030 a plan the CMS cannot carry out leaves the draft approved and says why, in the preview and in Review", async ({ signedIn, baseURL }, testInfo) => {
+  const writer = await agent(signedIn, baseURL!, `hush-cms refused ${testInfo.project.name} ${crypto.randomUUID().slice(0, 8)}`);
+  const suffix = `${testInfo.project.name}-${Date.now().toString(36)}`;
+  const linked = await writer.write(`unplanned-${suffix}`);
+  const post = await writer.write(`refused-${suffix}`, {
+    markdown: validPost().markdown.replace("## How does it work?", `Start with [the first part](/blog/${linked.slug}).\n\n## How does it work?`),
+  });
+  await writer.plan(post.id, null);
+  await signedIn.goto(`/posts/${post.id}?review=true`);
+  const preview = signedIn.getByRole("dialog", { name: "Preview" });
+  await preview.getByTestId("approve-with-plan").click();
+  await expect(preview.getByTestId("plan-refusal")).toContainText(`internal link /blog/${linked.slug} points to ${linked.slug}, which is not live yet (a draft)`);
+  await expect(preview.getByText("Approved", { exact: true })).toBeVisible();
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("refused.png") });
+  expect(await statusOf(signedIn, post.id)).toBe("draft");
+  // Review keeps it, saying why it is not live.
+  await signedIn.goto("/review");
+  await expect(signedIn.locator(`a[href^="/posts/${post.id}"]`).getByTestId("plan-line")).toContainText("Approved, but it could not go live");
+});
+
+test("CMS-031 a just-published post shows its title image until the website has built its card, and says it is going live", async ({ signedIn, draft, baseURL }) => {
+  const post = await draft({ image: "" });
+  const title = await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#5b47e0" } }).png().toBuffer();
+  expect((await signedIn.request.put(`/v1/posts/${post.id}/media/title.png`, { data: title, headers: { "content-type": "image/png" } })).status()).toBe(200);
+  expect((await signedIn.request.patch(`/v1/posts/${post.id}`, { data: { image: `media/${post.slug}/title.png` } })).status()).toBe(200);
+  expect((await signedIn.request.post(`/v1/posts/${post.id}/publish`, { headers: { origin: baseURL! } })).status()).toBe(200);
+  // The website has not built the card yet.
+  let built = false;
+  await signedIn.route(`https://clemii.com/blog/covers/${post.slug}-*`, (route) => built ? route.fallback() : route.fulfill({ status: 404 }));
+  await signedIn.goto("/");
+  const row = signedIn.getByRole("main").getByRole("listitem").filter({ has: signedIn.locator(`a[href="/posts/${post.id}"]`) });
+  await row.scrollIntoViewIfNeeded();
+  await expect(row.getByTestId("going-live")).toHaveText("Going live on clemii.com…");
+  const fallback = row.locator('img[data-cover="fallback"]');
+  await expect(fallback).toHaveAttribute("src", /^\/v1\/media\/[0-9a-f]{64}\/thumbnail$/);
+  await expect.poll(() => fallback.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(800);
+  await expect(fallback).toHaveCSS("opacity", "1");
+  // The editor does not link to the page that is not there yet.
+  await signedIn.goto(`/posts/${post.id}`);
+  await expect(status(signedIn)).toHaveText("Published - going live on clemii.com…");
+  await expect(status(signedIn).getByRole("link")).toHaveCount(0);
+  // Once the website has built it, the row shows its card.
+  built = true;
+  await signedIn.goto("/");
+  // The list loads covers lazily, as they come into view.
+  await row.scrollIntoViewIfNeeded();
+  const cover = row.locator('img[data-cover="cover"]');
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 25_000 }).toBe(true);
 });
 
 test("the admin runs under its Content Security Policy without violations", async ({ signedIn, draft }) => {

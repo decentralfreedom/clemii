@@ -5,7 +5,9 @@
 // the options (on the site; now or at a time), then a final review with the one
 // button that publishes, and, for a live post, the way back to a draft. Ghost's
 // newsletter and member options are left out: a clemii article goes to the site.
-// What the article contract refuses is shown where the button was pressed.
+// What the article contract refuses is shown where the button was pressed. A
+// draft's go-live plan (go-live-plan.tsx) is named in the options and chosen
+// in them from the start, so publishing by hand follows it unless changed.
 import { ArrowLeft, ArrowRight, ChevronDown, Clock, Send } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
@@ -82,13 +84,15 @@ function Failure({ refusal }: { refusal: Refusal }) {
   );
 }
 
-export function PublishFlow({ open, onClose, mode, publishedAt, onPreview, onPublish, onUnpublish }: {
+export function PublishFlow({ open, onClose, mode, publishedAt, plan, onPreview, onPublish, onUnpublish }: {
   open: boolean;
   onClose: () => void;
   /** Publishing a draft, or taking a live post back to a draft. */
   mode: "publish" | "unpublish-published" | "unpublish-scheduled";
   /** When the live post went or goes live. */
   publishedAt?: Date;
+  /** A draft's go-live plan: its time (null: when approved) and who planned it. */
+  plan?: { at: Date | null; by: string } | null;
   onPreview?: () => void;
   /** Publishes now, or schedules for a time; answers with what was refused, if anything. */
   onPublish: (at?: Date) => Promise<Refusal | undefined>;
@@ -97,8 +101,8 @@ export function PublishFlow({ open, onClose, mode, publishedAt, onPreview, onPub
   const id = useId();
   const [step, setStep] = useState<"options" | "confirm">("options");
   const [timeOpen, setTimeOpen] = useState(false);
-  const [scheduled, setScheduled] = useState(false);
-  const [at, setAt] = useState(soon);
+  const [scheduled, setScheduled] = useState(Boolean(plan?.at));
+  const [at, setAt] = useState(() => plan?.at ?? soon());
   const [running, setRunning] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | undefined>();
   const future = at.getTime() > Date.now();
@@ -175,6 +179,11 @@ export function PublishFlow({ open, onClose, mode, publishedAt, onPreview, onPub
                 <Heading><span className="text-publish-accent">Ready, set, publish.</span></Heading>
                 <Heading>Share it with the world.</Heading>
               </div>
+              {plan && (
+                <p className="-mb-4 text-base text-text-secondary" data-testid="publish-plan">
+                  {plan.by} planned it to {plan.at ? <>go live on <strong className="text-foreground">{atTime(plan.at)}</strong></> : "publish as soon as you approve it"}.
+                </p>
+              )}
               <div className="flex flex-col">
                 <PublishSetting icon={<Send className="size-4" />} title="Publish on site" />
                 <PublishSetting
