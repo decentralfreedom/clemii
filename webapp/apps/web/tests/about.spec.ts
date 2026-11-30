@@ -3,8 +3,8 @@
 import { expect, test } from "@playwright/test";
 
 const pages = [
-  { language: "en", path: "/about", home: "/", title: "Made for your voice. Built in the open.", about: "About clemii", counterpart: "/de/ueber-clemii", privacy: "/datenschutz" },
-  { language: "de", path: "/de/ueber-clemii", home: "/de", title: "Für deine Stimme gemacht. Offen entwickelt.", about: "Über clemii", counterpart: "/about", privacy: "/de/datenschutz" },
+  { language: "en", path: "/about", home: "/", title: "Made for your voice. Built in the open.", about: "About clemii", counterpart: "/de/ueber-clemii", privacy: "/datenschutz", maker: "Who builds clemii", vision: "By 2035, you leave the laptop behind. You talk, your devices listen, privately, wherever life takes you.", photo: "Clemens at a turquoise waterfall in the jungle, smiling." },
+  { language: "de", path: "/de/ueber-clemii", home: "/de", title: "Für deine Stimme gemacht. Offen entwickelt.", about: "Über clemii", counterpart: "/about", privacy: "/de/datenschutz", maker: "Wer clemii entwickelt", vision: "2035 lässt du den Laptop zu Hause. Du sprichst, deine Geräte hören zu, privat und wohin das Leben dich führt.", photo: "Clemens lächelnd an einem türkisen Wasserfall im Dschungel." },
 ] as const;
 
 for (const about of pages) {
@@ -18,17 +18,19 @@ for (const about of pages) {
     await expect(page.locator("html")).toHaveAttribute("lang", about.language);
     expect((await page.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ")).toBe(about.title);
 
-    const art = page.locator(".about-hero-art img");
+    const art = page.locator(".about-stage img");
     await expect.poll(() => art.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     await expect(page.getByRole("link", { name: about.language === "de" ? "clemii auf GitHub" : "clemii on GitHub" })).toHaveAttribute("href", "https://github.com/decentralfreedom/clemii");
-    await expect(page.getByRole("main").getByRole("link", { name: /Verified Messages/ })).toHaveAttribute("href", "/verified-messages");
     await expect(page.getByRole("main").getByRole("link", { name: about.language === "de" ? "Zur Datenschutzerklärung" : "Read the privacy policy" })).toHaveAttribute("href", about.privacy);
     await expect(page.getByRole("main").getByRole("link", { name: /Discord/ })).toHaveAttribute("href", "https://discord.gg/8hbTnHF8yd");
     await expect(page.getByRole("main").getByRole("link", { name: /GitHub issue|Issue auf GitHub/ })).toHaveAttribute("href", "https://github.com/decentralfreedom/clemii/issues");
     await expect(page.getByRole("main").locator('a[href^="mailto:"]')).toHaveCount(1);
-    await expect(page.getByRole("heading", { level: 3, name: "Clemens Kressmann" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: about.maker })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: about.vision })).toBeVisible();
+    // The closing banner offers the download (on phones it hands off to the Mac instead).
+    await expect(page.locator(".about-final .about-download-button")).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", "https://www.linkedin.com/in/clemens-kressmann/");
-    const portrait = page.getByRole("img", { name: "Clemens Kressmann" });
+    const portrait = page.getByRole("img", { name: about.photo });
     await portrait.scrollIntoViewIfNeeded();
     await expect.poll(() => portrait.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     // Both brothers' profile pictures, filled circles.
