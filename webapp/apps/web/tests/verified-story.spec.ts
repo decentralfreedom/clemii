@@ -9,10 +9,17 @@ test("LANDING-VM-003 follows one message through the illustrated story", async (
   });
   await page.goto("/verified-messages");
   await expect(page.getByRole("heading", { level: 1, name: "Make your voice more than a post." })).toBeVisible();
-  const portrait = page.getByRole("img", { name: /Ameca robot photograph/ });
-  await portrait.scrollIntoViewIfNeeded();
-  await expect(portrait).toHaveAttribute("data-scene", "ready");
-  await expect(page.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/4.0/");
+  // "A person? An imitation?": clemii's brothers, baked from the hero's own figures, ask it now.
+  const brothers = page.getByRole("img", { name: /clemii's two superhero brothers/ });
+  await expect.poll(() => brothers.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect(brothers).toHaveAttribute("src", /\/assets\/brothers-question-[\w-]+\.webp$/);
+  await expect(page.locator(".vm-question-one")).toHaveText("a person?");
+  await expect(page.locator(".vm-question-two")).toHaveText("an imitation?");
+  // The old opening's photograph, its credit and its licence are gone.
+  await expect(page.locator(".vm-opening figcaption, .vm-opening canvas, img[src*='robot-portrait']")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
+  const art = (await page.locator(".vm-portrait-art").boundingBox())!;
+  expect(art.x + art.width).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth) + 1);
   await page.locator(".vm-opening").screenshot({ path: testInfo.outputPath("verified-opening.png") });
 
   const story = page.getByRole("region", { name: "Let your words carry their story." });
@@ -91,10 +98,10 @@ test("LANDING-VM-004 keeps the story usable without WebGL or motion", async ({ p
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#vm-main$/);
-  const portrait = page.getByRole("img", { name: /Ameca robot photograph/ });
-  await portrait.scrollIntoViewIfNeeded();
-  await expect(portrait).toHaveAttribute("data-scene", "fallback");
-  await expect(portrait.locator("canvas")).toHaveCount(0);
+  // The opening is a baked picture: nothing to fall back from, and no canvas.
+  const brothers = page.getByRole("img", { name: /clemii's two superhero brothers/ });
+  await expect.poll(() => brothers.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect(page.locator(".vm-opening canvas")).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Illustrative Verified Message" })).toBeVisible();
   await expect(page.getByRole("button", { name: /(?:Play|Pause|Replay) illustration/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Record", exact: true }).click();

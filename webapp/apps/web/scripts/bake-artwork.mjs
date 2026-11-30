@@ -24,8 +24,6 @@ const treatments = [
   { output: "printing-press-print", sources: ["printing-press", "printing-press-small"], filter: "url(#print)" },
   { output: "printing-press-print-echo", sources: ["printing-press", "printing-press-small"], filter: "url(#print) hue-rotate(85deg)" },
   { output: "twittering-machine-muted", sources: ["twittering-machine", "twittering-machine-small"], filter: "saturate(.4) hue-rotate(350deg) contrast(.92)" },
-  { output: "robot-portrait-teal", sources: ["robot-portrait", "robot-portrait-small"], filter: "grayscale(1) sepia(.35) hue-rotate(150deg)" },
-  { output: "robot-portrait-violet", sources: ["robot-portrait"], filter: "grayscale(1) sepia(.5) hue-rotate(280deg)" },
 ];
 
 // Hero app icons: 96 px sources shown at 48 CSS px. The 2 px CSS drop shadow is

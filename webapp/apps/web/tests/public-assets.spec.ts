@@ -6,7 +6,7 @@ test("LANDING-CACHE-001 uses versioned artwork while keeping public HTML fresh",
   for (const path of ["/", "/verified-messages"]) {
     const response = await page.goto(path);
     expect(response!.headers()["cache-control"]).toBe("no-cache, must-revalidate");
-    const image = path === "/" ? page.locator(".orbit-mail img") : page.locator(".vm-portrait-fallback img");
+    const image = path === "/" ? page.locator(".orbit-mail img") : page.locator(".vm-brothers");
     const source = await image.getAttribute("src");
     expect(source).toMatch(/^\/assets\/[\w-]+\.(png|webp)$/);
     // The prerendered HTML and hydrated image must reference the same version.

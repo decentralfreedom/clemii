@@ -30,11 +30,11 @@ After the local-intelligence composition, a printing-press collage connects publ
 
 ### LANDING-VM-003 - Follow one message into a social post
 
-The robot opening leads to one artistic composition over Klee's mechanical birds. A single window shows local voice capture, a social post, and the recipient's signed history. One 15-second sequence replaces the three long explanatory chapters. The original transcript and final message remain consistent; the proof records the manual addition of “together”.
+The brothers' opening ("a person?", "an imitation?") leads to one artistic composition over Klee's mechanical birds. A single window shows local voice capture, a social post, and the recipient's signed history. One 15-second sequence replaces the three long explanatory chapters. The original transcript and final message remain consistent; the proof records the manual addition of “together”.
 
-The page shares the landing page's light header, deep blue typography and continuous pale blue/lilac canvas. The fragmented robot, Klee artwork and final invitation flow together without alternating dark section backgrounds. On desktop the larger opening headline sits beside the sculpture, and the message window sits below the story heading in front of the artwork. On mobile the same reading order stacks without overlapping text, controls or credits. The final dark download retains its colours on hover and a visible keyboard focus outline.
+The page shares the landing page's light header, deep blue typography and continuous pale blue/lilac canvas. The brothers before the fragmented globe, the Klee artwork and the final invitation flow together without alternating dark section backgrounds. On desktop the larger opening headline sits beside the brothers, and the message window sits below the story heading in front of the artwork. On mobile the same reading order stacks without overlapping text, controls or credits. The final dark download retains its colours on hover and a visible keyboard focus outline.
 
-This treatment adds no WebGL context, external asset or continuous animation. The existing portrait renders only when needed; the finite story, reduced-motion mode, WebGL fallback, mobile download handoff and signed-history boundaries stay intact.
+This treatment adds no WebGL context, external asset or continuous animation. The opening is a single baked WebP picture with no canvas; the finite story, reduced-motion mode, WebGL fallback, mobile download handoff and signed-history boundaries stay intact.
 
 The post uses familiar social typography, author details, metadata and engagement icons. Its “- verified by clemii” link is part of the message body, in the same paragraph and type size with no blank line, before the post timestamp and engagement footer. Activating it opens the illustrative proof and moves keyboard focus there. The proof shows three UTC events without a recorded-edit disclosure. There is no “About this illustration & your privacy” dropdown.
 
@@ -42,7 +42,7 @@ A short visible line explains that audio stays on the Mac and only text and sign
 
 ### LANDING-VM-004 - Read without WebGL or motion
 
-With reduced motion and unavailable WebGL, the static robot remains and the story starts on a static proof. Record, Share and Verify controls allow direct selection without animation. Keyboard users can skip the header, follow the post signature and read the three-event chronology. No microphone access or real publishing occurs.
+With reduced motion and unavailable WebGL, the opening picture is unchanged (it never used WebGL) and the story starts on a static proof. Record, Share and Verify controls allow direct selection without animation. Keyboard users can skip the header, follow the post signature and read the three-event chronology. No microphone access or real publishing occurs.
 
 ### LANDING-VM-005 - Control the illustration
 

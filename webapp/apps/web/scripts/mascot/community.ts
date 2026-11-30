@@ -90,15 +90,23 @@ function pose({ figure }: (typeof brothers)["clemii"], { arms, nod, mood }: Pose
 }
 
 declare global { interface Window { picture: (name: string) => string; pictures: string[] } }
-/** `clemii-<pose>`, `big-<pose>`, and `duo`: both side by side, waving, glad. */
-window.pictures = [...Object.keys(poses).flatMap((name) => [`clemii-${name}`, `big-${name}`]), "duo"];
+/** `clemii-<pose>`, `big-<pose>`, `duo`: both side by side, waving, glad; and `question`: the big one thinking, clemii listening. */
+window.pictures = [...Object.keys(poses).flatMap((name) => [`clemii-${name}`, `big-${name}`]), "duo", "question"];
 window.picture = (name) => {
   const [who, what] = name.split("-") as [string, string];
   brothers.clemii.holder.visible = who !== "big";
   brothers.big.holder.visible = who !== "clemii";
   brothers.clemii.holder.position.x = brothers.big.holder.position.x = 0;
   let camera: THREE.OrthographicCamera;
-  if (who === "duo") {
+  if (who === "question") {
+    // "Is this a real person?": the big one weighs it, a hand at his chin; clemii, beside him, listens.
+    brothers.big.holder.position.set(-0.6, 0.06, -0.2);
+    brothers.clemii.holder.position.set(0.58, 0, 0);
+    pose(brothers.big, poses.thinking!);
+    pose(brothers.clemii, poses.listening!);
+    camera = new THREE.OrthographicCamera(-1.55, 1.55, 0.95, -1.05, 0.1, 20);
+    renderer.setSize(1600, 1032, false);
+  } else if (who === "duo") {
     // The big one on the left, a little behind; clemii on the right, each waving with his outer hand.
     brothers.big.holder.position.set(-0.62, 0.06, -0.2);
     brothers.clemii.holder.position.set(0.58, 0, 0);
