@@ -343,7 +343,7 @@ test("discloses the confirmed host and processing limits in both languages", asy
     const article = page.locator("article");
     await expect(article.getByText(/Hetzner Online GmbH, Industriestr\. 25, 91710 Gunzenhausen/)).toBeVisible();
     await expect(article.getByText(german ? /Serverstandort: Deutschland/ : /Server location: Germany/)).toBeVisible();
-    await expect(article.getByText(german ? /Stand: 22\. November 2026/ : /Last updated: 22 November 2026/)).toBeVisible();
+    await expect(article.getByText(german ? /Stand: 30\. November 2026/ : /Last updated: 30 November 2026/)).toBeVisible();
     await expect(article.getByText(german ? "9. Cookies, lokale Speicherung und Besuchszählung" : "9. Cookies, local storage and visit counting")).toBeVisible();
     await expect(article.getByText(german ? /kein Analyse-Skript in deinem Browser/ : /no analytics script in your browser/)).toBeVisible();
     await expect(article.getByText(german ? /gekürzt auf ihr Netz/ : /shortened to its network/)).toBeVisible();
@@ -357,6 +357,7 @@ test("discloses the confirmed host and processing limits in both languages", asy
     await expect(article.getByText(german ? /keine feste Löschfrist/ : /no fixed erasure deadline/)).toBeVisible();
     // The optional ChatGPT connection: what leaves the Mac, to whom, and that clemii receives none of it.
     await expect(article.getByText(german ? "7. Optionale ChatGPT-Verbindung in der App" : "7. Optional ChatGPT connection in the app")).toBeVisible();
+    await expect(article.getByText(german ? /dein gewählter Schreibstil mit seiner Kreativitätseinstellung, die Sprache und die Wörter aus deinem Wortschatz/ : /with your chosen writing style, its creativity setting, the language and the words in your vocabulary/)).toBeVisible();
     await expect(article.getByText(german ? /Der Betreiber von clemii erhält und speichert diese Inhalte nicht/ : /The operator of clemii does not receive or store this content/)).toBeVisible();
     await expect(article.locator('a[href="https://openai.com/policies/eu-privacy-policy/"]')).toBeVisible();
     await expect(article.getByText(/\[Add|\[Hosting|must be documented before publication|vor Veröffentlichung die tatsächlich/)).toHaveCount(0);
