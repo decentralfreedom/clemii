@@ -39,8 +39,7 @@ final class Settings {
     /// The user's preferences, except while clemii hosts tests: then a throwaway domain, so no
     /// test reads or writes what the user set (as the timing store and recording journal do).
     private static var sharedDefaults: UserDefaults {
-        let environment = ProcessInfo.processInfo.environment
-        guard environment["CLEMII_TEST_HOST"] == "1" || environment["XCTestConfigurationFilePath"] != nil else {
+        guard TestHost.isActive else {
             FormerIdentity.adoptPreferences(into: .standard)
             return .standard
         }

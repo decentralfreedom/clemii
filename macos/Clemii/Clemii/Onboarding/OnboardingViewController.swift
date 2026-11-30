@@ -895,7 +895,7 @@ private struct HeroFilm: View {
 
     private var isStill: Bool {
         reduceMotion || ProcessInfo.processInfo.arguments.contains("--onboarding-ui-test")
-            || ProcessInfo.processInfo.environment["CLEMII_TEST_HOST"] == "1"
+            || TestHost.isActive
     }
 
     var body: some View {

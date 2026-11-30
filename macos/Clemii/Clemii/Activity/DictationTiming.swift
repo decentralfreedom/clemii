@@ -52,8 +52,7 @@ final class DictationTimingStore {
 
     /// Tests and previews run inside the app; they never write into the user's own timings.
     nonisolated static var defaultURL: URL {
-        let environment = ProcessInfo.processInfo.environment
-        if environment["CLEMII_TEST_HOST"] == "1" || environment["XCTestConfigurationFilePath"] != nil
+        if TestHost.isActive
             || ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--preview-") }) {
             return FileManager.default.temporaryDirectory.appendingPathComponent("hush-dictation-timings-\(ProcessInfo.processInfo.processIdentifier).json")
         }
