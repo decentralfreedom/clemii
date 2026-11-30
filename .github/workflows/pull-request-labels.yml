@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# Labels each pull request with the type of its Conventional Commit title
+# (feat, fix, docs, ...), which sorts it into GitHub's generated release notes
+# (.github/release.yml). Dependabot's "chore(deps)" pull requests keep only its
+# own "dependencies" label. pull_request_target so pull requests from forks are
+# labelled too; it never checks out or runs their code.
+name: Pull request labels
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label by type
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      # Labels on pull requests, and creating a missing type label.
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Label the pull request with its type
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          LABELS="$(gh pr view "$NUMBER" --json labels --jq '.labels[].name')"
+          types="feat fix perf refactor docs style test build ci chore revert"
+          if [[ "$TITLE" =~ ^([a-z]+)(\(([a-z0-9/-]+)\))?!?:\ ]]; then
+            type="${BASH_REMATCH[1]}" scope="${BASH_REMATCH[3]}"
+          else
+            echo "No Conventional Commit title; the title check reports it."
+            exit 0
+          fi
+          [[ " $types " == *" $type "* ]] || exit 0
+          # Dependency updates are listed under Dependencies by their own label.
+          [[ "$type" == "chore" && "$scope" == "deps" ]] && type=""
+          remove=()
+          for label in $types; do
+            if [[ "$label" != "$type" ]] && grep -qx "$label" <<< "$LABELS"; then remove+=(--remove-label "$label"); fi
+          done
+          add=()
+          if [[ -n "$type" ]] && ! grep -qx "$type" <<< "$LABELS"; then
+            gh label create "$type" --color ededed --description "Conventional Commit type: $type" 2>/dev/null || true
+            add=(--add-label "$type")
+          fi
+          if (( ${#add[@]} + ${#remove[@]} )); then gh pr edit "$NUMBER" "${add[@]}" "${remove[@]}"; fi

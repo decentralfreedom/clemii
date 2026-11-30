@@ -58,12 +58,24 @@ ARCHIVE_PATH="${OUTPUT_DIRECTORY}/${ARCHIVE_NAME}"
 rm -f "${ARCHIVE_PATH}"
 ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "${ARCHIVE_PATH}"
 
+# Sparkle shows the Markdown file named like the archive in its update dialog. It
+# comes from the release's notes, macos/release-notes/<version>.md (checked and
+# rendered by webapp/packages/release-notes); CLEMII_RELEASE_NOTES_FILE replaces
+# it with a ready Markdown file. A release without notes is not packaged.
+RELEASE_NOTES_PATH="${ARCHIVE_PATH%.*}.md"
 if [[ -n "${CLEMII_RELEASE_NOTES_FILE:-}" ]]; then
   if [[ ! -f "${CLEMII_RELEASE_NOTES_FILE}" ]]; then
     echo "Release notes file not found: ${CLEMII_RELEASE_NOTES_FILE}" >&2
     exit 1
   fi
-  cp "${CLEMII_RELEASE_NOTES_FILE}" "${ARCHIVE_PATH%.*}.md"
+  cp "${CLEMII_RELEASE_NOTES_FILE}" "${RELEASE_NOTES_PATH}"
+else
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "Bun renders the release notes; install it (https://bun.sh) and run bun install in webapp." >&2
+    exit 1
+  fi
+  bun "${SCRIPT_DIRECTORY}/../../webapp/packages/release-notes/src/cli.ts" \
+    sparkle "${VERSION}${SUFFIX}" "${RELEASE_NOTES_PATH}" --build "${BUILD}"
 fi
 
 # hush (builds 18 and older) reads this channel too and shares the EdDSA key, so Sparkle
@@ -74,6 +86,7 @@ FIRST_CLEMII_BUILD=19
   --account "${SPARKLE_ACCOUNT}" \
   --download-url-prefix "${UPDATE_ORIGIN%/}/${UPDATE_CHANNEL}/" \
   --link "https://clemii.com" \
+  --full-release-notes-url "https://clemii.com/releases" \
   --informational-update-versions "<${FIRST_CLEMII_BUILD}" \
   --maximum-versions 3 \
   --maximum-deltas 3 \

@@ -237,7 +237,9 @@ test("downloads the notarized alpha and stays on the page", async ({
   const releasePage = page;
   await releasePage.goto("/releases/0.1.0-alpha.10");
   await expect(releasePage.getByRole("heading", { level: 1, name: "hush is now clemii." })).toBeVisible();
-  await expect(releasePage.getByText(/I'd like to open-source the app in the future/)).toBeVisible();
+  // clemii is open source already: no note promises it for the future.
+  await expect(releasePage.getByText(/open-source the app in the future/)).toHaveCount(0);
+  await expect(releasePage.getByRole("heading", { name: "Good to know" })).toBeVisible();
   await expect(releasePage.getByText(/full public release/).first()).toBeVisible();
   await expect(releasePage.getByText(/Build 19/)).toBeVisible();
   await expect(releasePage.getByText(/xattr|com\.apple\.quarantine|One extra step/)).toHaveCount(0);
@@ -411,6 +413,8 @@ test("keeps unavailable release routes out of search indexing", async ({ request
     ["/releases/0.1.0-alpha.8", 200],
     ["/releases/0.1.0-alpha.7", 200],
     ["/releases/0.1.0-alpha.6", 200],
+    // Listed only once its download is published and verified (published: true).
+    ["/releases/0.1.0-alpha.11", 404],
     ["/releases/0.1.0-alpha.2", 404],
     ["/releases/0.1.0-alpha.1", 404],
     ["/releases/unknown", 404],
@@ -429,7 +433,7 @@ test("lists the corrected installer and retains the first notarized milestone", 
   await expect(page.getByRole("heading", { name: "A clearer first step." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "An honest assistant." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "hush is now clemii." })).toBeVisible();
-  await expect(page.locator('a[href*="/releases/0.1.0-"]')).toHaveCount(7);
+  await expect(page.locator("main article")).toHaveCount(7);
   await expect(page.getByRole("link", { name: "Open permanent page for 0.1 alpha 4" }))
     .toHaveAttribute("href", "/releases/0.1.0-alpha.4");
   await expect(page.getByText(/A smoother way into clemii|Your voice, typed privately/)).toHaveCount(0);

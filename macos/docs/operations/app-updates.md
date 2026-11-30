@@ -183,9 +183,48 @@ plan; alpha.6 made the persona editor follow Light and Dark mode; alpha.5
 restored the Finder layout; alpha.4 was the first notarized download. The next
 tester release must use a build number greater than 19.
 
-Release notes for the update dialog are a Markdown file passed as
-`CLEMII_RELEASE_NOTES_FILE`; Sparkle shows them before the user installs. Alpha.8
-is the first release with them.
+### Release notes
+
+Every release has one notes file, `release-notes/<version>.md`, written before
+the release is packaged. [Its README](../../release-notes/README.md) describes the
+format, and the website's CI job rejects a malformed file. The same file feeds
+four places:
+
+1. **Update dialog.** `package-update.sh` (run by `publish-update-r2.sh`) renders
+   the notes of the app's `<version>-<slug>` beside the archive. Sparkle shows the
+   title, summary and sections before the user installs. The script refuses a
+   release without notes or with notes for another build. The appcast links to
+   the full history at clemii.com/releases (`--full-release-notes-url`).
+   `CLEMII_RELEASE_NOTES_FILE` replaces the rendered notes with a ready Markdown
+   file. Packaging needs Bun and `bun install` in `webapp`.
+2. **Website.** Write `published: false` until the immutable download is
+   published and verified, then set `published: true`, run
+   `bun run releases:generate` in `webapp/apps/web` and merge. The deploy lists
+   the release at `/releases/<version>`.
+3. **GitHub** and 4. **Discord**, once the website lists the release:
+
+```sh
+./scripts/announce-release.sh 0.1.0-alpha.11 --dry-run   # prints what it would send
+./scripts/announce-release.sh 0.1.0-alpha.11
+```
+
+The script tags the build's commit
+(`$CLEMII_RELEASE_DIRECTORY/reports/source-revision.txt` from `build-dmg.sh`, or
+`--target <commit>`), which must be on `main`. It creates the GitHub release
+`v<version>` (a prerelease for alpha, beta and rc) with the notes and a link to
+the release page, followed by GitHub's generated developer notes since the
+previous release's tag (categories in `.github/release.yml`; pull requests are
+labelled from their Conventional Commit titles). It then posts one embed to the
+Discord #changelog announcement channel as the clemii bot, with the release's
+picture, and publishes it to following servers. Discord settings come from
+`~/.config/clemii/discord.env` (`DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, and
+optionally `CLEMII_DISCORD_CHANGELOG_CHANNEL`, else the channel named
+`changelog`). Running it again updates the GitHub release and the bot's earlier
+post instead of making new ones. `--skip-github` or `--skip-discord` leaves one
+out. Releases before alpha.11 have no tags.
+
+Alpha.8 is the first release whose notes Sparkle shows; alpha.11 the first
+packaged from `release-notes/`.
 
 If downloading the existing channel from R2 fails with `IncompleteRead`, the
 AWS CLI's parallel ranged downloads broke on a slow line. Nothing is uploaded
@@ -240,6 +279,9 @@ Verify production after publishing:
 ```sh
 ./scripts/verify-update-feed.sh
 ```
+
+Then publish the release on the website and announce it
+([Release notes](#release-notes)).
 
 ## Local update development
 

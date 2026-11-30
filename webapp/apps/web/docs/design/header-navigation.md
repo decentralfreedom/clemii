@@ -4,7 +4,7 @@ Keep the story artwork as the focal point. The header is larger and uses the vie
 
 Use porcelain #FAFBFC, graphite #24272B, slate #626973, ice #BFE7F1 and muted coral #E7A39C. The Verified Messages page uses its existing midnight surface and light lettering. A single shared component supplies both headers. On mobile, logo/download occupy one row and the visible navigation a second, rather than hiding destinations in a menu.
 
-The app repository is still private. The user explicitly requested linking to https://github.com/Powermama/hush-macos anyway. Do not change visibility. Community is a clearly unavailable control until its URL is supplied, not a dead link or invented community destination.
+GitHub links to the public repository, https://github.com/decentralfreedom/clemii. Community links to clemii's Discord server through its permanent invite, https://discord.gg/8hbTnHF8yd, with the Discord mark beside its label as GitHub has its mark. Both open in a new tab with `rel="noopener noreferrer"`. The footer lists Community too.
 
 The header remains in document flow and scrolls away. Only a slim reading-progress line stays at the top. Its fill follows native scroll position. There are no markers, section points or counters. It updates at most once per animation frame, observes content size changes, has no idle loop and cleans up on unmount. Reduced motion keeps direct progress updates without easing. This is an informational indicator, not a navigation slider or a scroll lock.
 

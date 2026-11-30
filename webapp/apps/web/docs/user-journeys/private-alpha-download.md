@@ -4,7 +4,7 @@ This document defines the public download and first-launch experience for clemii
 
 ## Goal
 
-Visitors see only builds that are ready for distribution. Earlier unnotarized builds and their Terminal workaround have been withdrawn. The current download is alpha.10, build 19, the first clemii build: a new name and look, the assistant's voice set up on every Mac and meetings on the day you name. Alpha.9 made the assistant switch also stop ⌃ Fn and let local models leave memory while unused. Alpha.8 made the assistant say it is an AI, talk in English and start with ⌃ Fn on the ChatGPT plan. Alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT plan. Alpha.6 made the persona editor follow Light and Dark mode. Alpha.5 restored the Finder installer layout. Alpha.4 remains in the release history as the first notarized alpha. The notes identify the full public release and open sourcing as future intentions, not current availability.
+Visitors see only builds that are ready for distribution. Earlier unnotarized builds and their Terminal workaround have been withdrawn. The current download is alpha.10, build 19, the first clemii build: a new name and look, the assistant's voice set up on every Mac and meetings on the day you name. Alpha.9 made the assistant switch also stop ⌃ Fn and let local models leave memory while unused. Alpha.8 made the assistant say it is an AI, talk in English and start with ⌃ Fn on the ChatGPT plan. Alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT plan. Alpha.6 made the persona editor follow Light and Dark mode. Alpha.5 restored the Finder installer layout. Alpha.4 remains in the release history as the first notarized alpha. The notes name the full public release as a future intention; clemii is already open source, so no note promises that for the future.
 
 ## State flow
 
@@ -22,7 +22,7 @@ Download selected
 - Removed and unknown release URLs return HTTP 404 with no indexing and no caching.
 - Never present Terminal commands to remove quarantine or bypass Gatekeeper.
 - Removing old instructions does not imply that an old build was notarized.
-- Add new release metadata only after Apple accepts the distributed artifact, its ticket is stapled, installation is checked, and the immutable public download is verified.
+- Each release's notes live in one file, `macos/release-notes/<version>.md` (its README describes the format). The website lists a release only once that file says `published: true`, which is set only after Apple accepts the distributed artifact, its ticket is stapled, installation is checked, and the immutable public download is verified.
 - The public download URL must return a DMG, never an HTML error page.
 - Publish immutable update archives before the appcast and publish the stable DMG alias last.
 - Download buttons point to `/download?from=<page path>`, which counts the download (PRD R10: "downloads" means a download started) and answers `302` with `Cache-Control: no-store` to the exact immutable DMG. The redirect target never carries a query string, and `/download` never redirects anywhere else: an empty catalog leads to `/releases`.
@@ -37,6 +37,18 @@ Download selected
 ### DOWNLOAD-001 - Show current download availability
 
 Selecting a download action starts the exact alpha.10 build 19 DMG and the visitor stays on the page: no new tab and no other page, because Safari asks "Do you want to allow downloads?" in the tab that started the download, and that question must stay in front of the visitor. The matching release notes stay one click away in the release index. The shared header offers the same current download on release pages; their article content contains no redundant or older download. The release index retains the alpha.4 milestone. If the catalog is empty in the future, download actions lead to the availability page.
+
+### RELEASES-001 - See what changed in every release
+
+Given a visitor opens `/releases`, every published release is listed newest first: its version, date and channel, its title and summary, a picture of the brothers on the brand gradient, and its New, Improved and Fixed items. The header carries only the site's navigation. Pictures are sized before they load, only the first loads at once, and the page never scrolls sideways on a phone.
+
+### RELEASES-002 - Read one release
+
+Given a visitor opens `/releases/<version>`, the page shows the release's picture, its changes, its "Good to know" notes, its build and system requirements, and a way back to all releases. A shared link previews the same picture.
+
+### RELEASES-003 - Serve the release pictures
+
+Each picture a release can wear is served as WebP for the website and as JPEG for link previews and the Discord announcement, both 1200x630.
 
 ### DOWNLOAD-002 - Retire the old installation workaround
 
@@ -54,7 +66,8 @@ Given a visitor selects a download action on any page, the button leads through 
 
 | Journey | Automated evidence |
 | --- | --- |
-| DOWNLOAD-001 | `tests/landing.spec.ts` checks the immutable alpha.10 download, download event in Chromium, the visitor staying on the page with no new tab in all browsers, the matching release notes, retained alpha.4 milestone, and the future open-source intention on desktop, mobile, and WebKit. |
+| DOWNLOAD-001 | `tests/landing.spec.ts` checks the immutable alpha.10 download, download event in Chromium, the visitor staying on the page with no new tab in all browsers, the matching release notes, retained alpha.4 milestone, and that no note promises open source for the future, on desktop, mobile, and WebKit. |
+| RELEASES-001, RELEASES-002, RELEASES-003 | `tests/releases.spec.ts` on desktop, mobile and WebKit. `scripts/releases/releases.test.ts` checks the catalogue matches `macos/release-notes`, every picture exists at 1200x630, download addresses and that unpublished releases stay unlisted (`/releases/0.1.0-alpha.11` returns 404 in `tests/landing.spec.ts`). `webapp/packages/release-notes` tests the file format. |
 | DOWNLOAD-002 | `tests/landing.spec.ts` verifies removed release URLs return 404, retain no-index/no-store headers, contain no bypass command or download link, and allow returning to the release index. |
 | DOWNLOAD-004 | `server/analytics.test.ts` checks the redirect, its headers, that a phone goes back to its page uncounted, the recorded event and its fields, the shortened address, Do Not Track and Global Privacy Control (also in the page-view proxy), page views off by default, the per-client limit, an unreachable Umami and the empty catalog. `tests/landing.spec.ts`, `tests/blog.spec.ts`, `tests/proof.spec.ts` and `tests/verified-story.spec.ts` check that buttons lead through `/download?from=<page>`. |
 | DOWNLOAD-003 | `macos/scripts/verify-update-feed.sh` checks public feed metadata and archive availability. The release's public-download verification report records byte equality, Gatekeeper, layout and Sparkle EdDSA signature checks. `macos/Clemii/ClemiiUITests/AppUpdateJourneyTests.swift` verifies the in-app update entry point. |

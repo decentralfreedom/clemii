@@ -32,6 +32,17 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(classify([path]), dict(web=False, cms=False, native=True, integration=True))
 
+    def test_release_notes_run_the_website_checks(self):
+        # The website lists them and its job validates their format.
+        for path in ["macos/release-notes/0.1.0-alpha.11.md", "macos/release-notes/README.md"]:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), dict(web=True, cms=False, native=False, integration=False))
+
+    def test_github_release_configuration_builds_nothing(self):
+        for path in [".github/release.yml", ".github/workflows/pull-request-labels.yml"]:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
+
     def test_documentation_does_not_start_product_builds(self):
         paths = ["README.md", "LICENSE", "macos/LICENSE", "macos/docs/settings.png",
                  "docs/explanation/ci.md", "webapp/apps/web/docs/user-journeys/legal-information.md",

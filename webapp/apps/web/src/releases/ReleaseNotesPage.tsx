@@ -1,62 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 Clemens Kressmann
 import { Link } from "@tanstack/react-router";
 import type { ClemiiRelease, ReleaseSection } from "../../shared/releases";
 import {
   latestRelease,
+  releaseImagePath,
   releasePath,
   releases,
 } from "../../shared/releases";
 import { ButtonLink } from "../components/ButtonLink";
 import { DocumentMetadata } from "../components/DocumentMetadata";
 import { Footer } from "../layout/Footer";
-import { SubpageHeader } from "../layout/SubpageHeader";
+import { Header } from "../layout/Header";
 
-const sectionAccent: Record<ReleaseSection["label"], string> = {
-  Added: "bg-[#3ba86b]",
-  Improved: "bg-[#7668d8]",
-  Fixed: "bg-[#5686c6]",
+// The brand's colours: indigo for what is new, sky for what got better, ember for what was fixed.
+const sectionDot: Record<ReleaseSection["label"], string> = {
+  New: "bg-brand-indigo",
+  Improved: "bg-brand-sky",
+  Fixed: "bg-brand-ember",
 };
 
-function ReleaseHeader() {
+/** The release's picture: the brothers on the globe gradient, sized before it loads. */
+function ReleaseImage({ release, eager = false }: { release: ClemiiRelease; eager?: boolean }) {
   return (
-    <SubpageHeader navigationLabel="Release navigation">
-      <Link
-        to="/releases"
-        className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-muted transition hover:bg-black/5 hover:text-ink"
-      >
-        All releases
-      </Link>
-    </SubpageHeader>
+    <img
+      src={releaseImagePath(release)}
+      width={1200}
+      height={630}
+      alt=""
+      loading={eager ? "eager" : "lazy"}
+      fetchPriority={eager ? "high" : "auto"}
+      decoding="async"
+      className="aspect-[40/21] w-full rounded-[20px] bg-brand-indigo object-cover shadow-[0_1px_2px_rgb(35_30_90/0.08),0_12px_32px_-12px_rgb(35_30_90/0.28)] sm:rounded-3xl"
+    />
   );
 }
 
-function ReleaseChanges({ release }: { release: ClemiiRelease }) {
+/** Version, date and channel: one line with separators, or stacked in the list's side column on wide screens. */
+function ReleaseMeta({ release, stacked = false }: { release: ClemiiRelease; stacked?: boolean }) {
+  const separator = <span aria-hidden="true" className={stacked ? "md:hidden" : undefined}>·</span>;
   return (
-    <div className="mt-10 space-y-10 sm:mt-12">
+    <>
+      <span className="font-semibold text-ink">{release.displayVersion}</span>
+      {separator}
+      <time dateTime={release.releasedAt}>{release.displayDate}</time>
+      {separator}
+      <span>{release.channel}</span>
+    </>
+  );
+}
+
+function ReleaseChanges({ release, level }: { release: ClemiiRelease; level: "h2" | "h3" }) {
+  const Heading = level;
+  return (
+    <div className="mt-8 space-y-7">
       {release.sections.map((section) => (
-        <section
-          key={section.label}
-          aria-labelledby={`${release.slug}-${section.label.toLowerCase()}`}
-          className="grid gap-4 sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-8"
-        >
-          <h3
+        <section key={section.label} aria-labelledby={`${release.slug}-${section.label.toLowerCase()}`}>
+          <Heading
             id={`${release.slug}-${section.label.toLowerCase()}`}
-            className="pt-0.5 text-xs font-semibold uppercase tracking-[0.16em] text-soft"
+            className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted"
           >
+            <span className={`size-2 rounded-full ${sectionDot[section.label]}`} aria-hidden="true" />
             {section.label}
-          </h3>
-          <div className="divide-y divide-black/8 border-t border-black/8">
+          </Heading>
+          <ul className="mt-3 space-y-2.5">
             {section.items.map((item) => (
-              <div
-                key={item.title}
-                className="grid gap-2 py-5 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-8"
-              >
-                <h4 className="font-semibold leading-7 text-ink">
-                  {item.title}
-                </h4>
-                <p className="leading-7 text-muted">{item.detail}</p>
-              </div>
+              <li key={item.title} className="leading-7 text-muted">
+                <strong className="font-semibold text-ink">{item.title}.</strong> {item.detail}
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ))}
     </div>
@@ -76,65 +89,78 @@ export function ReleaseIndexPage() {
         canonicalPath="/releases"
         indexable={hasPublicRelease}
       />
-      <ReleaseHeader />
-      <main className="px-5 pb-28 pt-16 sm:pt-24">
+      <Header navigationLabel="Release navigation" />
+      <main className="px-5 pb-24 pt-10 sm:pb-32 sm:pt-16">
         <div className="mx-auto max-w-4xl">
-          <h1 className="font-display text-5xl font-bold tracking-[-0.055em] sm:text-7xl sm:leading-[0.96]">
-            Release notes.
-          </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-muted sm:text-xl">
-            Every meaningful change to clemii, in one place.
-          </p>
+          <header className="max-w-2xl">
+            <h1 className="font-display text-5xl font-bold tracking-[-0.05em] sm:text-6xl">
+              Release notes.
+            </h1>
+            <p className="mt-4 text-balance text-lg leading-8 text-muted">
+              Every meaningful change to clemii, in one place.
+            </p>
+          </header>
 
-          <div className="mt-16 sm:mt-24">
-            {releases.length === 0 && (
-              <section className="rounded-3xl border border-black/8 bg-white p-8 sm:p-12">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-soft">
-                  Coming soon
-                </p>
-                <h2 className="mt-4 font-display text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
-                  The next release is on its way.
-                </h2>
-                <p className="mt-4 max-w-2xl leading-7 text-muted">
-                  We are preparing a new Mac build. Downloads will return here
-                  once it is ready. Earlier alpha builds are no longer available
-                  from this website.
-                </p>
-                <ButtonLink href="/" variant="secondary" className="mt-8">
-                  Explore clemii
-                </ButtonLink>
-              </section>
-            )}
-            {releases.map((release) => (
-              <article
-                key={release.slug}
-                id={release.slug}
-                className="scroll-mt-8 border-t border-black/10 py-14 first:pt-14 sm:py-20"
-              >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-soft">
-                  <time dateTime={release.releasedAt}>{release.displayDate}</time>
-                  <span aria-hidden="true">·</span>
-                  <Link
-                    to="/releases/$slug"
-                    params={{ slug: release.slug }}
-                    className="rounded-sm font-mono text-xs transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-                    aria-label={`Open permanent page for ${release.displayVersion}`}
+          {releases.length === 0 ? (
+            <section className="mt-12 rounded-3xl border border-black/8 bg-white p-8 sm:mt-16 sm:p-12">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-soft">
+                Coming soon
+              </p>
+              <h2 className="mt-4 font-display text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
+                The next release is on its way.
+              </h2>
+              <p className="mt-4 max-w-2xl leading-7 text-muted">
+                We are preparing a new Mac build. Downloads will return here
+                once it is ready. Earlier alpha builds are no longer available
+                from this website.
+              </p>
+              <ButtonLink href="/" variant="secondary" className="mt-8">
+                Explore clemii
+              </ButtonLink>
+            </section>
+          ) : (
+            <ol className="mt-12 sm:mt-16">
+              {releases.map((release, index) => (
+                <li key={release.slug}>
+                  <article
+                    id={release.slug}
+                    aria-labelledby={`${release.slug}-title`}
+                    className="scroll-mt-8 border-t border-black/8 py-10 sm:py-14 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:gap-10"
                   >
-                    {release.displayVersion}
-                  </Link>
-                  <span aria-hidden="true">·</span>
-                  <span>{release.channel}</span>
-                </div>
-                <h2 className="mt-5 max-w-3xl font-display text-3xl font-bold tracking-[-0.04em] sm:text-5xl">
-                  {release.title}
-                </h2>
-                <p className="mt-4 max-w-3xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                  {release.summary}
-                </p>
-                <ReleaseChanges release={release} />
-              </article>
-            ))}
-          </div>
+                    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted md:sticky md:top-8 md:mb-0 md:flex-col md:items-start md:gap-y-1.5 md:self-start md:pt-1.5">
+                      <ReleaseMeta release={release} stacked />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 id={`${release.slug}-title`} className="font-display text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
+                        <Link
+                          to="/releases/$slug"
+                          params={{ slug: release.slug }}
+                          className="rounded-sm transition hover:text-brand-indigo focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+                        >
+                          {release.title}
+                        </Link>
+                      </h2>
+                      <p className="mt-3 text-base leading-7 text-muted sm:text-lg sm:leading-8">
+                        {release.summary}
+                      </p>
+                      <Link to="/releases/$slug" params={{ slug: release.slug }} tabIndex={-1} aria-hidden="true" className="mt-6 block">
+                        <ReleaseImage release={release} eager={index === 0} />
+                      </Link>
+                      <ReleaseChanges release={release} level="h3" />
+                      <Link
+                        to="/releases/$slug"
+                        params={{ slug: release.slug }}
+                        className="mt-8 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-ink transition hover:text-brand-indigo"
+                        aria-label={`Open permanent page for ${release.displayVersion}`}
+                      >
+                        Release page<span aria-hidden="true">→</span>
+                      </Link>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       </main>
       <Footer />
@@ -145,100 +171,60 @@ export function ReleaseIndexPage() {
 export function ReleaseDetailPage({ release }: { release: ClemiiRelease }) {
   return (
     <div className="min-h-screen bg-canvas text-ink">
-        <DocumentMetadata
-          title={`clemii ${release.displayVersion} release notes`}
-          description={release.summary}
-          canonicalPath={releasePath(release)}
-          indexable={release.visibility === "public"}
-        />
-        <ReleaseHeader />
-        <main className="px-5 pb-28 pt-12 sm:pt-16">
-          <article className="mx-auto max-w-4xl">
-            <Link
-              to="/releases"
-              className="text-sm font-semibold text-muted transition hover:text-ink"
-            >
-              ← All releases
-            </Link>
+      <DocumentMetadata
+        title={`clemii ${release.displayVersion} release notes`}
+        description={release.summary}
+        canonicalPath={releasePath(release)}
+        indexable={release.visibility === "public"}
+      />
+      <Header navigationLabel="Release navigation" />
+      <main className="px-5 pb-24 pt-8 sm:pb-32 sm:pt-12">
+        <article className="mx-auto max-w-3xl" aria-labelledby="release-title">
+          <Link
+            to="/releases"
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-ink"
+          >
+            <span aria-hidden="true">←</span>All releases
+          </Link>
 
-            <div className="mt-12 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-              <span className="font-semibold text-ink">{release.channel}</span>
-              <span aria-hidden="true">·</span>
-              <span>{release.displayVersion}</span>
-              <span aria-hidden="true">·</span>
-              <time dateTime={release.releasedAt}>{release.displayDate}</time>
-            </div>
-            <h1 className="mt-5 font-display text-5xl font-bold tracking-[-0.055em] sm:text-7xl">
-              {release.title}
-            </h1>
-            <p className="mt-6 max-w-3xl text-xl leading-9 text-muted sm:text-2xl sm:leading-10">
-              {release.summary}
-            </p>
-            <div className="mt-8 text-sm leading-6 text-soft">
-              Build {release.build} · {release.systemRequirements}
-            </div>
+          <div className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted sm:mt-8">
+            <ReleaseMeta release={release} />
+          </div>
+          <h1 id="release-title" className="mt-3 font-display text-4xl font-bold tracking-[-0.05em] sm:text-6xl">
+            {release.title}
+          </h1>
+          <p className="mt-4 text-lg leading-8 text-muted sm:mt-5 sm:text-xl sm:leading-9">
+            {release.summary}
+          </p>
+          <div className="mt-8 sm:mt-10">
+            <ReleaseImage release={release} eager />
+          </div>
 
-            <div className="mt-16 border-t border-black/10 pt-16 sm:mt-20 sm:pt-20">
-              <h2 className="font-display text-4xl font-bold tracking-[-0.04em]">
-                What changed
+          <ReleaseChanges release={release} level="h2" />
+
+          {release.notes.length > 0 && (
+            <section aria-labelledby="release-notes-good-to-know" className="mt-12 rounded-3xl bg-stone p-6 sm:p-8">
+              <h2 id="release-notes-good-to-know" className="font-display text-xl font-bold tracking-[-0.03em]">
+                Good to know
               </h2>
-              <p className="mt-3 max-w-2xl leading-7 text-muted">
-                The useful details, written for the people using clemii.
-              </p>
-            </div>
+              <ul className="mt-4 space-y-3">
+                {release.notes.map((note) => (
+                  <li key={note} className="grid grid-cols-[6px_1fr] gap-3.5 leading-7 text-muted">
+                    <span className="mt-[11px] size-1.5 rounded-full bg-brand-indigo" aria-hidden="true" />
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-            <div className="mt-16 space-y-20">
-              {release.sections.map((section) => (
-                <section key={section.label}>
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`size-2.5 rounded-full ${sectionAccent[section.label]}`}
-                      aria-hidden="true"
-                    />
-                    <h2 className="font-display text-2xl font-bold tracking-[-0.03em]">
-                      {section.label}
-                    </h2>
-                  </div>
-                  <div className="mt-5 divide-y divide-black/8 border-t border-black/8">
-                    {section.items.map((item) => (
-                      <div
-                        key={item.title}
-                        className="grid gap-3 py-7 sm:grid-cols-[240px_1fr] sm:gap-10"
-                      >
-                        <h3 className="font-display text-lg font-bold tracking-[-0.02em]">
-                          {item.title}
-                        </h3>
-                        <p className="leading-7 text-muted">{item.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-
-              <section className="border-t border-black/10 pt-14">
-                <h2 className="font-display text-3xl font-bold tracking-[-0.04em]">
-                  Before you install
-                </h2>
-                <p className="mt-3 leading-7 text-muted">
-                  What to expect from this private alpha.
-                </p>
-                <ul className="mt-7 space-y-5">
-                  {release.knownNotes.map((note) => (
-                    <li
-                      key={note}
-                      className="grid grid-cols-[8px_1fr] gap-4 leading-7 text-muted"
-                    >
-                      <span className="mt-2.5 size-2 rounded-full bg-peach" />
-                      {note}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-          </article>
-        </main>
-        <Footer />
-      </div>
+          <p className="mt-10 border-t border-black/8 pt-6 text-sm leading-6 text-soft">
+            Build {release.build} · {release.systemRequirements}
+          </p>
+        </article>
+      </main>
+      <Footer />
+    </div>
   );
 }
 

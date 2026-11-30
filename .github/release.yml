@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# The developer section GitHub generates under each release's notes for people
+# (macos/scripts/announce-release.sh). Pull requests are labelled by the type of
+# their Conventional Commit title (.github/workflows/pull-request-labels.yml).
+# https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
+changelog:
+  exclude:
+    # Upkeep that changes nothing for people using clemii.
+    labels: [chore, ci, docs, style, test, build]
+  categories:
+    - title: New features
+      labels: [feat]
+    - title: Fixes
+      labels: [fix]
+    - title: Improvements
+      labels: [perf, refactor, revert]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ["*"]
