@@ -11,7 +11,9 @@ skill) and scripts use to draft, check, schedule and publish articles.
 - Read article files only with `@clemii/article/file`, never `@clemii/article`
   itself: the binary must stay free of Node-only dependencies such as `sharp`.
 - A pushed file is content only. Going live is always an explicit `schedule`
-  or `publish`, which the CMS allows a token only for what the owner approved.
+  or `publish`, which the CMS allows a token only for what the owner approved,
+  or the owner's approval carrying out the draft's go-live plan (`posts plan`,
+  `push --go-live`), which never puts anything live by itself.
 - Tokens never appear in arguments or output; they come from the Keychain or
   `CLEMII_CMS_TOKEN`.
 - Never import from `apps/cms`; the journeys start it as a separate process.
@@ -19,5 +21,5 @@ skill) and scripts use to draft, check, schedule and publish articles.
 ## Required verification
 
 - `bun run lint`, `bun run api:check` and `bun run build`
-- Journeys (CMS-CLI-001 to CMS-CLI-007 in `apps/cms/docs/user-journeys/cms.md`)
+- Journeys (CMS-CLI-001 to CMS-CLI-012 in `apps/cms/docs/user-journeys/cms.md`)
   against a real CMS: `CLEMII_TEST_DATABASE_URL=postgresql://... bun test`

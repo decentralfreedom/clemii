@@ -24,10 +24,19 @@ receives a 90-day token and keeps it in the macOS Keychain; it is never shown.
 it as it is now, in the admin. Any later change to the text or an image needs
 a new approval. Only the owner changes or unpublishes a live post.
 
+A draft can carry a go-live plan: publish as soon as the owner approves it, or
+go live at a time (at once if that has passed by the approval). The owner's
+Approve in the admin carries it out, so no token needs `posts:publish` for it;
+`posts get` shows the plan, and why the approval could not carry it out if the
+CMS refused, for example because a linked post is a draft without a plan.
+
 ## Use
 
 ```sh
 hush-cms posts push en/dictate-without-cloud.md   # draft plus images; reports the contract's problems
+hush-cms posts push en/dictate-without-cloud.md --go-live now                 # ...and publish it once approved
+hush-cms posts plan dictate-without-cloud --at 2026-12-01T08:00Z              # or: go live then, once approved
+hush-cms posts plan dictate-without-cloud --clear                             # approval only approves again
 hush-cms posts check dictate-without-cloud        # exit 1 while the contract refuses it
 hush-cms posts schedule dictate-without-cloud --at 2026-12-01T08:00Z
 hush-cms posts list --status scheduled --json
