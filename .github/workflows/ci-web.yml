@@ -97,10 +97,13 @@ jobs:
           cache-to: type=gha,scope=web-image,mode=max
 
   web-journeys:
-    # Every browser journey runs on every web change, split across machines with
+    # Every browser journey runs on every web change, split across six machines with
     # Playwright sharding (https://playwright.dev/docs/test-sharding). Each shard
     # keeps one worker, so software-rendered WebGL never contends.
-    name: Web journeys (${{ matrix.shard }}/3)
+    name: Web journeys (${{ matrix.shard }}/6)
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Playwright's image carries the browsers and their system packages, so no package
@@ -111,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: webapp/apps/web
@@ -137,7 +140,7 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
       - run: bun run build
-      - run: bunx playwright test --shard=${{ matrix.shard }}/3
+      - run: bunx playwright test --shard=${{ matrix.shard }}/6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -148,6 +151,9 @@ jobs:
   web-blog:
     # Blog journeys need articles: build with the fixture content.
     name: Blog journeys
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Playwright's image carries the browsers and their system packages, so no package
@@ -191,6 +197,9 @@ jobs:
 
   deployment:
     name: Zero-downtime deployment
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
