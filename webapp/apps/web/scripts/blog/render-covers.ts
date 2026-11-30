@@ -6,12 +6,26 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import sharp from "sharp";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import { type BlogCoverPlan } from "@clemii/article";
 import { coverTemplatePath } from "./build-blog";
 
 const escapeHTML = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+/** A fresh page in a fresh browser can be asked for a screenshot before Chromium has drawn its first
+ * frame; CI then fails with "Unable to capture screenshot". Wait for two drawn frames, and try again
+ * only on that error. */
+async function screenshot(page: Page) {
+  for (let attempt = 1; ; attempt++) {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    try {
+      return await page.screenshot({ type: "png" });
+    } catch (error) {
+      if (attempt >= 3 || !String(error).includes("Unable to capture screenshot")) throw error;
+    }
+  }
+}
 
 export async function renderCovers(all: BlogCoverPlan[], publicDir = "public") {
   // An article's title image is its cover: converted, not drawn.
@@ -43,7 +57,7 @@ export async function renderCovers(all: BlogCoverPlan[], publicDir = "public") {
         await page.waitForSelector("body[data-ready]");
         await page.evaluate(() => document.fonts.ready);
         if (await page.locator("h1").textContent() !== cover.title) throw new Error("Cover title did not render correctly");
-        const png = await page.screenshot({ type: "png" });
+        const png = await screenshot(page);
         await mkdir(dirname(`${publicDir}${cover.path}`), { recursive: true });
         await writeFile(`${publicDir}${cover.path}`, await sharp(png).png({ compressionLevel: 9 }).toBuffer());
         await writeFile(`${publicDir}${cover.cardPath}`, await sharp(png).resize({ width: 800 }).webp({ quality: 84 }).toBuffer());
