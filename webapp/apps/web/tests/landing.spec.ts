@@ -45,8 +45,9 @@ test.describe("FAQ", () => {
   // instantly (styles.css).
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-  test("explains hardware, offline limits and the beta with native disclosures", async ({ page }) => {
+  test("explains hardware, offline limits, the optional cloud engine and the beta with native disclosures", async ({ page }) => {
     await page.goto("/");
+    await expect(page.locator(".hero-introduction").getByText("Local by default.", { exact: false })).toBeVisible();
     const hardware = page.locator("summary").filter({ hasText: "Will it work on my Mac?" });
     await hardware.focus();
     await page.keyboard.press("Enter");
@@ -54,6 +55,13 @@ test.describe("FAQ", () => {
     await expect(page.getByText(/macOS 15 or later/)).toBeVisible();
     await page.locator("summary").filter({ hasText: "Does it work offline?" }).click();
     await expect(page.getByText(/You only need an internet connection for web search or browsing/)).toBeVisible();
+    // Local by default; the user's own ChatGPT plan is opt-in, and the answer says exactly what goes to OpenAI.
+    await page.locator("summary").filter({ hasText: "Does anything leave my Mac?" }).click();
+    const cloud = page.getByText(/^Not by default\. Your voice is always transcribed on your Mac and the audio never leaves it\./);
+    await expect(cloud).toBeVisible();
+    await expect(cloud).toContainText("your own ChatGPT plan");
+    await expect(cloud).toContainText("Live Write sends the text you dictated with your writing style and vocabulary, never your screen.");
+    await expect(cloud).toContainText("a screenshot of that window");
     await page.locator("summary").filter({ hasText: "What can the assistant do?" }).click();
     await expect(page.getByText(/Complex tasks may still need your help/)).toBeVisible();
   });
@@ -467,7 +475,8 @@ test("LANDING-006 keeps each locally hosted artwork with its story and credit", 
   await expect(companion).toBeVisible();
   await expect(page.getByRole("img", { name: /small clemii cameo/ })).toBeVisible();
   await expect(page.locator(".local-compute-mark")).toHaveCount(0);
-  await expect(intelligence.getByText(/Online tasks still use the internet/)).toBeVisible();
+  await expect(intelligence.getByText(/Local by default\. Online tasks still use the internet\./)).toBeVisible();
+  await expect(intelligence.getByText(/Connect your own cloud AI plan\. You don't need it\./)).toBeVisible();
   await expect(page.getByRole("region", { name: "For minds of their own." })).toHaveCount(0);
   await expect(page.locator('img[src*="steve-jobs"]')).toHaveCount(0);
   await expect(page.locator(".clemii-mascot")).toHaveCount(0);

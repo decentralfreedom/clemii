@@ -17,6 +17,7 @@ A visitor understands clemii as a local voice interface for familiar Mac apps an
 - The entrance turns the logo into the brothers: the header's mark stands in the hero from the first paint, and the 3D scene takes over from it in place, face-on and in its own colours. Its globe swells into the globe of water and its ring leans back into the orbit; each ribbon runs off from its tip as a stream of drops, the drops flow round the globe and gather into one drop per brother, and each brother forms inside his drop, clemii first, while its water runs back into his cape and splashes. Then the greeting: open eyes, then glad and waving, while a heart rises. With reduced motion the finished scene shows at once, without logo or water. Nothing of them is cut off by the hero's edge. The page does not request microphone access.
 - The button fades in during entrance; hover and press preserve the background, text colour and position of the header and both landing download actions. Keyboard focus retains a visible outline.
 - The beta assistant, macOS 15 / Apple silicon requirements, optional 16 GB recommendation and online-task exceptions remain clear in FAQ disclosures.
+- The hero, the local-intelligence chapter and the footer say clemii is local by default, never that everything always stays local: the user's own ChatGPT plan is an opt-in engine for Live Write and the assistant. The homepage story names it neutrally ("your own cloud AI plan"); the FAQ names ChatGPT and OpenAI and says per feature what is sent, matching the app's consent dialogs and section 7 of the privacy policy.
 - Optional verification links to the complete proof explanation and limits. No new tracking is introduced.
 - Below the hero, public-domain art tells a story about voice, human expression, ownership and personal creativity. No generated images or product feature showcase is used. Visible source credits link to the original rights statements.
 - Artwork is hosted locally, lazy-loaded with responsive sizes, and has intrinsic dimensions and descriptive alternative text. Decorative duplicates are hidden from assistive technology. Image failure does not hide the narrative or download.
@@ -34,7 +35,7 @@ All automated scenarios live in `tests/landing.spec.ts` and run on desktop Chrom
 | Journey | User outcome |
 | --- | --- |
 | LANDING-001 | Read the headline, see app imagery and download without icon/button overlap or horizontal scrolling. |
-| LANDING-002 | Open hardware, offline and beta disclosures using keyboard or pointer. |
+| LANDING-002 | Read "Local by default." in the hero, then open hardware, offline, cloud-engine ("Does anything leave my Mac?") and beta disclosures using keyboard or pointer. |
 | LANDING-003 | Continue to see the illustration and download if WebGL is unavailable or the scene module cannot load. |
 | LANDING-004 | Reduced motion shows content immediately and keeps collage fragments still on hover; Escape ends entrance without blocking content. |
 | LANDING-005 | Hover and press preserve the background, text colour and position of the header, hero and closing downloads. Keyboard focus remains visible. |

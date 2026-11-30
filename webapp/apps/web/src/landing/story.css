@@ -72,7 +72,7 @@
 .intelligence-copy { position: absolute; z-index: 4; top: 340px; left: 37%; right: 3%; }
 .intelligence-copy h2 { margin: 0; color: #232b57; font-size: clamp(65px, 7.9vw, 116px); line-height: .94; font-weight: 500; letter-spacing: -.07em; }
 .intelligence-copy > p { margin: 35px 0 0 34%; color: #515d7b; font-size: 17px; line-height: 1.6; }
-.intelligence-copy .privacy-detail { font-size: 11px; margin-top: 18px; }
+.intelligence-copy .privacy-detail { font-size: 11px; margin-top: 18px; text-wrap: pretty; }
 .intelligence-copy .verified-link { margin: 16px 0 0 34%; font-size: 12px; color: #394bb1; text-decoration: underline; text-underline-offset: 4px; }
 .bloom-annotation { position: absolute; z-index: 5; right: 3%; top: 270px; color: #59649a; font: italic 24px Georgia, serif; rotate: -12deg; }
 .open-source-manifesto { position: relative; z-index: 4; max-width: 1220px; margin: 0 auto; padding: 20px 4vw 145px; display: flex; gap: 60px; align-items: flex-end; justify-content: space-between; }
@@ -146,7 +146,8 @@
   .freedom-credit { margin: -5px 0 0; padding: 0 24px 30px; font-size: 9px; }
   .freedom-credit > span { max-width: 240px; }
   .story-intelligence { padding-top: 20px; background: linear-gradient(var(--story-ink), #c5c9e1 30%, #edf0fa 65%, #f8fafb); }
-  .intelligence-layout { height: 990px; }
+  /* The copy flows below the artwork, so a longer translation grows the chapter instead of running into the manifesto. */
+  .intelligence-layout { box-sizing: border-box; height: auto; min-height: 990px; padding-top: 595px; }
   .intelligence-figure { width: 55%; top: 190px; left: 6%; }
   .intelligence-art { padding: 25px 6px 6px; }
   .local-window-label { height: 25px; padding: 0 8px; gap: 3px; }
@@ -154,7 +155,7 @@
   .intelligence-figure > figcaption { font-size: 8px; margin: 24px 0 0 10px; }
   .intelligence-bloom { width: 87%; top: -75px; right: -19%; }
   .bloom-annotation { font-size: 19px; top: 325px; right: 7%; }
-  .intelligence-copy { top: 595px; left: 24px; right: 20px; }
+  .intelligence-copy { position: relative; top: auto; left: auto; right: auto; margin: 0 20px 0 24px; padding-bottom: 64px; }
   .intelligence-copy h2 { font-size: clamp(53px, 12.5vw, 85px); line-height: .97; }
   .intelligence-copy > p { margin: 26px 0 0 20%; font-size: 15px; }
   .intelligence-copy .privacy-detail { margin-top: 18px; font-size: 11px; }
@@ -169,6 +170,5 @@
   .thought-layout { height: 930px; }
   .thought-copy h2 > span:last-child { top: 600px; }
   .thought-figure { right: 0; }
-  .intelligence-layout { height: 1120px; }
-  .intelligence-copy { top: 680px; }
+  .intelligence-layout { min-height: 1120px; padding-top: 680px; }
 }
