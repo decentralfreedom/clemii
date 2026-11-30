@@ -204,7 +204,7 @@ extension ChatGPTAccount {
             switch self {
             case .liveWrite:
                 return """
-                Live Write will send what you dictate to OpenAI, which writes the text with your ChatGPT plan. Your screen is not sent.
+                Live Write will send what you dictate to OpenAI, with your writing style, the language and the words in your vocabulary, and OpenAI writes the text with your ChatGPT plan. Your screen is not sent.
 
                 \(account) You can disconnect at any time, and Live Write then writes on this Mac again.
                 """
