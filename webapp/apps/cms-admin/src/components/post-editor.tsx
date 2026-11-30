@@ -26,7 +26,7 @@ import { CmsError } from "@/api/fetcher";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { writePublishCelebration } from "@/components/publish-celebration";
 import { PostSettingsSidebar, type PostDraft } from "@/components/post-settings";
-import { PostPreview } from "@/components/post-preview";
+import { PostPreview, type PreviewState } from "@/components/post-preview";
 import { PublishFlow, type Refusal } from "@/components/publish-flow";
 import { useSettingsOpen } from "@/components/settings-open";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -128,7 +128,7 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
   const [typing, setTyping] = useState(false);
   const [showPreview, setShowPreview] = useState(openPreview && Boolean(post));
   const [publishOpen, setPublishOpen] = useState(false);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
   const navigate = useNavigate();
 
   // The settings panel opens as the writer last left it; restored open, it is in place from the first paint.
@@ -534,12 +534,14 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
         if (request === latest.current) setPreview(result.data as Preview);
       } catch (error) {
         const { message, problems: refused } = describe(error);
-        if (request === latest.current) setPreview({ problems: refused.length ? refused : [message], rendition: null });
+        if (request === latest.current) setPreview({ problems: refused.length ? refused : [message], pending: [], rendition: null });
       }
     }, 600);
     return () => clearTimeout(wait);
   }, [post, showPreview, fields, heading, markdown, words.all, articleMarkdown]);
-  const shownProblems = useMemo(() => [...new Set([...problems, ...(preview?.problems ?? [])])], [problems, preview]);
+  // Once the preview answers, its problems are the post's as it is now, unsaved changes included; an
+  // earlier refusal (a publish refused for a linked draft) would otherwise linger and hold back Approve.
+  const shownProblems = useMemo(() => preview?.problems ?? problems, [problems, preview]);
 
   const titleKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const end = event.currentTarget.selectionStart === event.currentTarget.value.length;

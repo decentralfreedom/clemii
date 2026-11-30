@@ -86,8 +86,8 @@ async function publishTogether(cms: Cms, candidates: Candidate[], actor: Actor) 
       if (owner) { rejected.set(item, [`keyword "${item.keyword}" already targeted by ${owner.slug}`]); continue; }
       keywords.set(keyword, item);
       const post = await getPost(cms.db, item.id);
-      const { post: rendered, problems } = await checkPost(cms, item.id, editableFields(post), item.publishedAt, item.updatedAt, set);
-      if (!rendered || problems.length) rejected.set(item, problems);
+      const { problems } = await checkPost(cms, item.id, editableFields(post), item.publishedAt, item.updatedAt, { coPublished: set, liveAt: "now" });
+      if (problems.length) rejected.set(item, problems);
     }
     if (!rejected.size) break;
     for (const [item, problems] of rejected) failed.push({ file: item.file, problems: ["The post does not meet the article contract.", ...problems] });

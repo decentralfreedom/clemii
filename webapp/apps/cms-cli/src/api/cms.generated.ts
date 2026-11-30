@@ -1163,6 +1163,28 @@ export interface Post {
   proposal: PostProposal;
 }
 
+export type PreviewPendingItemStatus = typeof PreviewPendingItemStatus[keyof typeof PreviewPendingItemStatus];
+
+
+export const PreviewPendingItemStatus = {
+  draft: 'draft',
+  scheduled: 'scheduled',
+} as const;
+
+export type PreviewPendingItem = {
+  /** The linked page, such as /blog/getting-started */
+  link: string;
+  slug: string;
+  status: PreviewPendingItemStatus;
+  /**
+     * When the linked post goes live, if it is scheduled
+     * @nullable
+     */
+  publishedAt: string | null;
+  /** The pending link in words, as the admin and the CLI show it */
+  message: string;
+};
+
 export type PreviewRenditionTocItem = {
   id: string;
   text: string;
@@ -1182,7 +1204,7 @@ export type PreviewRenditionTitleImage = {
 } | null;
 
 /**
- * @nullable
+ * The article as rendered, also while the contract refuses something
  */
 export type PreviewRendition = {
   heading: string;
@@ -1194,11 +1216,14 @@ export type PreviewRendition = {
      * @nullable
      */
   titleImage: PreviewRenditionTitleImage;
-} | null;
+};
 
 export interface Preview {
+  /** What the article contract refuses; the post cannot go live until none are left */
   problems: string[];
-  /** @nullable */
+  /** Links to posts that exist but are not live yet. Not a problem: the post may be approved; it goes live only once they are live by then (scheduled at or before it, or published). */
+  pending: PreviewPendingItem[];
+  /** The article as rendered, also while the contract refuses something */
   rendition: PreviewRendition;
 }
 
@@ -3938,7 +3963,7 @@ export const getSchedulePostUrl = (id: string,) => {
 }
 
 /**
- * Validates and renders the post now and publishes it at publishedAt. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).
+ * Validates and renders the post now and publishes it at publishedAt. Every post it links to must be published or scheduled at or before then (422 contract_failed); the scheduler holds it while one is not. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).
  */
 export const schedulePost = async (id: string,
     schedulePostBody: SchedulePostBody, options?: Parameters<typeof cmsFetch>[1]): Promise<schedulePostResponse> => {
@@ -4061,7 +4086,7 @@ export const getPublishPostUrl = (id: string,) => {
 }
 
 /**
- * Publishes the post now. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).
+ * Publishes the post now. Every post it links to must be published (422 contract_failed). A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).
  */
 export const publishPost = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<publishPostResponse> => {
 
@@ -4167,7 +4192,7 @@ export const getPreviewPostUrl = (id: string,) => {
 }
 
 /**
- * Renders the post with the given unsaved changes as it would go live, and lists what the article contract refuses. Saves nothing.
+ * Renders the post with the given unsaved changes as it would go live, lists what the article contract refuses and the links to posts not live yet. It renders even when the contract refuses something. Saves nothing.
  */
 export const previewPost = async (id: string,
     previewPostBody: PreviewPostBody, options?: Parameters<typeof cmsFetch>[1]): Promise<previewPostResponse> => {

@@ -15,7 +15,8 @@
 // on the post as it is inside the write's transaction. Every change also
 // writes its audit log entry (PRD R13) in that transaction; a run of autosaves
 // is one entry, as it is one revision.
-import { blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { linkedSitePaths } from "@clemii/article/markdown";
+import { blogLanguages, blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, asc, desc, eq, inArray, like, lte, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits, type AuditAction } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
@@ -23,7 +24,7 @@ import type { Database } from "../db/client";
 import { media, postApprovals, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
-import { checkPost, type CoPublished } from "./contract";
+import { checkPost, sitePaths, type CoPublished } from "./contract";
 import { PostError } from "./errors";
 import { draftDefaults, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
 import { freeSlug, isUntitled, suggestedSlug, untitledSlug } from "./slug";
@@ -218,29 +219,38 @@ const sameContent = (seen: Post) => (current: Post) => {
   if (current.contentHash !== seen.contentHash) throw new PostError(409, "changed", "The post changed meanwhile; load it again and retry.");
 };
 
-/** Validates and renders for going live; throws with the contract's problems. */
-async function render(cms: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, coPublished: CoPublished = []) {
-  const { post, problems } = await checkPost(cms, id, fields, publishedAt, updatedAt, coPublished);
-  if (!post || problems.length) throw new PostError(422, "contract_failed", "The post does not meet the article contract.", problems);
+/** When a live post's version goes live: a scheduled post at its time, a published one now. */
+const liveAtOf = (post: Post) => (post.status === "scheduled" ? post.publishedAt! : "now" as const);
+
+/**
+ * Validates and renders for going live at `liveAt` ("now" or a scheduled time); throws with
+ * the contract's problems, among them links to posts that will not be live by then.
+ */
+async function render(cms: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, liveAt: Date | "now", coPublished: CoPublished = []) {
+  const { post, problems } = await checkPost(cms, id, fields, publishedAt, updatedAt, { liveAt, coPublished });
+  if (problems.length) throw new PostError(422, "contract_failed", "The post does not meet the article contract.", problems);
   await writeRenditions(cms, post.images);
   return { heading: post.heading, html: post.html, toc: post.toc, readingMinutes: post.readingMinutes, card: post.cover.cardPath };
 }
 
 /**
  * Renders a post as it would go live, with unsaved changes, without writing
- * anything but its image renditions (content-addressed, so harmless).
+ * anything but its image renditions (content-addressed, so harmless). It
+ * renders also when the contract refuses something, as Ghost previews any
+ * draft; links to posts not live yet are listed as pending, not as problems.
  */
 export async function previewPost(cms: Cms, id: string, patch: PostPatch) {
   const post = await load(cms.db, id);
   const fields = postFields.parse({ ...editableFields(post), ...patch });
   const now = new Date();
-  const { post: rendered, problems } = await checkPost(cms, id, fields, post.publishedAt ?? now, now);
-  if (rendered) await writeRenditions(cms, rendered.images);
+  const { post: rendered, problems, pending } = await checkPost(cms, id, fields, post.publishedAt ?? now, now);
+  await writeRenditions(cms, rendered.images);
   return {
     problems,
-    rendition: rendered ? {
+    pending,
+    rendition: {
       heading: rendered.heading, html: rendered.html, toc: rendered.toc, readingMinutes: rendered.readingMinutes, titleImage: rendered.titleImage ?? null,
-    } : null,
+    },
   };
 }
 
@@ -274,7 +284,7 @@ export async function updatePost(cms: Cms, id: string, patch: PostPatch, actor: 
   const fields = moveImages(merged, post.slug);
   const updatedAt = new Date();
   // A live post changes only to another valid version.
-  const rendition = post.status === "draft" ? undefined : await render(cms, id, fields, post.publishedAt!, updatedAt);
+  const rendition = post.status === "draft" ? undefined : await render(cms, id, fields, post.publishedAt!, updatedAt, liveAtOf(post));
   // A live post's page changes, at its old and its new address.
   const sitePaths = post.status === "published" ? [pagePath(post), blogPath(fields.lang, fields.slug)] : undefined;
   return write(cms.db, actor, {
@@ -306,7 +316,7 @@ export async function schedulePost(cms: Cms, id: string, at: Date, actor: Actor)
   const post = await load(cms.db, id);
   if (post.status === "published") throw new PostError(409, "already_published", "Unpublish the post before scheduling it.");
   requireApproval(actor, post);
-  const rendition = await render(cms, id, editableFields(post), at, at);
+  const rendition = await render(cms, id, editableFields(post), at, at, at);
   return write(cms.db, actor, {
     action: "post.scheduled", id, row: { status: "scheduled", publishedAt: at }, rendition,
     check: (current) => { sameContent(post)(current); requireApproval(actor, current); },
@@ -325,7 +335,7 @@ export async function publishPost(cms: Cms, id: string, actor: Actor, dates?: { 
   const publishedAt = dates?.publishedAt
     ?? (post.publishedAt && post.publishedAt.getTime() <= Date.now() ? post.publishedAt : new Date());
   const updatedAt = dates?.updatedAt ?? post.updatedAt;
-  const rendition = await render(cms, id, editableFields(post), publishedAt, updatedAt, coPublished);
+  const rendition = await render(cms, id, editableFields(post), publishedAt, updatedAt, "now", coPublished);
   return write(cms.db, actor, {
     action: "post.published", id, row: { status: "published", publishedAt, updatedAt }, rendition, sitePaths: [pagePath(post)],
     check: (current) => { sameContent(post)(current); requireApproval(actor, current); },
@@ -384,7 +394,7 @@ export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note
   const hash = contentHash(fields, images);
   if (hash === post.contentHash) throw new PostError(422, "no_change", "The proposed update is the live post as it is.");
   // Images a proposal references must be the post's own: an agent cannot add images to a live post.
-  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date());
+  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date(), { liveAt: liveAtOf(post) });
   if (problems.length) throw new PostError(422, "contract_failed", "The proposed update does not meet the article contract.", problems);
   const text = note.trim();
   return cms.db.transaction(async (tx) => {
@@ -435,7 +445,7 @@ export async function applyProposal(cms: Cms, id: string, reviewedHash: string, 
   const { fields, contentHash: proposed } = await getProposal(cms.db, id);
   if (proposed !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
   const updatedAt = new Date();
-  const rendition = await render(cms, id, fields, post.publishedAt!, updatedAt);
+  const rendition = await render(cms, id, fields, post.publishedAt!, updatedAt, liveAtOf(post));
   const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
   return write(cms.db, actor, {
     action: "post.update_applied", id, fields, row: { updatedAt }, rendition, sitePaths,
@@ -465,16 +475,37 @@ export async function restoreRevision(cms: Cms, id: string, revisionId: string, 
 }
 
 /**
- * Publishes every scheduled post that is due, in one statement on the
- * database clock, so concurrent or repeated runs never publish twice.
+ * Publishes every scheduled post that is due, on the database clock, so
+ * concurrent or repeated runs never publish twice. A due post that links to a
+ * post neither live nor going live in this run is held: it stays scheduled and
+ * goes live with the first run after that post is live. Scheduling checked its
+ * links, but a linked post may have been taken back or rescheduled since.
  */
 export async function publishDuePosts(db: Database) {
   return db.transaction(async (tx) => {
-    const due = await tx.update(posts).set({ status: "published" })
+    const due = await tx.select({ id: posts.id, lang: posts.lang, slug: posts.slug, author: posts.author, markdown: posts.markdown }).from(posts)
       .where(and(eq(posts.status, "scheduled"), lte(posts.publishedAt, sql`now()`)))
+      .for("update");
+    const held: Array<{ id: string; lang: string; slug: string; links: string[] }> = [];
+    if (!due.length) return { published: [], held };
+    // The posts they link to stay published until this run ends.
+    const live = await tx.select({ lang: posts.lang, slug: posts.slug, author: posts.author }).from(posts)
+      .where(eq(posts.status, "published")).for("share");
+    const links = new Map(due.map((post) => [post.id, linkedSitePaths(post.markdown)]));
+    let going = due;
+    for (;;) {
+      const known = new Map(blogLanguages.map((lang) => [lang, sitePaths(lang, [...live, ...going].filter((post) => post.lang === lang))]));
+      const missing = going.map((post) => ({ ...post, links: links.get(post.id)!.filter((path) => !known.get(post.lang as BlogLanguage)!.has(path)) }))
+        .filter((post) => post.links.length);
+      if (!missing.length) break;
+      held.push(...missing.map(({ id, lang, slug, links: broken }) => ({ id, lang, slug, links: broken })));
+      going = going.filter((post) => !missing.some((other) => other.id === post.id));
+    }
+    if (!going.length) return { published: [], held };
+    const flipped = await tx.update(posts).set({ status: "published" })
+      .where(and(inArray(posts.id, going.map((post) => post.id)), eq(posts.status, "scheduled")))
       .returning({ id: posts.id });
-    if (!due.length) return [];
-    const rows: Loaded[] = await tx.query.posts.findMany({ where: inArray(posts.id, due.map((row) => row.id)), with: withRelations });
+    const rows: Loaded[] = await tx.query.posts.findMany({ where: inArray(posts.id, flipped.map((row) => row.id)), with: withRelations });
     const published = rows.map(compose);
     const scheduler = systemActor("scheduler");
     const revisions = await tx.insert(postRevisions)
@@ -484,6 +515,6 @@ export async function publishDuePosts(db: Database) {
       postId: post.id, subject: subjectOf(post), revisionId: revisions.find((revision) => revision.postId === post.id)?.id,
     })));
     await recordSiteChange(tx, published.map(pagePath));
-    return published;
+    return { published, held };
   });
 }

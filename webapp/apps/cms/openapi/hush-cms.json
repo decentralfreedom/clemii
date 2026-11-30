@@ -2342,13 +2342,53 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "What the article contract refuses; the post cannot go live until none are left"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "link": {
+                  "type": "string",
+                  "description": "The linked page, such as /blog/getting-started"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "scheduled"
+                  ]
+                },
+                "publishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the linked post goes live, if it is scheduled"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The pending link in words, as the admin and the CLI show it"
+                }
+              },
+              "required": [
+                "link",
+                "slug",
+                "status",
+                "publishedAt",
+                "message"
+              ]
+            },
+            "description": "Links to posts that exist but are not live yet. Not a problem: the post may be approved; it goes live only once they are live by then (scheduled at or before it, or published)."
           },
           "rendition": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "properties": {
               "heading": {
                 "type": "string"
@@ -2419,11 +2459,13 @@
               "toc",
               "readingMinutes",
               "titleImage"
-            ]
+            ],
+            "description": "The article as rendered, also while the contract refuses something"
           }
         },
         "required": [
           "problems",
+          "pending",
           "rendition"
         ]
       },
@@ -5597,7 +5639,7 @@
             "bearer": []
           }
         ],
-        "description": "Validates and renders the post now and publishes it at publishedAt. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
+        "description": "Validates and renders the post now and publishes it at publishedAt. Every post it links to must be published or scheduled at or before then (422 contract_failed); the scheduler holds it while one is not. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
         "parameters": [
           {
             "schema": {
@@ -5799,7 +5841,7 @@
             "bearer": []
           }
         ],
-        "description": "Publishes the post now. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
+        "description": "Publishes the post now. Every post it links to must be published (422 contract_failed). A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
         "parameters": [
           {
             "schema": {
@@ -5953,7 +5995,7 @@
             "bearer": []
           }
         ],
-        "description": "Renders the post with the given unsaved changes as it would go live, and lists what the article contract refuses. Saves nothing.",
+        "description": "Renders the post with the given unsaved changes as it would go live, lists what the article contract refuses and the links to posts not live yet. It renders even when the contract refuses something. Saves nothing.",
         "parameters": [
           {
             "schema": {
@@ -6046,7 +6088,7 @@
         },
         "responses": {
           "200": {
-            "description": "The rendering and the contract's problems",
+            "description": "The rendering, the contract's problems and pending links",
             "content": {
               "application/json": {
                 "schema": {

@@ -194,6 +194,14 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
         </TabsContent>
         <TabsContent value="preview" className="pt-6">
           <p className="mb-3 text-sm text-text-secondary">The article as readers will see it once you accept.</p>
+          {/* The preview renders also when the update would be refused; accepting then says why. */}
+          {(preview.data?.problems.length ?? 0) > 0 && (
+            <Alert variant="destructive" className="mb-4">
+              <TriangleAlert />
+              <AlertTitle>Not ready to go live</AlertTitle>
+              <AlertDescription><ul className="mt-1 list-disc pl-4">{preview.data!.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></AlertDescription>
+            </Alert>
+          )}
           {preview.data?.rendition ? (
             <ArticlePreview
               heading={preview.data.rendition.heading} lead={proposal.fields.description} html={preview.data.rendition.html} lang={post.lang as "en" | "de"}

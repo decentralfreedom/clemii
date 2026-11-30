@@ -112,10 +112,10 @@ describe.skipIf(!serverUrl)("CMS API", () => {
     expect(scheduled.status).toBe("scheduled");
     expect(scheduled.cover).toBeNull();
     expect(scheduled.rendition.html).toContain("<h2");
-    expect((await publishDuePosts(db)).map((due) => due.id)).not.toContain(post.id);
+    expect((await publishDuePosts(db)).published.map((due) => due.id)).not.toContain(post.id);
     await db.execute(sql`update posts set published_at = now() - interval '1 second' where id = ${post.id}`);
-    expect((await publishDuePosts(db)).map((due) => due.id)).toEqual([post.id]);
-    expect(await publishDuePosts(db)).toEqual([]);
+    expect((await publishDuePosts(db)).published.map((due) => due.id)).toEqual([post.id]);
+    expect((await publishDuePosts(db)).published).toEqual([]);
     const live = await read(await call("GET", `/v1/posts/${post.id}`, tokens.reader));
     expect(live.status).toBe("published");
     const { revisions } = await read(await call("GET", `/v1/posts/${post.id}/revisions`, tokens.reader));

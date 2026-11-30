@@ -127,6 +127,31 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     expect(refused.stderr).toContain("front matter titel: unknown field");
   });
 
+  test("CMS-CLI-011 an article linking to a draft meets the contract, and check and push name the link as pending", async () => {
+    const source = await readFile(file(article), "utf8");
+    await writeFile(file("en/terminal-next-steps.md"), source
+      .replace('slug: "dictate-from-the-terminal"', 'slug: "terminal-next-steps"')
+      .replace('keyword: "dictate in the terminal"', 'keyword: "terminal next steps"')
+      .replace(/\n!\[[^\n]*\n/, "\n")
+      .replace("## How does it work?", "Start with [dictating in the terminal](/blog/dictate-from-the-terminal).\n\n## How does it work?"));
+    const pushed = await cli(["posts", "push", file("en/terminal-next-steps.md")]);
+    expect(pushed.exitCode).toBe(0);
+    expect(pushed.stdout).toContain("It meets the article contract.");
+    expect(pushed.stdout).toContain("  - links to dictate-from-the-terminal, which is not live yet (a draft)");
+
+    const check = await cli(["posts", "check", "terminal-next-steps"]);
+    expect(check.exitCode).toBe(0);
+    expect(check.stdout).toBe([
+      "en/terminal-next-steps meets the article contract.",
+      "It goes live only once the posts it links to are live (published, or scheduled at or before it):",
+      "  - links to dictate-from-the-terminal, which is not live yet (a draft)",
+      "",
+    ].join("\n"));
+    expect((await cli(["posts", "check", "terminal-next-steps", "--json"])).json()).toMatchObject({
+      problems: [], pending: [{ link: "/blog/dictate-from-the-terminal", slug: "dictate-from-the-terminal", status: "draft", publishedAt: null }],
+    });
+  });
+
   test("CMS-CLI-003 finds posts by slug and asks for the language when both have it", async () => {
     await mkdir(file("de"), { recursive: true });
     await writeFile(file("de/work-in-progress.md"), "---\nslug: \"work-in-progress\"\nlang: \"de\"\n---\n# In Arbeit\n");

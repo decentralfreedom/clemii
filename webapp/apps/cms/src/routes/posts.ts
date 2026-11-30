@@ -138,7 +138,7 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/schedule", operationId: "schedulePost", tags: ["Lifecycle"], security,
-    description: "Validates and renders the post now and publishes it at publishedAt. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
+    description: "Validates and renders the post now and publishes it at publishedAt. Every post it links to must be published or scheduled at or before then (422 contract_failed); the scheduler holds it while one is not. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
     request: { params: idParam, body: { required: true, content: { "application/json": { schema: z.object({ publishedAt: z.iso.datetime() }) } } } },
     responses: { 200: json(postSchema, "The scheduled post"), ...errors },
   }), async (context) => context.json(serialize(await schedulePost(
@@ -159,7 +159,7 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/publish", operationId: "publishPost", tags: ["Lifecycle"], security,
-    description: "Publishes the post now. A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
+    description: "Publishes the post now. Every post it links to must be published (422 contract_failed). A token needs the owner's approval of the post as it is (403 approval_required or approval_lapsed).",
     request: { params: idParam },
     responses: { 200: json(postSchema, "The published post"), ...errors },
   }), async (context) => context.json(serialize(await publishPost(cms, context.req.valid("param").id, context.var.actor)), 200));
@@ -178,13 +178,26 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
   });
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/preview", operationId: "previewPost", tags: ["Posts"], security,
-    description: "Renders the post with the given unsaved changes as it would go live, and lists what the article contract refuses. Saves nothing.",
+    description: "Renders the post with the given unsaved changes as it would go live, lists what the article contract refuses and the links to posts not live yet. It renders even when the contract refuses something. Saves nothing.",
     request: { params: idParam, body: { required: true, content: { "application/json": { schema: postPatch } } } },
     responses: {
-      200: json(z.object({ problems: z.array(z.string()), rendition: renditionSchema.nullable() }).openapi("Preview"), "The rendering and the contract's problems"),
+      200: json(z.object({
+        problems: z.array(z.string()).describe("What the article contract refuses; the post cannot go live until none are left"),
+        pending: z.array(z.object({
+          link: z.string().describe("The linked page, such as /blog/getting-started"),
+          slug: z.string(),
+          status: z.enum(["draft", "scheduled"]),
+          publishedAt: z.iso.datetime().nullable().describe("When the linked post goes live, if it is scheduled"),
+          message: z.string().describe("The pending link in words, as the admin and the CLI show it"),
+        })).describe("Links to posts that exist but are not live yet. Not a problem: the post may be approved; it goes live only once they are live by then (scheduled at or before it, or published)."),
+        rendition: renditionSchema.describe("The article as rendered, also while the contract refuses something"),
+      }).openapi("Preview"), "The rendering, the contract's problems and pending links"),
       401: errors[401], 403: errors[403], 404: errors[404],
     },
-  }), async (context) => context.json(await previewPost(cms, context.req.valid("param").id, context.req.valid("json")), 200));
+  }), async (context) => {
+    const { pending, ...preview } = await previewPost(cms, context.req.valid("param").id, context.req.valid("json"));
+    return context.json({ ...preview, pending: pending.map((link) => ({ ...link, publishedAt: link.publishedAt?.toISOString() ?? null })) }, 200);
+  });
 
   app.openapi(createRoute({
     method: "get", path: "/v1/posts/{id}/revisions", operationId: "listRevisions", tags: ["Revisions"], security,

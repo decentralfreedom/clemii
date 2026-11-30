@@ -460,6 +460,33 @@ test("CMS-011 the owner approves a draft in its preview, for an agent to schedul
   expect((await approval())?.current).toBe(true);
 });
 
+test("CMS-029 a draft linking to a draft previews in full, names the pending link and can be approved, and publishing waits for the linked post", async ({ signedIn, draft }, testInfo) => {
+  const first = await draft();
+  const post = await draft({ markdown: validPost().markdown.replace("## How does it work?", `Start with [the first part](/blog/${first.slug}).\n\n## How does it work?`) });
+  await signedIn.goto(`/posts/${post.id}`);
+  await expect(status(signedIn)).toHaveText("Draft - Saved");
+
+  // Going live now is refused until the linked post is live, with the reason in the final review.
+  await signedIn.getByRole("banner").getByRole("button", { name: "Publish", exact: true }).click();
+  const flow = signedIn.getByRole("dialog", { name: "Publish" });
+  await flow.getByRole("button", { name: /Continue, final review/ }).click();
+  await flow.getByRole("button", { name: "Publish post, right now" }).click();
+  await expect(flow.getByRole("alert")).toContainText(`internal link /blog/${first.slug} points to ${first.slug}, which is not live yet (a draft); publish or schedule it first`);
+  expect(await statusOf(signedIn, post.id)).toBe("draft");
+  await signedIn.keyboard.press("Escape");
+  await expect(flow).toHaveCount(0);
+
+  // The preview shows the article and the pending link, not that refusal, and the owner approves it.
+  await signedIn.keyboard.press("ControlOrMeta+p");
+  const preview = signedIn.getByRole("dialog", { name: "Preview" });
+  await expect(signedIn.frameLocator("iframe[title=Preview]").getByRole("link", { name: "the first part" })).toBeVisible();
+  await expect(preview.getByTestId("pending-links")).toContainText(`links to ${first.slug}, which is not live yet (a draft)`);
+  await expect(preview.getByText("Not ready to publish")).toHaveCount(0);
+  await signedIn.screenshot({ path: testInfo.outputPath("pending-links.png") });
+  await preview.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(preview.getByText("Approved", { exact: true })).toBeVisible();
+});
+
 test("CMS-012 the owner connects the CLI on the device page, like github.com/login/device", async ({ signedIn, browser, baseURL }) => {
   const start = async (clientName: string) => (await (await signedIn.request.post("/v1/auth/device", { data: { clientName } })).json()) as { deviceCode: string; userCode: string; verificationUriComplete: string };
   const poll = async (deviceCode: string) => (await signedIn.request.post("/v1/auth/device/token", { data: { deviceCode } })).json() as Promise<{ token?: string; error?: { code: string } }>;
@@ -867,7 +894,13 @@ test("CMS-023 a goal an agent proposed waits on Analytics until the owner approv
   await signedIn.getByTestId("history").getByRole("button", { name: "View history" }).click();
   const history = signedIn.getByRole("dialog", { name: "History" });
   await expect(history.getByTestId("history-entry").filter({ hasText: "Goal approved" }).first()).toContainText("Become the answer for private Mac dictation");
-  await expect(history.getByTestId("history-entry").filter({ hasText: "Goal proposed" }).first()).toContainText("by hush-seo");
+  // The proposal was seeded before the other journeys wrote theirs, so it may sit past the first page: scroll until it loads.
+  const proposed = history.getByTestId("history-entry").filter({ hasText: "Goal proposed" }).first();
+  await expect(async () => {
+    await history.getByTestId("history-entry").last().scrollIntoViewIfNeeded();
+    await expect(proposed).toBeAttached({ timeout: 1_000 });
+  }).toPass();
+  await expect(proposed).toContainText("by hush-seo");
 });
 
 test("CMS-025 an agent's proposed update to a live post goes live only after the owner reviews it and says yes", async ({ signedIn, draft, baseURL }, testInfo) => {
