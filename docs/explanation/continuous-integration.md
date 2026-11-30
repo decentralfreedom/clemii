@@ -4,7 +4,7 @@
 # CI checks the components a change can affect
 
 Ready pull requests, merge-queue runs and pushes to `main` run checks selected
-from the complete Git diff. Draft pull requests do not allocate product build runners. Marking a
+from the complete Git diff; pull requests run only the fast ones (see below). Draft pull requests do not allocate product build runners. Marking a
 draft ready starts its checks; converting it back to a draft cancels older work.
 Manual workflow runs always check both components.
 
@@ -59,14 +59,33 @@ It fails if selection fails or a selected job fails, is cancelled or skips.
 Keep **Conventional title** as the other required check. Workflow concurrency
 cancels obsolete runs for the same PR or branch.
 
+## Pull requests check fast, the merge queue checks everything
+
+A pull request runs the fast checks only: for the website, **Web checks** (audit,
+backend tests against PostgreSQL, API drift, the production and image builds and the
+journeys' type-check); for the CMS, **CMS service**. Every browser journey (web, blog,
+CMS admin, funnel) and the zero-downtime deployment run in the merge queue, which tests
+exactly what lands on `main`, and again on `main`. This follows GitHub's guidance for
+merge queues: fast checks on `pull_request`, the expensive ones on `merge_group`, with a
+job skipped on one event counting as passed
+([GitHub: managing a merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)).
+Nothing reaches `main` without every journey; a journey that fails in the queue takes the
+pull request out of it. Run the affected journeys locally before pushing a UI change.
+
+Measured on 30 November 2026, before this split: a website pull request spent about
+5 minutes in CI and the same again in the queue, and each web journey shard spent
+about 4 minutes of its 5 running journeys with its single worker; the CMS admin
+journeys ran their three devices one after another in about 3.5 minutes.
+
 ## Coverage and resource choices
 
 Web changes run three kinds of jobs in parallel. **Web checks** runs the
 dependency audit, the blog output check, backend tests against PostgreSQL, API
 drift detection, the production build and the image build. **Web journeys**
-runs every Chromium desktop/mobile and WebKit journey, split across three
+runs every Chromium desktop/mobile and WebKit journey, split across six
 machines with [Playwright sharding](https://playwright.dev/docs/test-sharding);
-`fullyParallel` splits by test, so each shard gets a third. **Blog journeys**
+`fullyParallel` splits by test, so each shard gets a sixth. **CMS admin
+journeys** run one machine per device (desktop, phone, WebKit). **Blog journeys**
 builds with the fixture articles and runs the blog journeys. Nothing is
 selected away inside the website: a shared style or layout can break any
 journey, so every web change runs all of them, only faster.

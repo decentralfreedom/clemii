@@ -95,7 +95,15 @@ jobs:
   # The admin's browser journeys run in Playwright's image, beside the service job, so
   # neither waits for the other and no browser packages are downloaded.
   cms-admin:
-    name: CMS admin journeys
+    name: CMS admin journeys (${{ matrix.project }})
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
+    # One machine per device, so the three run side by side instead of one after another.
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Playwright's image carries the browsers and their system packages, so no package
@@ -140,13 +148,13 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
-      - name: Admin journeys on desktop, a phone and WebKit
-        run: bun run test:admin
+      - name: Admin journeys on ${{ matrix.project }}
+        run: bun run test:admin --project=${{ matrix.project }}
       # Traces and screenshots of failed admin journeys, as the website's journeys keep them.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: cms-admin-failures
+          name: cms-admin-failures-${{ matrix.project }}
           path: webapp/apps/cms/test-results/
           retention-days: 7
 
@@ -155,6 +163,9 @@ jobs:
   # runner itself, as it starts containers; the browser comes with its packages.
   funnel:
     name: Funnel end to end
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
