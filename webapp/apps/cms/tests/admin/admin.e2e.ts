@@ -1090,6 +1090,14 @@ test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carr
   await expect(preview.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
   await signedIn.screenshot({ path: testInfo.outputPath("preview-planned.png") });
+  // The narrowest phones still fit Close and the split Approve.
+  if (testInfo.project.name === "mobile") {
+    const size = signedIn.viewportSize()!;
+    await signedIn.setViewportSize({ width: 320, height: size.height });
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await signedIn.screenshot({ path: testInfo.outputPath("preview-planned-320.png") });
+    await signedIn.setViewportSize(size);
+  }
 
   // The owner changes the plan: publish as soon as approved.
   await preview.getByRole("button", { name: "Approval options" }).click();

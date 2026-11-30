@@ -504,6 +504,8 @@ export async function setGoLivePlan(db: Database, id: string, publishAt: Date | 
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const post = await load(tx, id);
     if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Only a draft has a go-live plan; this post is already scheduled or published.");
+    // The same plan again (a repeated push) changes nothing, and keeps a refusal the owner should see.
+    if (post.goLivePlan && sameMoment(post.goLivePlan.publishAt, publishAt)) return post;
     const plan = { publishAt, setBy: actor.name, setAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null };
     await tx.insert(postGoLivePlans).values({ postId: id, ...plan }).onConflictDoUpdate({ target: postGoLivePlans.postId, set: plan });
     await recordAudit(tx, actor, "post.go_live_planned", { postId: id, subject: subjectOf(post) });
