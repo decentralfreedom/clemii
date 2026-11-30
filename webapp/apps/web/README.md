@@ -4,7 +4,7 @@ This directory contains the Vite/React website, browser proof verification and
 the Bun/Hono service. It is the `@clemii/web` app in the [web workspace](../../README.md) of the
 [clemii monorepo](../../../README.md).
 
-Use Bun 1.3.9 and the checked-in lockfile:
+Use Bun 1.4.4 and the checked-in lockfile:
 
 ```sh
 cd webapp

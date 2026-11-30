@@ -6,7 +6,7 @@
 #   runtime-cms  production: the blog from the hush CMS, read during the build
 # The build stages run on glibc (Debian, and the Playwright image for the CMS
 # blog so Chromium can render covers); the runtime image stays Alpine.
-FROM oven/bun:1.3.9 AS dependencies
+FROM oven/bun:1.4.4 AS dependencies
 
 WORKDIR /app
 # A frozen install checks the lockfile against every workspace, so copy each
@@ -57,7 +57,7 @@ RUN --mount=type=secret,id=CLEMII_CMS_TOKEN,env=CLEMII_CMS_TOKEN,required=false 
     CLEMII_CMS_URL="$CLEMII_CMS_URL" bun scripts/blog/pull-cms.ts /tmp/cms-content \
     && CLEMII_BLOG_CONTENT_DIR=/tmp/cms-content bun run build
 
-FROM oven/bun:1.3.9-alpine AS runtime-base
+FROM oven/bun:1.4.4-alpine AS runtime-base
 
 # The data directory keeps its HUSH_ name until Coolify sets the CLEMII_ names: an image default under
 # the new name would win over an old-name setting there (docs/reference/former-name.md).
