@@ -4,7 +4,15 @@
 // Runs the @clemii/article contract against a stored post, with the site as the
 // database knows it: published articles, their authors, the blog indexes and
 // the site pages articles may link to.
-import { frontMatterSchema, renderArticle, type BlogPost } from "@clemii/article";
+//
+// Posts that exist but are not live yet (drafts and scheduled posts) are
+// pending links: a series written together previews and is approved as a set,
+// as in Ghost, where links between posts never block writing. Only going live
+// needs them live: a post goes live only when every post it links to is live
+// by then (publish now: already published; scheduled: published, or scheduled
+// at or before it). The scheduler checks again when the post is due
+// (service.ts publishDuePosts), since a linked post may be taken back meanwhile.
+import { frontMatterSchema, renderArticle, type BlogPost, type FrontMatter } from "@clemii/article";
 import { authorPath } from "@clemii/article/authors";
 import { blogPath, editorialPolicyPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -17,35 +25,89 @@ const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 /** Posts going live in the same step (an import), so links between them resolve. */
 export type CoPublished = ReadonlyArray<{ lang: string; slug: string; author: string }>;
 
-export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, coPublished: CoPublished = [])
-  : Promise<{ post?: BlogPost; problems: string[] }> {
+/** A link to a post of the CMS that is not live yet. */
+export type PendingLink = {
+  link: string;
+  slug: string;
+  status: "draft" | "scheduled";
+  /** When a scheduled post goes live; null for a draft. */
+  publishedAt: Date | null;
+  /** How the admin and the CLI say it. */
+  message: string;
+};
+
+/** The site paths a post of a language may link to: the site's pages, its blog index and policy, and the given posts with their authors. */
+export function sitePaths(lang: BlogLanguage, live: Iterable<{ slug: string; author: string }>) {
+  const paths = new Set<string>([...linkableSitePaths, blogPath(lang), editorialPolicyPath(lang)]);
+  for (const post of live) {
+    paths.add(blogPath(lang, post.slug));
+    paths.add(authorPath(lang, post.author as Parameters<typeof authorPath>[1]));
+  }
+  return paths;
+}
+
+/**
+ * Checks a post against the article contract and renders it, also when it has
+ * problems (for the preview). Whatever goes live must have none.
+ */
+export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFields, publishedAt: Date, updatedAt: Date, options: {
+  /** Posts going live in the same step, which count as live. */
+  coPublished?: CoPublished;
+  /**
+   * When the post goes live: "now", or the time it is scheduled for. A pending link is then
+   * a problem unless the linked post is live by that time. Without it (a preview), pending
+   * links are returned as such.
+   */
+  liveAt?: Date | "now";
+} = {}): Promise<{ post: BlogPost; problems: string[]; pending: PendingLink[] }> {
   const { markdown, ...metadata } = fields;
-  const front = frontMatterSchema.safeParse({
+  const problems: string[] = [];
+  const raw = {
     ...frontMatterOf(metadata), schema: ["BlogPosting"], draft: false,
     published: isoDate(publishedAt), updated: isoDate(updatedAt < publishedAt ? publishedAt : updatedAt),
-  });
+  };
+  const front = frontMatterSchema.safeParse(raw);
   if (!front.success) {
-    return { problems: front.error.issues.map((issue) => `front matter ${issue.path.join(".") || "(root)"}: ${issue.message}`) };
+    problems.push(...front.error.issues.map((issue) => `front matter ${issue.path.join(".") || "(root)"}: ${issue.message}`));
   }
   const lang = fields.lang as BlogLanguage;
-  const live = await db.select({ slug: posts.slug, author: posts.author, keyword: posts.keyword }).from(posts)
-    .where(and(eq(posts.lang, lang), eq(posts.status, "published"), ne(posts.id, id)));
+  const others = await db.select({ slug: posts.slug, author: posts.author, status: posts.status, publishedAt: posts.publishedAt }).from(posts)
+    .where(and(eq(posts.lang, lang), ne(posts.id, id)));
 
-  const problems: string[] = [];
   const [duplicate] = await db.select({ slug: posts.slug }).from(posts).where(and(
     eq(posts.lang, lang), ne(posts.status, "draft"), ne(posts.id, id),
     sql`lower(trim(${posts.keyword})) = ${fields.keyword.toLowerCase().trim()}`,
   ));
   if (duplicate) problems.push(`keyword "${fields.keyword}" already targeted by ${duplicate.slug}`);
 
-  const knownPaths = new Set<string>([...linkableSitePaths, blogPath(lang), editorialPolicyPath(lang)]);
-  for (const post of [...live, ...coPublished.filter((other) => other.lang === lang), { slug: fields.slug, author: fields.author }]) {
-    knownPaths.add(blogPath(lang, post.slug));
-    knownPaths.add(authorPath(lang, post.author as Parameters<typeof authorPath>[1]));
-  }
-  const rendered = await renderArticle({ front: front.data, body: markdown }, {
+  const live = others.filter((other) => other.status === "published");
+  const coPublished = (options.coPublished ?? []).filter((other) => other.lang === lang);
+  const knownPaths = sitePaths(lang, [...live, ...coPublished, fields]);
+  const waiting = new Map(others.filter((other) => other.status !== "published").map((other) => [blogPath(lang, other.slug), other]));
+  // The post renders even when its front matter breaks the contract: postFields already holds
+  // its language, type, cluster and author to their values, which is all rendering relies on.
+  const rendered = await renderArticle({ front: front.success ? front.data : raw as FrontMatter, body: markdown }, {
     knownPaths,
+    pendingPaths: new Set(waiting.keys()),
     loadImage: (url) => loadMedia({ db, ...cms }, id, fields.slug, url),
   });
-  return { post: rendered.post, problems: [...problems, ...rendered.problems] };
+  problems.push(...rendered.problems);
+
+  const pending: PendingLink[] = [];
+  const { liveAt } = options;
+  for (const link of rendered.pendingLinks) {
+    const { slug, status, publishedAt: at } = waiting.get(link)!;
+    const goesLiveAt = status === "scheduled" ? at : null;
+    if (liveAt === undefined) {
+      pending.push({
+        link, slug, status: goesLiveAt ? "scheduled" : "draft", publishedAt: goesLiveAt,
+        message: `links to ${slug}, which ${goesLiveAt ? `goes live at ${goesLiveAt.toISOString()}` : "is not live yet (a draft)"}`,
+      });
+    } else if (!goesLiveAt) {
+      problems.push(`internal link ${link} points to ${slug}, which is not live yet (a draft); publish or schedule it first`);
+    } else if (liveAt === "now" || goesLiveAt > liveAt) {
+      problems.push(`internal link ${link} points to ${slug}, which goes live at ${goesLiveAt.toISOString()}, after this post`);
+    }
+  }
+  return { post: rendered.post, problems, pending };
 }

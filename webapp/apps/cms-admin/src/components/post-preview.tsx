@@ -4,10 +4,12 @@
 // The post as its readers will get it, full screen, as Ghost's preview
 // (apps/admin/src/editor/preview, fullscreen-dialog.tsx): a header with the
 // title, Desktop and Mobile, Close and Publish, and the rendered article below
-// it, in a phone frame on Mobile. What the article contract still refuses is
-// listed above the article. For a draft, the owner approves what they see here
+// it, in a phone frame on Mobile. As in Ghost, the article always renders: what
+// the article contract still refuses is listed above it, and so are links to
+// posts not live yet, which hold back going live but not approval (the post
+// goes live once they are live by then). For a draft, the owner approves what they see here
 // for an agent to schedule or publish (clemii's own step; Ghost has no agents).
-import { Check, Laptop, Smartphone } from "lucide-react";
+import { Check, Clock, Laptop, Smartphone } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Preview } from "@/api/cms.generated";
 import { ArticlePreview } from "@/components/article-preview";
@@ -20,11 +22,14 @@ import { PreviewChrome } from "@/components/ui/preview-chrome";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
+/** The CMS's rendering, or what it answered when it could not render the post. */
+export type PreviewState = Preview | { problems: string[]; pending: Preview["pending"]; rendition: null };
+
 export function PostPreview({ open, onOpenChange, preview, problems, lang, lead, approval, publish }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The CMS's rendering, or null while it is on its way. */
-  preview: Preview | null;
+  preview: PreviewState | null;
   problems: string[];
   lang: "en" | "de";
   /** The excerpt, shown as the article's lead as on clemii.com. */
@@ -36,6 +41,7 @@ export function PostPreview({ open, onOpenChange, preview, problems, lang, lead,
 }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const rendition = preview?.rendition;
+  const pending = preview?.pending ?? [];
   const article = rendition && <ArticlePreview heading={rendition.heading} lead={lead} html={rendition.html} lang={lang} titleImage={rendition.titleImage} className="size-full border-0" />;
 
   return (
@@ -66,18 +72,29 @@ export function PostPreview({ open, onOpenChange, preview, problems, lang, lead,
         </DialogHeader>
       }>
         <div className={cn("flex min-h-0 flex-col overflow-auto", device === "mobile" ? "items-center bg-muted p-6" : "bg-surface-panel")}>
-          {problems.length > 0 && (
+          {(problems.length > 0 || pending.length > 0) && (
             <div className={cn("w-full", device === "desktop" && "px-4 pt-4")}>
-              <Alert variant="destructive" className="mx-auto mb-4 max-w-[740px] bg-background">
-                <AlertTitle>Not ready to publish</AlertTitle>
-                <AlertDescription><ul className="mt-1 list-disc pl-4">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></AlertDescription>
-              </Alert>
+              {problems.length > 0 && (
+                <Alert variant="destructive" className="mx-auto mb-4 max-w-[740px] bg-background">
+                  <AlertTitle>Not ready to publish</AlertTitle>
+                  <AlertDescription><ul className="mt-1 list-disc pl-4">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></AlertDescription>
+                </Alert>
+              )}
+              {pending.length > 0 && (
+                <Alert className="mx-auto mb-4 max-w-[740px] bg-background" data-testid="pending-links">
+                  <Clock />
+                  <AlertTitle>Goes live once the posts it links to are live</AlertTitle>
+                  <AlertDescription>
+                    <ul className="mt-1 list-disc pl-4">{pending.map((link) => <li key={link.link}>{link.message}</li>)}</ul>
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           )}
           {!preview ? (
             <div role="status" aria-label="Preparing preview" className="flex grow items-center justify-center"><LoadingIndicator size="lg" /></div>
           ) : !article ? (
-            <p className="m-auto max-w-sm p-6 text-center text-base text-muted-foreground">The preview appears once the article meets the contract.</p>
+            <p className="m-auto max-w-sm p-6 text-center text-base text-muted-foreground">The preview could not be rendered.</p>
           ) : device === "mobile" ? (
             <PreviewChrome device="mobile" className="max-w-full shrink-0">{article}</PreviewChrome>
           ) : (

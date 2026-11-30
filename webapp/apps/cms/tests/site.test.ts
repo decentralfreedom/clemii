@@ -127,7 +127,7 @@ describe.skipIf(!serverUrl)("CMS site", () => {
     expect(response.error ?? response.status).toBe("scheduled");
     before = await revision();
     await Bun.sleep(2_100);
-    expect((await publishDuePosts(database.db)).map((post) => post.slug)).toEqual(["geplant"]);
+    expect((await publishDuePosts(database.db)).published.map((post) => post.slug)).toEqual(["geplant"]);
     expect(await changedPaths(before)).toEqual(["/de/blog", "/de/blog/geplant"]);
   });
 

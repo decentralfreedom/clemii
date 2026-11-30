@@ -46,7 +46,7 @@ const searchConsole = config.searchConsole && searchConsoleClient(config.searchC
 const umami = config.umami && umamiClient(config.umami);
 // Not ready until the backup bucket answers with these credentials (config-check.ts).
 const configuration = watchConfiguration([storeCheck("backup bucket", backups)]);
-const log = (level: "info" | "error", message: string, details: Record<string, unknown> = {}) =>
+const log = (level: "info" | "warn" | "error", message: string, details: Record<string, unknown> = {}) =>
   console[level](JSON.stringify({ level, message, ...details }));
 
 let stopping = false;
@@ -77,8 +77,10 @@ async function tick() {
 async function round() {
   let healthy = true;
   try {
-    const published = await publishDuePosts(db);
+    const { published, held } = await publishDuePosts(db);
     if (published.length) log("info", "Published due posts", { slugs: published.map((post) => `${post.lang}/${post.slug}`) });
+    // Logged every round until the linked posts are live, as the post stays scheduled.
+    for (const post of held) log("warn", "Holding a due post: it links to posts that are not live", { slug: `${post.lang}/${post.slug}`, links: post.links });
   } catch (error) {
     healthy = false;
     log("error", "Publishing due posts failed", { error: String(error) });

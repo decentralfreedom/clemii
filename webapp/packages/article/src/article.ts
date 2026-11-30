@@ -11,7 +11,7 @@ import rehypeStringify from "rehype-stringify";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { BlogAuthorId } from "./authors.ts";
-import { faqHeadings, isTldr, parseMarkdown, sourcesHeadings, tldrMarker, tldrTitles, type MdNode } from "./markdown.ts";
+import { faqHeadings, isLink, isTldr, parseMarkdown, sitePathOf, sourcesHeadings, tldrMarker, tldrTitles, type MdNode } from "./markdown.ts";
 import { blogPath, editorialPolicySlugs, type BlogClusterId, type BlogLanguage } from "./taxonomy.ts";
 import type { FrontMatter, ParsedArticle } from "./file.ts";
 
@@ -167,6 +167,11 @@ function isAllowedUrl(url: string) {
 export type ArticleContext = {
   /** Site paths the article may link to: pages, published articles, indexes, authors. */
   knownPaths: ReadonlySet<string>;
+  /**
+   * Articles that exist but are not live yet (the CMS's drafts and scheduled posts). A link
+   * to one is not a problem but a pending link: the caller decides whether it is live in time.
+   */
+  pendingPaths?: ReadonlySet<string>;
   /** Reads an image referenced as media/<slug>/<file>; `source` is passed through to the rendition. */
   loadImage(url: string): Promise<{ bytes: Uint8Array; source: string } | undefined>;
 };
@@ -174,10 +179,16 @@ export type ArticleContext = {
 /**
  * Checks one article against the contract and renders it. Rules that need the
  * other articles (duplicate slugs and keywords) belong to the caller.
+ *
+ * The article renders even when it has problems, so an editor can preview a
+ * draft as it is (as Ghost does); whatever goes live must have none, and no
+ * pending links the caller has not checked.
  */
-export async function renderArticle({ front, body }: ParsedArticle, context: ArticleContext): Promise<{ post?: BlogPost; problems: string[] }> {
+export async function renderArticle({ front, body }: ParsedArticle, context: ArticleContext)
+  : Promise<{ post: BlogPost; problems: string[]; pendingLinks: string[] }> {
   const lang = front.lang;
   const problems: string[] = [];
+  const pendingLinks = new Set<string>();
   const tree = parseMarkdown(body);
   const knownPaths = context.knownPaths;
 
@@ -194,13 +205,14 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     if (node.type === "paragraph" && node.children?.some((child) => child.type === "image")
       && (node.children.length !== 1)) problems.push("an image must stand alone in its own paragraph");
     if (node.type === "heading") headings.push({ depth: node.depth!, text: text(node) });
-    if (node.type === "link") {
+    if (isLink(node)) {
       const url = node.url ?? "";
+      const path = sitePathOf(url);
       if (!isAllowedUrl(url)) problems.push(`link "${url}" must be https:, mailto:, a site path or #anchor`);
-      else if (url.startsWith("/")) {
-        const path = url.split(/[?#]/)[0]!.replace(/\/$/, "") || "/";
+      else if (path) {
         const otherLanguage = lang === "en" ? path.startsWith("/de/blog") : path.startsWith("/blog");
         if (otherLanguage) problems.push(`internal link ${url} points to the other language's blog`);
+        else if (context.pendingPaths?.has(path) && !knownPaths.has(path)) pendingLinks.add(path);
         else if (!knownPaths.has(path)) problems.push(`internal link ${url} does not resolve to a published page`);
       }
     }
@@ -241,8 +253,6 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
       problems.push(`image "${front.image}" is ${titleImage.width}x${titleImage.height}; a title image is ${titleImageSize.width}x${titleImageSize.height} or larger in that shape`);
     }
   }
-
-  if (problems.length) return { problems };
 
   const hast = await unified()
     .use(remarkRehype)
@@ -342,5 +352,5 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     images: [...images.values(), ...(titleImage ? [titleImage] : [])].flatMap((image) => image.renditions),
     cover: coverPlan(front.slug, lang, heading, titleImage),
   };
-  return { post, problems };
+  return { post, problems, pendingLinks: [...pendingLinks] };
 }

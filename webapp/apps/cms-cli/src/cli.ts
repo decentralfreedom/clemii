@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import {
   archiveLink, createDraft, createLink, proposeUpdate, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
   restoreRevision, revokeCaller, schedulePost, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
-  type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post,
+  type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post, type Preview,
 } from "./api/cms.generated";
 import { cmsOrigin, connect } from "./api/fetcher";
 import { CredentialError, deleteToken, promptToken, readToken, saveToken, storedToken } from "./credentials";
@@ -35,7 +35,8 @@ Posts
                                      beside it. For a scheduled or published post it proposes an
                                      update instead, with --note saying why; the owner applies it
   posts pull <post> [--out <dir>]    Writes <dir>/<lang>/<slug>.md and its images (default dir: .)
-  posts check <post>                 What the article contract refuses; exit 1 if anything
+  posts check <post>                 What the article contract refuses (exit 1 if anything) and the
+                                     posts it links to that are not live yet (it goes live after them)
   posts schedule <post> --at <time>  Goes live at an ISO 8601 time, such as 2026-12-01T08:00Z
   posts publish <post>
   posts unpublish <post>             Back to draft (the owner only)
@@ -168,10 +169,10 @@ async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string
   const { lang: _lang, slug: _slug, ...rest } = fields;
   const changed = Object.fromEntries((Object.keys(rest) as Array<keyof typeof rest>)
     .filter((key) => JSON.stringify(rest[key]) !== JSON.stringify(post[key])).map((key) => [key, rest[key]]));
-  if (!Object.keys(changed).length) return { action: "unchanged" as const, post, media: { uploaded: [], unchanged: names }, problems: [] as string[] };
+  if (!Object.keys(changed).length) return { action: "unchanged" as const, post, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
   if (!note?.trim()) throw usageError(`${post.lang}/${post.slug} is ${post.status}, so this becomes a proposed update for the owner: say why with --note "<what changed and why>".`);
   const proposed = ok(await proposeUpdate(post.id, { fields: changed, note: note.trim() }));
-  return { action: "proposed" as const, post: proposed, media: { uploaded: [], unchanged: names }, problems: [] as string[] };
+  return { action: "proposed" as const, post: proposed, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
 }
 
 async function push(file: string | undefined, note?: string) {
@@ -193,8 +194,13 @@ async function push(file: string | undefined, note?: string) {
   const changed = existing && (Object.keys(fields) as Array<keyof CreateDraftBody>)
     .some((key) => JSON.stringify(fields[key]) !== JSON.stringify(existing[key]));
   if (changed) post = ok(await updatePost(post.id, fields));
-  const { problems } = ok(await previewPost(post.id, {}));
-  return { action: existing ? (changed ? "updated" : "unchanged") : "created", post, media, problems };
+  const { problems, pending } = ok(await previewPost(post.id, {}));
+  return { action: existing ? (changed ? "updated" : "unchanged") : "created", post, media, problems, pending };
+}
+
+/** Links to posts not live yet: the post may be approved, and goes live only once they are live by then. */
+function pendingText(pending: Preview["pending"]) {
+  return `It goes live only once the posts it links to are live (published, or scheduled at or before it):\n${pending.map((link) => `  - ${link.message}`).join("\n")}`;
 }
 
 async function pull(post: Post, outDir: string) {
@@ -251,6 +257,7 @@ async function postsCommand(action: string | undefined, args: string[], values: 
       const lines = [`${result.action === "created" ? "Created" : result.action === "updated" ? "Updated" : "No change to"} ${post.status} ${post.lang}/${post.slug} (${post.id}).`];
       if (media.uploaded.length) lines.push(`Uploaded ${media.uploaded.join(", ")}.`);
       lines.push(problems.length ? `The article contract still refuses:\n${problems.map((problem) => `  - ${problem}`).join("\n")}` : "It meets the article contract.");
+      if (result.pending.length) lines.push(pendingText(result.pending));
       return { json: result, text: lines.join("\n") };
     }
     case "pull": {
@@ -261,10 +268,12 @@ async function postsCommand(action: string | undefined, args: string[], values: 
     case "check": {
       const post = await findPost(args[0], lang);
       const preview = ok(await previewPost(post.id, {}));
-      const text = preview.problems.length
+      const lines = [preview.problems.length
         ? `${post.lang}/${post.slug} does not meet the article contract:\n${preview.problems.map((problem) => `  - ${problem}`).join("\n")}`
-        : `${post.lang}/${post.slug} meets the article contract.`;
-      return { json: { problems: preview.problems }, text, exitCode: preview.problems.length ? 1 : 0 };
+        : `${post.lang}/${post.slug} meets the article contract.`];
+      // Pending links are no failure: the owner may approve the post, which goes live once they are live by then.
+      if (preview.pending.length) lines.push(pendingText(preview.pending));
+      return { json: { problems: preview.problems, pending: preview.pending }, text: lines.join("\n"), exitCode: preview.problems.length ? 1 : 0 };
     }
     case "schedule": {
       const at = values.at as string | undefined;

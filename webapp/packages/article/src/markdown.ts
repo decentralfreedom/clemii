@@ -35,6 +35,27 @@ export function parseMarkdown(source: string): MdNode {
   return unified().use(remarkParse).use(remarkGfm).parse(source) as unknown as MdNode;
 }
 
+/** Whether a node links somewhere: an inline link, or the definition a reference-style link uses. */
+export const isLink = (node: MdNode) => node.type === "link" || node.type === "definition";
+
+/** The site path a link points to, without query, fragment or trailing slash; undefined when it leaves the site or stays on the page. */
+export function sitePathOf(url: string) {
+  if (!url.startsWith("/") || url.startsWith("//")) return undefined;
+  return url.split(/[?#]/)[0]!.replace(/\/$/, "") || "/";
+}
+
+/** Every site path an article's Markdown links to, once each, in order of appearance. */
+export function linkedSitePaths(markdown: string): string[] {
+  const paths = new Set<string>();
+  const visit = (node: MdNode) => {
+    const path = isLink(node) ? sitePathOf(node.url ?? "") : undefined;
+    if (path) paths.add(path);
+    node.children?.forEach(visit);
+  };
+  visit(parseMarkdown(markdown));
+  return [...paths];
+}
+
 /** A blockquote starting with [!TLDR] (GitHub alert syntax) is the summary box. */
 export const tldrMarker = "[!TLDR]";
 export const tldrTitles: Record<BlogLanguage, string> = { en: "In short", de: "Kurz gesagt" };
