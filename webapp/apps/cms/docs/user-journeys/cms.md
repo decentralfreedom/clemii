@@ -7,7 +7,10 @@ Tokens carry scopes: `posts:read`, `posts:write` (drafts) and `posts:publish`
 the owner approved, as it is now, and only the owner changes, restores,
 unpublishes or replaces images of a scheduled or published post. An agent may
 attach a go-live plan to its draft (publish when approved, or at a time); the
-owner's approval carries it out. Responses are never indexed.
+owner's approval carries it out. This departs from the PRD, where an approved
+post went live only by an agent's separate schedule or publish; still nothing
+goes live without the owner's approval (CMS-API-020 to CMS-API-023). Responses
+are never indexed.
 
 | ID | Journey | Test |
 | --- | --- | --- |

@@ -1116,6 +1116,15 @@ test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carr
   // Approve only: the plan stays, nothing goes live.
   const kept = await writer.write(slug("kept"));
   await writer.plan(kept.id, null);
+  // The editor's publish flow names the plan and starts from it.
+  await signedIn.goto(`/posts/${kept.id}`);
+  await signedIn.getByRole("banner").getByRole("button", { name: "Publish", exact: true }).click();
+  const flow = signedIn.getByRole("dialog", { name: "Publish" });
+  await expect(flow.getByTestId("publish-plan")).toContainText("planned it to publish as soon as you approve it.");
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("publish-flow.png") });
+  await signedIn.keyboard.press("Escape");
+  await expect(flow).toHaveCount(0);
   await signedIn.goto(`/posts/${kept.id}?review=true`);
   await preview.getByRole("button", { name: "Approval options" }).click();
   await signedIn.getByRole("menuitem", { name: "Approve only, without going live" }).click();
@@ -1144,7 +1153,7 @@ test("CMS-030 a plan the CMS cannot carry out leaves the draft approved and says
   await expect(signedIn.locator(`a[href^="/posts/${post.id}"]`).getByTestId("plan-line")).toContainText("Approved, but it could not go live");
 });
 
-test("CMS-031 a just-published post shows its title image until the website has built its card, and says it is going live", async ({ signedIn, draft, baseURL }) => {
+test("CMS-031 a just-published post shows its title image until the website has built its card, and says it is going live", async ({ signedIn, draft, baseURL }, testInfo) => {
   const post = await draft({ image: "" });
   const title = await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#5b47e0" } }).png().toBuffer();
   expect((await signedIn.request.put(`/v1/posts/${post.id}/media/title.png`, { data: title, headers: { "content-type": "image/png" } })).status()).toBe(200);
@@ -1161,6 +1170,7 @@ test("CMS-031 a just-published post shows its title image until the website has 
   await expect(fallback).toHaveAttribute("src", /^\/v1\/media\/[0-9a-f]{64}\/thumbnail$/);
   await expect.poll(() => fallback.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(800);
   await expect(fallback).toHaveCSS("opacity", "1");
+  await signedIn.screenshot({ path: testInfo.outputPath("going-live.png") });
   // The editor does not link to the page that is not there yet.
   await signedIn.goto(`/posts/${post.id}`);
   await expect(status(signedIn)).toHaveText("Published - going live on clemii.com…");

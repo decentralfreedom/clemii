@@ -65,7 +65,7 @@ function Status({ post }: { post: Post }) {
     <span className="text-muted-foreground">
       Published
       {/* The website builds a few minutes after publishing; until then its address answers 404. */}
-      {post.onSite === false && <span className="ms-2 font-medium text-green" data-testid="going-live">Going live on clemii.com…</span>}
+      {post.onSite === false && <span className="ms-2 font-medium whitespace-nowrap text-green" data-testid="going-live">Going live<span className="max-sm:hidden"> on clemii.com</span>…</span>}
       {post.proposal && <span className="ms-2 inline-flex items-center gap-1 font-medium text-purple"><Sparkles className="size-3.5" aria-hidden />Update to review</span>}
     </span>
   );
