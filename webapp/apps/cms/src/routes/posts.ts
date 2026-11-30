@@ -79,8 +79,10 @@ const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) =
   updatedAt: post.updatedAt.toISOString(),
   rendition: post.rendition && { ...post.rendition, renderedAt: post.rendition.renderedAt.toISOString() },
   // The website renders covers for the articles it shows, so a draft or scheduled post has none yet.
+  // A title image's card is named after the image; a drawn cover's name follows the cover design,
+  // so it is worked out now rather than read from the rendition, which keeps the design of its day.
   cover: siteUrl && post.status === "published" && post.rendition
-    ? new URL(post.rendition.card ?? coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
+    ? new URL(titleImageSha256 && post.rendition.card ? post.rendition.card : coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
     : titleImageSha256 ? thumbnailPath(titleImageSha256) : null,
   thumbnail: titleImageSha256 ? thumbnailPath(titleImageSha256) : null,
   onSite: siteUrl ? post.onSite : null,

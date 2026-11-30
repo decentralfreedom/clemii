@@ -93,6 +93,10 @@ describe.skipIf(!serverUrl)("CMS API", () => {
     expect(published.status).toBe("published");
     // The thumbnail the website's blog shows for it, which the website renders on publishing.
     expect(published.cover).toBe(`https://clemii.com${coverPlan("goes-live", "en", published.rendition.heading).cardPath}`);
+    // A rendition from before a cover design change names a card the website no longer serves;
+    // a drawn cover's name follows the design the website draws today.
+    await db.execute(sql`update post_renditions set card = '/blog/covers/goes-live-0000000000-card.webp' where post_id = ${post.id}`);
+    expect((await read(await call("GET", `/v1/posts/${post.id}`, tokens.reader))).cover).toBe(`https://clemii.com${coverPlan("goes-live", "en", published.rendition.heading).cardPath}`);
     expect(Date.parse(published.publishedAt)).toBeLessThanOrEqual(Date.now());
     expect(published.rendition.html).toContain('<h2 id="how-does-it-work">');
     expect(published.rendition.html).not.toContain("<h1");
