@@ -306,7 +306,7 @@ test("publishes legal drafts without indexing placeholder identities", async ({
   await expect(page.getByText("c/o COCENTER")).toBeVisible();
   await expect(page.getByText("Koppoldstr. 1")).toBeVisible();
   await expect(page.getByText("86551 Aichach")).toBeVisible();
-  await expect(page.getByRole("link", { name: "hello@behu.sh" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "hello@clemii.com" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     "content",

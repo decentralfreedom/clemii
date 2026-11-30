@@ -34,7 +34,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: Section[] }> = {
         "clemii is our own product. We mention it where it is a fair answer to the question, say what it does not do, and describe other tools accurately. There are no affiliate links and no paid placements.",
       ] },
       { heading: "Corrections and updates", body: [
-        "If something is wrong or out of date, write to hello@behu.sh. We correct it, update the article's date and, for substantial changes, note what changed.",
+        "If something is wrong or out of date, write to hello@clemii.com. We correct it, update the article's date and, for substantial changes, note what changed.",
       ] },
       { heading: "Languages", body: [
         "English and German articles are written separately for each audience. They are not translations of each other.",
@@ -62,7 +62,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: Section[] }> = {
         "clemii ist das eigene Produkt. Es wird dort erwähnt, wo es eine faire Antwort auf die Frage ist, mit seinen Grenzen, und andere Werkzeuge werden korrekt beschrieben. Es gibt keine Affiliate-Links und keine bezahlten Platzierungen.",
       ] },
       { heading: "Korrekturen und Aktualisierungen", body: [
-        "Fehler oder veraltete Angaben bitte an hello@behu.sh melden. Sie werden korrigiert, das Datum des Artikels wird aktualisiert, und bei größeren Änderungen steht im Artikel, was sich geändert hat.",
+        "Fehler oder veraltete Angaben bitte an hello@clemii.com melden. Sie werden korrigiert, das Datum des Artikels wird aktualisiert, und bei größeren Änderungen steht im Artikel, was sich geändert hat.",
       ] },
       { heading: "Sprachen", body: [
         "Englische und deutsche Artikel entstehen getrennt für ihr jeweiliges Publikum. Sie sind keine Übersetzungen voneinander.",
