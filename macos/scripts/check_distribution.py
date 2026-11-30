@@ -42,9 +42,13 @@ def check_signature(metadata, entitlements, team, executable):
 
 
 def check_provisioning(app, entitlements):
-    """keychain-access-groups is restricted: without an embedded profile authorising it,
-    macOS refuses to launch the app."""
-    if entitlements.get("keychain-access-groups") and not (app / "Contents/embedded.provisionprofile").is_file():
+    """A released app keeps its secrets in the data protection keychain, where macOS never
+    asks users for their login password (Apple TN3137); that needs keychain-access-groups.
+    The entitlement is restricted: without an embedded profile authorising it, macOS refuses
+    to launch the app."""
+    if not entitlements.get("keychain-access-groups"):
+        raise ValueError("keychain-access-groups is required: secrets belong in the data protection keychain")
+    if not (app / "Contents/embedded.provisionprofile").is_file():
         raise ValueError("keychain-access-groups needs an embedded provisioning profile")
 
 

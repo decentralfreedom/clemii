@@ -89,7 +89,9 @@ class SignatureChecks(unittest.TestCase):
                 check_provisioning(app, entitlements)
             (app / "Contents/embedded.provisionprofile").write_bytes(b"profile")
             check_provisioning(app, entitlements)
-            check_provisioning(app, {})
+            # Without the entitlement, secrets would fall back to the file-based keychain.
+            with self.assertRaises(ValueError):
+                check_provisioning(app, {})
 
     def test_rejects_debug_signature(self):
         with self.assertRaisesRegex(ValueError, "Debug"):

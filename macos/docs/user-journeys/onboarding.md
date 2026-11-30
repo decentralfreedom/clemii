@@ -19,6 +19,7 @@ The onboarding is a native four-step product demo, not a settings checklist. It 
 - The transcript is shown only after local processing completes. The screen does not imply live word recognition while recording.
 - Local personas are optional. The persona step presents one recommended Apple Intelligence switch and a visual persona ring without forcing profile configuration.
 - Verified Messages is optional. Enabling it creates or restores a signing identity protected by Secure Enclave or Keychain.
+- Secrets (the signing key, the ChatGPT connection) live in the data protection keychain under clemii's own access group, on this Mac only (Apple TN3137): macOS never asks for the login password or shows "clemii wants to use your confidential information". Released builds must carry the keychain-access-groups entitlement (`scripts/check_distribution.py`).
 - Verified Messages records a signed trail for microphone capture, clemii composition, and refinement history. This is meaningful evidence of origin and history, not an absolute biological-identity guarantee or an AI-audio detector.
 - clemii never asks the user to invent, copy, or store a signing password. The signing private key never leaves the Mac.
 - Failure to enable Verified Messages never prevents onboarding completion, and no verification claim is shown after a failure.

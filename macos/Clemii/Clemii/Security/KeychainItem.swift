@@ -2,80 +2,52 @@ import Foundation
 import os
 import Security
 
-/// One generic-password item, stored as Apple recommends for new Mac code (TN3137): in the
-/// data protection keychain, whose access follows the app's keychain-access-groups
-/// entitlement, so macOS never asks "clemii wants to use your confidential information".
+/// One generic-password item, stored as Apple recommends for Mac apps (TN3137, "On Mac
+/// keychains"): in the data protection keychain. Access follows the app's signature and its
+/// keychain-access-groups entitlement, so macOS never shows "clemii wants to use your
+/// confidential information" or asks for the login password. Items stay on this Mac
+/// (kSecAttrAccessibleWhenUnlockedThisDeviceOnly): never in iCloud, never in another
+/// device's backup.
 ///
-/// - Items written by earlier versions live in the file-based keychain. The first read moves
-///   them over and deletes the old copy, so nobody is signed out and no key changes.
-/// - A build without the entitlement (an ad-hoc build of a contributor, which has no
-///   provisioning profile) gets errSecMissingEntitlement; it then keeps using the file-based
-///   keychain, as clemii did before.
+/// The data protection keychain needs that entitlement, which only a build with a
+/// provisioning profile has. A contributor's or a test build, signed without one, uses the
+/// file-based keychain instead; released builds always carry it (scripts/check_distribution.py).
 nonisolated struct KeychainItem: Sendable {
     let service: String
     let account: String
 
-    private static let log = Logger(subsystem: "com.decentralfreedom.clemii", category: "Keychain")
+    /// Whether this build may use the data protection keychain: it carries keychain-access-groups.
+    static let usesDataProtectionKeychain: Bool = {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        let groups = SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil)
+        if groups == nil {
+            Logger(subsystem: "com.decentralfreedom.clemii", category: "Keychain")
+                .notice("No keychain-access-groups entitlement: this build keeps secrets in the file-based keychain")
+        }
+        return groups != nil
+    }()
 
     func read() throws -> Data? {
-        switch Self.copy(query(protected: true)) {
-        case .found(let data): return data
-        case .failed(errSecMissingEntitlement): return try Self.value(Self.copy(query(protected: false)))
-        case .failed(let status): throw KeychainError(status: status)
-        case .notFound:
-            // A value from an earlier version, or a build without the entitlement (which reads
-            // "not found" here and fails only on writes).
-            guard let legacy = try Self.value(Self.copy(query(protected: false))) else { return nil }
-            migrate(legacy)
-            return legacy
-        }
+        try Self.value(Self.copy(query))
     }
 
     func write(_ data: Data) throws {
-        let status = Self.upsert(query(protected: true), data)
-        if status == errSecMissingEntitlement {
-            let legacy = Self.upsert(query(protected: false), data)
-            guard legacy == errSecSuccess else { throw KeychainError(status: legacy) }
-            return
-        }
+        let status = Self.upsert(query, data)
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
 
-    /// Moves a file-based value to the data protection keychain. The old copy is deleted only
-    /// after the new one reads back identical; otherwise nothing changes.
-    private func migrate(_ legacy: Data) {
-        let status = Self.upsert(query(protected: true), legacy)
-        guard status == errSecSuccess else {
-            if status != errSecMissingEntitlement {
-                Self.log.error("Could not move \(service, privacy: .public): \(status)")
-            }
-            return
-        }
-        guard case .found(let moved) = Self.copy(query(protected: true)), moved == legacy else {
-            Self.log.error("Moved \(service, privacy: .public) but could not read it back; keeping the old copy")
-            return
-        }
-        SecItemDelete(query(protected: false) as CFDictionary)
-        Self.log.notice("Moved \(service, privacy: .public) to the data protection keychain")
-    }
-
-    /// Removes the item from both keychains.
     func delete() throws {
-        for protected in [true, false] {
-            let status = SecItemDelete(query(protected: protected) as CFDictionary)
-            guard [errSecSuccess, errSecItemNotFound, errSecMissingEntitlement].contains(status) else {
-                throw KeychainError(status: status)
-            }
-        }
+        let status = SecItemDelete(query as CFDictionary)
+        guard [errSecSuccess, errSecItemNotFound].contains(status) else { throw KeychainError(status: status) }
     }
 
-    private func query(protected: Bool) -> [String: Any] {
+    private var query: [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        if protected { query[kSecUseDataProtectionKeychain as String] = true }
+        if Self.usesDataProtectionKeychain { query[kSecUseDataProtectionKeychain as String] = true }
         return query
     }
 

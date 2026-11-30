@@ -90,7 +90,7 @@ struct CoworkerSequenceEvaluation {
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(Report(preparation: preparation, results: results))
-            .write(to: URL(fileURLWithPath: "/private/tmp/hush-sequence-ab-report.json"), options: .atomic)
+            .write(to: URL(fileURLWithPath: "/private/tmp/clemii-sequence-ab-report.json"), options: .atomic)
     }
 
     static func cases() -> [Case] {

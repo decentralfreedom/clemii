@@ -27,7 +27,7 @@ nonisolated struct ChatGPTSession: Codable, Equatable, Sendable {
 nonisolated final class ChatGPTCredentialStore: Sendable {
     private let service: String
 
-    init(service: String = "com.decentralfreedom.hush.chatgpt") {
+    init(service: String = "com.decentralfreedom.clemii.chatgpt") {
         self.service = service
     }
 

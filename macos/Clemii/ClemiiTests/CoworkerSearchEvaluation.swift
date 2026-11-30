@@ -56,7 +56,7 @@ struct CoworkerSearchEvaluation {
             rows.append(["id": id, "passed": passed, "seconds": String(describing: start.duration(to: .now)),
                          "reply": try JSONSerialization.jsonObject(with: JSONEncoder().encode(reply))])
             try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])
-                .write(to: URL(fileURLWithPath: "/private/tmp/hush-search-evaluation.json"), options: .atomic)
+                .write(to: URL(fileURLWithPath: "/private/tmp/clemii-search-evaluation.json"), options: .atomic)
         }
         #expect(rows.allSatisfy { $0["passed"] as? Bool == true })
     }

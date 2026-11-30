@@ -252,8 +252,13 @@ struct ChatGPTConnectionTests {
 
     @Test("Credentials live in the Keychain; sign-out keeps the registration and host, not the tokens")
     func credentialStore() throws {
-        let store = ChatGPTCredentialStore(service: "com.decentralfreedom.hush.tests.chatgpt.\(UUID().uuidString)")
-        defer { try? store.deleteAll() }
+        let service = "com.decentralfreedom.clemii.tests.chatgpt.\(UUID().uuidString)"
+        let store = ChatGPTCredentialStore(service: service)
+        // deleteAll keeps the host ID on purpose; the test removes it too, so no run leaves an item behind.
+        defer {
+            try? store.deleteAll()
+            try? KeychainItem(service: service, account: "host-id").delete()
+        }
         let host = try store.hostID()
         #expect(host.hasPrefix("urn:uuid:"))
         #expect(try store.hostID() == host)

@@ -61,7 +61,7 @@ struct CoworkerOperationEvaluation {
                     ? CoworkerOperationBaseline.instructions
                     : CoworkerReply.operationInstructions(for: observation)
                 request.evaluationThinking = variant == "thinking"
-                let trace = CoworkerTrace(id: UUID(), root: URL(fileURLWithPath: "/private/tmp/hush-operation-native-traces"))
+                let trace = CoworkerTrace(id: UUID(), root: URL(fileURLWithPath: "/private/tmp/clemii-operation-native-traces"))
                 request.diagnosticTrace = trace
                 var expected = test.actions
                 var validActions = test.actions
@@ -80,7 +80,7 @@ struct CoworkerOperationEvaluation {
                 packet["content"] = test.content
                 packets.append(packet)
                 try JSONSerialization.data(withJSONObject: packets, options: [.prettyPrinted, .sortedKeys])
-                    .write(to: URL(fileURLWithPath: "/private/tmp/hush-operation-fixtures.json"), options: .atomic)
+                    .write(to: URL(fileURLWithPath: "/private/tmp/clemii-operation-fixtures.json"), options: .atomic)
                 let start = ContinuousClock.now
                 var reply: CoworkerReply?
                 var error: String?
@@ -122,7 +122,7 @@ struct CoworkerOperationEvaluation {
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(Report(warmup: warmup, results: rows)).write(
-            to: URL(fileURLWithPath: "/private/tmp/hush-operation-ab.json"), options: .atomic)
+            to: URL(fileURLWithPath: "/private/tmp/clemii-operation-ab.json"), options: .atomic)
     }
 
     /// Declared before evaluating any model outputs for these cases. They test
