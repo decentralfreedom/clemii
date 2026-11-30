@@ -1,107 +1,153 @@
-/* The about page: the landing's porcelain, ink and indigo, the logo's globe and the brothers. */
+/* The about page: one story from top to bottom. The landing's porcelain, ink and indigo, the
+   logo's globe and the brothers; big type and calm space instead of labels and card grids. */
 .about-page {
   --about-ink: #24272b;
-  --about-muted: #626973;
+  --about-muted: #5d6470;
   --about-heading: #273463;
   --about-blue: #4a3fdc;
   --about-line: #e3e7ee;
+  --about-width: 1180px;
   background: #fafbfc;
   color: var(--about-ink);
   overflow: clip;
 }
 .about-page :focus-visible { outline: 2px solid #247a57; outline-offset: 5px; }
 .about-page h1, .about-page h2, .about-page h3 { text-wrap: balance; }
-
-/* Opening: the words on the left, the brothers before the globe on the right. */
-.about-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px; align-items: center; max-width: 1180px; margin: 0 auto; padding: 56px 32px 72px; }
-.about-hero::before { content: ""; position: absolute; inset: -120px -30% -40px; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 40% 45% at 74% 50%, #6a4afd1f, transparent 70%), radial-gradient(ellipse 30% 40% at 62% 62%, #ff9a3c1a, transparent 70%), radial-gradient(ellipse 30% 40% at 86% 38%, #16b4f81f, transparent 70%); }
-.about-hero-copy { position: relative; z-index: 1; }
-.about-kicker { margin: 0 0 18px; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--about-blue); }
-.about-hero h1 { margin: 0; font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; font-weight: 550; letter-spacing: -.055em; color: var(--about-ink); }
-.about-lead { max-width: 500px; margin: 24px 0 0; font-size: 17px; line-height: 1.65; color: var(--about-muted); }
-.about-hero-art { position: relative; z-index: 1; margin: 0; aspect-ratio: 1 / .86; display: grid; place-items: center; }
-.about-globe { position: absolute; width: 62%; aspect-ratio: 1; left: 19%; top: 10%; border-radius: 50%; background: radial-gradient(circle at 30% 24%, #ffffff5c, transparent 34%), radial-gradient(circle at 70% 76%, #1a1a9c8c, transparent 70%), linear-gradient(145deg, #b874ff, #6a4afd 45%, #1f3bdc); box-shadow: 0 30px 60px -20px #3a2f9059, inset 0 -10px 30px #1a1a9c33; }
-.about-orbit { position: absolute; width: 104%; height: 34%; left: -2%; top: 46%; border-radius: 50%; border: 1px solid #8f86e866; transform: rotate(-9deg); }
-.about-hero-art img { position: relative; display: block; width: 100%; height: auto; }
-
-/* Sections share one width and rhythm. */
-.about-section { max-width: 1180px; margin: 0 auto; padding: 72px 32px; }
-.about-section h2 { margin: 0; font-size: clamp(32px, 4vw, 52px); line-height: 1.05; font-weight: 500; letter-spacing: -.05em; color: var(--about-heading); }
-
-.about-cards { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 40px 0 0; padding: 0; }
-.about-cards li { padding: 28px 26px 30px; border: 1px solid var(--about-line); border-radius: 22px; background: #fff; box-shadow: 0 1px 2px #1f2a440a, 0 12px 30px -18px #1f2a4429; }
-.about-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(145deg, #efeaff, #e3ecff); color: var(--about-blue); }
-.about-icon svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.about-cards h3 { display: flex; align-items: center; gap: 8px; margin: 22px 0 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
-.about-badge { padding: 2px 8px; border-radius: 999px; background: #efeaff; color: var(--about-blue); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
-.about-cards p { margin: 10px 0 0; font-size: 15px; line-height: 1.6; color: var(--about-muted); }
-
-.about-principles { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 64px; }
-.about-principles dl { margin: 0; border-top: 1px solid var(--about-line); }
-.about-principles dl > div { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 32px; padding: 24px 0; border-bottom: 1px solid var(--about-line); }
-.about-principles dt { font-size: 17px; font-weight: 600; letter-spacing: -.015em; line-height: 1.45; }
-.about-principles dd { margin: 0; font-size: 15px; line-height: 1.65; color: var(--about-muted); }
-.about-principles dd a, .about-maker-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--about-blue); font-weight: 500; text-underline-offset: 4px; }
-.about-principles dd a { display: flex; width: fit-content; margin-top: 10px; }
-.about-principles dd a:hover, .about-maker-links a:hover { text-decoration: underline; }
+.about-page p { text-wrap: pretty; }
 .about-page a svg { flex-shrink: 0; width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.about-arrow { width: 14px !important; height: 14px !important; stroke-width: 1.8 !important; translate: -3px 0; transition: translate .2s ease; }
+.about-arrow-shaft { opacity: 0; transition: opacity .2s ease; }
+a:hover > .about-arrow, a:focus-visible > .about-arrow { translate: 0 0; }
+a:hover > .about-arrow .about-arrow-shaft, a:focus-visible > .about-arrow .about-arrow-shaft { opacity: 1; }
+
+/* Opening: the promise, centred, and the brothers before the globe beneath it. */
+.about-hero { position: relative; max-width: var(--about-width); margin: 0 auto; padding: 72px 32px 24px; text-align: center; }
+.about-hero::before { content: ""; position: absolute; inset: 0 -30% -10%; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 34% 30% at 50% 72%, #6a4afd24, transparent 70%), radial-gradient(ellipse 26% 26% at 36% 80%, #ff9a3c1f, transparent 70%), radial-gradient(ellipse 26% 26% at 64% 64%, #16b4f824, transparent 70%); }
+.about-hero > * { position: relative; z-index: 1; }
+.about-hero h1 { margin: 0; font-size: clamp(46px, 7.4vw, 104px); line-height: .98; font-weight: 550; letter-spacing: -.06em; color: var(--about-heading); }
+.about-hero h1 > span { display: block; }
+.about-title-accent { color: #5b47e0; }
+.about-lead { max-width: 620px; margin: 28px auto 0; font-size: 19px; line-height: 1.6; color: var(--about-muted); }
+.about-stage { position: relative; width: min(100%, 760px); margin: 24px auto 0; aspect-ratio: 960 / 700; display: grid; place-items: end center; }
+.about-globe { position: absolute; width: 58%; aspect-ratio: 1; left: 21%; top: 6%; border-radius: 50%; background: radial-gradient(circle at 30% 24%, #ffffff66, transparent 34%), radial-gradient(circle at 70% 76%, #1a1a9c8c, transparent 70%), linear-gradient(145deg, #b874ff, #6a4afd 45%, #1f3bdc); box-shadow: 0 40px 80px -24px #3a2f9066, inset 0 -10px 30px #1a1a9c33; }
+.about-orbit { position: absolute; width: 100%; height: 30%; left: 0; top: 44%; border-radius: 50%; border: 1px solid #8f86e866; transform: rotate(-8deg); }
+.about-stage img { position: relative; display: block; width: 100%; height: auto; animation: about-float 7s ease-in-out infinite; }
+@keyframes about-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+
+/* Purpose and values: why clemii exists on the left, what it holds on to on the right. */
+.about-values { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 88px; align-items: start; max-width: var(--about-width); margin: 0 auto; padding: 136px 32px 128px; }
+.about-values-intro { position: sticky; top: 112px; }
+.about-values-intro p { margin: 20px 0 0; font-size: 18px; line-height: 1.65; color: var(--about-muted); }
+.about-values h2, .about-brothers h2, .about-maker h2 { margin: 0; font-size: clamp(34px, 3.8vw, 52px); line-height: 1.05; font-weight: 550; letter-spacing: -.05em; color: var(--about-heading); }
+.about-values ul { list-style: none; display: grid; margin: 0; padding: 0; }
+.about-values li { position: relative; padding: 36px 0 40px; border-top: 1px solid var(--about-line); }
+.about-values li:first-child { padding-top: 6px; border-top: 0; }
+.about-values li:first-child::before { display: none; }
+.about-values li::before { content: ""; position: absolute; top: -1px; left: 0; width: 56px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #ffab24, #f0406a 45%, #6a4afd); }
+.about-values h3 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
+.about-values p { max-width: 560px; margin: 12px 0 0; font-size: 17px; line-height: 1.65; color: var(--about-muted); }
+.about-values a, .about-maker-links a { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--about-blue); font-weight: 500; text-underline-offset: 4px; }
+.about-values a:hover, .about-maker-links a:hover { color: #3529b8; }
+
+/* Vision: a night sky, the globe rising as a planet, and the brothers standing on its horizon. */
+.about-vision { position: relative; padding: 136px 32px 0; color: #fff; background: radial-gradient(ellipse 60% 40% at 50% 100%, #6a4afd55, transparent 70%), radial-gradient(ellipse 40% 40% at 85% 20%, #16b4f826, transparent 70%), radial-gradient(ellipse 40% 40% at 10% 30%, #f0406a26, transparent 70%), linear-gradient(180deg, #0b1030 0%, #141a3a 60%, #1d1f55 100%); overflow: hidden; isolation: isolate; }
+.about-stars { position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 28% 62%, #ffffffb0, transparent), radial-gradient(1.4px 1.4px at 47% 22%, #fff, transparent), radial-gradient(1px 1px at 63% 48%, #ffffffa0, transparent), radial-gradient(1.2px 1.2px at 78% 14%, #fff, transparent), radial-gradient(1px 1px at 88% 56%, #ffffffb0, transparent), radial-gradient(1px 1px at 6% 72%, #ffffff90, transparent), radial-gradient(1.3px 1.3px at 36% 8%, #fff, transparent), radial-gradient(1px 1px at 57% 74%, #ffffff80, transparent), radial-gradient(1.2px 1.2px at 95% 34%, #fff, transparent); background-size: 520px 520px; opacity: .7; }
+.about-horizon { position: relative; height: clamp(300px, 34vw, 460px); margin: 56px -32px 0; }
+.about-planet { position: absolute; left: 50%; top: 64%; width: max(150vw, 1500px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%; background: radial-gradient(circle at 50% 4%, #ffffff3d, transparent 10%), linear-gradient(180deg, #8f6bff, #5a42f0 12%, #2a33c8 30%, #0b1030 60%); box-shadow: 0 -24px 100px #6a4afd80, 0 -1.5px 0 #d6c9ff99; }
+.about-vision-crew { position: absolute; left: 50%; bottom: calc(36% - 6px); width: auto; height: 62%; translate: -50% 0; filter: drop-shadow(0 24px 30px #0b103099); }
+.about-vision-inner { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; text-align: center; }
+.about-vision-goal { margin: 0; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.04; font-weight: 550; letter-spacing: -.05em; text-wrap: balance; }
+.about-vision-body { max-width: 640px; margin: 28px auto 0; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.65; color: #ffffffc2; }
 
 /* The brothers: the logo large, its two ribbons introduced one by one. */
-.about-brothers { position: relative; margin: 40px 0; padding: 88px 32px; background: linear-gradient(160deg, #eef0ff 0%, #f4efff 45%, #fff3ea 100%); }
-.about-brothers-inner { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 72px; align-items: center; max-width: 1116px; margin: 0 auto; }
+.about-brothers { padding: 128px 32px; background: linear-gradient(160deg, #eef0ff 0%, #f4efff 45%, #fff3ea 100%); }
+.about-brothers-inner { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 80px; align-items: center; max-width: 1116px; margin: 0 auto; }
 .about-brothers-mark { display: block; width: 100%; max-width: 420px; height: auto; }
-.about-brothers h2 { margin: 0; font-size: clamp(32px, 4vw, 52px); line-height: 1.05; font-weight: 500; letter-spacing: -.05em; color: var(--about-heading); }
-.about-brothers-inner > div > p { max-width: 560px; margin: 18px 0 0; font-size: 17px; line-height: 1.65; color: var(--about-muted); }
-.about-brothers ul { list-style: none; display: grid; gap: 14px; margin: 32px 0 0; padding: 0; }
-.about-brothers li { display: flex; gap: 18px; align-items: flex-start; padding: 20px 22px; border-radius: 22px; background: #ffffffb8; border: 1px solid #ffffff; box-shadow: 0 12px 30px -20px #3a2f9040; }
-.about-brother-face { width: 64px; height: 64px; }
-.about-brothers h3 { margin: 4px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
-.about-brothers li p { margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: var(--about-muted); }
-.about-ribbon { display: block; width: 72px; height: 5px; margin-top: 14px; border-radius: 999px; }
+.about-brothers-inner > div > p { max-width: 560px; margin: 20px 0 0; font-size: 18px; line-height: 1.65; color: var(--about-muted); }
+.about-brothers ul { list-style: none; display: grid; gap: 0; margin: 28px 0 0; padding: 0; }
+.about-brothers li { display: flex; gap: 20px; align-items: flex-start; padding: 22px 0; border-top: 1px solid #ffffffcc; }
+.about-brother-face { flex-shrink: 0; width: 64px; height: 64px; }
+.about-brothers h3 { margin: 4px 0 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
+.about-brothers li p { margin: 6px 0 0; font-size: 16px; line-height: 1.6; color: var(--about-muted); }
+.about-ribbon { display: block; width: 72px; height: 4px; margin-top: 14px; border-radius: 999px; }
 
-.about-maker-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 28px; max-width: 820px; margin-top: 36px; padding: 32px; border: 1px solid var(--about-line); border-radius: 24px; background: #fff; box-shadow: 0 1px 2px #1f2a440a, 0 12px 30px -18px #1f2a4429; }
-.about-maker-card img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
-.about-maker-card h3 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
-.about-maker-role { margin: 4px 0 0; font-size: 14px; color: var(--about-blue); font-weight: 500; }
-.about-maker-card p:not([class]) { margin: 14px 0 0; font-size: 15px; line-height: 1.7; color: var(--about-muted); }
-.about-maker-links { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 18px 0 0; font-size: 14px; }
+/* The maker: a letter, with his photo pinned up beside the two brothers. */
+.about-maker { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 96px; align-items: center; max-width: 1080px; margin: 0 auto; padding: 128px 32px 64px; }
+.about-photos { position: relative; justify-self: center; width: 340px; aspect-ratio: 1 / 1.12; }
+.about-polaroid { position: absolute; margin: 0; padding: 10px 10px 40px; border-radius: 8px; background: #fff; box-shadow: 0 2px 6px #1f2a4414, 0 26px 50px -26px #3a2f9066; transition: rotate .4s ease, translate .4s ease; }
+.about-polaroid img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; object-fit: cover; }
+.about-polaroid-back { width: 46%; left: -4%; top: 2%; rotate: -12deg; }
+.about-polaroid-mid { width: 52%; right: -6%; top: -2%; rotate: 9deg; }
+.about-polaroid-front { width: 72%; left: 14%; top: 22%; rotate: -3deg; }
+.about-photos:hover .about-polaroid-back { rotate: -16deg; translate: -10px 0; }
+.about-photos:hover .about-polaroid-mid { rotate: 13deg; translate: 10px -4px; }
+.about-photos:hover .about-polaroid-front { rotate: -1deg; }
+.about-sticker { position: absolute; z-index: 1; width: 80px; height: 80px; border: 4px solid #fff; box-shadow: 0 12px 24px -12px #3a2f9080; }
+.about-sticker-small { right: -14px; bottom: 26px; rotate: 12deg; }
+.about-sticker-big { left: 2px; bottom: -6px; rotate: -10deg; }
+.about-maker-note { max-width: 540px; margin: 20px 0 0; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.55; font-weight: 450; letter-spacing: -.015em; color: #3b4048; }
+.about-maker-links { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 14px 0 0; font-size: 15px; }
 
-.about-involved { padding-bottom: 110px; }
-.about-involved-intro p { max-width: 520px; margin: 16px 0 0; font-size: 17px; line-height: 1.65; color: var(--about-muted); }
-.about-links { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 40px 0 0; padding: 0; }
-.about-links a { position: relative; display: flex; flex-direction: column; height: 100%; padding: 26px 26px 28px; border: 1px solid var(--about-line); border-radius: 22px; background: #fff; color: var(--about-ink); box-shadow: 0 1px 2px #1f2a440a; transition: border-color .2s, box-shadow .2s; }
-.about-links a:hover { border-color: #c9c2f5; box-shadow: 0 1px 2px #1f2a440a, 0 16px 36px -20px #3a2f9059; }
-.about-links .about-link-logo { width: 26px; height: 26px; color: var(--about-blue); stroke: none; }
-.about-links li:nth-child(3) .about-link-logo { stroke: none; }
-.about-links strong { margin-top: 20px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
-.about-links span { margin-top: 8px; padding-right: 22px; font-size: 15px; line-height: 1.6; color: var(--about-muted); overflow-wrap: anywhere; }
-.about-links a > svg:last-child { position: absolute; top: 28px; right: 24px; color: #9aa1b5; }
-.about-download { margin-top: 64px; text-align: center; }
-.about-page .about-download-button { display: inline-flex; align-items: center; justify-content: center; gap: 11px; min-height: 54px; min-width: 218px; padding: 0 26px; font-size: 14px; font-weight: 600; border-radius: 16px; color: #fff; background-color: #24272b; background-image: linear-gradient(180deg, #ffffff0a, #ffffff00); border: 1px solid #22262c; box-shadow: 0 4px 8px #28394412, 0 1px 2px #0003, inset 0 1px 0 #ffffff2b; }
+/* Joining in: three ways in, each with a brother to greet you. */
+.about-join { max-width: var(--about-width); margin: 0 auto; padding: 96px 32px 72px; }
+.about-join-intro { max-width: none; }
+.about-join h2 { margin: 0; font-size: clamp(36px, 4.6vw, 60px); line-height: 1.02; font-weight: 550; letter-spacing: -.055em; color: var(--about-heading); }
+.about-join-intro p { margin: 18px 0 0; font-size: 19px; line-height: 1.6; color: var(--about-muted); }
+.about-join-links { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 48px 0 0; padding: 0; }
+.about-join-links a { display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: 26px; color: var(--about-ink); background: #fff; border: 1px solid var(--about-line); box-shadow: 0 1px 2px #1f2a440a; transition: box-shadow .25s, translate .25s; }
+.about-join-links a:hover { box-shadow: 0 28px 48px -26px #3a2f9080; translate: 0 -4px; }
+.about-join-links a > img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; transition: scale .4s; }
+.about-join-links a:hover > img { scale: 1.04; }
+.about-join-text { display: flex; flex-direction: column; padding: 22px 24px 26px; }
+.about-join-links strong { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
+.about-join-links svg { width: 22px; height: 22px; color: var(--about-blue); stroke: none; }
+.about-join-links svg.about-mail { stroke: currentColor; }
+.about-join-text > span { margin-top: 8px; font-size: 15px; line-height: 1.55; color: var(--about-muted); overflow-wrap: anywhere; }
+
+/* Download: clemii peeks over the edge of a bright banner. */
+.about-final { max-width: var(--about-width); margin: 0 auto; padding: 120px 32px 128px; }
+.about-final-card { position: relative; padding: 112px 40px 64px; border-radius: 40px; text-align: center; color: #fff; background: radial-gradient(ellipse 50% 70% at 100% 0%, #16b4f866, transparent 70%), radial-gradient(ellipse 50% 70% at 0% 100%, #f0406a59, transparent 70%), linear-gradient(140deg, #8a5cff, #4a3fdc 55%, #2b36c8); box-shadow: 0 40px 80px -40px #3a2f90aa; }
+.about-peek { position: absolute; left: 50%; top: -104px; width: 220px; height: auto; translate: -50% 0; filter: drop-shadow(0 18px 24px #1a1a5c55); }
+.about-final h2 { margin: 0; font-size: clamp(40px, 6vw, 84px); line-height: 1.02; font-weight: 550; letter-spacing: -.055em; }
+.about-final-card > p { max-width: 520px; margin: 18px auto 0; font-size: 19px; line-height: 1.6; color: #ffffffd6; }
+.about-page .about-download-button { display: inline-flex; align-items: center; justify-content: center; gap: 11px; min-height: 56px; min-width: 220px; margin-top: 36px; padding: 0 28px; font-size: 15px; font-weight: 600; border-radius: 16px; color: #24272b; background: #fff; box-shadow: 0 14px 28px -12px #1a1a5c99; }
 .about-download-button svg { width: 17px; height: 20px; }
-.about-download p { margin: 15px 0 0; font-size: 12px; color: var(--about-muted); }
+.about-final-req { display: block; margin-top: 14px; font-size: 12px; color: #ffffffb3; }
 
 @media (max-width: 900px) {
-  .about-hero { grid-template-columns: 1fr; gap: 12px; padding: 32px 24px 8px; }
-  .about-hero-art { width: min(100%, 520px); margin: 0 auto; aspect-ratio: 1 / .78; }
-  .about-section { padding: 52px 24px; }
-  .about-what { padding-top: 32px; }
-  .about-cards h3, .about-links strong { margin-top: 16px; }
-  .about-cards, .about-links { grid-template-columns: 1fr; gap: 14px; }
-  .about-principles { grid-template-columns: 1fr; gap: 28px; }
-  .about-principles dl > div { grid-template-columns: 1fr; gap: 8px; padding: 20px 0; }
-  .about-brothers { margin: 24px 0; padding: 60px 24px; }
+  .about-hero { padding: 48px 24px 8px; }
+  .about-lead { font-size: 17px; }
+  .about-values { grid-template-columns: 1fr; gap: 32px; padding: 88px 24px; }
+  .about-values-intro { position: static; }
+  .about-vision { padding: 88px 24px 0; }
+  .about-horizon { margin: 40px -24px 0; height: 300px; }
+  .about-brothers { padding: 88px 24px; }
   .about-brothers-inner { grid-template-columns: 1fr; gap: 36px; }
   .about-brothers-mark { width: 200px; margin: 0 auto; }
-  .about-involved { padding-bottom: 80px; }
+  .about-maker { grid-template-columns: 1fr; gap: 64px; padding: 88px 24px; }
+  .about-photos { width: min(300px, 80vw); }
+  .about-join { padding: 88px 24px 64px; }
+  .about-join-links { grid-template-columns: 1fr; }
+  .about-final { padding: 120px 16px 88px; }
+  .about-final-card { padding: 96px 24px 48px; border-radius: 30px; }
+  .about-peek { width: 180px; top: -86px; }
 }
 @media (max-width: 480px) {
-  .about-hero h1 { font-size: clamp(34px, 10.5vw, 44px); }
-  .about-lead, .about-brothers-inner > div > p, .about-involved-intro p { font-size: 16px; }
-  .about-cards li, .about-links a { padding: 22px 20px 24px; }
-  .about-brothers li { gap: 14px; padding: 18px; }
+  .about-hero h1 { font-size: clamp(40px, 12.5vw, 54px); }
+  .about-values h3 { font-size: 21px; }
+  .about-values p, .about-brothers-inner > div > p { font-size: 16px; }
   .about-brother-face { width: 52px; height: 52px; }
-  .about-maker-card { grid-template-columns: 1fr; gap: 18px; padding: 24px 20px; }
-  .about-maker-card img { width: 80px; height: 80px; }
   .about-page .about-download-button { width: 100%; }
 }
+
+/* Scroll reveal: only once script has run and only for sections still below the fold. */
+.about-motion .is-waiting { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+.about-motion .is-waiting.is-in { opacity: 1; transform: none; }
+.about-values li.is-waiting:nth-child(2) { transition-delay: .06s; }
+.about-values li.is-waiting:nth-child(3) { transition-delay: .12s; }
+.about-values li.is-waiting:nth-child(4) { transition-delay: .18s; }
+@media (prefers-reduced-motion: reduce) {
+  .about-stage img { animation: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .about-polaroid { transition: none; } }
