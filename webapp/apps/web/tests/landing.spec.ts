@@ -193,14 +193,14 @@ test("keeps download colors and position on hover and press", async ({ page }, t
 test("downloads the notarized alpha and stays on the page", async ({
   browserName, context, page, isMobile,
 }, testInfo) => {
-  const downloadURL = "https://updates.clemii.com/downloads/clemii-0.1.0-alpha.10-build.19.dmg";
+  const downloadURL = "https://updates.clemii.com/downloads/clemii-0.1.0-alpha.11-build.20.dmg";
   await context.route(downloadURL, async (route) => {
     await route.fulfill({
       status: 200,
       body: "test dmg",
       headers: {
         "content-type": "application/x-apple-diskimage",
-        "content-disposition": 'attachment; filename="clemii-0.1.0-alpha.10-build.19.dmg"',
+        "content-disposition": 'attachment; filename="clemii-0.1.0-alpha.11-build.20.dmg"',
         "cache-control": "public,max-age=31536000,immutable",
       },
     });
@@ -229,24 +229,23 @@ test("downloads the notarized alpha and stays on the page", async ({
   expect(redirect.headers()["cache-control"]).toBe("no-store");
   if (downloadPromise) {
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe("clemii-0.1.0-alpha.10-build.19.dmg");
+    expect(download.suggestedFilename()).toBe("clemii-0.1.0-alpha.11-build.20.dmg");
     await download.cancel();
   }
   await expect(page).toHaveURL(/\/$/);
   expect(newTabs).toBe(0);
   // The matching release notes, reached from the release index.
   const releasePage = page;
-  await releasePage.goto("/releases/0.1.0-alpha.10");
-  await expect(releasePage.getByRole("heading", { level: 1, name: "hush is now clemii." })).toBeVisible();
+  await releasePage.goto("/releases/0.1.0-alpha.11");
+  await expect(releasePage.getByRole("heading", { level: 1, name: "No more password prompts." })).toBeVisible();
   // clemii is open source already: no note promises it for the future.
   await expect(releasePage.getByText(/open-source the app in the future/)).toHaveCount(0);
   await expect(releasePage.getByRole("heading", { name: "Good to know" })).toBeVisible();
-  await expect(releasePage.getByText(/full public release/).first()).toBeVisible();
-  await expect(releasePage.getByText(/Build 19/)).toBeVisible();
+  await expect(releasePage.getByText(/Build 20/)).toBeVisible();
   await expect(releasePage.getByText(/xattr|com\.apple\.quarantine|One extra step/)).toHaveCount(0);
   await expect(releasePage.getByRole("button", { name: /copy.*command/i })).toHaveCount(0);
   await expect(releasePage.locator('main a[download], main a[href*="updates.behu.sh/downloads/"], main a[href^="/download"]')).toHaveCount(0);
-  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", "/download?from=%2Freleases%2F0.1.0-alpha.10");
+  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", "/download?from=%2Freleases%2F0.1.0-alpha.11");
   expect(await releasePage.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   )).toBe(false);
@@ -409,6 +408,7 @@ test("keeps unavailable release routes out of search indexing", async ({ request
     ["/releases/latest", 200],
     ["/releases/0.1.0-alpha.4", 200],
     ["/releases/0.1.0-alpha.5", 200],
+    ["/releases/0.1.0-alpha.11", 200],
     ["/releases/0.1.0-alpha.10", 200],
     ["/releases/0.1.0-alpha.9", 200],
     ["/releases/0.1.0-alpha.8", 200],
@@ -432,13 +432,16 @@ test("lists the corrected installer and retains the first notarized milestone", 
   await expect(page.getByRole("heading", { name: "A clearer first step." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "An honest assistant." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "hush is now clemii." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No more password prompts." })).toBeVisible();
+  // The notes name the full public release as a future intention.
+  await expect(page.getByText(/full public release/).first()).toBeVisible();
   await expect(page.locator("main article")).toHaveCount(releases.length);
   await expect(page.getByRole("link", { name: "Open permanent page for 0.1 alpha 4" }))
     .toHaveAttribute("href", "/releases/0.1.0-alpha.4");
   await expect(page.getByText(/A smoother way into clemii|Your voice, typed privately/)).toHaveCount(0);
   await page.goto("/releases/latest");
-  await expect(page.getByRole("heading", { level: 1, name: "hush is now clemii." })).toBeVisible();
-  await expect(page.getByText(/Build 19/)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "No more password prompts." })).toBeVisible();
+  await expect(page.getByText(/Build 20/)).toBeVisible();
 });
 
 

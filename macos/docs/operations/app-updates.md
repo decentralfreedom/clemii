@@ -171,17 +171,19 @@ labels and a DMG whose filename disagrees with the embedded bundle identity.
 This prevents retries or parallel release work from replacing an immutable
 tester build.
 
-The current public alpha is `0.1.0-alpha.10 (19)`, the first clemii build:
-the app's new name, bundle identifier and icon, the assistant's voice set up on
-M5 Macs and meetings on the day named. hush builds (18 and older) see it as an
-informational update with a link to clemii.com and install nothing; every later
-clemii publish keeps that for builds below 19 (`package-update.sh`). Alpha.9 made
+The current public alpha is `0.1.0-alpha.11 (20)`: secrets only in the data
+protection keychain, so macOS no longer asks for the login password. Alpha.10
+(19) was the first clemii build: the app's new name, bundle identifier and icon,
+the assistant's voice set up on M5 Macs and meetings on the day named. hush builds
+(18 and older) see clemii updates as informational, with a link to clemii.com,
+and install nothing; every clemii publish keeps that for builds below 19
+(`package-update.sh`). Alpha.9 made
 the assistant switch also stop ⌃ Fn and let local models leave memory while no
 switched-on feature uses them. Alpha.8 made the assistant say it is an AI, talk in English and start with
 ⌃ Fn on the ChatGPT plan; alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT
 plan; alpha.6 made the persona editor follow Light and Dark mode; alpha.5
 restored the Finder layout; alpha.4 was the first notarized download. The next
-tester release must use a build number greater than 19.
+tester release must use a build number greater than 20.
 
 ### Release notes
 
@@ -226,8 +228,9 @@ optionally `CLEMII_DISCORD_CHANGELOG_CHANNEL`, else the channel named
 post instead of making new ones. `--skip-github` or `--skip-discord` leaves one
 out. Releases before alpha.11 have no tags.
 
-Alpha.8 is the first release whose notes Sparkle shows; alpha.11 the first
-packaged from `release-notes/`.
+Alpha.8 is the first release whose notes Sparkle shows. Alpha.11's update dialog
+still used a hand-written file; the next release is the first packaged from
+`release-notes/`.
 
 If downloading the existing channel from R2 fails with `IncompleteRead`, the
 AWS CLI's parallel ranged downloads broke on a slow line. Nothing is uploaded

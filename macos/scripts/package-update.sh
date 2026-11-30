@@ -78,6 +78,22 @@ else
     sparkle "${VERSION}${SUFFIX}" "${RELEASE_NOTES_PATH}" --build "${BUILD}"
 fi
 
+# The feed began as hush's, and generate_appcast keeps an existing feed's channel
+# title. Name the channel clemii in the input feed; nothing edits the generated one.
+APPCAST_PATH="${OUTPUT_DIRECTORY}/appcast.xml"
+if [[ -f "${APPCAST_PATH}" ]]; then
+  python3 - "${APPCAST_PATH}" <<'PYTHON'
+import re, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as feed:
+    text = feed.read()
+renamed = re.sub(r"(<channel>\s*<title>)[^<]*(</title>)", r"\1clemii\2", text, count=1)
+if renamed != text:
+    with open(path, "w", encoding="utf-8") as feed:
+        feed.write(renamed)
+PYTHON
+fi
+
 # hush (builds 18 and older) reads this channel too and shares the EdDSA key, so Sparkle
 # would install clemii over hush.app under the old name. For those builds every clemii
 # update is informational: Sparkle shows it with the link and installs nothing.
@@ -91,10 +107,14 @@ FIRST_CLEMII_BUILD=19
   --maximum-versions 3 \
   --maximum-deltas 3 \
   --delta-compression lzfse \
-  -o "${OUTPUT_DIRECTORY}/appcast.xml" \
+  -o "${APPCAST_PATH}" \
   "${OUTPUT_DIRECTORY}"
 
-APPCAST_PATH="${OUTPUT_DIRECTORY}/appcast.xml"
+CHANNEL_TITLE="$(xmllint --xpath "string(/rss/channel/title)" "${APPCAST_PATH}")"
+if [[ "${CHANNEL_TITLE}" != "clemii" ]]; then
+  echo "Generated appcast names its channel '${CHANNEL_TITLE}', not clemii; refusing to publish." >&2
+  exit 1
+fi
 INFORMATIONAL_BELOW="$(xmllint --xpath "string(//*[local-name()='item'][*[local-name()='version' and text()='${BUILD}']]/*[local-name()='informationalUpdate']/*[local-name()='belowVersion'])" "${APPCAST_PATH}")"
 if [[ "${INFORMATIONAL_BELOW}" != "${FIRST_CLEMII_BUILD}" ]]; then
   echo "Build ${BUILD} is not informational for hush builds below ${FIRST_CLEMII_BUILD}; refusing to publish." >&2

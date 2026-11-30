@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// Reads the release notes folder. Node and Bun only.
+// Reads the release notes folder. Node and Bun only (Playwright imports it under Node).
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { catalogProblems, parseReleaseNotes, type ReleaseNotes } from "./release-notes.ts";
 
 /** macos/release-notes in this repository. */
-export const releaseNotesDirectory = resolve(import.meta.dir, "../../../../macos/release-notes");
+export const releaseNotesDirectory = fileURLToPath(new URL("../../../../macos/release-notes", import.meta.url));
 
 export class ReleaseNotesError extends Error {
   constructor(readonly problems: string[]) {

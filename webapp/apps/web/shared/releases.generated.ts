@@ -2,6 +2,43 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.11",
+    "version": "0.1.0-alpha.11",
+    "build": 20,
+    "date": "2026-11-30",
+    "displayVersion": "0.1 alpha 11",
+    "displayDate": "30 November 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "No more password prompts.",
+    "summary": "Your Verified Messages key and your ChatGPT sign-in now live where macOS hands them to clemii without asking for your login password.",
+    "image": "big-cheering",
+    "sections": [
+      {
+        "label": "Improved",
+        "items": [
+          {
+            "title": "clemii's name everywhere",
+            "detail": "The assistant's window says Hey clemii, and clemii gives its own name when you sign in with ChatGPT."
+          }
+        ]
+      },
+      {
+        "label": "Fixed",
+        "items": [
+          {
+            "title": "No more keychain password prompts",
+            "detail": "clemii keeps your Verified Messages key and your ChatGPT sign-in only in the Mac's data protection keychain, which opens for clemii by its signature, so macOS never asks for your login password. They stay on this Mac, never in iCloud or another device's backup."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "After updating, sign in with ChatGPT once more under clemii AI.",
+      "Verified Messages creates a new key for this Mac and registers it by itself. Messages you signed before stay verifiable."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.10",
     "version": "0.1.0-alpha.10",
     "build": 19,

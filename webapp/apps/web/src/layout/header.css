@@ -43,6 +43,8 @@
   .site-header-links a { padding: 14px 4px; min-height: 62px; gap: 14px; }
   .site-github svg, .site-community svg { width: 24px; height: 24px; }
   .site-header[data-theme="dark"][data-menu-open="true"] { background: #111827; }
+  /* The open menu fills the screen; the language hint above it would push its download button out of view. */
+  body:has(.site-header[data-menu-open="true"]) .language-hint { display: none; }
 }
 @media (max-width: 379px) { .site-brand .logo-wordmark { display: none; } }
 @keyframes navigation-arrive { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
