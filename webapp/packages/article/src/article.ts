@@ -25,7 +25,7 @@ export type TocEntry = { id: string; text: string };
  * website and the CMS address the same image. apps/web/scripts/blog/cover-design.test.ts checks it
  * against those files: changing either fails until this is updated.
  */
-export const coverDesign = "b3325f414d76675f";
+export const coverDesign = "14250e864edf0cf2";
 
 /**
  * The cover of an article: its title image when it has one, else rendered from
