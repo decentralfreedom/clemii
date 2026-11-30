@@ -61,15 +61,13 @@ export function ApproveControl({ plan, lapsed, busy, disabled, onApprove, onChan
 }) {
   const again = lapsed ? " again" : "";
   if (!plan) {
+    // Without a plan the owner publishes from the editor; the plan is the agent's to propose.
     return (
-      <div className="flex shrink-0 items-center">
-        <Button variant="outline" className="shrink-0 rounded-r-none pr-2.5" disabled={busy || disabled} onClick={() => onApprove(false)}
-          aria-label={`Approve${again}`} title="Lets an agent schedule or publish the post as it is now">
-          {/* The narrowest phones have room for one word. One span, so the button's gap stays out of the label. */}
-          <span>Approve{lapsed && <span className="max-[359px]:hidden"> again</span>}</span>
-        </Button>
-        <PlanMenu busy={busy} plan={null} onApprove={onApprove} onChangePlan={onChangePlan} />
-      </div>
+      <Button variant="outline" className="shrink-0" disabled={busy || disabled} onClick={() => onApprove(false)}
+        aria-label={`Approve${again}`} title="Lets an agent schedule or publish the post as it is now">
+        {/* The narrowest phones have room for one word. One span, so the button's gap stays out of the label. */}
+        <span>Approve{lapsed && <span className="max-[359px]:hidden"> again</span>}</span>
+      </Button>
     );
   }
   const words = planWords(plan);
@@ -86,13 +84,16 @@ export function ApproveControl({ plan, lapsed, busy, disabled, onApprove, onChan
         <span className="truncate max-sm:hidden">{label}</span>
         <span className="sm:hidden">Approve</span>
       </Button>
-      <PlanMenu busy={busy} plan={plan} onApprove={onApprove} onChangePlan={onChangePlan} primary />
+      <PlanMenu busy={busy} disabled={disabled} plan={plan} onApprove={onApprove} onChangePlan={onChangePlan} primary />
     </div>
   );
 }
 
-function PlanMenu({ busy, plan, primary, onApprove, onChangePlan }: {
-  busy: boolean; plan: Plan | null; primary?: boolean; onApprove: (withPlan: boolean) => void; onChangePlan: () => void;
+function PlanMenu({ busy, disabled, plan, primary, onApprove, onChangePlan }: {
+  busy: boolean;
+  /** Approving is not possible now (the contract refuses something); changing the plan still is. */
+  disabled: boolean;
+  plan: Plan | null; primary?: boolean; onApprove: (withPlan: boolean) => void; onChangePlan: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -109,7 +110,7 @@ function PlanMenu({ busy, plan, primary, onApprove, onChangePlan }: {
           {plan ? planWords(plan).sentence : "No go-live plan: approving lets an agent publish it"}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {plan && <DropdownMenuItem onSelect={() => onApprove(false)}><Check />Approve only, without going live</DropdownMenuItem>}
+        {plan && <DropdownMenuItem disabled={disabled} onSelect={() => onApprove(false)}><Check />Approve only, without going live</DropdownMenuItem>}
         <DropdownMenuItem onSelect={onChangePlan}><CalendarClock />{plan ? "Change go-live…" : "Plan go-live…"}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

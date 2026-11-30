@@ -149,8 +149,10 @@ describe.skipIf(!serverUrl)("Go-live plans", () => {
       problems: ["internal link /blog/plan-refused-target points to plan-refused-target, which is not live yet (a draft); publish or schedule it first"],
     });
     expect(await actions(post.id)).toEqual(["post.created token:hush-seo", "post.go_live_planned token:hush-seo", "post.approved github:owner"].sort());
-    // Setting the plan again starts afresh.
-    expect((await plan(post.id, null)).body.goLivePlan.refusal).toBeNull();
+    // The same plan again (a repeated push) changes nothing and keeps the refusal; a new plan starts afresh.
+    expect((await plan(post.id, null)).body.goLivePlan.refusal).not.toBeNull();
+    expect((await actions(post.id)).filter((entry) => entry.startsWith("post.go_live_planned"))).toHaveLength(1);
+    expect((await plan(post.id, inHours(3))).body.goLivePlan.refusal).toBeNull();
   });
 
   test("CMS-API-023 posts approved one by one with plans to publish when approved go live together once the posts they link to are", async () => {

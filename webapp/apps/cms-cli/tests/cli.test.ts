@@ -171,6 +171,10 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     const pushed = await cli(["posts", "push", file("en/terminal-next-steps.md"), "--go-live", "now"]);
     expect(pushed.stdout).toContain("No change to draft en/terminal-next-steps");
     expect(pushed.stdout).toEndWith("Go-live plan: publishes when the owner approves it, set by token:hush-seo.\n");
+    // Pushing the same plan again changes nothing.
+    const { setAt } = (await cli(["posts", "get", "terminal-next-steps", "--json"])).json().goLivePlan;
+    await cli(["posts", "push", file("en/terminal-next-steps.md"), "--go-live", "now"]);
+    expect((await cli(["posts", "get", "terminal-next-steps", "--json"])).json().goLivePlan.setAt).toBe(setAt);
 
     expect((await cli(["posts", "plan", "terminal-next-steps", "--clear"])).stdout).toBe("en/terminal-next-steps: go-live plan none: the owner's approval only approves.\n");
   });
