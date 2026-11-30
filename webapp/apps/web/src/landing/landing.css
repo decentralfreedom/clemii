@@ -10,7 +10,7 @@
 .landing-skip:focus-visible { clip-path: none; }
 .landing-hero { text-align: center; padding: 28px 20px 0; position: relative; }
 .hero-introduction { position: relative; z-index: 2; }
-.hero-introduction h1 { font-size: clamp(36px, 4.3vw, 56px); line-height: 1.08; font-weight: 550; letter-spacing: -.055em; margin: 0; }
+.hero-introduction h1 { font-size: clamp(36px, 4.3vw, 56px); line-height: 1.08; font-weight: 550; letter-spacing: -.055em; margin: 0; text-wrap: balance; }
 .hero-introduction > p:first-of-type { font-size: 15px; line-height: 1.6; color: var(--landing-muted); margin: 15px auto 0; text-wrap: balance; }
 .hero-actions { display: flex; gap: 25px; align-items: center; justify-content: center; }
 .clemii-landing .landing-download { gap: 11px; min-height: 54px; min-width: 218px; padding: 0 26px; font-size: 14px; border-radius: 16px; color: #fff; background-color: #24272b; background-image: linear-gradient(180deg, #ffffff0a, #ffffff00); border: 1px solid #22262c; box-shadow: 0 4px 8px #28394412, 0 1px 2px #0003, inset 0 1px 0 #ffffff2b; transition-property: background-color, box-shadow; }

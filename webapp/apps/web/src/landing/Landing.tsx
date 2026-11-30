@@ -15,6 +15,7 @@ import "./story.css";
 const questions = [
   { question: m.faq_mac_q, answer: m.faq_mac_a },
   { question: m.faq_offline_q, answer: m.faq_offline_a },
+  { question: m.faq_cloud_q, answer: m.faq_cloud_a },
   { question: m.faq_assistant_q, answer: m.faq_assistant_a },
   { question: m.faq_free_q, answer: m.faq_free_a },
 ];

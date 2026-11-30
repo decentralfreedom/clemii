@@ -146,7 +146,8 @@
   .freedom-credit { margin: -5px 0 0; padding: 0 24px 30px; font-size: 9px; }
   .freedom-credit > span { max-width: 240px; }
   .story-intelligence { padding-top: 20px; background: linear-gradient(var(--story-ink), #c5c9e1 30%, #edf0fa 65%, #f8fafb); }
-  .intelligence-layout { height: 990px; }
+  /* The copy flows below the artwork, so a longer translation grows the chapter instead of running into the manifesto. */
+  .intelligence-layout { box-sizing: border-box; height: auto; min-height: 990px; padding-top: 595px; }
   .intelligence-figure { width: 55%; top: 190px; left: 6%; }
   .intelligence-art { padding: 25px 6px 6px; }
   .local-window-label { height: 25px; padding: 0 8px; gap: 3px; }
@@ -154,7 +155,7 @@
   .intelligence-figure > figcaption { font-size: 8px; margin: 24px 0 0 10px; }
   .intelligence-bloom { width: 87%; top: -75px; right: -19%; }
   .bloom-annotation { font-size: 19px; top: 325px; right: 7%; }
-  .intelligence-copy { top: 595px; left: 24px; right: 20px; }
+  .intelligence-copy { position: relative; top: auto; left: auto; right: auto; margin: 0 20px 0 24px; padding-bottom: 64px; }
   .intelligence-copy h2 { font-size: clamp(53px, 12.5vw, 85px); line-height: .97; }
   .intelligence-copy > p { margin: 26px 0 0 20%; font-size: 15px; }
   .intelligence-copy .privacy-detail { margin-top: 18px; font-size: 11px; }
@@ -169,6 +170,5 @@
   .thought-layout { height: 930px; }
   .thought-copy h2 > span:last-child { top: 600px; }
   .thought-figure { right: 0; }
-  .intelligence-layout { height: 1120px; }
-  .intelligence-copy { top: 680px; }
+  .intelligence-layout { min-height: 1120px; padding-top: 680px; }
 }
