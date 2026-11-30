@@ -1,5 +1,5 @@
-import { siApple, siGithub } from "simple-icons";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { siApple, siDiscord, siGithub } from "simple-icons";
+import { useEffect, useId, useRef, useState } from "react";
 import { DownloadLink } from "../components/DownloadExperience";
 import { Logo } from "../components/Logo";
 import { PageProgress } from "./PageProgress";
@@ -8,19 +8,20 @@ import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import "./header.css";
 
+/** clemii's Discord server, through its permanent invite. */
+export const communityURL = "https://discord.gg/8hbTnHF8yd";
+
 export function Header({
   theme = "light",
   currentPage,
   navigationLabel = m.nav_primary(),
   progress = false,
-  children,
 }: {
   theme?: "light" | "dark";
   currentPage?: "verified-messages";
   navigationLabel?: string;
   /** The scroll progress line; only the main landing page shows it. */
   progress?: boolean;
-  children?: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -91,13 +92,13 @@ export function Header({
             GitHub
           </a>
           <a href="/verified-messages" aria-current={currentPage === "verified-messages" ? "page" : undefined}>Verified Messages</a>
-          <button className="site-community" type="button" disabled title={m.nav_community_title()} aria-label={m.nav_community_label()}>
-            Community<span aria-hidden="true">{m.nav_soon()}</span>
-          </button>
+          <a href={communityURL} target="_blank" rel="noopener noreferrer" className="site-community">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siDiscord.path} fill="currentColor" /></svg>
+            {m.nav_community()}
+          </a>
           <DownloadLink variant="custom" className="site-header-download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.nav_download()}</DownloadLink>
         </div>
       </nav>
-      {children && <div className="site-header-context">{children}</div>}
     </header></>
   );
 }

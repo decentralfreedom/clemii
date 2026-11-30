@@ -70,7 +70,14 @@ jobs:
       # The site catalogue imports the generated blog list; nothing generated is committed.
       - name: Generate the blog
         run: bun run blog:generate
-      - run: bun test server scripts/prerender scripts/blog
+      # Every release reads the same: the release notes format (macos/release-notes)
+      # and the website's catalogue generated from it.
+      - name: Check the release notes
+        run: bun run lint && bun test
+        working-directory: webapp/packages/release-notes
+      - name: Check the release catalogue is generated from the release notes
+        run: bun run releases:check
+      - run: bun test server scripts/prerender scripts/blog scripts/releases
       - run: bun run api:check
       - run: bun run build
       # The build type-checks the app; the browser journeys need their own pass.

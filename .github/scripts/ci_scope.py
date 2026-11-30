@@ -20,9 +20,10 @@ COMPONENT_WORKFLOWS = {
     ".github/workflows/ci-macos.yml": ("native", "integration"),
 }
 # GitHub configuration that builds or tests no component: the pull request
-# title check (its own workflow, which runs on every pull request) and
-# Dependabot's schedule.
-NO_COMPONENT = {".github/workflows/pull-request.yml", ".github/dependabot.yml"}
+# title check and labels (their own workflows, which run on every pull request),
+# the GitHub release notes categories and Dependabot's schedule.
+NO_COMPONENT = {".github/workflows/pull-request.yml", ".github/workflows/pull-request-labels.yml",
+                ".github/release.yml", ".github/dependabot.yml"}
 
 # Apps checked by another app's job: the admin ships inside the CMS image, and
 # the CLI is a client of the CMS API, so a change to either side runs both.
@@ -72,6 +73,11 @@ def classify(paths, dependents=None):
         if path == "webapp/.sops.yaml" or path.startswith("webapp/deploy/"):
             continue
         if path in NO_COMPONENT:
+            continue
+        # The release notes (Markdown) are the website's release catalogue and are
+        # validated by its job, so they must not fall under the documentation rule.
+        if path.startswith("macos/release-notes/"):
+            scope["web"] = True
             continue
         if path in COMPONENT_WORKFLOWS:
             scope.update(dict.fromkeys(COMPONENT_WORKFLOWS[path], True))

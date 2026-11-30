@@ -1,4 +1,5 @@
 import { Logo } from "../components/Logo";
+import { communityURL } from "./Header";
 import { blogPosts } from "../../shared/blog-posts.generated";
 import { editorialPolicyPath } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
@@ -27,6 +28,7 @@ export function Footer() {
               <a className="transition hover:text-ink" href={`${prefix}/#top`}>{m.footer_about()}</a>
               <a className="transition hover:text-ink" href="/verified-messages">Verified Messages</a>
               <a className="transition hover:text-ink" href="/releases">{m.footer_releases()}</a>
+              <a className="transition hover:text-ink" href={communityURL} target="_blank" rel="noopener noreferrer">{m.nav_community()}</a>
               {hasBlog && <a className="transition hover:text-ink" href={blogCopy[language].indexPath}>{m.footer_blog()}</a>}
               {hasBlog && <a className="transition hover:text-ink" href={editorialPolicyPath(language)}>{m.footer_editorial()}</a>}
               <a className="transition hover:text-ink" href="mailto:hello@behu.sh">{m.footer_contact()}</a>

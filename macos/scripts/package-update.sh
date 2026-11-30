@@ -58,12 +58,40 @@ ARCHIVE_PATH="${OUTPUT_DIRECTORY}/${ARCHIVE_NAME}"
 rm -f "${ARCHIVE_PATH}"
 ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "${ARCHIVE_PATH}"
 
+# Sparkle shows the Markdown file named like the archive in its update dialog. It
+# comes from the release's notes, macos/release-notes/<version>.md (checked and
+# rendered by webapp/packages/release-notes); CLEMII_RELEASE_NOTES_FILE replaces
+# it with a ready Markdown file. A release without notes is not packaged.
+RELEASE_NOTES_PATH="${ARCHIVE_PATH%.*}.md"
 if [[ -n "${CLEMII_RELEASE_NOTES_FILE:-}" ]]; then
   if [[ ! -f "${CLEMII_RELEASE_NOTES_FILE}" ]]; then
     echo "Release notes file not found: ${CLEMII_RELEASE_NOTES_FILE}" >&2
     exit 1
   fi
-  cp "${CLEMII_RELEASE_NOTES_FILE}" "${ARCHIVE_PATH%.*}.md"
+  cp "${CLEMII_RELEASE_NOTES_FILE}" "${RELEASE_NOTES_PATH}"
+else
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "Bun renders the release notes; install it (https://bun.sh) and run bun install in webapp." >&2
+    exit 1
+  fi
+  bun "${SCRIPT_DIRECTORY}/../../webapp/packages/release-notes/src/cli.ts" \
+    sparkle "${VERSION}${SUFFIX}" "${RELEASE_NOTES_PATH}" --build "${BUILD}"
+fi
+
+# The feed began as hush's, and generate_appcast keeps an existing feed's channel
+# title. Name the channel clemii in the input feed; nothing edits the generated one.
+APPCAST_PATH="${OUTPUT_DIRECTORY}/appcast.xml"
+if [[ -f "${APPCAST_PATH}" ]]; then
+  python3 - "${APPCAST_PATH}" <<'PYTHON'
+import re, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as feed:
+    text = feed.read()
+renamed = re.sub(r"(<channel>\s*<title>)[^<]*(</title>)", r"\1clemii\2", text, count=1)
+if renamed != text:
+    with open(path, "w", encoding="utf-8") as feed:
+        feed.write(renamed)
+PYTHON
 fi
 
 # hush (builds 18 and older) reads this channel too and shares the EdDSA key, so Sparkle
@@ -74,14 +102,19 @@ FIRST_CLEMII_BUILD=19
   --account "${SPARKLE_ACCOUNT}" \
   --download-url-prefix "${UPDATE_ORIGIN%/}/${UPDATE_CHANNEL}/" \
   --link "https://clemii.com" \
+  --full-release-notes-url "https://clemii.com/releases" \
   --informational-update-versions "<${FIRST_CLEMII_BUILD}" \
   --maximum-versions 3 \
   --maximum-deltas 3 \
   --delta-compression lzfse \
-  -o "${OUTPUT_DIRECTORY}/appcast.xml" \
+  -o "${APPCAST_PATH}" \
   "${OUTPUT_DIRECTORY}"
 
-APPCAST_PATH="${OUTPUT_DIRECTORY}/appcast.xml"
+CHANNEL_TITLE="$(xmllint --xpath "string(/rss/channel/title)" "${APPCAST_PATH}")"
+if [[ "${CHANNEL_TITLE}" != "clemii" ]]; then
+  echo "Generated appcast names its channel '${CHANNEL_TITLE}', not clemii; refusing to publish." >&2
+  exit 1
+fi
 INFORMATIONAL_BELOW="$(xmllint --xpath "string(//*[local-name()='item'][*[local-name()='version' and text()='${BUILD}']]/*[local-name()='informationalUpdate']/*[local-name()='belowVersion'])" "${APPCAST_PATH}")"
 if [[ "${INFORMATIONAL_BELOW}" != "${FIRST_CLEMII_BUILD}" ]]; then
   echo "Build ${BUILD} is not informational for hush builds below ${FIRST_CLEMII_BUILD}; refusing to publish." >&2

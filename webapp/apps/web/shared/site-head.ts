@@ -27,8 +27,9 @@ export function renderPageHead(page: PageMetadata): string {
   const canonical = escapeHTML(`${siteOrigin}${page.canonicalPath}`);
   const article = page.article;
   const verified = page.canonicalPath === "/verified-messages";
-  const image = `${siteOrigin}${article ? article.image : `/social/${verified ? "verified-messages" : "clemii"}.png`}`;
-  const imageAlt = article ? article.imageAlt : verified
+  const social = page.socialImage;
+  const image = `${siteOrigin}${article ? article.image : social ? social.path : `/social/${verified ? "verified-messages" : "clemii"}.png`}`;
+  const imageAlt = article ? article.imageAlt : social ? social.alt : verified
     ? "Give your words their story back. A clemii message mock-up with signed capture and edit history."
     : page.language === "de"
       ? "Die Sprachebene für den Mac. Das clemii HUD hört zu, mit Wellenform neben einer Beispielnachricht."
@@ -90,7 +91,7 @@ export function renderPageHead(page: PageMetadata): string {
     `<meta property="og:url" content="${canonical}">`,
     `<meta property="og:locale" content="${page.language === "de" ? "de_DE" : "en_US"}">`,
     `<meta property="og:image" content="${image}">`,
-    `<meta property="og:image:type" content="image/png">`,
+    `<meta property="og:image:type" content="${!article && social ? "image/jpeg" : "image/png"}">`,
     `<meta property="og:image:width" content="1200">`,
     `<meta property="og:image:height" content="630">`,
     `<meta property="og:image:alt" content="${escapeHTML(imageAlt)}">`,

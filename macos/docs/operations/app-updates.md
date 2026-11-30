@@ -171,21 +171,66 @@ labels and a DMG whose filename disagrees with the embedded bundle identity.
 This prevents retries or parallel release work from replacing an immutable
 tester build.
 
-The current public alpha is `0.1.0-alpha.10 (19)`, the first clemii build:
-the app's new name, bundle identifier and icon, the assistant's voice set up on
-M5 Macs and meetings on the day named. hush builds (18 and older) see it as an
-informational update with a link to clemii.com and install nothing; every later
-clemii publish keeps that for builds below 19 (`package-update.sh`). Alpha.9 made
+The current public alpha is `0.1.0-alpha.11 (20)`: secrets only in the data
+protection keychain, so macOS no longer asks for the login password. Alpha.10
+(19) was the first clemii build: the app's new name, bundle identifier and icon,
+the assistant's voice set up on M5 Macs and meetings on the day named. hush builds
+(18 and older) see clemii updates as informational, with a link to clemii.com,
+and install nothing; every clemii publish keeps that for builds below 19
+(`package-update.sh`). Alpha.9 made
 the assistant switch also stop ⌃ Fn and let local models leave memory while no
 switched-on feature uses them. Alpha.8 made the assistant say it is an AI, talk in English and start with
 ⌃ Fn on the ChatGPT plan; alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT
 plan; alpha.6 made the persona editor follow Light and Dark mode; alpha.5
 restored the Finder layout; alpha.4 was the first notarized download. The next
-tester release must use a build number greater than 19.
+tester release must use a build number greater than 20.
 
-Release notes for the update dialog are a Markdown file passed as
-`CLEMII_RELEASE_NOTES_FILE`; Sparkle shows them before the user installs. Alpha.8
-is the first release with them.
+### Release notes
+
+Every release has one notes file, `release-notes/<version>.md`, written before
+the release is packaged. [Its README](../../release-notes/README.md) describes the
+format, and the website's CI job rejects a malformed file. The same file feeds
+four places:
+
+1. **Update dialog.** `package-update.sh` (run by `publish-update-r2.sh`) renders
+   the notes of the app's `<version>-<slug>` beside the archive. Sparkle shows the
+   title, summary and sections before the user installs. The script refuses a
+   release without notes or with notes for another build. The appcast links to
+   the full history at clemii.com/releases (`--full-release-notes-url`).
+   `CLEMII_RELEASE_NOTES_FILE` replaces the rendered notes with a ready Markdown
+   file. Packaging needs Bun and `bun install` in `webapp`.
+2. **Website.** Write `published: false` until the immutable download is
+   published and verified, then set `published: true`, run
+   `bun run releases:generate` in `webapp/apps/web` and merge. The same pull
+   request moves the current-download checks in `webapp/apps/web/tests/landing.spec.ts`
+   (DMG name, `/releases/latest`, build) and the current release in
+   `private-alpha-download.md` to the new release. The deploy lists the release
+   at `/releases/<version>`.
+3. **GitHub** and 4. **Discord**, once the website lists the release:
+
+```sh
+./scripts/announce-release.sh 0.1.0-alpha.11 --dry-run   # prints what it would send
+./scripts/announce-release.sh 0.1.0-alpha.11
+```
+
+The script tags the build's commit
+(`$CLEMII_RELEASE_DIRECTORY/reports/source-revision.txt` from `build-dmg.sh`, or
+`--target <commit>`), which must be on `main`. It creates the GitHub release
+`v<version>` (a prerelease for alpha, beta and rc) with the notes and a link to
+the release page, followed by GitHub's generated developer notes since the
+previous release's tag (categories in `.github/release.yml`; pull requests are
+labelled from their Conventional Commit titles). It then posts one embed to the
+Discord #changelog announcement channel as the clemii bot, with the release's
+picture, and publishes it to following servers. Discord settings come from
+`~/.config/clemii/discord.env` (`DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, and
+optionally `CLEMII_DISCORD_CHANGELOG_CHANNEL`, else the channel named
+`changelog`). Running it again updates the GitHub release and the bot's earlier
+post instead of making new ones. `--skip-github` or `--skip-discord` leaves one
+out. Releases before alpha.11 have no tags.
+
+Alpha.8 is the first release whose notes Sparkle shows. Alpha.11's update dialog
+still used a hand-written file; the next release is the first packaged from
+`release-notes/`.
 
 If downloading the existing channel from R2 fails with `IncompleteRead`, the
 AWS CLI's parallel ranged downloads broke on a slow line. Nothing is uploaded
@@ -240,6 +285,9 @@ Verify production after publishing:
 ```sh
 ./scripts/verify-update-feed.sh
 ```
+
+Then publish the release on the website and announce it
+([Release notes](#release-notes)).
 
 ## Local update development
 

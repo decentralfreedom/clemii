@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 Clemens Kressmann
 import { legalConfig } from "./legal.ts";
-import { releases, releasePath } from "./releases.ts";
+import { releaseImagePath, releases, releasePath } from "./releases.ts";
 import { editorialPolicyPath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { blogCopy } from "./blog.ts";
 import { blogPosts } from "./blog-posts.generated.ts";
@@ -31,6 +31,8 @@ export type PageMetadata = {
   };
   /** Present for author pages: drives ProfilePage data. */
   profile?: { author: BlogAuthorId };
+  /** The page's own 1200x630 JPEG link preview, instead of the site's. */
+  socialImage?: { path: string; alt: string };
 };
 
 export const sitePages: Record<string, PageMetadata> = {
@@ -78,6 +80,7 @@ for (const release of releases) {
     title: `clemii ${release.displayVersion} release notes`,
     description: release.summary, canonicalPath: path,
     indexable: release.visibility === "public", language: "en", modified: release.releasedAt,
+    socialImage: { path: releaseImagePath(release, "jpg"), alt: `clemii's mascot on a violet gradient, for clemii ${release.displayVersion}` },
   };
 }
 

@@ -26,6 +26,8 @@
     "test": "bun run blog:generate && bun test server",
     "test:e2e": "bun run build && playwright test",
     "blog:generate": "bun scripts/blog/generate-blog.ts",
+    "releases:generate": "bun scripts/releases/generate-releases.ts",
+    "releases:check": "bun scripts/releases/generate-releases.ts --check",
     "check:i18n": "inlang check --project ./project.inlang"
   },
   "dependencies": {
@@ -47,6 +49,7 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@clemii/release-notes": "workspace:*",
     "@inlang/cli": "3.4.0",
     "@inlang/paraglide-js": "3.2.2",
     "@inlang/plugin-m-function-matcher": "2.3.0",

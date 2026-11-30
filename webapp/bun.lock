@@ -119,6 +119,7 @@
         "zod": "4.6.6",
       },
       "devDependencies": {
+        "@clemii/release-notes": "workspace:*",
         "@inlang/cli": "3.4.0",
         "@inlang/paraglide-js": "3.2.2",
         "@inlang/plugin-m-function-matcher": "2.3.0",
@@ -155,6 +156,18 @@
         "remark-stringify": "11.0.0",
         "sharp": "0.35.5",
         "unified": "11.0.5",
+        "yaml": "2.9.1",
+        "zod": "4.6.6",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.4",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/release-notes": {
+      "name": "@clemii/release-notes",
+      "version": "1.0.0",
+      "dependencies": {
         "yaml": "2.9.1",
         "zod": "4.6.6",
       },
@@ -281,6 +294,8 @@
     "@clemii/cms-admin": ["@clemii/cms-admin@workspace:apps/cms-admin"],
 
     "@clemii/cms-cli": ["@clemii/cms-cli@workspace:apps/cms-cli"],
+
+    "@clemii/release-notes": ["@clemii/release-notes@workspace:packages/release-notes"],
 
     "@clemii/theme": ["@clemii/theme@workspace:packages/theme"],
 
