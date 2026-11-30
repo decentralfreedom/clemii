@@ -14,14 +14,14 @@ const storageKey = "clemii.language";
 const formerStorageKey = "hush.language";
 const languageNames: Record<SiteLanguage, string> = { en: "English", de: "Deutsch" };
 
-function storedLanguage(): SiteLanguage | undefined {
+export function storedLanguage(): SiteLanguage | undefined {
   try {
     const value = localStorage.getItem(storageKey) ?? localStorage.getItem(formerStorageKey);
     return value === "en" || value === "de" ? value : undefined;
   } catch { return undefined; }
 }
 
-function rememberLanguage(language: SiteLanguage) {
+export function rememberLanguage(language: SiteLanguage) {
   try { localStorage.setItem(storageKey, language); localStorage.removeItem(formerStorageKey); } catch { /* private mode: the choice lasts for this page only */ }
 }
 

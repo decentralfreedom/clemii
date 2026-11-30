@@ -43,11 +43,26 @@ Any missing key, invalid signature, mismatched commitment, altered ciphertext, e
 
 ## Recipient presentation
 
-Use the shared site header with the existing download destination. The verified message is the page's focal point, followed by a connected visual chronology. Distinct icons and labels identify recordings, typed origins, deterministic cleanup, local AI, manual text edits, revisions, and signing. Recorded event times include seconds and a timezone; their exact signed values remain in `datetime` attributes. Do not add timestamps to legacy events without them.
+Use the shared site header with the existing download destination. The verdict sits in a coloured band at the top of the message card, so the state reads at a glance: a seal, the heading and one sentence. A verified proof alone is green and wears the brand's ribbon; it also lists what was checked (Mac signature, unchanged since signing, clemii receipt). The verified message is the page's focal point; a long message steps down to reading size. A connected visual chronology follows. Distinct icons and labels identify recordings, typed origins, deterministic cleanup, local AI, manual text edits, revisions, and signing. Recorded event times include seconds and a timezone; their exact signed values remain in `datetime` attributes. Do not add timestamps to legacy events without them. Durations are counted in the reader's language ("1 second", "1 Sekunde", "1 minute, 5 seconds").
 
-Show local AI and manual edits in the message summary only when disclosed in the signed record. Show original wording and the source-to-final diff by default. This aggregate diff cannot attribute individual words to intermediate steps. The comparison tool remains local and expandable. Self-declared names and the limits of signature verification remain visible beside the message.
+Show local AI and manual edits in the message summary only when disclosed in the signed record. Show original wording and the source-to-final diff by default. This aggregate diff cannot attribute individual words to intermediate steps. The comparison tool remains local and expandable. Self-declared names stay marked as self-declared, and an anonymous author shows a neutral person symbol, never clemii's face. Directly under the message, a callout states that verification covers the signed history, not the author's identity or the truth of the message; "Original audio was not shared" stays beside the wording, and technical details keep the identity, accuracy and liveness limits.
 
-Exploring the history scrolls and focuses it without changing the private URL fragment. Below the evidence, a small static clemii illustration and direct download invite the recipient to try clemii. On a Mac the download starts and the message stays on screen: no new tab and no other page, so Safari's "Allow downloads?" question appears in front of the recipient. On phones and iPads, the invitation opens the shared Mac-download handoff. Its share, email and copy payload is only the public homepage, never the current proof URL, fragment key or message. The current private URL remains intact. No extra trackers, remote avatars, real audio visualization, or WebGL scenes are introduced. Missing, expired, revoked, and invalid states use the same header but never show the successful message, history, or verified invitation.
+clemii's avatar introduces the history as a guide. The mascot never appears in the verdict or beside the author, so it cannot read as clemii vouching for the person or the words.
+
+Exploring the history scrolls and focuses it without changing the private URL fragment. Below the evidence, the brothers before the logo's globe (baked WebP, lazily loaded) and a direct download invite the recipient to try clemii, with a link to the about page. On a Mac the download starts and the message stays on screen: no new tab and no other page, so Safari's "Allow downloads?" question appears in front of the recipient. On phones and iPads, the invitation opens the shared Mac-download handoff. Its share, email and copy payload is only the public homepage, never the current proof URL, fragment key or message. The current private URL remains intact. No extra trackers, remote avatars, real audio visualization, or WebGL scenes are introduced.
+
+States other than verified use the same header and card but never show the successful message, history, or invitation, and are never green:
+
+| State | Treatment |
+| --- | --- |
+| Loading | Grey band, spinning seal, the three checks pending. |
+| Missing key | Grey, link symbol; explains the key after `#` never reaches clemii. |
+| Expired, revoked | Amber clock or withdrawn symbol; ask for a new link. |
+| Signed record does not match (signature, receipt, commitment, ciphertext, identifier, expiry, or any unknown failure) | Red cross, "This message could not be verified", the translated reason. No mascot. |
+| No proof at this address (404) | Grey search symbol; not called tampering. |
+| Service or encrypted content unavailable | Grey, with "Try again", which reloads and keeps the fragment. |
+
+The page's language follows the reader, because a proof address is the same for everyone: a language stored by the site's switcher wins, then the browser's first language. The footer switches between English and German in place, remembers the choice, and never changes the URL. Header, handoff and `html lang` follow the same language. The verifier's English failure sentences are only translated for display (`src/provenance/failure.ts`); verification itself is unchanged.
 
 ## Scenarios
 
@@ -91,11 +106,16 @@ Given a valid private proof, the recipient can distinguish recorded voice, clean
 | VM-007 | `tests/proof.spec.ts` publishes through the real API, verifies the complete public root-alias redirect, and opens the forwarded canonical URL in a fresh page. `server/app.test.ts` verifies both alias paths, redirect destination, security headers, idempotency, and rejection of malformed or unknown codes. `server/config.test.ts` verifies that the production `/s/` base is derived from the canonical public origin. |
 | VM-008 | `tests/proof.spec.ts` decrypts a keyboard-origin proof and asserts typed-origin copy, source changes, and the absence of voice and audio claims. Schema validation requires signed source text and rejects microphone evidence on every text-origin proof. |
 | VM-009 | `tests/proof.spec.ts` decrypts a later version 2 revision and asserts the original recording, cleanup, timestamped composer sections, manual edit, prior-proof lineage, truthful wording label, and technical commitments on desktop and mobile. It also proves that signed version 1 messages remain verifiable without invented history. Schema validation restricts revision metadata to clemii-history proofs and validates every signed chronology event. |
-| VM-010 | `tests/proof.spec.ts` checks the redesigned voice, typed, revision, and legacy views; source-to-final wording; private text comparison; no key/text in network requests; history navigation and reload; current download links and the download flow; long text layout; and unavailable states. |
+| VM-010 | `tests/proof.spec.ts` checks the redesigned voice, typed, revision, and legacy views; the checks list and limits callout; source-to-final wording; private text comparison; no key/text in network requests; history navigation and reload; current download links and the download flow; long text layout; unavailable states; and that a missing proof or a service outage is neutral, never green or red, with a retry that keeps the key. |
+| VM-012 | `tests/proof.spec.ts` "in German" opens a proof with a German browser, asserts German copy, "1 Sekunde", `html lang`, the in-place switch to English with the key kept and remembered, and a German failure reason. |
 
 ## Change rule
 
 Reproduce recipient bugs in Playwright with the exact malformed or cross-platform representation first. Fix the narrow verification rule, then run type checking, backend tests, OpenAPI drift checks, and all browser projects.
+
+### VM-012 - Read a proof in your own language
+
+Given a recipient whose browser prefers German, when they open a complete proof link, then the verdict, history, limits and invitation are German, durations are correctly counted ("1 Sekunde"), and `html lang` is `de`. Switching to English in the footer changes the page in place, keeps the fragment key, and is remembered on reload. Failed proofs explain their reason in the same language and never turn green.
 
 ### VM-011 - End access and remove retained proof data
 

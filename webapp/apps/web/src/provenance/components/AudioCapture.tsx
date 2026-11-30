@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { m } from "../../paraglide/messages";
 import { decodeBase64 } from "../crypto";
 import type { ProofManifest } from "../schema";
+import { ProofIcon } from "./ProofIcon";
 
 export function AudioCapture({
   audio,
@@ -17,29 +19,24 @@ export function AudioCapture({
   }, [audio.base64, audio.mimeType]);
 
   return (
-    <div className="rounded-2xl bg-stone p-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="proof-audio">
+      <div className="proof-audio-head">
+        <span className="proof-audio-icon" aria-hidden="true"><ProofIcon kind="voice" /></span>
         <div>
-          <p className="text-sm font-bold">Original voice capture</p>
-          <p className="mt-0.5 text-xs text-muted">
-            {formatDuration(audio.durationMs)} · encrypted before upload
-          </p>
+          <p className="proof-audio-title">{m.proof_audio_title()}</p>
+          <p className="proof-audio-meta">{m.proof_audio_meta({ duration: formatClock(audio.durationMs) })}</p>
         </div>
-        <span className="grid size-9 place-items-center rounded-full bg-peach/15 text-peach">
-          ♪
-        </span>
       </div>
       {url ? (
-        <audio className="mt-4 w-full" controls preload="metadata" src={url}>
-          Your browser does not support audio playback.
+        <audio controls preload="metadata" src={url}>
+          {m.proof_audio_unsupported()}
         </audio>
       ) : null}
     </div>
   );
 }
 
-function formatDuration(milliseconds: number): string {
+function formatClock(milliseconds: number): string {
   const seconds = Math.round(milliseconds / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
-

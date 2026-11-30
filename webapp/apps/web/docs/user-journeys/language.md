@@ -15,6 +15,7 @@ addresses readers with "du"; the German blog keeps the neutral form.
 | LANG-003 | The footer switcher (under the logo) opens the same page in the other language where one exists and remembers the choice, which then wins over the device language. | LANG-003 |
 | LANG-004 | A page whose language differs from the device's first language offers the other version in a slim bar; dismissing it keeps the current language. | LANG-004 |
 | LANG-005 | Headings on `/de` use the same font sizes as on `/`; German copy is written to keep the line structure rather than shrinking type. | LANG-005 |
+| VM-012 | A private proof (`/p/…`) has one address for every reader, so it follows the reader instead of the URL: a stored choice, then the browser's first language. Its footer switches language in place without leaving the page or its key. See [proof-recipient.md](proof-recipient.md). | `tests/proof.spec.ts` "in German" |
 
 ## Guarantees
 

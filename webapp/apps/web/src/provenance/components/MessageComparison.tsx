@@ -1,5 +1,7 @@
 import { diffChars } from "diff";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { m } from "../../paraglide/messages";
+import { ProofIcon } from "./ProofIcon";
 
 type Comparison =
   | { kind: "empty" }
@@ -13,22 +15,24 @@ export function MessageComparison({ signedText }: { signedText: string }) {
     () => compareMessages(signedText, receivedText),
     [signedText, receivedText],
   );
+  const intro = useId();
 
   return (
     <details className="proof-comparison">
-      <summary>Compare the message you received<span className="proof-chevron" aria-hidden="true">⌄</span></summary>
-      <p className="proof-section-intro">Compared privately in your browser. Nothing you paste is uploaded.</p>
+      <summary>{m.proof_compare_summary()}<span className="proof-chevron" aria-hidden="true"><ProofIcon kind="arrow-down" /></span></summary>
+      <p className="proof-section-intro" id={intro}><ProofIcon kind="lock" />{m.proof_compare_intro()}</p>
       <label className="proof-comparison-label">
-        Received text
+        {m.proof_compare_label()}
         <textarea
           className="proof-comparison-input"
           value={receivedText}
           maxLength={20_000}
+          aria-describedby={intro}
           onChange={(event) => setReceivedText(event.target.value)}
-          placeholder="Paste the Instagram, Slack, email, or message text here"
+          placeholder={m.proof_compare_placeholder()}
         />
       </label>
-      <ComparisonResult comparison={comparison} />
+      <div aria-live="polite"><ComparisonResult comparison={comparison} /></div>
     </details>
   );
 }
@@ -36,42 +40,25 @@ export function MessageComparison({ signedText }: { signedText: string }) {
 function ComparisonResult({ comparison }: { comparison: Comparison }) {
   if (comparison.kind === "empty") return null;
   if (comparison.kind === "exact") {
-    return (
-      <p className="mt-4 rounded-xl bg-success/10 px-4 py-3 text-sm font-bold text-success">
-        ✓ Exact match with the signed message
-      </p>
-    );
+    return <p className="proof-comparison-result" data-result="exact"><ProofIcon kind="check" /><span>{m.proof_compare_exact()}</span></p>;
   }
   if (comparison.kind === "formatting") {
-    return (
-      <p className="mt-4 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-700">
-        Formatting differs, but the words match
-      </p>
-    );
+    return <p className="proof-comparison-result" data-result="formatting"><ProofIcon kind="info" /><span>{m.proof_compare_formatting()}</span></p>;
   }
   return (
-    <div className="mt-4 rounded-xl border border-red-500/15 bg-red-500/5 p-4">
-      <p className="text-sm font-bold text-red-700">Message changed</p>
-      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">
+    <div className="proof-comparison-result" data-result="changed">
+      <p className="proof-comparison-result-title"><ProofIcon kind="cross" /><span>{m.proof_compare_changed()}</span></p>
+      <p className="proof-comparison-diff">
         {comparison.parts.map((part, index) => (
           <span
             key={`${index}-${part.value.slice(0, 8)}`}
-            className={
-              part.added
-                ? "rounded bg-red-200/70 text-red-900 underline decoration-red-400"
-                : part.removed
-                  ? "rounded bg-emerald-100 text-emerald-900 line-through decoration-emerald-500"
-                  : undefined
-            }
+            className={part.added ? "proof-received-added" : part.removed ? "proof-received-removed" : undefined}
           >
             {part.value}
           </span>
         ))}
       </p>
-      <p className="mt-3 text-xs text-muted">
-        Green struck text is in the signed original. Red underlined text is in the
-        received version.
-      </p>
+      <p className="proof-comparison-legend">{m.proof_compare_legend()}</p>
     </div>
   );
 }
@@ -94,4 +81,3 @@ function normalizeLineEndings(value: string): string {
 function normalizeFormatting(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
-

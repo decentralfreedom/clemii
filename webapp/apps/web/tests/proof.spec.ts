@@ -1,13 +1,6 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { downloadPath, latestRelease } from "../shared/releases";
-import type { ReserveProofInput } from "../shared/contracts/proof";
-import {
-  canonicalEnrollmentRequest,
-  canonicalProofRequest,
-  canonicalReceipt,
-} from "../shared/provenance/canonical";
-
-const e2eBaseUrl = process.env.CLEMII_E2E_BASE_URL ?? "http://127.0.0.1:4173";
+import { e2eBaseUrl, makeProofFixture, publishProof } from "./support/proof-fixture";
 
 test("verifies and decrypts a complete signed message proof", async ({ page, isMobile }, testInfo) => {
   const fixture = await makeProofFixture();
@@ -38,6 +31,10 @@ test("verifies and decrypts a complete signed message proof", async ({ page, isM
   await expect(page.locator('.proof-timeline li[data-kind="voice"] time')).toHaveAttribute("datetime", "2026-08-01T11:59:55.000Z");
   await expect(page.getByText("Business style.", { exact: false })).toBeVisible();
   await expect(page.getByText("AI-refined message", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "What was checked" }).getByRole("listitem")).toHaveText(["Mac signature valid", "Unchanged since signing", "clemii receipt valid"]);
+  await expect(page.getByText("Verifies the signed history, not the author's identity or the truth of the message.")).toBeVisible();
+  await expect(page.getByText("3 seconds captured and transcribed locally with Large v3.")).toBeVisible();
+  await expect(page.getByText("Original audio was not shared.")).toBeVisible();
   if (isMobile) {
     await expect(page.locator(".site-header-download")).toBeHidden();
     await expect(page.locator(".proof-download")).toBeVisible();
@@ -70,7 +67,7 @@ test("verifies and decrypts a complete signed message proof", async ({ page, isM
   await page.locator(".proof-comparison summary").click();
   await expect(page.locator(".proof-comparison")).toHaveAttribute("open", "");
   await page.getByRole("textbox", { name: "Received text" }).fill(fixture.manifest.finalText);
-  await expect(page.getByText("✓ Exact match with the signed message")).toBeVisible();
+  await expect(page.getByText("Exact match with the signed message")).toBeVisible();
   await page.getByRole("textbox", { name: "Received text" }).fill("A different message.");
   await expect(page.getByText("Message changed", { exact: true })).toBeVisible();
   expect(outbound.some(value => value.includes(fixture.key) || value.includes(fixture.manifest.finalText) || value.includes("A different message."))).toBe(false);
@@ -181,13 +178,72 @@ test("fails closed when signed expiry instants differ", async ({ page }) => {
 
   await expect(page.getByText("This message could not be verified")).toBeVisible();
   await expect(page.getByText("The proof expiry does not match.")).toBeVisible();
+  await expect(page.locator('.proof-verification[data-tone="invalid"]')).toBeVisible();
   await expect(page.getByText("Verified clemii message")).toHaveCount(0);
+  await expect(page.locator(".proof-message, .proof-timeline, .proof-invitation")).toHaveCount(0);
 });
 
 test("fails closed when the private key fragment is missing", async ({ page }) => {
   await page.goto("/p/nondiscoverable-proof-slug");
   await expect(page.getByText("This private proof link is incomplete")).toBeVisible();
   await expect(page.getByText("Verified clemii message")).toHaveCount(0);
+});
+
+// A missing proof and a service outage are not tampering, so they are not red, but they are never green either.
+for (const [label, status, title] of [
+  ["a missing proof", 404, "This proof isn't available"],
+  ["an unavailable proof service", 503, "The proof couldn't be loaded"],
+] as const) {
+  test(`keeps ${label} unverified without calling it tampered`, async ({ page }) => {
+    const fixture = await makeProofFixture();
+    await page.route(`**/v1/proofs/${fixture.slug}`, route => route.fulfill({ status, json: { error: "unavailable" } }));
+    await page.goto(`/p/${fixture.slug}#k=${fixture.key}`);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.locator('.proof-verification[data-tone="neutral"]')).toBeVisible();
+    await expect(page.locator('.proof-verification:is([data-tone="valid"], [data-tone="invalid"]), .proof-message, .proof-timeline, .proof-invitation')).toHaveCount(0);
+    if (status === 503) {
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#k=${fixture.key}`);
+    }
+  });
+}
+
+test.describe("in German", () => {
+  test.use({ locale: "de-DE" });
+
+  test("speaks the reader's language and counts a single second correctly", async ({ page }) => {
+    const fixture = await makeProofFixture(undefined, undefined, "microphone", 2, { localAI: false, displayName: null, durationMs: 1_000 });
+    await page.route(`**/v1/proofs/${fixture.slug}`, route => route.fulfill({ json: fixture.metadata }));
+    await page.route(`**/v1/proofs/${fixture.slug}/content`, route => route.fulfill({ body: Buffer.from(fixture.ciphertext) }));
+    await page.goto(`/p/${fixture.slug}#k=${fixture.key}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Verifizierte clemii-Nachricht" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    await expect(page.getByText("1 Sekunde aufgenommen und lokal mit Large v3 transkribiert.")).toBeVisible();
+    await expect(page.getByText("Bestätigt den signierten Verlauf, nicht die Identität der Person dahinter oder ob die Nachricht wahr ist.")).toBeVisible();
+    await expect(page.getByText("Die Originalaufnahme wurde nicht geteilt.")).toBeVisible();
+    await expect(page.getByText("Anonym", { exact: true })).toBeVisible();
+
+    // Switching language happens in place: the private link and its key stay where they are.
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Verified clemii message" })).toBeVisible();
+    await expect(page.getByText("1 second captured and transcribed locally with Large v3.")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#k=${fixture.key}`);
+    // The choice is remembered, as the site's language switcher remembers it.
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Verified clemii message" })).toBeVisible();
+  });
+
+  test("explains a failed proof in German without turning green", async ({ page }) => {
+    const fixture = await makeProofFixture("2026-08-31T12:00:00.000Z");
+    await page.route(`**/v1/proofs/${fixture.slug}`, route => route.fulfill({ json: fixture.metadata }));
+    await page.route(`**/v1/proofs/${fixture.slug}/content`, route => route.fulfill({ body: Buffer.from(fixture.ciphertext) }));
+    await page.goto(`/p/${fixture.slug}#k=${fixture.key}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Diese Nachricht konnte nicht verifiziert werden" })).toBeVisible();
+    await expect(page.getByText("Das Ablaufdatum des Nachweises stimmt nicht.")).toBeVisible();
+    await expect(page.locator('.proof-verification[data-tone="valid"]')).toHaveCount(0);
+  });
 });
 
 for (const status of ["expired", "revoked"] as const) {
@@ -297,346 +353,3 @@ test("preserves the private key through a real short proof redirect", async ({
   ).toBeVisible();
   await forwardedPage.close();
 });
-
-async function makeProofFixture(
-  receiptExpiresAt?: string,
-  dates: {
-    createdAt: string;
-    manifestExpiresAt: string;
-  } | undefined = {
-    createdAt: new Date("2026-08-01T12:00:00.000Z").toISOString(),
-    manifestExpiresAt: "2026-08-31T12:00:00.789Z",
-  },
-  source: "microphone" | "keyboard" | "hush_history" = "microphone",
-  manifestVersion: 1 | 2 = 2,
-  options: { localAI?: boolean; displayName?: string | null; finalText?: string } = {},
-) {
-  const proofId = crypto.randomUUID();
-  const parentProofId = crypto.randomUUID();
-  const parentCommitment = encode(crypto.getRandomValues(new Uint8Array(32)));
-  const firstVoiceSectionId = crypto.randomUUID();
-  const secondVoiceSectionId = crypto.randomUUID();
-  const slug = "test-proof-slug-4gJ8qA2pN7wK";
-  const { createdAt, manifestExpiresAt } = dates ?? {
-    createdAt: new Date("2026-08-01T12:00:00.000Z").toISOString(),
-    manifestExpiresAt: "2026-08-31T12:00:00.789Z",
-  };
-  const installationKeys = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  );
-  const origin = source === "microphone" ? {
-    capture: {
-      source: "microphone",
-      durationMs: 3_200,
-      sampleRate: 16_000,
-      audioSha256: encode(crypto.getRandomValues(new Uint8Array(32))),
-    },
-    transcription: {
-      rawText: "Perfect lets lock in Thursday at ten",
-      modelId: "large-v3",
-      modelDisplayName: "Large v3",
-      language: "en",
-    },
-    transformations: [
-      { kind: "cleanup", algorithmVersion: "basic-v1" },
-      {
-        kind: "local_ai",
-        provider: "Apple Intelligence",
-        model: "System model",
-        persona: "Business",
-        algorithmVersion: "persona-v1",
-      },
-    ],
-    provenanceEvents: [
-      {
-        id: crypto.randomUUID(),
-        occurredAt: "2026-08-01T11:59:55.000Z",
-        kind: "voice_capture",
-        durationMs: 3_200,
-        modelDisplayName: "Large v3",
-      },
-      {
-        id: crypto.randomUUID(),
-        occurredAt: "2026-08-01T11:59:59.000Z",
-        kind: "cleanup_applied",
-      },
-      {
-        id: crypto.randomUUID(),
-        occurredAt: createdAt,
-        kind: "local_ai_refined",
-        modelDisplayName: "Apple Intelligence",
-        persona: "Business",
-      },
-    ],
-    aiEditShare: 0.28,
-  } as const : source === "hush_history" ? {
-      capture: { source: "hush_history" },
-      sourceText: "Perfect, lets lock in Thursday at 10.",
-      revision: {
-        parentProofId,
-        parentCommitment,
-      },
-      provenanceEvents: [
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-07-30T14:30:00.000Z",
-          kind: "voice_capture",
-          durationMs: 12_400,
-          modelDisplayName: "Large v3",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-07-30T14:30:15.000Z",
-          kind: "cleanup_applied",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-07-30T14:32:00.000Z",
-          kind: "voice_section_added",
-          voiceSegmentId: firstVoiceSectionId,
-          durationMs: 8_200,
-          modelDisplayName: "Large v3",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-07-30T14:34:00.000Z",
-          kind: "voice_section_added",
-          voiceSegmentId: secondVoiceSectionId,
-          durationMs: 5_400,
-          modelDisplayName: "Large v3",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-08-01T11:59:45.000Z",
-          kind: "manual_edit",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: createdAt,
-          kind: "revision_created",
-          parentProofId,
-          parentCommitment,
-        },
-      ],
-      transformations: [
-        { kind: "cleanup", algorithmVersion: "basic-v1" },
-        { kind: "manual_hush_edit", algorithmVersion: "editor-v1" },
-      ],
-    } as const : {
-      capture: { source: "keyboard" },
-      sourceText: "Perfect, lets lock in Thursday at 10.",
-      provenanceEvents: [
-        {
-          id: crypto.randomUUID(),
-          occurredAt: "2026-08-01T11:59:00.000Z",
-          kind: "message_started",
-        },
-        {
-          id: crypto.randomUUID(),
-          occurredAt: createdAt,
-          kind: "manual_edit",
-        },
-      ],
-      transformations: [
-        { kind: "manual_hush_edit", algorithmVersion: "editor-v1" },
-      ],
-    } as const;
-  const manifest = {
-    version: manifestVersion,
-    proofId,
-    commitmentNonce: encode(crypto.getRandomValues(new Uint8Array(32))),
-    createdAt,
-    expiresAt: manifestExpiresAt,
-    author: options.displayName === null ? { identityKind: "anonymous" } : { displayName: options.displayName ?? "Alex", identityKind: "self_declared" },
-    ...origin,
-    transformations: options.localAI === false ? origin.transformations.filter(item => item.kind !== "local_ai") : origin.transformations,
-    provenanceEvents: manifestVersion === 2 ? origin.provenanceEvents.filter(event => options.localAI !== false || event.kind !== "local_ai_refined") : undefined,
-    ...(options.localAI === false ? { aiEditShare: undefined } : {}),
-    finalText: options.finalText ?? "Perfect, let's lock in Thursday at 10.",
-  } as const;
-  const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
-  const manifestSignature = new Uint8Array(
-    await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      installationKeys.privateKey,
-      manifestBytes,
-    ),
-  );
-  const installationPublicKey = new Uint8Array(
-    await crypto.subtle.exportKey("raw", installationKeys.publicKey),
-  );
-  const proofPackage = new TextEncoder().encode(
-    JSON.stringify({
-      version: 1,
-      manifest: encode(manifestBytes),
-      manifestSignature: encode(manifestSignature),
-      installationPublicKey: encode(installationPublicKey),
-      signatureAlgorithm: "ES256",
-    }),
-  );
-  const keyBytes = crypto.getRandomValues(new Uint8Array(32));
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const encryptionKey = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, [
-    "encrypt",
-  ]);
-  const encrypted = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, encryptionKey, proofPackage),
-  );
-  const ciphertext = new Uint8Array(nonce.byteLength + encrypted.byteLength);
-  ciphertext.set(nonce);
-  ciphertext.set(encrypted, nonce.byteLength);
-
-  const receipt = {
-    version: 1 as const,
-    keyId: "test-service-key",
-    proofId,
-    slug,
-    commitment: await digest(manifestBytes),
-    ciphertextSha256: await digest(ciphertext),
-    ciphertextSize: ciphertext.byteLength,
-    assuranceLevel: 2,
-    createdAt,
-    expiresAt: receiptExpiresAt ?? manifestExpiresAt,
-  };
-  const serviceKeys = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  );
-  const receiptSignature = new Uint8Array(
-    await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      serviceKeys.privateKey,
-      new TextEncoder().encode(canonicalReceipt(receipt)),
-    ),
-  );
-  const servicePublicKey = await crypto.subtle.exportKey("jwk", serviceKeys.publicKey);
-
-  return {
-    proofId,
-    slug,
-    key: encode(keyBytes),
-    ciphertext,
-    manifest,
-    installationKeys,
-    metadata: {
-      status: "valid",
-      receipt,
-      receiptSignature: encode(receiptSignature),
-      servicePublicKey,
-      ciphertextUrl: `${e2eBaseUrl}/v1/proofs/${slug}/content`,
-    },
-  };
-}
-
-async function publishProof(
-  request: APIRequestContext,
-  fixture: Awaited<ReturnType<typeof makeProofFixture>>,
-): Promise<{ proofUrl: string; slug: string }> {
-  const publicKey = encode(
-    new Uint8Array(
-      await crypto.subtle.exportKey("raw", fixture.installationKeys.publicKey),
-    ),
-  );
-  const enrollmentChallenge = await postJson<Challenge>(
-    request,
-    "/v1/installations/challenges",
-  );
-  const installation = await postJson<Installation>(
-    request,
-    "/v1/installations/enroll",
-    {
-      challengeId: enrollmentChallenge.id,
-      publicKey,
-      signature: await signMessage(
-        fixture.installationKeys.privateKey,
-        canonicalEnrollmentRequest(
-          enrollmentChallenge.id,
-          publicKey,
-          enrollmentChallenge.nonce,
-        ),
-      ),
-      keyKind: "keychain",
-      appVersion: "proof-e2e",
-      platformVersion: "playwright",
-    },
-  );
-  const publicationChallenge = await postJson<Challenge>(
-    request,
-    "/v1/proofs/challenges",
-    { installationId: installation.id },
-  );
-  const unsigned: ReserveProofInput = {
-    proofId: fixture.proofId,
-    challengeId: publicationChallenge.id,
-    installationId: installation.id,
-    commitment: await digest(
-      new TextEncoder().encode(JSON.stringify(fixture.manifest)),
-    ),
-    ciphertextSha256: await digest(fixture.ciphertext),
-    ciphertextSize: fixture.ciphertext.byteLength,
-    expiresAt: fixture.manifest.expiresAt,
-    assuranceLevel: 2,
-    signature: "pending",
-  };
-  const reservation = await postJson<Reservation>(request, "/v1/proofs", {
-    ...unsigned,
-    signature: await signMessage(
-      fixture.installationKeys.privateKey,
-      canonicalProofRequest(unsigned, publicationChallenge.nonce),
-    ),
-  });
-  const upload = await request.put(reservation.uploadUrl, {
-    headers: reservation.uploadHeaders,
-    data: Buffer.from(fixture.ciphertext),
-  });
-  expect(upload.status()).toBe(204);
-  const completed = await postJson<{ proofUrl: string }>(
-    request,
-    `/v1/proofs/${reservation.id}/complete`,
-    { completionToken: reservation.completionToken },
-  );
-  return { ...completed, slug: reservation.slug };
-}
-
-type Challenge = { id: string; nonce: string };
-type Installation = { id: string };
-type Reservation = {
-  id: string;
-  slug: string;
-  uploadUrl: string;
-  uploadHeaders: Record<string, string>;
-  completionToken: string;
-};
-
-async function postJson<T>(
-  request: APIRequestContext,
-  path: string,
-  data?: unknown,
-): Promise<T> {
-  const response = await request.post(path, { data });
-  expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()) as T;
-}
-
-async function signMessage(privateKey: CryptoKey, message: string): Promise<string> {
-  return encode(
-    new Uint8Array(
-      await crypto.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        privateKey,
-        new TextEncoder().encode(message),
-      ),
-    ),
-  );
-}
-
-async function digest(bytes: Uint8Array): Promise<string> {
-  return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))));
-}
-
-function encode(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
