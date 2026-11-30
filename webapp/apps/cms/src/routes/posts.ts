@@ -9,12 +9,24 @@ import { bodyLimit } from "hono/body-limit";
 import { listMedia, maxImageBytes, uploadMedia, type Cms } from "../media/service";
 import { postFields, postPatch } from "../posts/fields";
 import {
-  applyProposal, approvePost, createDraft, deletePost, discardProposal, getPost, getProposal, listPosts, listRevisions, previewPost, proposeUpdate, publishPost,
-  restoreRevision, schedulePost, unpublishPost, updatePost,
+  applyProposal, approvePost, clearGoLivePlan, createDraft, deletePost, discardProposal, getPost, getProposal, listPosts, listRevisions, previewPost, proposeUpdate, publishPost,
+  restoreRevision, schedulePost, setGoLivePlan, unpublishPost, updatePost,
   type Post,
 } from "../posts/service";
 
 const statusSchema = z.enum(["draft", "scheduled", "published"]);
+
+const goLivePlanSchema = z.object({
+  publishAt: z.iso.datetime().nullable().describe("When the post goes live; null: as soon as the owner approves it. A time that has passed by then means at once."),
+  setBy: z.string().describe("Who set the plan: token:<name>[ on <device>] for an agent, github:<login> for the owner"),
+  setAt: z.iso.datetime(),
+  refusal: z.object({
+    code: z.string().describe("The CMS's error code, such as contract_failed"),
+    message: z.string(),
+    problems: z.array(z.string()).describe("What the article contract refused, if anything"),
+    at: z.iso.datetime(),
+  }).nullable().describe("Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again."),
+}).openapi("GoLivePlan");
 
 const postSchema = postFields.extend({
   id: z.uuid(),
@@ -30,7 +42,10 @@ const postSchema = postFields.extend({
     renderedAt: z.iso.datetime(),
   }).nullable().describe("What the post renders to; present while it is scheduled or published."),
   lastEditedBy: z.string().nullable().describe("Who saved the post's latest version: token:<name>[ on <device>] for an agent, github:<login> for the owner"),
-  cover: z.string().nullable().describe("The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image from the CMS (/v1/media/{sha256}). Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."),
+  cover: z.string().nullable().describe("The post's thumbnail: once published, its card on the website (800px WebP), as the blog shows it; before that, its title image's thumbnail from the CMS. Null without either, or when the CMS does not know the website's address (CMS_SITE_URL)."),
+  thumbnail: z.string().nullable().describe("The title image as an 800px WebP from the CMS (/v1/media/{sha256}/thumbnail), whatever the post's status: what to show while the website has not built a published post's card yet. Null without a title image."),
+  onSite: z.boolean().nullable().describe("For a published post, whether the website serves it yet, as the scheduler last saw (it is built a few minutes after publishing); null for drafts and scheduled posts, or when the CMS does not know the website's address."),
+  goLivePlan: goLivePlanSchema.nullable().describe("How the draft goes live once the owner approves it, set by its agent or the owner; the approval carries it out. Null without one; a scheduled or published post has none."),
   contentHash: z.string().describe("Names the post's fields and images as they are now; the owner approves a post by it."),
   approval: z.object({
     approvedBy: z.string(),
@@ -55,6 +70,8 @@ const revisionSchema = z.object({
   autosave: z.boolean().describe("Written by the editor's autosave; holds the last state of that run."), createdAt: z.iso.datetime(),
 }).openapi("Revision");
 
+const thumbnailPath = (sha256: string) => `/v1/media/${sha256}/thumbnail`;
+
 const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) => postSchema.parse({
   ...post,
   publishedAt: post.publishedAt?.toISOString() ?? null,
@@ -64,7 +81,13 @@ const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) =
   // The website renders covers for the articles it shows, so a draft or scheduled post has none yet.
   cover: siteUrl && post.status === "published" && post.rendition
     ? new URL(post.rendition.card ?? coverPlan(post.slug, post.lang as BlogLanguage, post.rendition.heading).cardPath, siteUrl).href
-    : titleImageSha256 ? `/v1/media/${titleImageSha256}` : null,
+    : titleImageSha256 ? thumbnailPath(titleImageSha256) : null,
+  thumbnail: titleImageSha256 ? thumbnailPath(titleImageSha256) : null,
+  onSite: siteUrl ? post.onSite : null,
+  goLivePlan: post.goLivePlan && {
+    ...post.goLivePlan, publishAt: post.goLivePlan.publishAt?.toISOString() ?? null, setAt: post.goLivePlan.setAt.toISOString(),
+    refusal: post.goLivePlan.refusal && { ...post.goLivePlan.refusal, at: post.goLivePlan.refusal.at.toISOString() },
+  },
   approval: post.approval && { ...post.approval, approvedAt: post.approval.approvedAt.toISOString() },
   proposal: post.proposal && { ...post.proposal, proposedAt: post.proposal.proposedAt.toISOString() },
 });
@@ -92,6 +115,7 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
   for (const action of ["schedule", "publish", "unpublish"]) app.use(`/v1/posts/:id/${action}`, requireScope(db, "posts:publish"));
   app.use("/v1/posts/:id/preview", requireScope(db, "posts:write"));
   app.use("/v1/posts/:id/approve", requireOwner(db));
+  app.use("/v1/posts/:id/go-live-plan", requireScope(db, "posts:write"));
   app.use("/v1/posts/:id/proposal", async (context, next) => requireScope(db, context.req.method === "GET" ? "posts:read" : "posts:write")(context, next));
   app.use("/v1/posts/:id/proposal/apply", requireOwner(db));
 
@@ -147,15 +171,41 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/approve", operationId: "approvePost", tags: ["Lifecycle"], security,
-    description: "The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. Tokens are refused, also with posts:publish.",
+    description: "The owner, signed in to the admin, approves the post as reviewed, so an agent may schedule or publish it. With goLivePlan, the post's go-live plan as reviewed, the approval also carries it out with the checks of publish and schedule: it publishes now, or schedules at the plan's time (at once when that has passed); a post linking to posts that go live later waits for them, scheduled. If going live is refused, the post is still approved and its plan names the refusal. Tokens are refused, also with posts:publish.",
     request: {
       params: idParam,
-      body: { required: true, content: { "application/json": { schema: z.object({ contentHash: z.string().describe("The post's contentHash as the owner reviewed it") }) } } },
+      body: { required: true, content: { "application/json": { schema: z.object({
+        contentHash: z.string().describe("The post's contentHash as the owner reviewed it"),
+        goLivePlan: z.object({ publishAt: z.iso.datetime().nullable() }).optional()
+          .describe("The post's go-live plan as the owner reviewed it, to carry it out; omitted, the approval only approves"),
+      }) } } },
     },
-    responses: { 200: json(postSchema, "The approved post"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: json(errorSchema, "The post changed after the review") },
-  }), async (context) => context.json(serialize(await approvePost(
-    db, context.req.valid("param").id, context.req.valid("json").contentHash, context.var.actor,
-  )), 200));
+    responses: { 200: json(postSchema, "The approved post: published or scheduled when its plan was carried out"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: json(errorSchema, "The post or its plan changed after the review (changed_since_review, plan_changed)") },
+  }), async (context) => {
+    const { contentHash, goLivePlan } = context.req.valid("json");
+    const plan = goLivePlan && { publishAt: goLivePlan.publishAt ? new Date(goLivePlan.publishAt) : null };
+    return context.json(serialize(await approvePost(cms, context.req.valid("param").id, contentHash, context.var.actor, plan)), 200);
+  });
+
+  app.openapi(createRoute({
+    method: "put", path: "/v1/posts/{id}/go-live-plan", operationId: "setGoLivePlan", tags: ["Lifecycle"], security,
+    description: "Plans how the draft goes live once the owner approves it: at publishAt, or as soon as approved when null. Agents and the owner set it on drafts only (409 not_a_draft); a time must be in the future (422 not_in_future). It replaces any plan and its refusal, and leaves the approval as it is. Nothing goes live without the owner's approval.",
+    request: {
+      params: idParam,
+      body: { required: true, content: { "application/json": { schema: z.object({ publishAt: z.iso.datetime().nullable().describe("When to go live; null: as soon as the owner approves") }) } } },
+    },
+    responses: { 200: json(postSchema, "The draft with its plan"), ...errors },
+  }), async (context) => {
+    const { publishAt } = context.req.valid("json");
+    return context.json(serialize(await setGoLivePlan(db, context.req.valid("param").id, publishAt ? new Date(publishAt) : null, context.var.actor)), 200);
+  });
+
+  app.openapi(createRoute({
+    method: "delete", path: "/v1/posts/{id}/go-live-plan", operationId: "clearGoLivePlan", tags: ["Lifecycle"], security,
+    description: "Removes the draft's go-live plan, so the owner's approval only approves.",
+    request: { params: idParam },
+    responses: { 200: json(postSchema, "The draft without a plan"), 401: errors[401], 403: errors[403], 404: errors[404] },
+  }), async (context) => context.json(serialize(await clearGoLivePlan(db, context.req.valid("param").id, context.var.actor)), 200));
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/publish", operationId: "publishPost", tags: ["Lifecycle"], security,

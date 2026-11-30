@@ -12,12 +12,18 @@
 // by then (publish now: already published; scheduled: published, or scheduled
 // at or before it). The scheduler checks again when the post is due
 // (service.ts publishDuePosts), since a linked post may be taken back meanwhile.
+//
+// The owner's approval carrying out a go-live plan (service.ts approvePost) also
+// counts drafts that have a plan as going live then: a series approved one post
+// at a time goes live together. A post to go live at once then waits for the
+// posts it links to (scheduled, and held by the scheduler until they are live);
+// one with a time never goes live before them.
 import { frontMatterSchema, renderArticle, type BlogPost, type FrontMatter } from "@clemii/article";
 import { authorPath } from "@clemii/article/authors";
 import { blogPath, editorialPolicyPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadMedia, type Cms } from "../media/service";
-import { posts } from "../db/schema";
+import { postGoLivePlans, posts } from "../db/schema";
 import { frontMatterOf, type PostFields } from "./fields";
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -35,6 +41,9 @@ export type PendingLink = {
   /** How the admin and the CLI say it. */
   message: string;
 };
+
+/** A linked post this one waits for: the time it goes live, or null when that is once the owner approves it. */
+export type LinkWait = { slug: string; at: Date | null };
 
 /** The site paths a post of a language may link to: the site's pages, its blog index and policy, and the given posts with their authors. */
 export function sitePaths(lang: BlogLanguage, live: Iterable<{ slug: string; author: string }>) {
@@ -59,7 +68,13 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
    * links are returned as such.
    */
   liveAt?: Date | "now";
-} = {}): Promise<{ post: BlogPost; problems: string[]; pending: PendingLink[] }> {
+  /**
+   * Going live by the owner's approval of a go-live plan: a linked draft with a plan counts as
+   * going live at its plan's time, and going live "now" waits for linked posts instead of
+   * failing (`waits`). Never for the public publish and schedule, which stay strict.
+   */
+  linkedPlans?: boolean;
+} = {}): Promise<{ post: BlogPost; problems: string[]; pending: PendingLink[]; waits: LinkWait[] }> {
   const { markdown, ...metadata } = fields;
   const problems: string[] = [];
   const raw = {
@@ -71,7 +86,10 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
     problems.push(...front.error.issues.map((issue) => `front matter ${issue.path.join(".") || "(root)"}: ${issue.message}`));
   }
   const lang = fields.lang as BlogLanguage;
-  const others = await db.select({ slug: posts.slug, author: posts.author, status: posts.status, publishedAt: posts.publishedAt }).from(posts)
+  const others = await db.select({
+    slug: posts.slug, author: posts.author, status: posts.status, publishedAt: posts.publishedAt,
+    planned: sql<boolean>`${postGoLivePlans.postId} is not null`, plannedAt: postGoLivePlans.publishAt,
+  }).from(posts).leftJoin(postGoLivePlans, eq(postGoLivePlans.postId, posts.id))
     .where(and(eq(posts.lang, lang), ne(posts.id, id)));
 
   const [duplicate] = await db.select({ slug: posts.slug }).from(posts).where(and(
@@ -94,11 +112,17 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
   problems.push(...rendered.problems);
 
   const pending: PendingLink[] = [];
-  const { liveAt } = options;
+  const waits: LinkWait[] = [];
+  const { liveAt, linkedPlans } = options;
   for (const link of rendered.pendingLinks) {
-    const { slug, status, publishedAt: at } = waiting.get(link)!;
+    const { slug, status, publishedAt: at, planned, plannedAt } = waiting.get(link)!;
     const goesLiveAt = status === "scheduled" ? at : null;
-    if (liveAt === undefined) {
+    if (liveAt !== undefined && linkedPlans && (goesLiveAt || (status === "draft" && planned))) {
+      // A planned draft goes live when the owner approves it, at its time if that is later.
+      const linkedAt = goesLiveAt ?? (plannedAt && plannedAt.getTime() > Date.now() ? plannedAt : null);
+      if (liveAt === "now") waits.push({ slug, at: linkedAt });
+      else if (linkedAt && linkedAt > liveAt) problems.push(`internal link ${link} points to ${slug}, which goes live at ${linkedAt.toISOString()}, after this post`);
+    } else if (liveAt === undefined) {
       pending.push({
         link, slug, status: goesLiveAt ? "scheduled" : "draft", publishedAt: goesLiveAt,
         message: `links to ${slug}, which ${goesLiveAt ? `goes live at ${goesLiveAt.toISOString()}` : "is not live yet (a draft)"}`,
@@ -109,5 +133,5 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
       problems.push(`internal link ${link} points to ${slug}, which goes live at ${goesLiveAt.toISOString()}, after this post`);
     }
   }
-  return { post: rendered.post, problems, pending };
+  return { post: rendered.post, problems, pending, waits };
 }
