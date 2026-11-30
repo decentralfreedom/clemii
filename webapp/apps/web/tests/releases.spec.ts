@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { expect, test, type Page } from "@playwright/test";
+import { readAllReleaseNotes } from "@clemii/release-notes/files";
+import { releases } from "../shared/releases";
 
 /** Every picture on the page has loaded at its full 1200x630 and was sized before it did. */
 async function expectPicturesLoaded(page: Page, selector: string) {
@@ -19,10 +21,11 @@ test("RELEASES-001 lists every published release with its picture, newest first"
   // The header carries only the site's own navigation: no link floats beneath it.
   await expect(page.locator(".site-header").getByRole("link", { name: /All releases/ })).toHaveCount(0);
   const articles = page.locator("main article");
-  await expect(articles).toHaveCount(7);
-  await expect(articles.first().getByRole("heading", { level: 2 })).toHaveText("hush is now clemii.");
-  await expect(articles.first()).toContainText("0.1 alpha 10");
-  await expect(articles.first()).toContainText("26 November 2026");
+  const [newest] = releases;
+  await expect(articles).toHaveCount(releases.length);
+  await expect(articles.first().getByRole("heading", { level: 2 })).toHaveText(newest!.title);
+  await expect(articles.first()).toContainText(newest!.displayVersion);
+  await expect(articles.first()).toContainText(newest!.displayDate);
   await expect(articles.last().getByRole("heading", { level: 2 })).toHaveText("Our first notarized alpha.");
   // Only the first picture loads at once; the rest wait until they are near.
   await expect(articles.first().locator("img")).toHaveAttribute("loading", "eager");
@@ -34,8 +37,18 @@ test("RELEASES-001 lists every published release with its picture, newest first"
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath("releases.png"), fullPage: true });
 
-  await articles.first().getByRole("link", { name: "hush is now clemii." }).click();
-  await expect(page).toHaveURL(/\/releases\/0\.1\.0-alpha\.10$/);
+  await articles.first().getByRole("link", { name: newest!.title }).click();
+  await expect(page).toHaveURL(new URL(`/releases/${newest!.slug}`, page.url()).href);
+});
+
+test("RELEASES-004 keeps a release off the website until its download is verified", async ({ request }) => {
+  // published: false in macos/release-notes, until the immutable download is published and verified.
+  const unpublished = readAllReleaseNotes().filter((release) => !release.published);
+  for (const release of unpublished) {
+    expect(releases.map((listed) => listed.slug)).not.toContain(release.slug);
+    const response = await request.get(`/releases/${release.slug}`);
+    expect(response.status()).toBe(404);
+  }
 });
 
 test("RELEASES-002 shows one release with its picture, changes and notes", async ({ page }, testInfo) => {

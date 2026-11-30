@@ -199,8 +199,11 @@ four places:
    file. Packaging needs Bun and `bun install` in `webapp`.
 2. **Website.** Write `published: false` until the immutable download is
    published and verified, then set `published: true`, run
-   `bun run releases:generate` in `webapp/apps/web` and merge. The deploy lists
-   the release at `/releases/<version>`.
+   `bun run releases:generate` in `webapp/apps/web` and merge. The same pull
+   request moves the current-download checks in `webapp/apps/web/tests/landing.spec.ts`
+   (DMG name, `/releases/latest`, build) and the current release in
+   `private-alpha-download.md` to the new release. The deploy lists the release
+   at `/releases/<version>`.
 3. **GitHub** and 4. **Discord**, once the website lists the release:
 
 ```sh

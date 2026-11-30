@@ -137,11 +137,6 @@ async function announceOnDiscord(release: ReleaseNotes, dryRun: boolean) {
     console.info(JSON.stringify(message, null, 2));
     return;
   }
-  // The page and picture the embed links to must be live first.
-  for (const url of [releasePageURL(release), releaseImageURL(release)]) {
-    const response = await fetch(url, { method: "HEAD" });
-    if (!response.ok) throw new AnnounceError(`${url} answered ${response.status}. Publish the release on the website first.`);
-  }
   const { token, guild, channel: configured } = discordSettings();
   const channels = await discord(token, `/guilds/${guild}/channels`) as { id: string; name: string; type: number }[];
   const channel = configured ? channels.find((candidate) => candidate.id === configured) : channels.find((candidate) => candidate.name === "changelog");
@@ -179,6 +174,13 @@ async function main() {
     const reason = `${release.version} is not published yet: set published: true in its release notes once the download is verified, and deploy the website.`;
     if (!dryRun) throw new AnnounceError(reason);
     console.warn(`Note: ${reason}\n`);
+  }
+  if (!dryRun) {
+    // Both announcements link to the release page and show its picture: they must be live first.
+    for (const url of [releasePageURL(release), releaseImageURL(release)]) {
+      const response = await fetch(url, { method: "HEAD" });
+      if (!response.ok) throw new AnnounceError(`${url} answered ${response.status}. Deploy the website with the release published first.`);
+    }
   }
   if (!values["skip-github"]) {
     let revision: string;

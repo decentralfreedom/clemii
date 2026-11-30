@@ -9,7 +9,9 @@
 //
 //   bun scripts/releases/generate-cards.ts [folder of brothers PNGs]
 //
-// Without a folder it photographs the brothers first (scripts/generate-community-art.ts).
+// Without a folder it photographs the brothers first (scripts/generate-community-art.ts),
+// which needs the development server's generated files: run `bun run blog:generate`
+// and `bun run i18n:compile` once in a fresh checkout.
 import { releaseImages } from "@clemii/release-notes";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

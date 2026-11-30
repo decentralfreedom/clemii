@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { releases } from "../shared/releases";
 
 /** The hero's CSS entrance has run to its end. */
 const entranceDone = (page: Page, timeout = 15000) => page.waitForFunction(() =>
@@ -413,8 +414,6 @@ test("keeps unavailable release routes out of search indexing", async ({ request
     ["/releases/0.1.0-alpha.8", 200],
     ["/releases/0.1.0-alpha.7", 200],
     ["/releases/0.1.0-alpha.6", 200],
-    // Listed only once its download is published and verified (published: true).
-    ["/releases/0.1.0-alpha.11", 404],
     ["/releases/0.1.0-alpha.2", 404],
     ["/releases/0.1.0-alpha.1", 404],
     ["/releases/unknown", 404],
@@ -433,7 +432,7 @@ test("lists the corrected installer and retains the first notarized milestone", 
   await expect(page.getByRole("heading", { name: "A clearer first step." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "An honest assistant." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "hush is now clemii." })).toBeVisible();
-  await expect(page.locator("main article")).toHaveCount(7);
+  await expect(page.locator("main article")).toHaveCount(releases.length);
   await expect(page.getByRole("link", { name: "Open permanent page for 0.1 alpha 4" }))
     .toHaveAttribute("href", "/releases/0.1.0-alpha.4");
   await expect(page.getByText(/A smoother way into clemii|Your voice, typed privately/)).toHaveCount(0);

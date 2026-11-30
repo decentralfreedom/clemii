@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { describe, expect, test } from "bun:test";
 import { releaseImages } from "@clemii/release-notes";
+import { readAllReleaseNotes } from "@clemii/release-notes/files";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import sharp from "sharp";
@@ -25,7 +26,9 @@ describe("release catalogue", () => {
   });
 
   test("downloads keep their immutable addresses", () => {
-    expect(latestRelease?.downloadURL).toBe("https://updates.clemii.com/downloads/clemii-0.1.0-alpha.10-build.19.dmg");
+    expect(latestRelease).toBe(releases[0]);
+    expect(releases.find((release) => release.build === 19)?.downloadURL)
+      .toBe("https://updates.clemii.com/downloads/clemii-0.1.0-alpha.10-build.19.dmg");
     expect(releases.find((release) => release.build === 18)?.downloadURL)
       .toBe("https://updates.behu.sh/downloads/hush-0.1.0-alpha.9-build.18.dmg");
     for (const release of releases.filter((candidate) => candidate.build >= 19)) {
@@ -33,7 +36,8 @@ describe("release catalogue", () => {
     }
   });
 
-  test("lists only published releases", () => {
-    expect(releases.map((release) => release.slug)).not.toContain("0.1.0-alpha.11");
+  test("lists exactly the published releases, newest first", () => {
+    const published = readAllReleaseNotes().filter((release) => release.published).map((release) => release.slug);
+    expect(releases.map((release) => release.slug)).toEqual(published);
   });
 });
