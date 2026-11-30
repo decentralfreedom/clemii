@@ -58,15 +58,6 @@ These are existing public-domain artworks and an openly licensed photograph, not
 - Files: `printing-press.webp`, `printing-press-small.webp`; treated `printing-press-print*.webp` and `printing-press-print-echo*.webp`.
 - The website maps the monochrome print to a cyan/ink duotone, masks the edge and displaces decorative strips using CSS. Surrounding words and the connecting thread are original code-native illustrations, not historic quotations or a real proof result.
 
-## Ameca Generation 1
-
-- Photograph by Willy Jackson, 27 October 2021, at Engineered Arts.
-- [Source and rights statement](https://commons.wikimedia.org/wiki/File:Ameca_Generation_1.jpg).
-- Licensed under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).
-- Downloaded the 878 x 973 original on 4 November 2026. Cropped to x=49, y=0, width=780, height=973; WebP quality 82, plus a 480 x 599 version at quality 80.
-- Files: `robot-portrait.webp`, `robot-portrait-small.webp`; recoloured `robot-portrait-teal.webp`, `robot-portrait-teal-small.webp` and `robot-portrait-violet.webp`. All these files and clemii's six-panel photographic adaptation are distributed under CC BY-SA 4.0. The adaptation is implemented in `src/verified/PortraitScene.ts` and the `.vm-portrait-fallback` / `.vm-portrait-fragment` styles in `src/verified/verified-editorial.css`.
-- The robot image is recoloured in cyan and pink and split into displaced panels. It is a dimensional photo collage, not a 3D scan or an AI-generated image. The nearby message is an independent illustrative example, not attributed to the robot, its creator or photographer. No endorsement is implied.
-
 ## Twittering Machine (Die Zwitscher-Maschine)
 
 - Paul Klee, 1922. Collection of the Museum of Modern Art, New York.

@@ -9,6 +9,7 @@
 //   src/media/mascot/clemii-<pose>-soft.webp   peeking and grip, toned down to sit in the marble collage
 //   src/media/mascot/clemii-avatar.webp        his profile picture: head and shoulders on the logo's globe
 //   src/media/mascot/brothers[-small].webp     clemii and his big brother, waving (the about page)
+//   src/media/mascot/brothers-question[-small].webp  the big one examining clemii, who listens (Verified Messages)
 //   src/media/mascot/big-avatar.webp           the big brother's profile picture, on the same globe
 import { chromium, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -56,8 +57,8 @@ try {
     await sharp(picture).webp({ quality: 90, alphaQuality: 100 }).toFile(`${out}/clemii-${name}.webp`);
     if (name === "peeking" || name === "grip") await sharp(picture).modulate({ saturation: 0.7 }).webp({ quality: 90, alphaQuality: 100 }).toFile(`${out}/clemii-${name}-soft.webp`);
   }
+  if (want("brothers") || want("question")) await open(page, `http://localhost:${port}/scripts/mascot/community.html`, "pictures");
   if (want("brothers")) {
-    await open(page, `http://localhost:${port}/scripts/mascot/community.html`, "pictures");
     const duo = png(await page.evaluate(() => window.picture("duo")));
     // 1600 by 1032, trimmed to the brothers themselves.
     const trimmed = await sharp(duo).trim({ threshold: 1 }).png().toBuffer();
@@ -68,6 +69,13 @@ try {
     const big = png(await page.evaluate(() => window.picture("big-hello")));
     const face = await sharp(big).extract({ left: 216, top: 44, width: 590, height: 590 }).resize(256, 256).png().toBuffer();
     await sharp(globe(256)).composite([{ input: face }]).webp({ quality: 88 }).toFile(`${out}/big-avatar.webp`);
+  }
+  if (want("question")) {
+    // The Verified Messages opening: the big one examining clemii, who listens; trimmed to the brothers.
+    const question = await sharp(png(await page.evaluate(() => window.picture("question")))).trim({ threshold: 1 }).png().toBuffer();
+    for (const [suffix, width] of [["", 960], ["-small", 560]] as const) {
+      await sharp(question).resize({ width }).webp({ quality: 86, alphaQuality: 90 }).toFile(`${out}/brothers-question${suffix}.webp`);
+    }
   }
   console.info(`Wrote the mascot's pictures to ${out}`);
 } finally {

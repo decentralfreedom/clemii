@@ -2,7 +2,7 @@
 
 ## Visual direction
 
-Keep the fragmented robot opening and final download. Between them, use a single composition: “Let your words carry their story.” beside Klee's mechanical birds and a foreground window that follows the same message from local recording to a social post to its signed history. Remove repeated chapter introductions, feature descriptions and the separate privacy chapter.
+Open with clemii's brothers asking "a person? an imitation?" and keep the final download. Between them, use a single composition: “Let your words carry their story.” beside Klee's mechanical birds and a foreground window that follows the same message from local recording to a social post to its signed history. Remove repeated chapter introductions, feature descriptions and the separate privacy chapter.
 
 Palette: midnight #111827, cold paper #EDF3F5, silver #D9E6EC, cyan #8CEDE7 and printed pink #F190C9. System sans carries the headline and social post. Georgia gives the spoken words and their proof a personal scale. The public-domain artwork provides the colour and texture; the foreground UI stays restrained and readable.
 
@@ -23,7 +23,7 @@ The social post uses a compact author row with clemii's shared profile picture a
 
 ## Artwork
 
-The openly licensed Ameca photograph by Willy Jackson remains in six displaced Three.js panels. Preserve source, alteration and CC BY-SA 4.0 credits. Its rendering is on demand with a static fallback. It is not a face scan or authenticity detector.
+The opening asks whether a voice is a real person's. clemii's two superhero brothers, baked to WebP from the hero's own figures (`scripts/generate-mascot.ts question`, poses in `scripts/mascot/community.ts`), stand before the logo's violet-to-blue globe: the big one turns and points at clemii, examining him ("is this one real?"), while clemii listens at his headset. A hand at the chin was tried and cannot read with these figures: their big heads hide any fist at chin height. The globe is cut into six bands, each nudged sideways and one printed pink, keeping the fragmented-feed editorial feel of the earlier robot photo collage in clemii's own colours. The handwritten "a person?" and "an imitation?" stay. On wide screens the tilted orbit stays and two faint binary columns keep to the clear corner above clemii, right of the globe; they never cross the figures or the globe. From 1050px down the art box takes the picture's own proportions, the orbit becomes a plain ring centred on the globe, and the columns are hidden, so nothing cuts through the brothers and no empty band opens under the questions. The art is clemii's own, so it needs no credit line; the Ameca photograph, its WebGL panels and its CC BY-SA attribution are gone. No WebGL, no motion and no CSS filters: clip-path and translate only.
 
 Paul Klee's public-domain Twittering Machine is locally hosted, recoloured and layered behind the story window. Its source credit stays alongside it. No imagery from the home page is reused.
 

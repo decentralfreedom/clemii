@@ -16,8 +16,6 @@ import printingPressEcho from "./art/printing-press-print-echo.webp?url";
 import printingPressEchoSmall from "./art/printing-press-print-echo-small.webp?url";
 import twitteringMachine from "./art/twittering-machine-muted.webp?url";
 import twitteringMachineSmall from "./art/twittering-machine-muted-small.webp?url";
-import robotPortrait from "./art/robot-portrait-teal.webp?url";
-import robotPortraitSmall from "./art/robot-portrait-teal-small.webp?url";
 
 // Explicit imports let Vite version images in both client and prerendered HTML.
 // Attribution remains public at /art/CREDITS.md.
@@ -29,5 +27,4 @@ export const artwork = {
   printingPress: { src: printingPress, srcSet: `${printingPressSmall} 450w, ${printingPress} 751w` },
   printingPressEcho: { src: printingPressEcho, srcSet: `${printingPressEchoSmall} 450w, ${printingPressEcho} 751w` },
   twitteringMachine: { src: twitteringMachine, srcSet: `${twitteringMachineSmall} 480w, ${twitteringMachine} 994w` },
-  robotPortrait: { src: robotPortrait, srcSet: `${robotPortraitSmall} 480w, ${robotPortrait} 780w` },
 };
