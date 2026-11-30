@@ -11,7 +11,7 @@ export const legalConfig = {
       en: "Germany",
       de: "Deutschland",
     },
-    email: "hello@behu.sh",
+    email: "hello@clemii.com",
     vatId: {
       en: "DE455349278",
       de: "DE455349278",

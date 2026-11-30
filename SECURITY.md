@@ -3,7 +3,7 @@
 Please report vulnerabilities through
 [GitHub private reporting](https://github.com/decentralfreedom/clemii/security/advisories/new),
 which is enabled for this public repository. Reports are shared privately with
-the maintainers. You can also email [hello@behu.sh](mailto:hello@behu.sh).
+the maintainers. You can also email [hello@clemii.com](mailto:hello@clemii.com).
 Do not disclose a vulnerability in a public issue.
 
 Include the affected version or commit, impact, a minimal reproduction using

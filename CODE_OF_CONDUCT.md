@@ -13,7 +13,7 @@ spaces managed by hush. Maintainers may edit or remove harmful content, close
 disruptive threads, or restrict participation according to the severity and
 pattern of behaviour.
 
-Report concerns privately to [hello@behu.sh](mailto:hello@behu.sh). Include links
+Report concerns privately to [hello@clemii.com](mailto:hello@clemii.com). Include links
 and enough context to investigate; avoid sharing unrelated personal information.
 Reports are handled with discretion and shared only as needed to respond. There
 is no guaranteed response time. A report involving a maintainer should identify
