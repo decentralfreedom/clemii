@@ -193,7 +193,7 @@ actor ChatGPTConnection {
 nonisolated final class ChatGPTLoopbackServer: @unchecked Sendable {
     private(set) var port: UInt16 = 0
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "com.decentralfreedom.hush.chatgpt.callback")
+    private let queue = DispatchQueue(label: "com.decentralfreedom.clemii.chatgpt.callback")
     private var continuation: CheckedContinuation<URL, Error>?
     private var pending: Result<URL, Error>?
 

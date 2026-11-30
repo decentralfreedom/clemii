@@ -37,7 +37,7 @@ struct VocabularyBoostIntegrationTests {
 
     @Test("The boost writes words Parakeet misses, quickly")
     func boostWritesTheWords() async throws {
-        let parent = FileManager.default.temporaryDirectory.appendingPathComponent("hush-ctc-\(UUID().uuidString)")
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent("clemii-ctc-\(UUID().uuidString)")
         let directory = parent.appendingPathComponent(ParakeetVocabularyBoost.variant.repo.folderName)
         defer { try? FileManager.default.removeItem(at: parent) }
         let downloadStart = CFAbsoluteTimeGetCurrent()
@@ -127,7 +127,7 @@ struct VocabularyBoostIntegrationTests {
 
     /// A sentence spoken by macOS' default voice, as 16 kHz mono samples.
     static func speak(_ text: String) throws -> [Float] {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hush-say-\(UUID().uuidString).aiff")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clemii-say-\(UUID().uuidString).aiff")
         defer { try? FileManager.default.removeItem(at: url) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/say")

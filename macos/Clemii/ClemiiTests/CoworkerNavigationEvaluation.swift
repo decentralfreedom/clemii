@@ -51,7 +51,7 @@ struct CoworkerNavigationEvaluation {
                 rows.append(["id": test.id, "passed": false, "error": error.localizedDescription])
             }
             try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])
-                .write(to: URL(fileURLWithPath: "/private/tmp/hush-navigation-evaluation.json"), options: .atomic)
+                .write(to: URL(fileURLWithPath: "/private/tmp/clemii-navigation-evaluation.json"), options: .atomic)
         }
         #expect(rows.count == cases.count)
         // Record honest model results, including failures; do not rewrite expectations.

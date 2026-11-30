@@ -10,7 +10,7 @@ struct InstallationSigningIdentity: Sendable {
 }
 
 final class InstallationKeyStore: Sendable {
-    private let service = "com.decentralfreedom.hush.provenance"
+    private let service = "com.decentralfreedom.clemii.provenance"
     private let account = "installation-signing-key-v1"
 
     func loadOrCreate() throws -> InstallationSigningIdentity {

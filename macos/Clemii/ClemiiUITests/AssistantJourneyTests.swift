@@ -37,7 +37,7 @@ final class AssistantJourneyTests: XCTestCase {
     }
 
     func testDevelopmentTraceExplainsFailedInsertion() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hush-diagnostic-journey-\(UUID())")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("clemii-diagnostic-journey-\(UUID())")
         let app = XCUIApplication()
         defer { app.terminate(); try? FileManager.default.removeItem(at: root) }
         app.launchEnvironment["CLEMII_ASSISTANT_TRACE_ROOT"] = root.path
@@ -206,7 +206,7 @@ final class AssistantJourneyTests: XCTestCase {
 
     private func verifySpokenFollowUp(misclassifiedAsWrite: Bool) throws {
         let app = XCUIApplication()
-        let traceRoot = FileManager.default.temporaryDirectory.appendingPathComponent("hush-followup-test-\(UUID())")
+        let traceRoot = FileManager.default.temporaryDirectory.appendingPathComponent("clemii-followup-test-\(UUID())")
         app.launchEnvironment["CLEMII_ASSISTANT_TRACE_ROOT"] = traceRoot.path
         defer {
             if let files = try? FileManager.default.contentsOfDirectory(at: traceRoot, includingPropertiesForKeys: nil) {

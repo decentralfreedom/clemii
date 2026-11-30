@@ -3,7 +3,7 @@ import XCTest
 final class VerifiedMessageDestinationJourneyTests: XCTestCase {
     func testSmartDestinationExceptionsStayCompactAndManageWebsites() throws {
         let usesLiveWebsiteIcon = ProcessInfo.processInfo.environment["CLEMII_LIVE_FAVICON_E2E"] == "1"
-        let websiteHost = usesLiveWebsiteIcon ? "apple.com" : "hush-destination-test.example"
+        let websiteHost = usesLiveWebsiteIcon ? "apple.com" : "clemii-destination-test.example"
         let app = XCUIApplication()
         app.launchArguments = [
             "--preview-verified-messages",

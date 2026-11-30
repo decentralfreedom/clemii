@@ -11,7 +11,7 @@ struct AssistantChatGPTTests {
         let suite = "clemii.tests.assistant.chatgpt.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let account = ChatGPTAccount(
-            connection: ChatGPTConnection(store: ChatGPTCredentialStore(service: "com.decentralfreedom.hush.tests.\(UUID().uuidString)")),
+            connection: ChatGPTConnection(store: ChatGPTCredentialStore(service: "com.decentralfreedom.clemii.tests.\(UUID().uuidString)")),
             defaults: defaults, loads: false)
         let (previousDefaults, previousAccount) = (CoworkerModelSettings.defaults, CoworkerModelSettings.account)
         CoworkerModelSettings.defaults = defaults
@@ -106,7 +106,7 @@ struct AssistantChatGPTTests {
 
     @Test("A model that rejects images is remembered, so the next turn sends text only")
     func imageRejection() {
-        let account = ChatGPTAccount(connection: ChatGPTConnection(store: ChatGPTCredentialStore(service: "com.decentralfreedom.hush.tests.\(UUID().uuidString)")),
+        let account = ChatGPTAccount(connection: ChatGPTConnection(store: ChatGPTCredentialStore(service: "com.decentralfreedom.clemii.tests.\(UUID().uuidString)")),
                                      defaults: UserDefaults(suiteName: "clemii.tests.\(UUID().uuidString)")!, loads: false)
         #expect(account.acceptsImages("m"))
         account.rejectImages("m")
