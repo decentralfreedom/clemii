@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 Clemens Kressmann
-import type { BlogPosting, BreadcrumbList, Person, ProfilePage } from "schema-dts";
+import type { AboutPage, BlogPosting, BreadcrumbList, Person, ProfilePage } from "schema-dts";
 import { blogCopy } from "./blog.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
-import { landingPaths, organizationData, siteOrigin, softwareDescription, websiteData, type PageMetadata } from "./site.ts";
+import { communityLinks, landingPaths, organizationData, siteOrigin, sitePages, softwareDescription, websiteData, type PageMetadata } from "./site.ts";
 
 const escapeHTML = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -16,6 +16,21 @@ function personData(id: BlogAuthorId, language: "en" | "de") {
     description: author.bio[language], jobTitle: author.role[language],
     ...("image" in author ? { image: `${siteOrigin}${author.image}` } : {}),
     sameAs: author.sameAs.map((profile) => profile.url),
+  } satisfies Person;
+}
+
+/**
+ * The author for a page outside the blog: identified by their profile page in the page's language,
+ * or in English, whichever exists (profile pages exist only where the blog has articles).
+ */
+function founderData(id: BlogAuthorId, language: "en" | "de") {
+  const profile = ([language, "en"] as const).find((candidate) => sitePages[authorPath(candidate, id)]);
+  if (profile) return { ...personData(id, profile), description: blogAuthors[id].bio[language], jobTitle: blogAuthors[id].role[language] };
+  const author = blogAuthors[id];
+  return {
+    "@type": "Person", name: author.name, description: author.bio[language], jobTitle: author.role[language],
+    ...("image" in author ? { image: `${siteOrigin}${author.image}` } : {}),
+    sameAs: author.sameAs.map((link) => link.url),
   } satisfies Person;
 }
 
@@ -69,6 +84,21 @@ export function renderPageHead(page: PageMetadata): string {
     dateModified: page.modified && isoDate(page.modified),
     mainEntity: personData(page.profile.author, page.language),
   } satisfies ProfilePage & { "@context": string };
+  // The about page describes the publisher, who made it and where else it lives.
+  const aboutData = page.about && {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    url: `${siteOrigin}${page.canonicalPath}`,
+    name: page.title,
+    description: page.description,
+    inLanguage: page.language,
+    isPartOf: { "@id": websiteData["@id"] },
+    mainEntity: {
+      ...organizationData,
+      founder: founderData(page.about.founder, page.language),
+      sameAs: [...organizationData.sameAs, communityLinks.discord],
+    },
+  } satisfies AboutPage & { "@context": string };
   // The home page names the site and its publisher for search engines.
   const homeData = page.canonicalPath === "/" && page.indexable
     ? [websiteData, { "@context": "https://schema.org", ...organizationData }]
@@ -105,6 +135,6 @@ export function renderPageHead(page: PageMetadata): string {
     ...(landingPaths.includes(page.canonicalPath) && page.indexable ? [`<script type="application/ld+json">${JSON.stringify(softwareDescription(page)).replaceAll("<", "\\u003c")}</script>`] : []),
     // Language choice (public/language.js): async, so it never blocks the first paint.
     ...(page.alternatePaths ? ['<script src="/language.js" async></script>'] : []),
-    ...[...homeData, articleData, profileData, breadcrumbData].filter(Boolean).map((data) => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`),
+    ...[...homeData, articleData, profileData, breadcrumbData, aboutData].filter(Boolean).map((data) => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`),
   ].join("\n");
 }

@@ -88,8 +88,7 @@
 .thought-companion { z-index: 6; }
 .thought-companion-grip { z-index: 8; }
 .thought-companion img, .thought-companion-grip img { display: block; width: 100%; height: 100%; }
-.window-companion { width: 25px; height: 25px; margin-left: 7px; border-radius: 50%; overflow: hidden; background: #d9ddef; }
-.window-companion img { width: 100%; height: 100%; }
+.window-companion { width: 25px; height: 25px; margin-left: 7px; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .thought-art:hover .portrait-slice-one { transform: translateX(36px) skewX(-7deg); }
   .thought-art:hover .portrait-slice-two { transform: translateX(-30px) skewX(5deg); }

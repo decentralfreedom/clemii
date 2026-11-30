@@ -23,6 +23,7 @@ references, not a list of marketing claims.
 | --- | --- |
 | Explore hush, navigate on mobile and reach a Mac download | [Visual landing](../../webapp/apps/web/docs/user-journeys/visual-landing.md) |
 | Download the correct signed build | [Alpha download](../../webapp/apps/web/docs/user-journeys/private-alpha-download.md) |
+| Learn what clemii stands for, who builds it and how to join in | [About page](../../webapp/apps/web/docs/user-journeys/about.md) |
 | Understand the signed-message story | [Verified Messages landing](../../webapp/apps/web/docs/user-journeys/verified-messages-landing.md) |
 | Open, decrypt and verify a private proof | [Proof recipient](../../webapp/apps/web/docs/user-journeys/proof-recipient.md) |
 | Read legal and privacy information | [Legal information](../../webapp/apps/web/docs/user-journeys/legal-information.md) |

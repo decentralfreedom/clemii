@@ -1,6 +1,6 @@
 import { artwork } from "../media/artwork";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ClemiiMascotArtwork } from "../landing/ClemiiMascot";
+import { ClemiiAvatar } from "../landing/ClemiiMascot";
 import "./message-story.css";
 import { latestEntry } from "../components/latest-entry";
 
@@ -121,7 +121,7 @@ export function MessageStory() {
             </div>}
 
             {phase === 1 && <div className="message-social" aria-label="Illustrative shared message">
-              <div className="message-social-author"><span className="message-avatar" role="img" aria-label="clemii, the mascot"><ClemiiMascotArtwork state="listening" portrait /></span><div><strong>clemii</strong><span>@heyhush</span></div><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></svg></div>
+              <div className="message-social-author"><ClemiiAvatar className="message-avatar" label="clemii, the mascot" /><div><strong>clemii</strong><span>@heyclemii</span></div><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></svg></div>
               <p className="message-post-content">{MESSAGE}{" "}<a className="message-signature" href="#message-example-proof" onClick={event => { event.preventDefault(); focusProof.current = true; selectStage(2); }}>
                 - verified by clemii
                 {running && <svg className="message-click-cursor" viewBox="0 0 30 36" aria-hidden="true"><path d="M4 3v26l7-7 6 11 5-3-6-10h10Z" fill="#1c3741" stroke="white" strokeWidth="2" /></svg>}

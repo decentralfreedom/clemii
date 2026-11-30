@@ -33,7 +33,20 @@ export type PageMetadata = {
   profile?: { author: BlogAuthorId };
   /** The page's own 1200x630 JPEG link preview, instead of the site's. */
   socialImage?: { path: string; alt: string };
+  /** Present for the about page: drives AboutPage data, with the maker as the publisher's founder. */
+  about?: { founder: BlogAuthorId };
 };
+
+/** Where people meet clemii outside this site. */
+export const communityLinks = {
+  github: "https://github.com/decentralfreedom/clemii",
+  issues: "https://github.com/decentralfreedom/clemii/issues",
+  /** The Discord server, through its permanent invite. */
+  discord: "https://discord.gg/8hbTnHF8yd",
+} as const;
+
+/** The about page in each language; the German address is German, as the blog's are. */
+export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const satisfies Record<SiteLanguage, string>;
 
 export const sitePages: Record<string, PageMetadata> = {
   "/": {
@@ -52,6 +65,18 @@ export const sitePages: Record<string, PageMetadata> = {
     title: "Verified Messages - Signed message history with clemii",
     description: "Record in clemii. Keep the recorded time and edits. Share a private encrypted link so readers can verify the signed message history in their browser.",
     canonicalPath: "/verified-messages", indexable: true, language: "en",
+  },
+  [aboutPaths.en]: {
+    title: "About clemii - Free, open-source voice app for Mac",
+    description: "clemii is a free, open-source voice app for Mac: dictation, Live Write and an assistant, local by default. Meet the brothers, the maker and the community.",
+    canonicalPath: aboutPaths.en, indexable: true, language: "en",
+    alternatePaths: aboutPaths, about: { founder: "clemens-kressmann" },
+  },
+  [aboutPaths.de]: {
+    title: "Über clemii - Kostenlose Open-Source-Sprach-App für den Mac",
+    description: "Kostenlose Open-Source-App für den Mac: Diktat, Live Write und ein Assistent, standardmäßig lokal. Lerne die Brüder, den Entwickler und die Community kennen.",
+    canonicalPath: aboutPaths.de, indexable: true, language: "de",
+    alternatePaths: aboutPaths, about: { founder: "clemens-kressmann" },
   },
   "/releases": {
     title: "clemii release notes",

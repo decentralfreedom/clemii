@@ -3,7 +3,8 @@ import { communityURL } from "./Header";
 import { blogPosts } from "../../shared/blog-posts.generated";
 import { editorialPolicyPath } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
-import type { SiteLanguage } from "../../shared/site";
+import { aboutPaths, type SiteLanguage } from "../../shared/site";
+import { legalConfig } from "../../shared/legal";
 import { LanguageSwitcher } from "../i18n/LanguageControls";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
@@ -25,13 +26,13 @@ export function Footer() {
           <nav aria-label={m.footer_product()} className="text-sm">
             <p className="font-semibold text-ink">{m.footer_product()}</p>
             <div className="mt-4 flex flex-col items-start gap-3 text-muted">
-              <a className="transition hover:text-ink" href={`${prefix}/#top`}>{m.footer_about()}</a>
+              <a className="transition hover:text-ink" href={aboutPaths[language]}>{m.footer_about()}</a>
               <a className="transition hover:text-ink" href="/verified-messages">Verified Messages</a>
               <a className="transition hover:text-ink" href="/releases">{m.footer_releases()}</a>
               <a className="transition hover:text-ink" href={communityURL} target="_blank" rel="noopener noreferrer">{m.nav_community()}</a>
               {hasBlog && <a className="transition hover:text-ink" href={blogCopy[language].indexPath}>{m.footer_blog()}</a>}
               {hasBlog && <a className="transition hover:text-ink" href={editorialPolicyPath(language)}>{m.footer_editorial()}</a>}
-              <a className="transition hover:text-ink" href="mailto:hello@behu.sh">{m.footer_contact()}</a>
+              <a className="transition hover:text-ink" href={`mailto:${legalConfig.operator.email}`}>{m.footer_contact()}</a>
             </div>
           </nav>
           <nav aria-label={m.footer_legal()} className="text-sm">

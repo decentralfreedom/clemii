@@ -55,20 +55,22 @@ const facing = new THREE.Quaternion(), tilt = new THREE.Quaternion();
 /** A pose: each arm as [how far it swings out from pointing up, how far it comes forward, how far the forearm bends], and the head's tilt. */
 type Pose = { arms: [number, number, number][]; nod: [number, number, number]; mood: { open: number; cross: number; fond: number; sad?: number } };
 const relaxed: [number, number, number] = [2.62, 0.15, 0.3];
-const poses: Record<string, Pose & { frame: "figure" | "head" | "face"; only?: "fists" | "upper" }> = {
+const poses: Record<string, Pose & { frame: "figure" | "head" | "avatar"; only?: "fists" | "upper" }> = {
   // One hand at his headset, to hear better.
   listening: { frame: "figure", arms: [relaxed, [1.8, 0.35, 1.7]], nod: [0, 0, -0.1], mood: { open: 1, cross: 0, fond: 0 } },
   sad: { frame: "figure", arms: [[2.86, 0.1, 0.12], [2.86, 0.1, 0.12]], nod: [0.2, 0, 0.1], mood: { open: 0.9, cross: 0, fond: 0, sad: 1 } },
   // He looks over a ledge, a hand on it to each side; the second picture is his hands alone, to lay over the ledge.
   peeking: { frame: "head", only: "upper", arms: [[1.78, 0.45, 0], [1.78, 0.45, 0]], nod: [0, 0, -0.06], mood: { open: 1, cross: 0, fond: 0 } },
   grip: { frame: "head", only: "fists", arms: [[1.78, 0.45, 0], [1.78, 0.45, 0]], nod: [0, 0, -0.06], mood: { open: 1, cross: 0, fond: 0 } },
-  portrait: { frame: "face", arms: [relaxed, relaxed], nod: [0, 0, 0], mood: { open: 1, cross: 0, fond: 0 } },
+  // A profile picture: head and shoulders, centred in a square, his big eyes open.
+  avatar: { frame: "avatar", arms: [[2.95, 0.12, 0.05], [2.95, 0.12, 0.05]], nod: [0, 0, 0], mood: { open: 1, cross: 0, fond: 0 } },
 };
 // The frames, as the pictures' own boxes: the whole figure and the head share a box of 200 by 190
-// with the head at the same size; the face is the box's middle, 122 by 112.
+// with the head at the same size. The avatar is a square that pages cut to a circle: his head fills
+// it, the headset's cups at its rim, his shoulders running out at its foot.
 const box = 1.62;
 const frames = { figure: { wide: box, tall: (box * 190) / 200, y: -0.15, pixels: [800, 760] }, head: { wide: box, tall: (box * 190) / 200, y: headHeight - 0.02, pixels: [800, 760] },
-  face: { wide: (box * 122) / 200, tall: (box * 112) / 200, y: headHeight + 0.02, pixels: [488, 448] } };
+  avatar: { wide: 0.98, tall: 0.98, y: 0.08, pixels: [512, 512] } };
 
 declare global { interface Window { portrait: (name: string) => string; portraits: string[] } }
 window.portraits = Object.keys(poses);

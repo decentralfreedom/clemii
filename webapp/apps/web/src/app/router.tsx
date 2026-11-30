@@ -33,6 +33,16 @@ const verifiedMessagesRoute = createRoute({
   path: "/verified-messages",
   component: lazyRouteComponent(() => import("../verified/VerifiedMessagesPage"), "VerifiedMessagesPage"),
 });
+const aboutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/about",
+  component: lazyRouteComponent(() => import("../about/AboutPage"), "AboutPage"),
+});
+const germanAboutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/de/ueber-clemii",
+  component: lazyRouteComponent(() => import("../about/AboutPage"), "GermanAboutPage"),
+});
 const releasesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/releases",
@@ -72,6 +82,8 @@ const routeTree = rootRoute.addChildren([
     landingRoute,
     germanLandingRoute,
     verifiedMessagesRoute,
+    aboutRoute,
+    germanAboutRoute,
     proofRoute,
     releasesRoute,
     latestReleaseRoute,

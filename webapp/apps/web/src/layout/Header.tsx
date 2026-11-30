@@ -6,10 +6,11 @@ import { PageProgress } from "./PageProgress";
 import { LanguageHint } from "../i18n/LanguageControls";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
+import { communityLinks } from "../../shared/site";
 import "./header.css";
 
 /** clemii's Discord server, through its permanent invite. */
-export const communityURL = "https://discord.gg/8hbTnHF8yd";
+export const communityURL = communityLinks.discord;
 
 export function Header({
   theme = "light",
