@@ -61,8 +61,8 @@ Tracked links (campaign tags for the links you share)
                                      Each link with its page views and downloads
   links create --to <post|path> --on <place> --campaign <name> [--who <name>] [--content <name>] [--name <text>] [--short <code>]
                                      Prints the link to share. <place>: reddit, linkedin, x,
-                                     hackernews, bluesky, youtube, newsletter, email, creator,
-                                     partner, ad; creator, partner and ad need --who. Names are
+                                     hackernews, producthunt, bluesky, youtube, newsletter, email,
+                                     creator, partner, ad; creator, partner and ad need --who. Names are
                                      lowercase words joined by hyphens, e.g. launch-2026-12
   links shorten <id> [--short <code>]
                                      Gives a link made before short links its short link, once
