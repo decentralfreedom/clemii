@@ -3,7 +3,7 @@ import ClemiiProvenance
 import UniformTypeIdentifiers
 
 @MainActor
-final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewController {
+final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewController, NSTextFieldDelegate {
     private weak var coordinator: DictationCoordinator?
     private let enabledSwitch = NSSwitch()
     private let authorNameField = NSTextField()
@@ -88,6 +88,7 @@ final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewCon
 
         authorNameField.placeholderString = "Anonymous"
         authorNameField.controlSize = .small
+        authorNameField.setAccessibilityIdentifier("clemii.verified.authorName")
         authorNameField.widthAnchor.constraint(equalToConstant: 190).isActive = true
         rows.addArrangedSubview(ControlCenterKeyValueRow(
             title: "Display name",
@@ -96,6 +97,7 @@ final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewCon
         ))
 
         linkPresentationPopUp.controlSize = .small
+        linkPresentationPopUp.setAccessibilityIdentifier("clemii.verified.linkPresentation")
         linkPresentationPopUp.widthAnchor.constraint(equalToConstant: 150).isActive = true
         linkPresentationPopUp.addItems(
             withTitles: Settings.VerifiedMessagesLinkPresentation.allCases.map(\.displayName)
@@ -184,8 +186,7 @@ final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewCon
     private func configureControls() {
         enabledSwitch.target = self
         enabledSwitch.action = #selector(enabledChanged(_:))
-        authorNameField.target = self
-        authorNameField.action = #selector(authorNameChanged(_:))
+        authorNameField.delegate = self
         linkPresentationPopUp.target = self
         linkPresentationPopUp.action = #selector(linkPresentationChanged(_:))
         destinationModePopUp.target = self
@@ -269,8 +270,15 @@ final class VerifiedMessagesSettingsPageViewController: ControlCenterPageViewCon
         }
     }
 
-    @objc private func authorNameChanged(_ sender: NSTextField) {
-        Settings.shared.verifiedMessagesAuthorName = sender.stringValue
+    // The name saves as it is typed, so another control's refresh never puts back an older one.
+    func controlTextDidChange(_ notification: Notification) {
+        guard notification.object as? NSTextField === authorNameField else { return }
+        Settings.shared.verifiedMessagesAuthorName = authorNameField.stringValue
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard notification.object as? NSTextField === authorNameField else { return }
+        Settings.shared.verifiedMessagesAuthorName = authorNameField.stringValue
         refresh()
     }
 

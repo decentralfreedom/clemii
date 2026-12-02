@@ -93,4 +93,39 @@ final class VerifiedMessageDestinationJourneyTests: XCTestCase {
         remove.click()
         XCTAssertFalse(app.staticTexts[websiteHost].exists)
     }
+
+    func testDisplayNameIsKeptWithoutPressingReturn() throws {
+        let app = launchVerifiedMessages()
+        let name = app.textFields["clemii.verified.authorName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.click()
+        name.typeKey("a", modifierFlags: .command)
+        name.typeKey(.delete, modifierFlags: [])
+        name.typeText("Ada Tester")
+
+        // Changing another setting refreshes the page; the typed name stays.
+        let appearance = app.popUpButtons["clemii.verified.linkPresentation"]
+        XCTAssertTrue(appearance.exists)
+        appearance.click()
+        app.menuItems.element(boundBy: 1).click()
+        XCTAssertEqual(name.value as? String, "Ada Tester")
+
+        app.terminate()
+        let relaunched = launchVerifiedMessages()
+        let kept = relaunched.textFields["clemii.verified.authorName"]
+        XCTAssertTrue(kept.waitForExistence(timeout: 5))
+        XCTAssertEqual(kept.value as? String, "Ada Tester", "The name is saved without pressing Return")
+
+        kept.click()
+        kept.typeKey("a", modifierFlags: .command)
+        kept.typeKey(.delete, modifierFlags: [])
+        relaunched.terminate()
+    }
+
+    private func launchVerifiedMessages() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--preview-verified-messages", "-verifiedMessages.enabled.v1", "YES"]
+        app.launch()
+        return app
+    }
 }

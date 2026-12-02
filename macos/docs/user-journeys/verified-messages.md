@@ -50,6 +50,8 @@ If publication fails, clemii inserts the message without a proof link and shows 
 
 Given Verified Messages is off, when the user enables it and confirms the disclosure, then clemii creates or loads the local signing identity, enrolls the Mac, and turns the setting on only after successful registration. A cached registration belongs to exactly one proof-service origin. Switching between local development and production enrolls independently. If the configured service no longer recognizes a cached installation, clemii re-enrolls once with the existing local signing identity and retries publication without repeating onboarding.
 
+The optional display name saves as it is typed, without Return, and survives other setting changes and relaunch. An empty name stays anonymous; a name is always labeled self-declared.
+
 ### VM-002 - Dictate and append a proof link
 
 Given Verified Messages is on, when a dictation finishes in an allowed destination, then clemii checks the destination policy before publication, signs the original recording and transcription chronology, completes proof publication, and inserts the signed text. The HUD shows `Securing proof` only when publication takes longer than 350 milliseconds, avoiding a flash during the normal fast path while still explaining genuine waits. Its lock, signature, and seal progress rail uses the same shell, badge, typography, and motion language as the listening and processing states. The signing badge remains graphite with a white lock and restrained blue-lilac accents. Green is reserved for completed insertion.
@@ -119,7 +121,7 @@ Everywhere mode bypasses terminal, personal app, and website rules. Secure text 
 
 | Journey | Automated evidence |
 | --- | --- |
-| VM-001 | `ProvenanceAPITests.enrollsAndPublishesWithHonoService` covers real Swift-to-Hono enrollment. `missingPublicationInstallation` covers the fail-closed stale-registration signal used for one-time automatic re-enrollment. Settings interaction is verified manually. |
+| VM-001 | `ProvenanceAPITests.enrollsAndPublishesWithHonoService` covers real Swift-to-Hono enrollment. `missingPublicationInstallation` covers the fail-closed stale-registration signal used for one-time automatic re-enrollment. `VerifiedMessageDestinationJourneyTests.testDisplayNameIsKeptWithoutPressingReturn` covers saving the display name without Return, across a settings refresh and relaunch. The enable switch is verified manually. |
 | VM-002 | `ProvenanceAPITests.enrollsAndPublishesWithHonoService`, `appendsSignatureLink`, `createsRichSignatureLink`, `avoidsRichLinksInUnverifiedDestinations`, `rejectsInvalidProofAliasLength`, and `signsOpenAPIExpiryAtRoundingBoundary` cover publication, plain and rich formatting, sanitized-link fallback, the exact alias contract, and exact signed wire timestamps. The sibling web app tests the real 6-character short-link redirect. The Release app build covers pasteboard integration. |
 | VM-003 | Swift unit coverage verifies unavailable registration. The visible warning is verified manually. |
 | VM-004 | Owned by the sibling web app Playwright proof journey and backend tests. |
