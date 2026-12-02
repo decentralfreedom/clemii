@@ -29,18 +29,6 @@ struct ClemiiSelectionEditorStateTests {
         ) == .checkingResult)
     }
 
-    @Test("Completed thinking summaries are contextual without private reasoning")
-    func contextualThinkingSummary() {
-        #expect(ClemiiThinkingPresentation.completedSummary(
-            instruction: "Make it shorter",
-            createdArtifact: true
-        ) == "Reviewed “Make it shorter” against the current text, applied the requested change, and checked the new version for completeness.")
-        #expect(ClemiiThinkingPresentation.completedSummary(
-            instruction: "What would you improve?",
-            createdArtifact: false
-        ) == "Considered “What would you improve?” in the context of the current text and conversation before answering.")
-    }
-
     @Test("AI revisions are versioned and only the chosen version is current")
     func versionsRemainSelectable() {
         let state = ClemiiSelectionEditorState(originalText: "Original")
@@ -122,5 +110,127 @@ struct ClemiiSelectionEditorStateTests {
         #expect(state.conversationTurns.count == 1)
         #expect(state.conversationTurns[0].revisionID == nil)
         #expect(!state.usedLocalAI)
+    }
+
+    @Test("Undo steps back through AI versions and stops claiming AI at the start")
+    func undoIsTruthful() {
+        let state = ClemiiSelectionEditorState(originalText: "Original")
+        let first = state.appendRevision(
+            text: "First",
+            instruction: "Make it clear",
+            inputText: "Original",
+            persona: nil,
+            providerName: "Local model"
+        )
+        _ = state.appendRevision(
+            text: "Second",
+            instruction: "Make it shorter",
+            inputText: "First",
+            persona: nil,
+            providerName: "Local model"
+        )
+
+        state.revertActiveRevision()
+        #expect(state.currentText == "First")
+        #expect(state.activeRevisionID == first.id)
+        #expect(state.usedLocalAI)
+
+        state.revertActiveRevision()
+        #expect(state.currentText == "Original")
+        #expect(state.activeRevision == nil)
+        #expect(!state.usedLocalAI)
+        #expect(state.revisions.count == 2, "Undone versions stay in the history")
+    }
+
+    @Test("Undo after a manual edit returns to the text the AI started from")
+    func undoAfterManualEdit() {
+        let state = ClemiiSelectionEditorState(originalText: "Original")
+        state.setManualText("Typed by me")
+        _ = state.appendRevision(
+            text: "AI version",
+            instruction: "Polish",
+            inputText: "Typed by me",
+            persona: nil,
+            providerName: "Local model"
+        )
+
+        state.revertActiveRevision()
+        #expect(state.currentText == "Typed by me")
+        #expect(!state.usedLocalAI)
+        #expect(state.containsManualEdits)
+    }
+
+    @Test("Dictation never splits a word")
+    func dictationLandsAtWordEnd() {
+        let text = "Can you test it before Friday?" as NSString
+        let inside = NSRange(location: 18, length: 0) // "be|fore"
+        #expect(ClemiiSelectionEditorViewController.wordBoundary(in: text, from: inside).location == 22)
+        let between = NSRange(location: 16, length: 0) // "it |before"
+        #expect(ClemiiSelectionEditorViewController.wordBoundary(in: text, from: between) == between)
+        let end = NSRange(location: text.length, length: 0)
+        #expect(ClemiiSelectionEditorViewController.wordBoundary(in: text, from: end) == end)
+        let selection = NSRange(location: 18, length: 3)
+        #expect(ClemiiSelectionEditorViewController.wordBoundary(in: text, from: selection) == selection)
+    }
+
+    @Test("A request that names a persona uses it, others use none")
+    func personaNamedInRequest() {
+        let profiles = Profile.seededProfiles
+        guard let named = profiles.first(where: { $0.name.count >= 3 }) else {
+            Issue.record("Seeded profiles need a named persona")
+            return
+        }
+        #expect(ClemiiSelectionEditorViewController.persona(
+            namedIn: "Rewrite this as \(named.name.lowercased()), please",
+            profiles: profiles
+        )?.id == named.id)
+        #expect(ClemiiSelectionEditorViewController.persona(
+            namedIn: "Make it shorter",
+            profiles: profiles
+        ) == nil)
+    }
+
+    @Test("The model line says where the AI runs")
+    func modelTitleNamesWhereItRuns() {
+        #expect(ClemiiSelectionEditorViewController.modelTitle(.qwen35_4b) == "Qwen 3.5 4B")
+        #expect(ClemiiSelectionEditorViewController.modelTitle(.appleIntelligence) == "Apple Intelligence")
+        #expect(ClemiiSelectionEditorViewController.modelTitle(.chatGPT) == "ChatGPT")
+    }
+
+    @Test("Answers longer than two lines offer More")
+    func longAnswersOfferMore() {
+        #expect(!ClemiiSelectionEditorViewController.needsMoreThanTwoLines("Shorter, kept the Friday ask.", width: 450))
+        #expect(ClemiiSelectionEditorViewController.needsMoreThanTwoLines(
+            String(repeating: "Lead with the ask, name the build, and drop the filler. ", count: 6),
+            width: 450
+        ))
+        #expect(ClemiiSelectionEditorViewController.needsMoreThanTwoLines("One\nTwo\nThree", width: 450))
+        #expect(!ClemiiSelectionEditorViewController.needsMoreThanTwoLines("", width: 450))
+    }
+
+    @Test("Before clemii is the text the first AI change started from")
+    func textBeforeAI() {
+        let state = ClemiiSelectionEditorState(originalText: "")
+        #expect(state.textBeforeAI == nil)
+        state.setManualText("Dictated by me")
+        #expect(state.textBeforeAI == nil, "Nothing to compare before an AI change")
+        _ = state.appendRevision(
+            text: "Shorter",
+            instruction: "Shorter",
+            inputText: "Dictated by me",
+            persona: nil,
+            providerName: "Local model"
+        )
+        _ = state.appendRevision(
+            text: "Friendlier",
+            instruction: "Friendlier",
+            inputText: "Shorter",
+            persona: nil,
+            providerName: "Local model"
+        )
+        #expect(state.textBeforeAI == "Dictated by me")
+        state.revertActiveRevision()
+        state.revertActiveRevision()
+        #expect(state.textBeforeAI == nil)
     }
 }

@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var personaWheelDebugJourneyController: PersonaWheelDebugJourneyController?
     private var selectionEditorDebugJourney: ClemiiSelectionEditor?
     private var selectionEditorPreviewVoiceIsListening = false
+    private var selectionEditorPreviewReturnObserver: NSObjectProtocol?
     #endif
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
@@ -309,6 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if instruction.localizedCaseInsensitiveContains("friendly") {
                 return "People can try the microphone during onboarding, so clemii feels natural from the very first moment."
             }
+            if instruction.localizedCaseInsensitiveContains("explain") {
+                return "<message>Three things would make it land better.\n\nLead with the ask. People skim, so the request works best as the first line, with the details after it.\n\nName the change. A concrete example tells everyone exactly what to try, and it still makes sense next week.\n\nDrop the filler. Without it the message reads as calm and confident, and it is about a third shorter.\n\nSay the word and I will apply all three.</message>"
+            }
             if instruction.localizedCaseInsensitiveContains("what would you improve") {
                 return "<message>I would make the opening more direct, shorten the middle sentence, and end with the user benefit so the idea feels more confident.</message>"
             }
@@ -336,6 +340,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // The preview shows the Verified light as it appears when a proof would be published.
+        editor.signatureAvailability = { _ in true }
         selectionEditorDebugJourney = editor
         let context = ClemiiSelectionContext(
             originalText: "After that, people can test the microphone right away inside the flow. It feels more interactive now and should make the product easier to understand.",
@@ -345,15 +351,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination: .clipboard,
             origin: .recentClemiiOutput
         )
-        Task {
-            _ = await editor.present(
-                context: context,
-                language: Settings.defaultLanguage,
-                provider: .appleIntelligence,
-                profiles: Profile.seededProfiles,
-                activeProfile: Profile.seededProfiles[0],
-                origin: .recentClemiiOutput
-            )
+        let present = { [weak editor] in
+            Task {
+                _ = await editor?.present(
+                    context: context,
+                    language: Settings.defaultLanguage,
+                    provider: .appleIntelligence,
+                    profiles: Profile.seededProfiles,
+                    activeProfile: Profile.seededProfiles[0],
+                    origin: .recentClemiiOutput
+                )
+            }
+        }
+        present()
+        // Coming back to the preview stands in for the Compose shortcut, which brings a sheet
+        // that was put away by clicking elsewhere back with its draft.
+        selectionEditorPreviewReturnObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { present() }
         }
         return true
     }

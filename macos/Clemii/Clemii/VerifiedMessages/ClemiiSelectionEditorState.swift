@@ -17,31 +17,10 @@ enum ClemiiThinkingPresentation {
         if hasAssistantOutput { return .writingResponse }
         return elapsed < 1.2 ? .reviewingContext : .planningResponse
     }
-
-    static func completedSummary(instruction: String, createdArtifact: Bool) -> String {
-        let request = requestExcerpt(instruction)
-        if createdArtifact {
-            return "Reviewed “\(request)” against the current text, applied the requested change, and checked the new version for completeness."
-        }
-        return "Considered “\(request)” in the context of the current text and conversation before answering."
-    }
-
-    private static func requestExcerpt(_ instruction: String) -> String {
-        let compact = instruction
-            .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
-            .joined(separator: " ")
-        guard compact.count > 96 else { return compact }
-        return String(compact.prefix(93)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
-    }
 }
 
 @MainActor
 final class ClemiiSelectionEditorState {
-    enum Mode: Int, Sendable {
-        case compose
-        case editWithAI
-    }
-
     struct Revision: Identifiable, Sendable, Equatable {
         let id: UUID
         let number: Int
@@ -67,7 +46,6 @@ final class ClemiiSelectionEditorState {
     }
 
     let originalText: String
-    private(set) var mode: Mode = .compose
     private(set) var currentText: String
     private(set) var revisions: [Revision] = []
     private(set) var conversationTurns: [ConversationTurn] = []
@@ -77,10 +55,6 @@ final class ClemiiSelectionEditorState {
     init(originalText: String) {
         self.originalText = originalText
         self.currentText = originalText
-    }
-
-    func selectMode(_ mode: Mode) {
-        self.mode = mode
     }
 
     func setManualText(_ text: String) {
@@ -161,6 +135,28 @@ final class ClemiiSelectionEditorState {
         guard let revision = revisions.first(where: { $0.id == id }) else { return }
         currentText = revision.text
         activeRevisionID = revision.id
+    }
+
+    /// Steps back from the active AI revision to the text it was made from. The revision stays
+    /// in the history; the proof only names AI when the accepted text is an AI revision.
+    func revertActiveRevision() {
+        guard let active = activeRevision else { return }
+        currentText = active.inputText
+        activeRevisionID = revisions.last(where: {
+            $0.number < active.number && $0.text == active.inputText
+        })?.id
+    }
+
+    /// The text as it was before clemii's AI changed it: the input of the first revision in the
+    /// chain that led to the active one. Nil when the current text is not an AI revision.
+    var textBeforeAI: String? {
+        guard var revision = activeRevision else { return nil }
+        while let previous = revisions.last(where: {
+            $0.number < revision.number && $0.text == revision.inputText
+        }) {
+            revision = previous
+        }
+        return revision.inputText
     }
 
     func restoreOriginal(to text: String? = nil) {

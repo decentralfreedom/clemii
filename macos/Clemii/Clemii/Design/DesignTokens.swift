@@ -59,6 +59,21 @@ enum DesignTokens {
     static let info            = NSColor(srgbRed: 0x6F/255, green: 0xA8/255, blue: 0xDC/255, alpha: 1)
     static let danger          = NSColor(srgbRed: 0xE0/255, green: 0x65/255, blue: 0x4E/255, alpha: 1)
 
+    // MARK: - Composer — the website's stone neutrals, ember as the one signal
+
+    /// The flat composer sheet: `--color-canvas` in Light, the website ink in Dark.
+    static let composerSheet   = adaptive(light: 0xF8F8F6, dark: 0x1F201E)
+    /// Raised controls on the sheet, such as the microphone grille.
+    static let composerRaised  = adaptive(light: 0xFFFFFF, dark: 0x2A2B28)
+    static let composerInk     = adaptive(light: 0x1F201E, dark: 0xF8F8F6)
+    static let composerMuted   = adaptive(light: 0x686963, dark: 0xA7A8A1)
+    static let composerSoft    = adaptive(light: 0xA7A8A1, dark: 0x686963)
+    static let composerRule    = adaptive(light: 0x1F201E, dark: 0xF8F8F6, alpha: 0.13)
+    /// `--color-stone`: the quiet panel a long answer opens into.
+    static let composerChip    = adaptive(light: 0xF0F0ED, dark: 0x2A2B28)
+    /// `--color-brand-ember`: listening, clemii's note, nothing else.
+    static let ember           = NSColor(srgbRed: 0xFF/255, green: 0x8A/255, blue: 0x1C/255, alpha: 1)
+
     // MARK: - Icon-circle gradients (HUD)
 
     static let doneStart       = NSColor(srgbRed: 0x6C/255, green: 0xD2/255, blue: 0x9A/255, alpha: 1)
@@ -94,4 +109,21 @@ enum DesignTokens {
     static func doneGradientColors() -> [CGColor] { [doneStart.cgColor, doneEnd.cgColor] }
     /// Vertical paper gradient — used as the onboarding/settings window background.
     static func paperGradientColors() -> [CGColor] { [paper.cgColor, paperDeep.cgColor] }
+
+    /// A color that resolves for the drawing appearance, so layers re-resolve it in Light and Dark.
+    nonisolated static func adaptive(light: UInt32, dark: UInt32, alpha: CGFloat = 1) -> NSColor {
+        func color(_ hex: UInt32) -> NSColor {
+            NSColor(
+                srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: alpha
+            )
+        }
+        let lightColor = color(light)
+        let darkColor = color(dark)
+        return NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? darkColor : lightColor
+        }
+    }
 }
