@@ -405,6 +405,10 @@ struct ClemiiWaveform: View {
     var state: ClemiiState
     /// Rolling real-mic history (used by the listening state).
     var levels: [CGFloat] = []
+    /// Optional colours for surfaces outside the HUD, such as the composer sheet: loud bars
+    /// while listening, and the processing sweep. Geometry and timing stay the HUD's.
+    var loudTint: Color? = nil
+    var processingTint: Color? = nil
     private let count = HUDModel.barCount
 
     var body: some View {
@@ -432,16 +436,20 @@ struct ClemiiWaveform: View {
     private func bars(_ height: @escaping (Int) -> CGFloat) -> some View {
         HStack(spacing: 3.5) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule().fill(barFill).frame(width: 3, height: height(i))
+                Capsule().fill(barFill(i)).frame(width: 3, height: height(i))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: 38, alignment: .center)
     }
 
-    private var barFill: AnyShapeStyle {
-        state == .processing
-            ? AnyShapeStyle(HUDPalette.auroraBar)
-            : AnyShapeStyle(HUDPalette.primary.opacity(0.82))
+    private func barFill(_ index: Int) -> AnyShapeStyle {
+        if state == .processing {
+            return processingTint.map { AnyShapeStyle($0.opacity(0.82)) } ?? AnyShapeStyle(HUDPalette.auroraBar)
+        }
+        if let loudTint, index < levels.count, levels[index] > 0.6 {
+            return AnyShapeStyle(loudTint)
+        }
+        return AnyShapeStyle(HUDPalette.primary.opacity(0.82))
     }
 }
 

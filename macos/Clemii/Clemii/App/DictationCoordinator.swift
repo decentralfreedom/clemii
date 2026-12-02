@@ -321,7 +321,8 @@ final class DictationCoordinator {
             origin: context.origin
         ) else { return }
 
-        let signingHUDTask: Task<Void, Never>? = if Settings.shared.verifiedMessagesEnabled,
+        let signingHUDTask: Task<Void, Never>? = if edit.signatureRequested,
+                                                    Settings.shared.verifiedMessagesEnabled,
                                                     Settings.shared.showHUD {
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -335,29 +336,40 @@ final class DictationCoordinator {
         case .newDraft: .newDraft
         case .recentClemiiOutput: .recentClemiiOutput
         }
-        let verifiedText = await verifiedMessages.textWithProof(for: VerifiedMessageDraft(
-            origin: proofOrigin,
-            samples: [],
-            rawText: edit.sourceText,
-            finalText: edit.finalText,
-            language: Settings.shared.language,
-            modelID: "hush-editor",
-            modelName: "clemii Editor",
-            personaName: edit.personaName,
-            providerName: edit.providerName,
-            destinationBundleIdentifier: context.bundleIdentifier,
-            destinationApplicationName: context.applicationName,
-            destinationIsSecureField: context.isSecureField,
-            destinationWebsiteHost: context.websiteHost,
-            destinationIsBrowserAddressOrSearchField: context.isBrowserAddressOrSearchField,
-            containsManualEdits: edit.containsManualEdits,
-            voiceSegments: edit.voiceSegments,
-            parentProofId: context.parentProofId,
-            parentProofCommitment: context.parentProofCommitment,
-            parentProvenanceEvents: context.parentProvenanceEvents,
-            composerStartedAt: edit.startedAt,
-            refinedAt: edit.refinedAt
-        ))
+        let verifiedText: VerifiedMessageText
+        if edit.signatureRequested {
+            verifiedText = await verifiedMessages.textWithProof(for: VerifiedMessageDraft(
+                origin: proofOrigin,
+                samples: [],
+                rawText: edit.sourceText,
+                finalText: edit.finalText,
+                language: Settings.shared.language,
+                modelID: "hush-editor",
+                modelName: "clemii Editor",
+                personaName: edit.personaName,
+                providerName: edit.providerName,
+                destinationBundleIdentifier: context.bundleIdentifier,
+                destinationApplicationName: context.applicationName,
+                destinationIsSecureField: context.isSecureField,
+                destinationWebsiteHost: context.websiteHost,
+                destinationIsBrowserAddressOrSearchField: context.isBrowserAddressOrSearchField,
+                containsManualEdits: edit.containsManualEdits,
+                voiceSegments: edit.voiceSegments,
+                parentProofId: context.parentProofId,
+                parentProofCommitment: context.parentProofCommitment,
+                parentProvenanceEvents: context.parentProvenanceEvents,
+                composerStartedAt: edit.startedAt,
+                refinedAt: edit.refinedAt
+            ))
+        } else {
+            // The user turned the Verified light off for this message: nothing is signed or published.
+            verifiedText = VerifiedMessageText(
+                text: edit.finalText,
+                richText: nil,
+                isVerified: false,
+                publicationWarning: nil
+            )
+        }
         signingHUDTask?.cancel()
 
         let destinationIsSafe = await selectionCapture.prepareDestination(context)
