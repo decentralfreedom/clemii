@@ -171,8 +171,9 @@ labels and a DMG whose filename disagrees with the embedded bundle identity.
 This prevents retries or parallel release work from replacing an immutable
 tester build.
 
-The current public alpha is `0.1.0-alpha.11 (20)`: secrets only in the data
-protection keychain, so macOS no longer asks for the login password. Alpha.10
+The current public alpha is `0.1.0-alpha.12 (21)`: the one-sheet composer and
+the Verified Messages display name saved as you type. Alpha.11 (20) kept secrets
+only in the data protection keychain, so macOS no longer asks for the login password. Alpha.10
 (19) was the first clemii build: the app's new name, bundle identifier and icon,
 the assistant's voice set up on M5 Macs and meetings on the day named. hush builds
 (18 and older) see clemii updates as informational, with a link to clemii.com,
@@ -183,7 +184,7 @@ switched-on feature uses them. Alpha.8 made the assistant say it is an AI, talk 
 ⌃ Fn on the ChatGPT plan; alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT
 plan; alpha.6 made the persona editor follow Light and Dark mode; alpha.5
 restored the Finder layout; alpha.4 was the first notarized download. The next
-tester release must use a build number greater than 20.
+tester release must use a build number greater than 21.
 
 ### Release notes
 

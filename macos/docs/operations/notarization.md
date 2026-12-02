@@ -338,3 +338,25 @@ except `package-update.sh`, which makes the update informational for hush builds
   notarized DMG from a quarantined download and ran the onboarding and the
   assistant's voice setup.
 - A clean-Mac offline installation remains untested.
+
+## Alpha.12 distribution record
+
+Published 2026-12-02 as `0.1.0-alpha.12 (21)`, built from clean revision
+`bfed60f` on main (#242) with Xcode 27.2.
+
+- `Package.resolved` is identical to alpha.11, so the build used
+  `CLEMII_TRUST_PINNED_BUILD_TOOLS=1` into `artifacts/release-alpha12`.
+- Preflight passed for the app and the DMG.
+- Only submission: DMG `77c0db62-ebd2-4241-b5ab-ff9dba6fdc76`, Accepted, "Ready
+  for distribution", no issues, 39 files in the ticket. The DMG and the exported
+  app are stapled; the postflight passed.
+- Finder layout: compared, not viewed, because the screen was locked. The
+  background SHA-256 (`910c9831f9767eea`), the icon positions (clemii.app 140,180;
+  Applications 400,180) and the window flags match the published alpha.11 DMG.
+- Public DMG SHA-256 starts `1283e1909fe722fdbe59`. The versioned download and
+  `hush-latest.dmg` match the accepted artifact byte for byte; a quarantined
+  download passes Gatekeeper (`Notarized Developer ID`) and staple validation.
+  `verify-update-feed.sh` passed against `updates.clemii.com`.
+- Pre-release checks: every change in the release passed the merge queue's
+  native build, unit tests and journeys; 292 app unit tests passed locally.
+- A clean-Mac offline installation remains untested.

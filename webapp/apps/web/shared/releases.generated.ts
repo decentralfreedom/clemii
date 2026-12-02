@@ -2,6 +2,72 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.12",
+    "version": "0.1.0-alpha.12",
+    "build": 21,
+    "date": "2026-12-02",
+    "displayVersion": "0.1 alpha 12",
+    "displayDate": "2 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "One sheet, one action.",
+    "summary": "The composer is rebuilt around your message, so you say what you want and clemii changes it in place.",
+    "image": "clemii-presenting",
+    "sections": [
+      {
+        "label": "New",
+        "items": [
+          {
+            "title": "A new composer",
+            "detail": "Your message, one line to ask clemii and Insert. clemii changes the message in place and says in one line what it did, with Undo."
+          },
+          {
+            "title": "See what clemii changed",
+            "detail": "Click the half circle to see your text before clemii touched it, and click again to go back."
+          },
+          {
+            "title": "Verified light",
+            "detail": "Choose per message whether it gets a Typed with clemii proof."
+          }
+        ]
+      },
+      {
+        "label": "Improved",
+        "items": [
+          {
+            "title": "Listening looks the same everywhere",
+            "detail": "Hold fn or click the microphone and the composer shows Listening with the same waves as the dictation overlay."
+          },
+          {
+            "title": "Long answers fit",
+            "detail": "Longer answers from clemii open in place with More and Less, and the line you type into grows with your text."
+          },
+          {
+            "title": "Your model by name",
+            "detail": "The composer shows which AI model answers."
+          },
+          {
+            "title": "Click away to pause",
+            "detail": "Clicking another window puts the composer away and keeps your draft. Escape discards it."
+          }
+        ]
+      },
+      {
+        "label": "Fixed",
+        "items": [
+          {
+            "title": "Your display name is kept",
+            "detail": "The name for Verified Messages now saves as you type, so proofs no longer say Anonymous author."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "Paste works in the line where you ask clemii. Your message itself only takes what you type or say, so its proof stays honest.",
+      "Live Write's ChatGPT consent now names everything it sends: your text, writing style, language and vocabulary words."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.11",
     "version": "0.1.0-alpha.11",
     "build": 20,
