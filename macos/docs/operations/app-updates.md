@@ -171,7 +171,8 @@ labels and a DMG whose filename disagrees with the embedded bundle identity.
 This prevents retries or parallel release work from replacing an immutable
 tester build.
 
-The current public alpha is `0.1.0-alpha.12 (21)`: the one-sheet composer and
+The current public alpha is `0.1.0-alpha.13 (22)`: a selected clemii message
+opens in the composer again. Alpha.12 (21) brought the one-sheet composer and
 the Verified Messages display name saved as you type. Alpha.11 (20) kept secrets
 only in the data protection keychain, so macOS no longer asks for the login password. Alpha.10
 (19) was the first clemii build: the app's new name, bundle identifier and icon,
@@ -184,7 +185,7 @@ switched-on feature uses them. Alpha.8 made the assistant say it is an AI, talk 
 ⌃ Fn on the ChatGPT plan; alpha.7 added vocabulary taught by voice, Live Write's app list and the optional ChatGPT
 plan; alpha.6 made the persona editor follow Light and Dark mode; alpha.5
 restored the Finder layout; alpha.4 was the first notarized download. The next
-tester release must use a build number greater than 21.
+tester release must use a build number greater than 22.
 
 ### Release notes
 
