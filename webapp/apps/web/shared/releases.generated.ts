@@ -2,6 +2,37 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.13",
+    "version": "0.1.0-alpha.13",
+    "build": 22,
+    "date": "2026-12-03",
+    "displayVersion": "0.1 alpha 13",
+    "displayDate": "3 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "Your selection comes first.",
+    "summary": "Select a message clemii wrote and press the Compose shortcut, and it opens in the composer again, ready to change.",
+    "image": "clemii-thinking",
+    "sections": [
+      {
+        "label": "Fixed",
+        "items": [
+          {
+            "title": "Edit what you select",
+            "detail": "Selecting a message you dictated and pressing the Compose shortcut opens it in the composer again. A composer you put away earlier no longer comes back in its place."
+          },
+          {
+            "title": "Insert is readable",
+            "detail": "The Insert button shows its label while the message is still empty."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "A composer you put away by clicking elsewhere still comes back with your draft when you press the shortcut in the same app with nothing selected."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.12",
     "version": "0.1.0-alpha.12",
     "build": 21,

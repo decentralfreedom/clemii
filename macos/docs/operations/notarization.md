@@ -360,3 +360,26 @@ Published 2026-12-02 as `0.1.0-alpha.12 (21)`, built from clean revision
 - Pre-release checks: every change in the release passed the merge queue's
   native build, unit tests and journeys; 292 app unit tests passed locally.
 - A clean-Mac offline installation remains untested.
+
+## Alpha.13 distribution record
+
+Published 2026-12-03 as `0.1.0-alpha.13 (22)`, built from clean revision
+`aa6b865` on main (#247) with Xcode 27.2.
+
+- `Package.resolved` is identical to alpha.12: #245 changed the Yams pin by
+  accident and #247 restored it before the build. The build used
+  `CLEMII_TRUST_PINNED_BUILD_TOOLS=1` into `artifacts/release-alpha13`.
+- Preflight passed for the app and the DMG.
+- Only submission: DMG `28c07f3e-8a75-4e7c-88f7-bfeeed164f14`, Accepted, "Ready
+  for distribution", no issues, 39 files in the ticket. The DMG and the exported
+  app are stapled; the postflight passed.
+- Finder layout: compared, not viewed. The background SHA-256, the icon positions
+  and the window flags match alpha.12.
+- Public DMG SHA-256 starts `94a57ddaaecfc100dff9`. The versioned download and
+  `hush-latest.dmg` match the accepted artifact byte for byte; a quarantined
+  download passes Gatekeeper (`Notarized Developer ID`) and staple validation.
+  `verify-update-feed.sh` passed against `updates.clemii.com`.
+- The Compose fix was reproduced on alpha.12 and verified on a local build of the
+  fix (Compose in another app opens that app's sheet); the selected-message path
+  was verified on alpha.12 in TextEdit.
+- A clean-Mac offline installation remains untested.
