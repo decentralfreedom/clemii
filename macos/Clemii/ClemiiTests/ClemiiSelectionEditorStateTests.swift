@@ -208,6 +208,49 @@ struct ClemiiSelectionEditorStateTests {
         #expect(!ClemiiSelectionEditorViewController.needsMoreThanTwoLines("", width: 450))
     }
 
+    @Test("The Compose shortcut resumes a hidden draft only for the same app with nothing selected")
+    func hiddenDraftGivesWayToANewSelection() {
+        func context(
+            pid: pid_t,
+            app: String,
+            destination: ClemiiSelectionContext.Destination = .insertionPoint,
+            origin: ClemiiSelectionContext.Origin = .newDraft
+        ) -> ClemiiSelectionContext {
+            ClemiiSelectionContext(
+                originalText: origin == .newDraft ? "" : "Can you test it before Friday?",
+                applicationName: app,
+                bundleIdentifier: "test.\(app)",
+                processIdentifier: pid,
+                destination: destination,
+                origin: origin
+            )
+        }
+        let hidden = context(pid: 10, app: "TextEdit")
+
+        #expect(ClemiiSelectionEditor.resumesHiddenDraft(hidden: hidden, requested: context(pid: 10, app: "TextEdit")))
+        #expect(!ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: hidden,
+            requested: context(pid: 20, app: "Safari")
+        ), "Another app gets its own sheet")
+        #expect(!ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: hidden,
+            requested: context(
+                pid: 10,
+                app: "TextEdit",
+                destination: .exactRange(location: 0, length: 30, expectedText: "Can you test it before Friday?"),
+                origin: .recentClemiiOutput
+            )
+        ), "A selected clemii message opens in the composer")
+        #expect(!ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: hidden,
+            requested: context(
+                pid: 10,
+                app: "TextEdit",
+                destination: .exactRange(location: 0, length: 5, expectedText: "Hello")
+            )
+        ), "Any new selection starts a new sheet")
+    }
+
     @Test("Before clemii is the text the first AI change started from")
     func textBeforeAI() {
         let state = ClemiiSelectionEditorState(originalText: "")

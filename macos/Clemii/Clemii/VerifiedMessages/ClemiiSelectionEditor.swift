@@ -181,11 +181,18 @@ final class ClemiiSelectionEditor {
         activeProfile: Profile,
         origin: ClemiiSelectionContext.Origin
     ) async -> ClemiiSelectionEdit? {
-        guard continuation == nil else {
-            // A sheet put away by clicking elsewhere comes back with its draft intact.
-            windowController?.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return nil
+        if continuation != nil {
+            // A sheet put away by clicking elsewhere comes back with its draft intact, but only
+            // for the same app and when nothing new is selected. Otherwise the shortcut means
+            // this app and this selection, so the hidden draft gives way to a new sheet.
+            if let hidden = editorViewController?.context,
+               Self.resumesHiddenDraft(hidden: hidden, requested: context) {
+                windowController?.window?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                return nil
+            }
+            editorViewController?.discard()
+            if continuation != nil { finish(with: nil) }
         }
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
@@ -225,6 +232,16 @@ final class ClemiiSelectionEditor {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
+    }
+
+    static func resumesHiddenDraft(
+        hidden: ClemiiSelectionContext,
+        requested: ClemiiSelectionContext
+    ) -> Bool {
+        guard requested.origin == .newDraft,
+              requested.processIdentifier == hidden.processIdentifier else { return false }
+        if case .exactRange = requested.destination { return false }
+        return true
     }
 
     private func finish(with result: ClemiiSelectionEdit?) {
@@ -1007,8 +1024,11 @@ final class ClemiiSelectionEditorViewController: NSViewController, NSWindowDeleg
         insertButton.attributedTitle = label
         insertButton.setAccessibilityLabel(title)
         let hasText = !state.currentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        insertButton.isEnabled = hasText && !isGenerating
-        insertControl.alphaValue = insertButton.isEnabled ? 1 : 0.45
+        // A disabled button draws its own faded title over ours, so the label vanished on the
+        // dimmed pill. The button stays enabled; acceptCurrentText refuses an empty message.
+        let canInsert = hasText && !isGenerating
+        insertButton.setAccessibilityEnabled(canInsert)
+        insertControl.alphaValue = canInsert ? 1 : 0.45
         signatureLight.isOn = signatureRequested
         signatureLight.toolTip = signatureRequested
             ? "Verified: adds a link that shows how this message was made. Click to leave it off this message."
@@ -1360,6 +1380,11 @@ final class ClemiiSelectionEditorViewController: NSViewController, NSWindowDeleg
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         complete(nil)
         return false
+    }
+
+    /// Ends this sheet without a message, as Escape does, when the Compose shortcut starts another.
+    func discard() {
+        complete(nil)
     }
 
     private func complete(_ result: ClemiiSelectionEdit?) {
