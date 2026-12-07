@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        MainMenu.install()
         #if DEBUG
         // The opt-in model evaluation is text-only. Do not register hotkeys,
         // preload audio, show onboarding, or start background app services.
@@ -85,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showClemii(destination: .liveWrite(focusEnableAI: needsSetup))
         }
         startTrackingExternalApplications()
+        DockPresence.shared.previousApplication = { [weak self] in self?.currentExternalApplication() }
+        DockPresence.shared.start()
 
         let menuBar = MenuBarController(coordinator: coordinator)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
@@ -229,12 +232,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(coordinator: dictationCoordinator!)
         }
-        NSApp.setActivationPolicy(.regular)
         guard let win = settingsWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
         settingsWindowController?.show(destination: destination)
-        win.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(win)
     }
 
     private func showOnboarding() {
@@ -248,12 +249,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.showClemii(destination: .dashboard)
             }
         }
-        NSApp.setActivationPolicy(.regular)
         guard let win = onboardingWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
-        win.makeKeyAndOrderFront(nil)
-        win.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(win)
     }
 
     private static func centerOnActiveScreen(_ window: NSWindow) {

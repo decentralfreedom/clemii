@@ -227,10 +227,9 @@ final class ClemiiSelectionEditor {
             let windowController = NSWindowController(window: window)
             self.editorViewController = controller
             self.windowController = windowController
-            NSApp.setActivationPolicy(.regular)
             windowController.showWindow(nil)
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            DockPresence.activate()
         }
     }
 
