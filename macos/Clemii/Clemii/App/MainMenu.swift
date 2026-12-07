@@ -1,18 +1,27 @@
 import AppKit
 
-/// The standard menus macOS shows while a clemii window has the Dock icon (see `DockPresence`).
-/// Without them ⌘W, ⌘M, ⌘Q and the Edit shortcuts do nothing in clemii's windows.
+/// The standard menus macOS shows while a clemii window has the Dock icon. Without them ⌘W, ⌘M,
+/// ⌘Q and the Edit shortcuts do nothing in clemii's windows. `DockPresence` installs them only
+/// with the Dock icon, so ⌘Q in a panel such as the composer never quits clemii.
 @MainActor
 enum MainMenu {
     static func install() {
+        NSApp.mainMenu = menu
+        NSApp.windowsMenu = windowsMenu
+    }
+
+    static func remove() {
+        NSApp.mainMenu = nil
+    }
+
+    private static let windowsMenu = windowMenu()
+    private static let menu: NSMenu = {
         let menu = NSMenu()
         menu.addItem(submenu(appMenu()))
         menu.addItem(submenu(editMenu()))
-        let window = windowMenu()
-        menu.addItem(submenu(window))
-        NSApp.mainMenu = menu
-        NSApp.windowsMenu = window
-    }
+        menu.addItem(submenu(windowsMenu))
+        return menu
+    }()
 
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "clemii")

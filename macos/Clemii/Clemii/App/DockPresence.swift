@@ -5,6 +5,7 @@ import AppKit
 /// onboarding) the app becomes `.regular`, so the window can be found in the Dock and with
 /// ⌘-Tab. When the last such window is gone it returns to `.accessory` and hands focus back
 /// to the app the user came from. Panels (the composer, Hey clemii, the HUD) never add an icon.
+/// The main menu comes and goes with the icon.
 ///
 /// The policy is recomputed from the windows themselves after every event, as Stats does,
 /// instead of counting open and close events, which miss `orderOut` and minimizing.
@@ -85,6 +86,7 @@ final class DockPresence {
 
     private func setPolicy(_ policy: NSApplication.ActivationPolicy) {
         guard NSApp.activationPolicy() != policy else { return }
+        if policy == .regular { MainMenu.install() } else { MainMenu.remove() }
         NSApp.setActivationPolicy(policy)
     }
 }

@@ -37,6 +37,11 @@ final class MenuBarPresenceJourneyTests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.textViews["clemii.editor.compose.text"].waitForExistence(timeout: 6))
         XCTAssertFalse(waitForPolicy(.regular, of: app, timeout: 3), "The composer is a panel, not a Dock app")
+
+        // App menu shortcuts belong to the Dock app. In the composer they must not quit clemii.
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertFalse(waitUntil(timeout: 2) { self.runningApplication(for: app) == nil }, "⌘Q in the composer keeps clemii running")
+        XCTAssertTrue(app.textViews["clemii.editor.compose.text"].exists, "The draft stays on screen")
     }
 
     private func launchControlCenter() -> XCUIApplication {

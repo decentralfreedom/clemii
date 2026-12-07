@@ -39,7 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        MainMenu.install()
         #if DEBUG
         // The opt-in model evaluation is text-only. Do not register hotkeys,
         // preload audio, show onboarding, or start background app services.
@@ -428,10 +427,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.navigate(to: destination)
         let windowController = NSWindowController(window: window)
         previewWindowController = windowController
-        NSApp.setActivationPolicy(.regular)
         windowController.showWindow(nil)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(window)
         DispatchQueue.main.async {
             for otherWindow in NSApp.windows where otherWindow !== window {
                 otherWindow.isRestorable = false
