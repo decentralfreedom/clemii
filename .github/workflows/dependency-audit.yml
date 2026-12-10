@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# Checks the web workspace's locked dependencies against published advisories.
+# ci.yml calls it when a change touches the lockfile or a workspace manifest,
+# the only files that choose dependency versions. Advisories published later
+# for unchanged dependencies fail the daily run on main instead of whichever
+# unrelated pull request comes next; fix them in their own chore(deps) pull request.
+name: Dependency audit
+
+on:
+  workflow_call:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      # bun audit reads bun.lock; it needs no installed packages.
+      - name: Check dependency advisories
+        run: bun audit

@@ -8,7 +8,8 @@ import unittest
 
 import json
 
-from ci_scope import COMPONENT_WORKFLOWS, REPOSITORY, classify, full_scope, scope_for_event, workspace_dependents
+from ci_scope import (COMPONENT_WORKFLOWS, REPOSITORY, audits_dependencies, changed_paths, classify, full_scope,
+                      scope_for_event, workspace_dependents)
 
 
 class ScopeTests(unittest.TestCase):
@@ -145,6 +146,23 @@ class ScopeTests(unittest.TestCase):
                             ("push", {"before": "--output=oops", "after": "a" * 40})]:
             with self.subTest(name=name, event=event):
                 self.assertEqual(scope_for_event(name, event)[0], full_scope())
+
+    def test_only_the_lockfile_and_manifests_audit_dependencies(self):
+        for path in ["webapp/bun.lock", ".github/workflows/dependency-audit.yml", "webapp/package.json", "webapp/apps/web/package.json",
+                     "webapp/packages/article/package.json"]:
+            with self.subTest(path=path):
+                self.assertTrue(audits_dependencies([path]))
+        for path in ["webapp/apps/web/src/main.tsx", "macos/release-notes/0.1.0-alpha.14.md",
+                     "webapp/apps/web/tests/fixtures/package.json", "macos/Clemii/Clemii.xcodeproj/project.pbxproj"]:
+            with self.subTest(path=path):
+                self.assertFalse(audits_dependencies([path]))
+
+    def test_the_daily_audit_runs_no_product_checks(self):
+        self.assertEqual(classify([".github/workflows/dependency-audit.yml"]),
+                         dict(web=False, cms=False, native=False, integration=False))
+
+    def test_events_without_a_comparison_have_no_changed_paths(self):
+        self.assertIsNone(changed_paths("workflow_dispatch", {})[0])
 
 
 class GitJourneyTests(unittest.TestCase):

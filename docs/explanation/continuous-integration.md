@@ -61,8 +61,8 @@ cancels obsolete runs for the same PR or branch.
 
 ## Pull requests check fast, the merge queue checks everything
 
-A pull request runs the fast checks only: for the website, **Web checks** (audit,
-backend tests against PostgreSQL, API drift, the production and image builds and the
+A pull request runs the fast checks only: for the website, **Web checks** (backend
+tests against PostgreSQL, API drift, the production and image builds and the
 journeys' type-check); for the CMS, **CMS service**. Every browser journey (web, blog,
 CMS admin, funnel) and the zero-downtime deployment run in the merge queue, which tests
 exactly what lands on `main`, and again on `main`. This follows GitHub's guidance for
@@ -77,6 +77,16 @@ Measured on 30 November 2026, before this split: a website pull request spent ab
 5 minutes in CI and the same again in the queue, and each web journey shard spent
 about 4 minutes of its 5 running journeys with its single worker; the CMS admin
 journeys ran their three devices one after another in about 3.5 minutes.
+
+## Dependency advisories fail only the change that brings them in
+
+**Dependency audit** (`dependency-audit.yml`, `bun audit` on `webapp/bun.lock`) runs
+when a change touches the lockfile, a workspace `package.json` or the audit itself, and
+"CI result" then requires it. Those files are the only ones that choose dependency
+versions. An advisory published later for an unchanged dependency is not caused by the
+next pull request, so it fails the daily run of the same workflow on `main` instead,
+and the fix goes in its own `chore(deps)` pull request. Before this, a new advisory
+failed every website pull request, including a version bump, until someone fixed it.
 
 ## Coverage and resource choices
 
