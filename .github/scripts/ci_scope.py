@@ -29,6 +29,11 @@ NO_COMPONENT = {".github/workflows/pull-request.yml", ".github/workflows/pull-re
 # the CLI is a client of the CMS API, so a change to either side runs both.
 SHIPPED_WITH = {"cms-admin": "cms", "cms-cli": "cms"}
 REPOSITORY = Path(__file__).resolve().parents[2]
+# A release bump changes only these two settings in the Xcode project. The
+# release build compiles that exact commit and verifies the embedded version
+# before anything is published, so it needs no native CI run of its own.
+XCODE_PROJECT = "macos/Clemii/Clemii.xcodeproj/project.pbxproj"
+VERSION_SETTING = re.compile(r"[+-]\t*(CURRENT_PROJECT_VERSION|CLEMII_RELEASE_SLUG) = [A-Za-z0-9.]+;")
 
 
 def full_scope():
@@ -128,6 +133,12 @@ def audits_dependencies(paths):
                for path in paths)
 
 
+def only_version_changed(diff):
+    """Whether a zero-context diff of the Xcode project changes only the release identity."""
+    lines = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    return bool(lines) and all(VERSION_SETTING.fullmatch(line) for line in lines)
+
+
 def changed_paths(event_name, event, cwd=None):
     """The paths an event changed, or None when every check must run."""
     if event_name == "pull_request":
@@ -155,7 +166,19 @@ def changed_paths(event_name, event, cwd=None):
     except (subprocess.CalledProcessError, UnicodeError):
         return None, "Comparison unavailable (for example, rewritten history): all checks."
     paths = [path for path in changed if path]
-    return paths, f"Compared {len(paths)} changed paths, including deletions."
+    reason = f"Compared {len(paths)} changed paths, including deletions."
+    if XCODE_PROJECT in paths:
+        try:
+            diff = subprocess.check_output(
+                ["git", "diff", "-U0", "--no-renames", comparison, "--", XCODE_PROJECT],
+                cwd=cwd, stderr=subprocess.PIPE,
+            ).decode("utf-8")
+        except (subprocess.CalledProcessError, UnicodeError):
+            return None, "Comparison unavailable (for example, rewritten history): all checks."
+        if only_version_changed(diff):
+            paths.remove(XCODE_PROJECT)
+            reason += " The Xcode project changes only the release version, which the release build verifies."
+    return paths, reason
 
 
 def scope_for_event(event_name, event, cwd=None):
