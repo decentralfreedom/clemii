@@ -113,6 +113,7 @@ if [[ "${SPARKLE}" == "1" ]]; then
   directory="$(mktemp -d)"
   trap 'rm -rf "${directory}"' EXIT
   (umask 077 && "${bin}/generate_keys" --account "${CLEMII_SPARKLE_ACCOUNT:-behu.sh}" -x "${directory}/sparkle.key" >/dev/null)
+  python3 "${SCRIPT_DIRECTORY}/check_sparkle_key.py" "${directory}/sparkle.key" "${REPOSITORY_DIRECTORY}/Clemii/Clemii/Info.plist"
   secret release CLEMII_SPARKLE_PRIVATE_KEY < "${directory}/sparkle.key"
   rm -f "${directory}/sparkle.key"
   loaded release "the Sparkle EdDSA private key"

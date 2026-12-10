@@ -119,7 +119,8 @@ jobs:
         run: |
           xcodebuild -version
           sw_vers
-          brew install create-dmg
+          # openssl@3 derives the Sparkle public key (check_sparkle_key.py); macOS's LibreSSL cannot.
+          brew install create-dmg openssl@3
           command -v aws >/dev/null || brew install awscli
           aws --version
       - name: Install the release notes tools

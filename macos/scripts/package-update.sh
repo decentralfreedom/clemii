@@ -27,6 +27,10 @@ if [[ ! -d "${APP_PATH}" ]]; then
 fi
 
 python3 "${SCRIPT_DIRECTORY}/check_distribution.py" "${APP_PATH}" --phase postflight
+# The Keychain key is the one clemii was always signed with; a key file could be any key.
+if [[ -n "${CLEMII_SPARKLE_KEY_FILE:-}" ]]; then
+  python3 "${SCRIPT_DIRECTORY}/check_sparkle_key.py" "${CLEMII_SPARKLE_KEY_FILE}" "${APP_PATH}"
+fi
 
 INFO_PLIST="${APP_PATH}/Contents/Info.plist"
 BUNDLE_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${INFO_PLIST}")"

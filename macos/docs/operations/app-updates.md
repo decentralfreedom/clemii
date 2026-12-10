@@ -326,7 +326,8 @@ scripts or opens a version pull request:
    ```
 
 3. **Approve once.** GitHub asks the `release` environment's reviewer to approve
-   the build job. Everything else runs unattended.
+   the build job; the run shows the tag and its commit, so approve only a tag you
+   pushed. Everything else runs unattended.
 
 | Job | Runner and environment | What it does |
 | --- | --- | --- |
@@ -369,7 +370,11 @@ Repository settings, by the owner:
    the approved build succeeded.
 3. **General > Allow auto-merge**, so the website pull request merges itself
    once the queue passes.
-4. Optionally a tag ruleset that lets only maintainers create `v*` tags.
+4. **Rules > New tag ruleset** for `v*`: restrict creation, update and deletion,
+   with only the owner (or repository admins) allowed to bypass. A tag push runs
+   the workflow file of the tagged commit, so whoever can push a `v*` tag can run
+   any workflow in `release-announce`, which has no reviewer. The `release`
+   reviewer still guards the signing secrets either way.
 
 Then load the secrets with `./scripts/load-release-secrets.sh` on the release
 Mac. It refuses to run until `release` has a required reviewer, reads each value
@@ -423,7 +428,10 @@ and the team entitlements only to the app target (`CLEMII_PROVISIONING_PROFILE`,
 package target. `notarize_artifact.py` uses the API key when
 `CLEMII_NOTARY_KEY_PATH`, `CLEMII_NOTARY_KEY_ID` and `CLEMII_NOTARY_ISSUER` are
 set, and `package-update.sh` signs with `CLEMII_SPARKLE_KEY_FILE`
-(`--ed-key-file`, Sparkle 2.9.5) instead of the Keychain.
+(`--ed-key-file`, Sparkle 2.9.5) instead of the Keychain. It first checks that
+the key file belongs to the app's `SUPublicEDKey` (`check_sparkle_key.py`, with
+Homebrew's OpenSSL 3): `generate_appcast` silently leaves a feed unsigned with a
+wrong key, and verifying with the same wrong key would pass.
 
 `create-dmg` lays out the DMG through Finder on the hosted runner as well. A probe
 on `macos-26` (macOS 26.7.2) ran the release's exact `create-dmg` line three

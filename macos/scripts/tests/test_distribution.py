@@ -1,4 +1,5 @@
 """Release-tool regression tests. Application tests remain in Swift Testing."""
+import base64
 import json
 import io
 import os
@@ -13,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from check_distribution import check_provisioning, check_signature, expected_missing_ticket
 from check_dmg_layout import check_volume
+from check_sparkle_key import check as check_sparkle_key, default_openssl
 from notarize_artifact import fingerprint, notarize, notary_credentials, save
 
 
@@ -255,6 +257,37 @@ if tool == "python3" and pathlib.Path(args[0]).name == "notarize_artifact.py":
                 notary_credentials({"CLEMII_NOTARY_KEY_PATH": key.name, "CLEMII_NOTARY_KEY_ID": "KEYID"})
         with self.assertRaisesRegex(ValueError, "not found"):
             notary_credentials({"CLEMII_NOTARY_KEY_PATH": "/missing.p8", "CLEMII_NOTARY_KEY_ID": "K", "CLEMII_NOTARY_ISSUER": "I"})
+
+    def test_sparkle_key_must_belong_to_the_app(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            info = root / "Info.plist"
+            public = os.urandom(32)
+            info.write_bytes(plistlib.dumps({"SUPublicEDKey": base64.b64encode(public).decode()}))
+            # Older exports: 64 private bytes, then the public key.
+            key = root / "sparkle.key"
+            key.write_text(base64.b64encode(os.urandom(64) + public).decode() + "\n")
+            self.assertEqual(check_sparkle_key(key, info, "openssl"), base64.b64encode(public).decode())
+            key.write_text(base64.b64encode(os.urandom(96)).decode())
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                check_sparkle_key(key, info, "openssl")
+            key.write_text(base64.b64encode(os.urandom(48)).decode())
+            with self.assertRaisesRegex(ValueError, "length 48"):
+                check_sparkle_key(key, info, "openssl")
+
+    @unittest.skipUnless(subprocess.run([default_openssl(), "version"], capture_output=True, text=True).stdout.startswith("OpenSSL 3"),
+                         "requires OpenSSL 3 for Ed25519")
+    def test_sparkle_seed_derives_the_public_key(self):
+        # RFC 8032, section 7.1, test 1.
+        seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        expected = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            info = root / "Info.plist"
+            info.write_bytes(plistlib.dumps({"SUPublicEDKey": base64.b64encode(expected).decode()}))
+            key = root / "sparkle.key"
+            key.write_text(base64.b64encode(seed).decode())
+            check_sparkle_key(key, info, default_openssl())
 
     def test_fingerprint_detects_resource_and_symlink_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
