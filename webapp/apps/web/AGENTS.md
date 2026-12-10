@@ -4,10 +4,12 @@ Read `docs/user-journeys/proof-recipient.md` before changing proof APIs, cryptog
 
 ## Required verification
 
+Before pushing, run the fast checks and the journeys your change affects. A pull request runs the fast checks again, and the merge queue runs every journey before anything reaches `main`.
+
 - Type checking: `bun run lint`
 - Backend unit and integration tests: `bun test server`
 - OpenAPI drift check: `bun run api:check`
-- Browser journeys: `bunx playwright test`
+- Browser journeys you affect: `bunx playwright test <spec>` (the whole suite only for a change that reaches across the site)
 
 Playwright tests must assert user-observable outcomes on desktop and mobile. Keep cryptographic protocol tests deterministic. Compare RFC 3339 timestamps by exact instant and reject any precision loss that changes that instant.
 
