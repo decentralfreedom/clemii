@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Clemens Kressmann
 #
-# Labels each pull request with the type of its Conventional Commit title
+# Labels each merged pull request with the type of its Conventional Commit title
 # (feat, fix, docs, ...), which sorts it into GitHub's generated release notes
 # (.github/release.yml). Dependabot's "chore(deps)" pull requests keep only its
-# own "dependencies" label. pull_request_target so pull requests from forks are
-# labelled too; it never checks out or runs their code.
+# own "dependencies" label. It runs on the push to main, not on pull_request_target:
+# GitHub blocks that event by default since 2 December 2026, and a push carries a
+# write token for pull requests from forks too without running any of their code.
+# The labels matter only to the release notes, which are generated after merging.
 name: Pull request labels
 
 on:
-  pull_request_target:
-    types: [opened, edited, reopened]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
-
-concurrency:
-  group: pr-labels-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   label:
@@ -29,32 +27,36 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - name: Label the pull request with its type
+      - name: Label each merged pull request with its type
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          TITLE: ${{ github.event.pull_request.title }}
         run: |
-          LABELS="$(gh pr view "$NUMBER" --json labels --jq '.labels[].name')"
           types="feat fix perf refactor docs style test build ci chore revert"
           pattern='^([a-z]+)(\(([a-z0-9/-]+)\))?!?: '
-          if [[ "$TITLE" =~ $pattern ]]; then
-            type="${BASH_REMATCH[1]}" scope="${BASH_REMATCH[3]}"
-          else
-            echo "No Conventional Commit title; the title check reports it."
-            exit 0
-          fi
-          [[ " $types " == *" $type "* ]] || exit 0
-          # Dependency updates are listed under Dependencies by their own label.
-          [[ "$type" == "chore" && "$scope" == "deps" ]] && type=""
-          remove=()
-          for label in $types; do
-            if [[ "$label" != "$type" ]] && grep -qx "$label" <<< "$LABELS"; then remove+=(--remove-label "$label"); fi
+          # The merge queue can land several pull requests in one push.
+          for sha in $(jq -r '.commits[].id' "$GITHUB_EVENT_PATH"); do
+            NUMBER="$(gh api "repos/$GH_REPO/commits/$sha/pulls" --jq '[.[] | select(.merged_at)][0].number // empty')"
+            [[ -n "$NUMBER" ]] || { echo "$sha: no merged pull request."; continue; }
+            TITLE="$(gh pr view "$NUMBER" --json title --jq .title)"
+            LABELS="$(gh pr view "$NUMBER" --json labels --jq '.labels[].name')"
+            if [[ "$TITLE" =~ $pattern ]]; then
+              type="${BASH_REMATCH[1]}" scope="${BASH_REMATCH[3]}"
+            else
+              echo "#$NUMBER: no Conventional Commit title."
+              continue
+            fi
+            [[ " $types " == *" $type "* ]] || continue
+            # Dependency updates are listed under Dependencies by their own label.
+            [[ "$type" == "chore" && "$scope" == "deps" ]] && type=""
+            remove=()
+            for label in $types; do
+              if [[ "$label" != "$type" ]] && grep -qx "$label" <<< "$LABELS"; then remove+=(--remove-label "$label"); fi
+            done
+            add=()
+            if [[ -n "$type" ]] && ! grep -qx "$type" <<< "$LABELS"; then
+              gh label create "$type" --color ededed --description "Conventional Commit type: $type" 2>/dev/null || true
+              add=(--add-label "$type")
+            fi
+            if (( ${#add[@]} + ${#remove[@]} )); then gh pr edit "$NUMBER" "${add[@]}" "${remove[@]}"; fi
           done
-          add=()
-          if [[ -n "$type" ]] && ! grep -qx "$type" <<< "$LABELS"; then
-            gh label create "$type" --color ededed --description "Conventional Commit type: $type" 2>/dev/null || true
-            add=(--add-label "$type")
-          fi
-          if (( ${#add[@]} + ${#remove[@]} )); then gh pr edit "$NUMBER" "${add[@]}" "${remove[@]}"; fi
