@@ -107,7 +107,7 @@ final class VerifiedMessageDestinationJourneyTests: XCTestCase {
         let appearance = app.popUpButtons["clemii.verified.linkPresentation"]
         XCTAssertTrue(appearance.exists)
         appearance.click()
-        app.menuItems.element(boundBy: 1).click()
+        appearance.menuItems.element(boundBy: 1).click()
         XCTAssertEqual(name.value as? String, "Ada Tester")
 
         app.terminate()

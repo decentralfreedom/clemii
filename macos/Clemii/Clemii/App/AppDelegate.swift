@@ -85,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showClemii(destination: .liveWrite(focusEnableAI: needsSetup))
         }
         startTrackingExternalApplications()
+        DockPresence.shared.previousApplication = { [weak self] in self?.currentExternalApplication() }
+        DockPresence.shared.start()
 
         let menuBar = MenuBarController(coordinator: coordinator)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
@@ -229,12 +231,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(coordinator: dictationCoordinator!)
         }
-        NSApp.setActivationPolicy(.regular)
         guard let win = settingsWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
         settingsWindowController?.show(destination: destination)
-        win.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(win)
     }
 
     private func showOnboarding() {
@@ -248,12 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.showClemii(destination: .dashboard)
             }
         }
-        NSApp.setActivationPolicy(.regular)
         guard let win = onboardingWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
-        win.makeKeyAndOrderFront(nil)
-        win.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(win)
     }
 
     private static func centerOnActiveScreen(_ window: NSWindow) {
@@ -430,10 +427,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.navigate(to: destination)
         let windowController = NSWindowController(window: window)
         previewWindowController = windowController
-        NSApp.setActivationPolicy(.regular)
         windowController.showWindow(nil)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        DockPresence.shared.present(window)
         DispatchQueue.main.async {
             for otherWindow in NSApp.windows where otherWindow !== window {
                 otherWindow.isRestorable = false

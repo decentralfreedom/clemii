@@ -20,8 +20,8 @@ Manual workflow runs always check both components.
 | CI configuration, an unknown app, package or root component, or an unavailable comparison | Yes | Yes | Yes | Yes |
 
 The two right-hand columns run on macOS runners, which GitHub has few of, and
-the Release build takes about 25 minutes. Native changes are built and tested on
-a Mac before they are pushed, so pull requests skip these checks: the merge
+the Release build takes about 25 minutes. Native changes run the tests that cover
+them on a Mac before they are pushed, so pull requests skip these checks: the merge
 queue runs them before anything reaches `main`, and the push to `main` runs them
 once more so the build caches the queue restores stay warm. Nobody waits for
 that last run. "CI result" expects them only outside pull requests.
@@ -70,7 +70,8 @@ merge queues: fast checks on `pull_request`, the expensive ones on `merge_group`
 job skipped on one event counting as passed
 ([GitHub: managing a merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)).
 Nothing reaches `main` without every journey; a journey that fails in the queue takes the
-pull request out of it. Run the affected journeys locally before pushing a UI change.
+pull request out of it. Run the affected journeys locally before pushing a UI change; the whole suite is the
+queue's job.
 
 Measured on 30 November 2026, before this split: a website pull request spent about
 5 minutes in CI and the same again in the queue, and each web journey shard spent
