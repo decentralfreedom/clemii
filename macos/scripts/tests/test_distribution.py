@@ -1,4 +1,5 @@
 """Release-tool regression tests. Application tests remain in Swift Testing."""
+import base64
 import json
 import io
 import os
@@ -13,7 +14,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from check_distribution import check_provisioning, check_signature, expected_missing_ticket
 from check_dmg_layout import check_volume
-from notarize_artifact import fingerprint, notarize, save
+from check_sparkle_key import check as check_sparkle_key, default_openssl
+from notarize_artifact import fingerprint, notarize, notary_credentials, save
 
 
 METADATA = """Authority=Developer ID Application: Example (TEAM)
@@ -193,6 +195,47 @@ if tool == "python3" and pathlib.Path(args[0]).name == "notarize_artifact.py":
             self.assertIn("-onlyUsePackageVersionsFromResolvedFile", result.stdout)
             self.assertIn("ARCHS=arm64", result.stdout)
             self.assertNotIn("-skipMacroValidation", result.stdout)
+            self.assertIn("-allowProvisioningUpdates", result.stdout)
+            self.assertIn("CODE_SIGN_STYLE=Automatic", result.stdout)
+            # The project's development placeholders stay unless a release names itself.
+            self.assertNotIn("CURRENT_PROJECT_VERSION=", result.stdout)
+
+    def test_ci_build_signs_manually_with_the_release_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fake_xcode = root / "xcodebuild"
+            fake_xcode.write_text('#!/bin/sh\n[ "$1" != "-version" ] || exit 0\nprintf "%s\\n" "$@"\nexit 42\n')
+            fake_xcode.chmod(0o755)
+            environment = {key: value for key, value in os.environ.items() if not key.startswith(("HUSH_", "CLEMII_"))}
+            environment.update(PATH=f"{root}:{os.environ['PATH']}", CLEMII_RELEASE_DIRECTORY=str(root / "release"),
+                               CLEMII_PROVISIONING_PROFILE="clemii Developer ID", CLEMII_MARKETING_VERSION="1.0.0",
+                               CLEMII_BUILD_NUMBER="30", CLEMII_RELEASE_SLUG="", CLEMII_RELEASE_CHANNEL="")
+            script = Path(__file__).resolve().parents[1] / "build-dmg.sh"
+            result = subprocess.run(["/bin/bash", str(script)], capture_output=True, text=True, env=environment)
+            self.assertEqual(result.returncode, 42, result.stderr)
+            arguments = result.stdout.splitlines()
+            for expected in ("CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=Developer ID Application",
+                             "CLEMII_PROVISIONING_PROFILE=clemii Developer ID",
+                             "CLEMII_CODE_SIGN_ENTITLEMENTS=Clemii/Clemii-Team.entitlements",
+                             "MARKETING_VERSION=1.0.0", "CURRENT_PROJECT_VERSION=30",
+                             "CLEMII_RELEASE_SLUG=", "CLEMII_RELEASE_CHANNEL="):
+                self.assertIn(expected, arguments)
+            self.assertNotIn("-allowProvisioningUpdates", arguments)
+            # On the command line the entitlements would reach every package target too.
+            self.assertFalse(any(argument.startswith("CODE_SIGN_ENTITLEMENTS=") for argument in arguments))
+            with (root / "release/ExportOptions.plist").open("rb") as source:
+                options = plistlib.load(source)
+            self.assertEqual(options["signingStyle"], "manual")
+            self.assertEqual(options["signingCertificate"], "Developer ID Application")
+            self.assertEqual(options["provisioningProfiles"], {"com.decentralfreedom.clemii": "clemii Developer ID"})
+
+    def test_a_notarized_build_must_name_its_release(self):
+        environment = {key: value for key, value in os.environ.items() if not key.startswith(("HUSH_", "CLEMII_"))}
+        environment.update(CLEMII_NOTARIZE="1")
+        script = Path(__file__).resolve().parents[1] / "build-dmg.sh"
+        result = subprocess.run(["/bin/bash", str(script)], capture_output=True, text=True, env=environment)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CLEMII_RELEASE_TAG", result.stderr)
 
     def test_submission_requires_explicit_opt_in(self):
         environment = dict(os.environ, CLEMII_NOTARIZE="0")
@@ -201,6 +244,50 @@ if tool == "python3" and pathlib.Path(args[0]).name == "notarize_artifact.py":
                                 capture_output=True, text=True, env=environment)
         self.assertEqual(result.returncode, 2)
         self.assertIn("Submission is opt-in", result.stderr)
+
+    def test_notary_credentials_from_an_api_key_or_the_keychain_profile(self):
+        self.assertEqual(notary_credentials({}), ("--keychain-profile", "HushNotary"))
+        self.assertEqual(notary_credentials({"CLEMII_NOTARY_KEYCHAIN_PROFILE": "Other"}), ("--keychain-profile", "Other"))
+        with tempfile.NamedTemporaryFile(suffix=".p8") as key:
+            environment = {"CLEMII_NOTARY_KEY_PATH": key.name, "CLEMII_NOTARY_KEY_ID": "KEYID",
+                           "CLEMII_NOTARY_ISSUER": "issuer-uuid", "CLEMII_NOTARY_KEYCHAIN_PROFILE": "Ignored"}
+            self.assertEqual(notary_credentials(environment),
+                             ("--key", key.name, "--key-id", "KEYID", "--issuer", "issuer-uuid"))
+            with self.assertRaisesRegex(ValueError, "CLEMII_NOTARY_ISSUER"):
+                notary_credentials({"CLEMII_NOTARY_KEY_PATH": key.name, "CLEMII_NOTARY_KEY_ID": "KEYID"})
+        with self.assertRaisesRegex(ValueError, "not found"):
+            notary_credentials({"CLEMII_NOTARY_KEY_PATH": "/missing.p8", "CLEMII_NOTARY_KEY_ID": "K", "CLEMII_NOTARY_ISSUER": "I"})
+
+    def test_sparkle_key_must_belong_to_the_app(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            info = root / "Info.plist"
+            public = os.urandom(32)
+            info.write_bytes(plistlib.dumps({"SUPublicEDKey": base64.b64encode(public).decode()}))
+            # Older exports: 64 private bytes, then the public key.
+            key = root / "sparkle.key"
+            key.write_text(base64.b64encode(os.urandom(64) + public).decode() + "\n")
+            self.assertEqual(check_sparkle_key(key, info, "openssl"), base64.b64encode(public).decode())
+            key.write_text(base64.b64encode(os.urandom(96)).decode())
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                check_sparkle_key(key, info, "openssl")
+            key.write_text(base64.b64encode(os.urandom(48)).decode())
+            with self.assertRaisesRegex(ValueError, "length 48"):
+                check_sparkle_key(key, info, "openssl")
+
+    @unittest.skipUnless(subprocess.run([default_openssl(), "version"], capture_output=True, text=True).stdout.startswith("OpenSSL 3"),
+                         "requires OpenSSL 3 for Ed25519")
+    def test_sparkle_seed_derives_the_public_key(self):
+        # RFC 8032, section 7.1, test 1.
+        seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        expected = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            info = root / "Info.plist"
+            info.write_bytes(plistlib.dumps({"SUPublicEDKey": base64.b64encode(expected).decode()}))
+            key = root / "sparkle.key"
+            key.write_text(base64.b64encode(seed).decode())
+            check_sparkle_key(key, info, default_openssl())
 
     def test_fingerprint_detects_resource_and_symlink_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -233,10 +320,10 @@ if tool == "python3" and pathlib.Path(args[0]).name == "notarize_artifact.py":
                     return subprocess.CompletedProcess(args, 1 if "validate" in args else 0, body, "")
                 with patch("notarize_artifact.check", return_value={}), patch("notarize_artifact.run", fake_run), patch("sys.stdout", new_callable=io.StringIO):
                     if status == "Accepted":
-                        notarize(app, "profile", "TEAM", reports, SUBMISSION_ID)
+                        notarize(app, ("--keychain-profile", "profile"), "TEAM", reports, SUBMISSION_ID)
                     else:
                         with self.assertRaisesRegex(RuntimeError, "Apple status"):
-                            notarize(app, "profile", "TEAM", reports, SUBMISSION_ID)
+                            notarize(app, ("--keychain-profile", "profile"), "TEAM", reports, SUBMISSION_ID)
                 self.assertFalse(any("submit" in command for command in commands))
                 self.assertEqual(any("staple" in command for command in commands), status == "Accepted")
 

@@ -80,7 +80,7 @@ if [[ -f "${APPCAST_PATH}" ]]; then
   fi
   if (( BUILD <= LATEST_PUBLISHED_BUILD )); then
     echo "Refusing to publish build ${BUILD}; the latest public build is ${LATEST_PUBLISHED_BUILD}." >&2
-    echo "Increment CURRENT_PROJECT_VERSION before every tester release." >&2
+    echo "Give every tester release a higher build in its release notes." >&2
     exit 1
   fi
 fi

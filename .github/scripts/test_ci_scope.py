@@ -40,7 +40,7 @@ class ScopeTests(unittest.TestCase):
                 self.assertEqual(classify([path]), dict(web=True, cms=False, native=False, integration=False))
 
     def test_github_release_configuration_builds_nothing(self):
-        for path in [".github/release.yml", ".github/workflows/pull-request-labels.yml"]:
+        for path in [".github/release.yml", ".github/workflows/pull-request-labels.yml", ".github/workflows/release-macos.yml"]:
             with self.subTest(path=path):
                 self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
 

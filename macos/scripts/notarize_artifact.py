@@ -37,7 +37,20 @@ def save(path, data):
     temporary.replace(path)
 
 
-def notarize(artifact, profile, team, reports, resume=None):
+def notary_credentials(environment):
+    """notarytool's credentials: an App Store Connect API key (CI) or a Keychain profile (the release Mac)."""
+    key = environment.get("CLEMII_NOTARY_KEY_PATH")
+    if key:
+        key_id, issuer = environment.get("CLEMII_NOTARY_KEY_ID"), environment.get("CLEMII_NOTARY_ISSUER")
+        if not key_id or not issuer:
+            raise ValueError("CLEMII_NOTARY_KEY_PATH needs CLEMII_NOTARY_KEY_ID and CLEMII_NOTARY_ISSUER")
+        if not Path(key).is_file():
+            raise ValueError(f"App Store Connect API key not found: {key}")
+        return ("--key", key, "--key-id", key_id, "--issuer", issuer)
+    return ("--keychain-profile", environment.get("CLEMII_NOTARY_KEYCHAIN_PROFILE", "HushNotary"))
+
+
+def notarize(artifact, auth, team, reports, resume=None):
     artifact = artifact.resolve()
     check(artifact, team, "preflight")
     reports.mkdir(parents=True, exist_ok=True)
@@ -47,7 +60,6 @@ def notarize(artifact, profile, team, reports, resume=None):
         return
     identity = fingerprint(artifact)
     state_path = reports / f"{artifact.name}-{identity}.json"
-    auth = ("--keychain-profile", profile)
     if resume:
         resume = str(uuid.UUID(resume))
         if not state_path.exists() or json.loads(state_path.read_text())["id"] != resume:
@@ -106,7 +118,7 @@ def main():
         parser.error("Submission is opt-in. Review the candidate before setting CLEMII_NOTARIZE=1.")
     root = Path(__file__).resolve().parent.parent
     try:
-        notarize(args.artifact, os.environ.get("CLEMII_NOTARY_KEYCHAIN_PROFILE", "HushNotary"),
+        notarize(args.artifact, notary_credentials(os.environ),
                  os.environ.get("CLEMII_DEVELOPMENT_TEAM", "3A22UK7C9L"),
                  Path(os.environ.get("CLEMII_NOTARY_REPORTS", str(root / "artifacts/notarization"))),
                  args.resume)

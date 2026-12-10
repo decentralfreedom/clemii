@@ -11,6 +11,14 @@ UPDATE_ORIGIN="${CLEMII_UPDATE_ORIGIN:-https://updates.clemii.com}"
 UPDATE_CHANNEL="${CLEMII_UPDATE_CHANNEL:-alpha}"
 # The Keychain account holding the Sparkle EdDSA key: a stored name, not an address. Keep it.
 SPARKLE_ACCOUNT="${CLEMII_SPARKLE_ACCOUNT:-behu.sh}"
+# CI has no login Keychain: CLEMII_SPARKLE_KEY_FILE names the exported private key
+# (generate_keys -x) instead, and the Keychain is not read.
+if [[ -n "${CLEMII_SPARKLE_KEY_FILE:-}" ]]; then
+  [[ -f "${CLEMII_SPARKLE_KEY_FILE}" ]] || { echo "Sparkle key file not found: ${CLEMII_SPARKLE_KEY_FILE}" >&2; exit 1; }
+  SPARKLE_KEY_ARGUMENTS=(--ed-key-file "${CLEMII_SPARKLE_KEY_FILE}")
+else
+  SPARKLE_KEY_ARGUMENTS=(--account "${SPARKLE_ACCOUNT}")
+fi
 SPARKLE_BIN_DIRECTORY="${CLEMII_SPARKLE_BIN_DIRECTORY:-}"
 
 if [[ ! -d "${APP_PATH}" ]]; then
@@ -19,6 +27,10 @@ if [[ ! -d "${APP_PATH}" ]]; then
 fi
 
 python3 "${SCRIPT_DIRECTORY}/check_distribution.py" "${APP_PATH}" --phase postflight
+# The Keychain key is the one clemii was always signed with; a key file could be any key.
+if [[ -n "${CLEMII_SPARKLE_KEY_FILE:-}" ]]; then
+  python3 "${SCRIPT_DIRECTORY}/check_sparkle_key.py" "${CLEMII_SPARKLE_KEY_FILE}" "${APP_PATH}"
+fi
 
 INFO_PLIST="${APP_PATH}/Contents/Info.plist"
 BUNDLE_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${INFO_PLIST}")"
@@ -99,7 +111,7 @@ fi
 # update is informational: Sparkle shows it with the link and installs nothing.
 FIRST_CLEMII_BUILD=19
 "${SPARKLE_BIN_DIRECTORY}/generate_appcast" \
-  --account "${SPARKLE_ACCOUNT}" \
+  "${SPARKLE_KEY_ARGUMENTS[@]}" \
   --download-url-prefix "${UPDATE_ORIGIN%/}/${UPDATE_CHANNEL}/" \
   --link "https://clemii.com" \
   --full-release-notes-url "https://clemii.com/releases" \
@@ -138,7 +150,7 @@ if [[ "$(basename "${ARCHIVE_URL}")" != "${ARCHIVE_NAME}" ]]; then
   exit 1
 fi
 "${SPARKLE_BIN_DIRECTORY}/sign_update" \
-  --account "${SPARKLE_ACCOUNT}" \
+  "${SPARKLE_KEY_ARGUMENTS[@]}" \
   --verify "${ARCHIVE_PATH}" \
   "${ARCHIVE_SIGNATURE}"
 
