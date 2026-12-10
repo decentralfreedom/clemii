@@ -16,8 +16,14 @@ Manual workflow runs always check both components.
 | A shared package (`webapp/packages/*`) | Apps that depend on it | Apps that depend on it | No | No |
 | Workspace root: manifest, lockfile, Docker or Compose files | Yes | Yes | Yes | No |
 | Native source, resources, packages or build scripts | No | No | Yes | Yes |
+| A release bump: only `CURRENT_PROJECT_VERSION` and `CLEMII_RELEASE_SLUG` in the Xcode project, with its release notes | Yes (release notes) | No | No | No |
 | Documentation, licenses or issue forms only | No | No | No | No |
 | CI configuration, an unknown app, package or root component, or an unavailable comparison | Yes | Yes | Yes | Yes |
+
+A release bump skips the Mac checks because the release build compiles that exact
+commit from `main` and verifies the embedded version and build number before anything
+is published; a native CI run would repeat it and keep the release waiting about 25
+minutes. Any other line changed in the Xcode project runs them.
 
 The two right-hand columns run on macOS runners, which GitHub has few of, and
 the Release build takes about 25 minutes. Native changes run the tests that cover

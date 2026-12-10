@@ -8,8 +8,8 @@ import unittest
 
 import json
 
-from ci_scope import (COMPONENT_WORKFLOWS, REPOSITORY, audits_dependencies, changed_paths, classify, full_scope,
-                      scope_for_event, workspace_dependents)
+from ci_scope import (COMPONENT_WORKFLOWS, REPOSITORY, XCODE_PROJECT, audits_dependencies, changed_paths, classify,
+                      full_scope, only_version_changed, scope_for_event, workspace_dependents)
 
 
 class ScopeTests(unittest.TestCase):
@@ -164,6 +164,17 @@ class ScopeTests(unittest.TestCase):
     def test_events_without_a_comparison_have_no_changed_paths(self):
         self.assertIsNone(changed_paths("workflow_dispatch", {})[0])
 
+    def test_a_release_bump_changes_only_the_version(self):
+        bump = ("--- a/p\n+++ b/p\n@@ -530 +530 @@\n-\t\t\t\tCURRENT_PROJECT_VERSION = 22;\n"
+                "+\t\t\t\tCURRENT_PROJECT_VERSION = 23;\n@@ -537 +537 @@\n"
+                "-\t\t\t\tCLEMII_RELEASE_SLUG = alpha.13;\n+\t\t\t\tCLEMII_RELEASE_SLUG = alpha.14;\n")
+        self.assertTrue(only_version_changed(bump))
+        for other in ["-\t\t\t\tMARKETING_VERSION = 0.1.0;\n+\t\t\t\tMARKETING_VERSION = 0.2.0;\n",
+                      "+\t\t\t\tCURRENT_PROJECT_VERSION = 23; OTHER_SWIFT_FLAGS = -Onone;\n",
+                      "+\t\t\t\tCURRENT_PROJECT_VERSION = 23;\n+\t\t\t\tENABLE_APP_SANDBOX = YES;\n", ""]:
+            with self.subTest(diff=other):
+                self.assertFalse(only_version_changed(other))
+
 
 class GitJourneyTests(unittest.TestCase):
     def setUp(self):
@@ -178,10 +189,13 @@ class GitJourneyTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.repo), *args], stderr=subprocess.PIPE).decode().strip()
 
-    def commit(self, path, content):
+    def write(self, path, content):
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
+
+    def commit(self, path, content):
+        self.write(path, content)
         self.git("add", ".")
         self.git("commit", "-m", "fixture")
         return self.git("rev-parse", "HEAD")
@@ -217,6 +231,20 @@ class GitJourneyTests(unittest.TestCase):
         head = self.git("rev-parse", "HEAD")
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
         self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=False))
+
+    def test_a_release_bump_runs_only_the_release_notes_check(self):
+        settings = "\t\t\t\tCURRENT_PROJECT_VERSION = {};\n\t\t\t\tCLEMII_RELEASE_SLUG = alpha.{};\n\t\t\t\tENABLE_APP_SANDBOX = NO;\n"
+        self.commit(XCODE_PROJECT, settings.format(22, 13))
+        base = self.git("rev-parse", "HEAD")
+        self.write(XCODE_PROJECT, settings.format(23, 14))
+        head = self.commit("macos/release-notes/0.1.0-alpha.14.md", "notes")
+        scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
+        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=False))
+
+        self.write(XCODE_PROJECT, settings.format(24, 15).replace("NO", "YES"))
+        changed = self.commit("README.md", "settings")
+        scope, _ = scope_for_event("push", dict(before=head, after=changed), self.repo)
+        self.assertEqual(scope, dict(web=False, cms=False, native=True, integration=True))
 
     def test_rewritten_or_missing_base_runs_everything(self):
         scope, _ = scope_for_event("push", dict(before="a" * 40, after=self.git("rev-parse", "HEAD")), self.repo)
