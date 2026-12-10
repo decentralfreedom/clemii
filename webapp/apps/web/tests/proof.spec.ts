@@ -44,7 +44,7 @@ test("verifies and decrypts a complete signed message proof", async ({ page, isM
     await expect(page.getByRole("link", { name: "Download for Mac", exact: true })).toHaveAttribute("href", counted);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath("recipient-voice.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("recipient-voice.png"), fullPage: true, scale: "css" });
   await page.getByRole("button", { name: "Explore its history" }).click();
   const history = page.locator("#message-history");
   await expect(history).toBeFocused();
@@ -122,7 +122,7 @@ test("explains a message typed inside clemii without claiming voice origin", asy
   await expect(page.getByText("Original audio was not shared", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Local AI disclosed", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Manual edits recorded", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("recipient-typed.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("recipient-typed.png"), fullPage: true, scale: "css" });
 });
 
 test("shows immutable revision lineage and composer voice sections", async ({ page }, testInfo) => {
@@ -150,7 +150,7 @@ test("shows immutable revision lineage and composer voice sections", async ({ pa
   await expect(page.getByText("Local AI disclosed", { exact: true })).toHaveCount(0);
   await expect(page.locator(".proof-timeline li h3")).toHaveText(["Voice recorded", "Cleaned up locally", "Voice section 1 added", "Voice section 2 added", "Edited inside clemii", "Edited and re-signed", "Signed and encrypted"]);
   await expect(page.locator('.proof-timeline li[data-kind="voice"] time')).toHaveCount(3);
-  await page.screenshot({ path: testInfo.outputPath("recipient-revision.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("recipient-revision.png"), fullPage: true, scale: "css" });
   await expect(page.getByText("Signed refinement")).toHaveCount(0);
   await expect(page.getByText("Reopened in clemii")).toHaveCount(0);
   await expect(
@@ -257,7 +257,7 @@ for (const status of ["expired", "revoked"] as const) {
     await expect(page.locator('.proof-verification[data-tone="valid"], .proof-message, .proof-timeline, .proof-invitation')).toHaveCount(0);
     await expect(page.locator(".site-header")).toBeVisible();
     expect(contentRequests).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath(`recipient-${status}.png`), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`recipient-${status}.png`), fullPage: true, scale: "css" });
   });
 }
 

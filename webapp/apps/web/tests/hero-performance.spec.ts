@@ -94,6 +94,9 @@ test("LANDING-ENTRY-006 supports renderers without parallel shader compilation",
 });
 
 test("LANDING-ENTRY-006 draws the living hero only while it is on screen and the page is visible", async ({ page }, testInfo) => {
+  // Sits through the whole entrance with the living hero drawing, which hosted Linux
+  // renders with software WebGL; every step waits behind those frames.
+  test.slow();
   await page.addInitScript(() => {
     // The figures are indexed geometry, so both kinds of draw call count.
     for (const name of ["drawArrays", "drawElements"] as const) {
@@ -117,7 +120,7 @@ test("LANDING-ENTRY-006 draws the living hero only while it is on screen and the
   await page.waitForFunction(() => performance.getEntriesByName("clemii:opened").length > 0, null, { timeout: 15000 });
   const settled = Number(await canvas.getAttribute("data-draw-count"));
   await expect.poll(async () => Number(await canvas.getAttribute("data-draw-count")), { timeout: 15000 }).toBeGreaterThan(settled);
-  await page.screenshot({ path: testInfo.outputPath("hero-settled.png") });
+  await page.screenshot({ path: testInfo.outputPath("hero-settled.png"), scale: "css" });
   const size = await canvas.evaluate(element => ({
     width: (element as HTMLCanvasElement).width, cssWidth: element.getBoundingClientRect().width,
   }));

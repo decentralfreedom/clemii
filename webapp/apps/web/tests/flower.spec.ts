@@ -14,7 +14,8 @@ test("flower stays bounded during scrolling and resizing", async ({ page }) => {
     const initial = (await flower.boundingBox())!;
     await page.mouse.wheel(0, 280);
     await page.mouse.wheel(0, -280);
-    await expect.poll(async () => Math.round((await flower.boundingBox())!.height)).toBe(Math.round(initial.height));
+    // A layout read can take over five seconds there, so the poll gets the scene's budget.
+    await expect.poll(async () => Math.round((await flower.boundingBox())!.height), { timeout: 10000 }).toBe(Math.round(initial.height));
     expect(initial.height).toBeLessThan(1200);
     for (const canvas of await flower.locator("canvas").all()) {
       const dimensions = await canvas.evaluate((el: HTMLCanvasElement) => ({ width: el.width, height: el.height, position: getComputedStyle(el).position }));

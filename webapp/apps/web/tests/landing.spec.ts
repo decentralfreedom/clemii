@@ -6,6 +6,9 @@ const entranceDone = (page: Page, timeout = 15000) => page.waitForFunction(() =>
   document.querySelector(".landing-hero")!.getAnimations({ subtree: true }).every(animation => animation.playState === "finished"), null, { timeout });
 
 test("renders the visual landing page with a clear download", async ({ page, isMobile }, testInfo) => {
+  // Waits for the whole entrance with the living hero drawing, which hosted Linux
+  // renders with software WebGL; every step waits behind those frames.
+  test.slow();
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
@@ -36,7 +39,7 @@ test("renders the visual landing page with a clear download", async ({ page, isM
   expect(icon!.y + icon!.height + 12).toBeLessThan(button!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   expect(errors).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("visual-landing.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("visual-landing.png"), fullPage: true, scale: "css" });
 });
 
 test.describe("FAQ", () => {
@@ -259,7 +262,7 @@ test("downloads the notarized alpha and stays on the page", async ({
   expect(await releasePage.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   )).toBe(false);
-  await releasePage.screenshot({ path: testInfo.outputPath("installer-release.png"), fullPage: true });
+  await releasePage.screenshot({ path: testInfo.outputPath("installer-release.png"), fullPage: true, scale: "css" });
 });
 
 test("withdraws old release pages and their Terminal instructions", async ({ page }) => {
