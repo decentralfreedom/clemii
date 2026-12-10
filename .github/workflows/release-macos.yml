@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# Releases the Mac app from a tag. Push a tag such as v0.1.0-alpha.15 on a commit
+# on main whose macos/release-notes/0.1.0-alpha.15.md says published: false,
+# approve the "release" environment once, and the workflow:
+#
+#   1. checks the tag, its notes and the live appcast (no secrets, no approval);
+#   2. builds, signs, notarizes and staples the app and its DMG, publishes the
+#      Sparkle update and the download to R2 and verifies them ("release");
+#   3. opens the pull request that lists the release on clemii.com and queues
+#      it for merging ("release-announce", behind a switch);
+#   4. once clemii.com shows the release, creates the GitHub release and posts
+#      to Discord ("release-announce").
+#
+# The project file keeps development placeholders; the tag names the version and
+# the notes name the build. Secrets, environments and the manual fallback:
+# macos/docs/operations/app-updates.md#release-from-a-tag.
+name: Release macOS
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The existing release tag to build, for example v0.1.0-alpha.15
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time, and never cancel one half-way through publishing.
+concurrency:
+  group: release-macos
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  FEED_URL: https://updates.clemii.com/alpha/appcast.xml
+
+jobs:
+  preflight:
+    name: Check the tag and its notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
+      version: ${{ steps.identity.outputs.version }}
+      build: ${{ steps.identity.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          # main's history, to prove the tagged commit is on it.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a tagged commit on main
+        id: tag
+        run: |
+          sha="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::${RELEASE_TAG} points at ${sha}, which is not on main. Release only commits that passed the merge queue."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the release notes tools
+        working-directory: webapp
+        run: bun install --frozen-lockfile
+      # Refuses a malformed tag, missing notes, notes the website already lists and a
+      # build that is not newer than the live appcast's, before anyone is asked to approve.
+      - name: Read the release from its tag and notes
+        id: identity
+        run: |
+          bun webapp/packages/release-notes/src/cli.ts release "$RELEASE_TAG" --feed "$FEED_URL" | tee -a "$GITHUB_OUTPUT"
+      - name: Summarise
+        env:
+          VERSION: ${{ steps.identity.outputs.version }}
+          BUILD: ${{ steps.identity.outputs.build }}
+          LATEST: ${{ steps.identity.outputs.latest_build }}
+          SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          {
+            echo "## clemii ${VERSION} (build ${BUILD})"
+            echo
+            echo "From ${SHA} on main. The live appcast's latest build is ${LATEST:-none}."
+            echo "Approve the release environment to build, notarize and publish it."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build, notarize and publish
+    needs: preflight
+    runs-on: macos-26
+    # The owner approves this environment once; it holds the signing and publishing secrets.
+    environment: release
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      CLEMII_RELEASE_DIRECTORY: ${{ github.workspace }}/macos/artifacts/release
+      CLEMII_NOTARY_REPORTS: ${{ github.workspace }}/macos/artifacts/release/notarization
+    steps:
+      # The runner context is not available at job level.
+      - name: Choose the working folders
+        run: |
+          echo "CLEMII_DERIVED_DATA_PATH=$RUNNER_TEMP/release-derived-data" >> "$GITHUB_ENV"
+          echo "SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Confirm the toolchain and install the packaging tools
+        run: |
+          xcodebuild -version
+          sw_vers
+          brew install create-dmg
+          command -v aws >/dev/null || brew install awscli
+          aws --version
+      - name: Install the release notes tools
+        working-directory: webapp
+        run: bun install --frozen-lockfile
+      # GitHub's documented pattern for Apple signing on hosted runners: a temporary
+      # keychain with a random password, deleted at the end of the job.
+      - name: Install the signing identity, profile and keys
+        env:
+          P12_BASE64: ${{ secrets.CLEMII_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.CLEMII_DEVELOPER_ID_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.CLEMII_DEVELOPER_ID_PROFILE_BASE64 }}
+          NOTARY_KEY: ${{ secrets.CLEMII_NOTARY_API_KEY }}
+          SPARKLE_KEY: ${{ secrets.CLEMII_SPARKLE_PRIVATE_KEY }}
+        run: |
+          umask 077
+          mkdir -p "$SIGNING"
+          keychain="$SIGNING/release.keychain-db"
+          password="$(openssl rand -hex 32)"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$SIGNING/developer-id.p12"
+          printf '%s' "$PROFILE_BASE64" | base64 --decode > "$SIGNING/developer-id.provisionprofile"
+          printf '%s\n' "$NOTARY_KEY" > "$SIGNING/notary.p8"
+          printf '%s\n' "$SPARKLE_KEY" > "$SIGNING/sparkle.key"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$SIGNING/developer-id.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$SIGNING/developer-id.p12"
+          if ! security find-identity -v -p codesigning "$keychain" | grep -q '"Developer ID Application: .* (3A22UK7C9L)"'; then
+            echo "::error::CLEMII_DEVELOPER_ID_P12_BASE64 holds no Developer ID Application identity for team 3A22UK7C9L."
+            exit 1
+          fi
+          # Xcode reads profiles by UUID from its own folder; older tools from MobileDevice.
+          security cms -D -i "$SIGNING/developer-id.provisionprofile" > "$SIGNING/profile.plist"
+          uuid="$(plutil -extract UUID raw "$SIGNING/profile.plist")"
+          name="$(plutil -extract Name raw "$SIGNING/profile.plist")"
+          for folder in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$SIGNING/developer-id.provisionprofile" "$folder/$uuid.provisionprofile"
+          done
+          echo "Developer ID profile: $name ($uuid), expires $(plutil -extract ExpirationDate raw "$SIGNING/profile.plist")"
+          echo "CLEMII_PROVISIONING_PROFILE=$name" >> "$GITHUB_ENV"
+      - name: Build, sign, notarize and staple
+        working-directory: macos
+        env:
+          CLEMII_NOTARIZE: "1"
+          CLEMII_TRUST_PINNED_BUILD_TOOLS: "1"
+          CLEMII_NOTARY_KEY_PATH: ${{ runner.temp }}/signing/notary.p8
+          CLEMII_NOTARY_KEY_ID: ${{ secrets.CLEMII_NOTARY_API_KEY_ID }}
+          CLEMII_NOTARY_ISSUER: ${{ secrets.CLEMII_NOTARY_API_ISSUER_ID }}
+        run: |
+          CLEMII_RELEASE_TAG="$RELEASE_TAG" ./scripts/build-dmg.sh
+          dmg="$(find "$CLEMII_RELEASE_DIRECTORY/dist" -name 'clemii-*.dmg' -maxdepth 1)"
+          [[ -f "$dmg" ]] || { echo "::error::No DMG in $CLEMII_RELEASE_DIRECTORY/dist"; exit 1; }
+          echo "DMG_PATH=$dmg" >> "$GITHUB_ENV"
+      - name: Publish the Sparkle update and the download to R2
+        working-directory: macos
+        env:
+          # Every setting comes from the environment, none from a settings file.
+          CLEMII_UPDATE_ENV_FILE: /nonexistent
+          CLEMII_SPARKLE_KEY_FILE: ${{ runner.temp }}/signing/sparkle.key
+          CLEMII_R2_ENDPOINT: ${{ secrets.CLEMII_R2_ENDPOINT }}
+          CLEMII_R2_BUCKET: ${{ vars.CLEMII_R2_BUCKET || 'clemii' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLEMII_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLEMII_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_RETRY_MODE: standard
+          AWS_MAX_ATTEMPTS: "10"
+        run: CLEMII_DMG_PATH="$DMG_PATH" ./scripts/publish-update-r2.sh
+      - name: Verify the live feed and download
+        working-directory: macos
+        env:
+          BUILD: ${{ needs.preflight.outputs.build }}
+        run: |
+          ./scripts/verify-update-feed.sh "$FEED_URL"
+          live_build="$(curl --fail --silent --show-error -H 'cache-control: no-cache' "$FEED_URL" | xmllint --xpath "string((//*[local-name()='item']/*[local-name()='version'])[1])" -)"
+          [[ "$live_build" == "$BUILD" ]] || { echo "::error::The live appcast's latest build is $live_build, not $BUILD."; exit 1; }
+          name="$(basename "$DMG_PATH")"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$name" "https://updates.clemii.com/downloads/$name"
+          local_sum="$(shasum -a 256 "$DMG_PATH" | cut -d' ' -f1)"
+          live_sum="$(shasum -a 256 "$RUNNER_TEMP/$name" | cut -d' ' -f1)"
+          [[ "$local_sum" == "$live_sum" ]] || { echo "::error::The public DMG differs from the notarized one."; exit 1; }
+          xcrun stapler validate "$RUNNER_TEMP/$name"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$RUNNER_TEMP/$name"
+          {
+            echo "## Published $name"
+            echo
+            echo "- SHA-256 \`$local_sum\`, identical to the notarized, stapled DMG"
+            echo "- Live appcast build $live_build: $FEED_URL"
+            echo "- Notarization reports and build logs: the release-reports artifact"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the build reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-reports
+          path: |
+            macos/artifacts/release/reports
+            macos/artifacts/release/notarization
+            macos/artifacts/release/dist/*.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Remove the keychain and keys
+        if: always()
+        run: |
+          security delete-keychain "$SIGNING/release.keychain-db" 2>/dev/null || true
+          rm -rf "$SIGNING"
+          rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.provisionprofile \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/"*.provisionprofile
+
+  # Lists the release on clemii.com: a pull request that sets published: true in its
+  # notes and regenerates the catalogue, queued for merging. A GitHub App opens it,
+  # because pull requests opened with GITHUB_TOKEN start no workflows, so its checks
+  # would never run. Without the App the summary says what to do by hand.
+  website:
+    name: Offer the release on clemii.com
+    needs: [preflight, build]
+    runs-on: ubuntu-24.04
+    environment: release-announce
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      BUILD: ${{ needs.preflight.outputs.build }}
+      APP_CLIENT_ID: ${{ vars.CLEMII_RELEASE_APP_CLIENT_ID }}
+    steps:
+      - name: Without the release App, list the release by hand
+        if: env.APP_CLIENT_ID == ''
+        run: |
+          {
+            echo "## List the release on clemii.com by hand"
+            echo
+            echo "The release App is not set up (CLEMII_RELEASE_APP_CLIENT_ID), so no pull request was opened."
+            echo "In webapp/packages/release-notes run \`bun src/cli.ts publish ${VERSION}\`, then"
+            echo "\`bun run releases:generate\` in webapp/apps/web, and merge that pull request."
+            echo "Then re-run the failed Announce job, or it finds the page by itself if it is still waiting."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: env.APP_CLIENT_ID != ''
+        id: app
+        with:
+          client-id: ${{ env.APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLEMII_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.APP_CLIENT_ID != ''
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: env.APP_CLIENT_ID != ''
+        with:
+          bun-version: 1.4.4
+      - name: Open the pull request and queue it
+        if: env.APP_CLIENT_ID != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="feat/offer-clemii-${VERSION}"
+          title="feat(releases): offer clemii ${VERSION} (build ${BUILD})"
+          gh auth setup-git
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "$branch exists already; queueing its pull request."
+          else
+            (cd webapp && bun install --frozen-lockfile)
+            bun webapp/packages/release-notes/src/cli.ts publish "$VERSION"
+            (cd webapp/apps/web && bun run releases:generate)
+            user_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+            git config user.name "${APP_SLUG}[bot]"
+            git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git add "macos/release-notes/${VERSION}.md" webapp/apps/web/shared/releases.generated.ts
+            git commit -m "$title"
+            git push origin "$branch"
+            gh pr create --base main --head "$branch" --title "$title" --body "$(printf '%s\n\n%s\n' \
+              "clemii ${VERSION} (build ${BUILD}) is notarized, published and verified, so the website lists it: its notes say published and are dated today, and the catalogue is regenerated." \
+              "Opened by the release workflow: ${RUN_URL}")"
+          fi
+          gh pr merge "$branch" --auto --squash
+          echo "Queued: $(gh pr view "$branch" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+
+  announce:
+    name: Announce on GitHub and Discord
+    needs: [preflight, build, website]
+    runs-on: ubuntu-24.04
+    environment: release-announce
+    # The merge queue and the website deploy come first.
+    timeout-minutes: 150
+    permissions:
+      # The GitHub release, at the existing tag.
+      contents: write
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      SHA: ${{ needs.preflight.outputs.sha }}
+    steps:
+      - name: Wait until clemii.com lists the release
+        run: |
+          url="https://clemii.com/releases/${VERSION}"
+          for _ in $(seq 1 120); do
+            if curl --fail --silent --head --output /dev/null "$url"; then
+              echo "$url is live."
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::$url is still not live after two hours. Merge and deploy the website pull request, then re-run this job."
+          exit 1
+      # main now holds the published notes the announcement is written from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the release notes tools
+        working-directory: webapp
+        run: bun install --frozen-lockfile
+      - name: Create the GitHub release and post to Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLEMII_GITHUB_REPOSITORY: ${{ github.repository }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+          CLEMII_DISCORD_CHANGELOG_CHANNEL: ${{ vars.CLEMII_DISCORD_CHANGELOG_CHANNEL }}
+        run: bun webapp/packages/release-notes/src/announce.ts "$VERSION" --target "$SHA"

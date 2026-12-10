@@ -102,9 +102,12 @@ the committed source revision. Beta requires the core journeys to be
 feature-complete without known critical issues; 1.0 also requires a stable data
 model, regression coverage, and a tested update path.
 
-Use `./scripts/build-dmg.sh` for a Developer ID candidate and
+Releases are built from a tag by the release workflow. Use
+`./scripts/build-dmg.sh` for a Developer ID candidate and
 `./scripts/build-local-dmg.sh` for local service testing. The distribution script
-stops at local checks by default; notarization requires explicit opt-in. Follow
+stops at local checks by default; notarization requires explicit opt-in and a
+release tag (`CLEMII_RELEASE_TAG`). The project file holds development
+placeholders (build 1, slug `dev`) instead of a release's version. Follow
 [the notarization guide](operations/notarization.md) and
 [update publishing](operations/app-updates.md) for the complete process.
 

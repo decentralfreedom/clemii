@@ -94,6 +94,25 @@ next pull request, so it fails the daily run of the same workflow on `main` inst
 and the fix goes in its own `chore(deps)` pull request. Before this, a new advisory
 failed every website pull request, including a version bump, until someone fixed it.
 
+## Releases run from a tag
+
+`release-macos.yml` is not a check. A pushed tag `v<version>` on a commit on
+`main` builds, signs, notarizes and publishes the Mac app, lists it on clemii.com
+and announces it; manual runs take an existing tag. Its build job runs in the
+protected `release` environment, so it waits for the owner's approval and only
+it can read the signing and publishing secrets. A Linux job checks the tag, its
+release notes and the live appcast first, without secrets, so a release that
+cannot ship is refused before anyone approves it. The website pull request is
+opened by a GitHub App, because pull requests opened with `GITHUB_TOKEN` start no
+workflows ([GitHub: triggering a workflow from a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)),
+and goes through the merge queue like any other. Signing follows
+[GitHub's guide for Apple certificates on hosted runners](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications):
+a temporary keychain with a random password, deleted at the end. Every action is
+pinned by commit SHA. Editing the workflow selects no product checks: it runs
+only for a tag, and the release scripts it calls are native files that the native
+checks cover. The flow, its secrets and their rotation are in
+[app updates](../../macos/docs/operations/app-updates.md#release-from-a-tag).
+
 ## Coverage and resource choices
 
 Web changes run three kinds of jobs in parallel. **Web checks** runs the

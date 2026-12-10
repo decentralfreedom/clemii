@@ -96,6 +96,12 @@ The Developer ID Application certificate and its private key must also be in the
 signing Mac's Keychain. The password above authenticates to the notary service;
 it is not the signing certificate or Sparkle signing key.
 
+The release workflow has no Keychain profile. It authenticates with an App Store
+Connect team API key (`notarytool --key --key-id --issuer`), which
+`notarize_artifact.py` uses when `CLEMII_NOTARY_KEY_PATH`, `CLEMII_NOTARY_KEY_ID`
+and `CLEMII_NOTARY_ISSUER` are set, and imports the certificate into a temporary
+keychain ([Release from a tag](app-updates.md#release-from-a-tag)).
+
 The DMG is signed with the SHA-1 identity of the exported app's leaf certificate,
 extracted using `codesign --display --extract-certificates=...`. The fingerprint
 selects an identity; it does not select the digest algorithm for the signature.
@@ -140,6 +146,14 @@ the saved Apple log even on success, then validate the distribution with
 status. If the packaging command timed out, resume the saved DMG submission
 with `notarize-artifact.sh --resume SUBMISSION_ID path/to/clemii.dmg`, then staple
 and check the exported app before building its Sparkle ZIP.
+
+## Distribution records
+
+The records below were written by hand for releases made on the release Mac.
+A release from a tag keeps its record in the workflow run: the summary names the
+DMG's SHA-256 and the live build, and the `release-reports` artifact holds the
+source revision, build logs, `Package.resolved`, the preflight and postflight
+reports and Apple's notarization log.
 
 ## Alpha.4 distribution record
 

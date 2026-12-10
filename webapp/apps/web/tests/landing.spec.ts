@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { releases } from "../shared/releases";
+import { latestRelease, releases } from "../shared/releases";
 
 /** The hero's CSS entrance has run to its end. */
 const entranceDone = (page: Page, timeout = 15000) => page.waitForFunction(() =>
@@ -193,14 +193,25 @@ test("keeps download colors and position on hover and press", async ({ page }, t
 test("downloads the notarized alpha and stays on the page", async ({
   browserName, context, page, isMobile,
 }, testInfo) => {
-  const downloadURL = "https://updates.clemii.com/downloads/clemii-0.1.0-alpha.13-build.22.dmg";
-  await context.route(downloadURL, async (route) => {
+  // The newest listed release: the release workflow lists each one once its
+  // notarized download is published and verified (macos/release-notes).
+  const current = latestRelease!;
+  const downloadURL = `https://updates.clemii.com/downloads/clemii-${current.version}-build.${current.build}.dmg`;
+  expect(current.downloadURL).toBe(downloadURL);
+  // A route sees only the first request of a redirect, so the DMG's own address
+  // cannot be intercepted: the browser would fetch the real download. Instead the
+  // website answers /download (and counts it), and the test serves the DMG it
+  // redirects to, as the CDN would.
+  const redirects: string[] = [];
+  await context.route("**/download?from=*", async (route) => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    redirects.push(response.headers()["location"] ?? `status ${response.status()}`);
     await route.fulfill({
       status: 200,
       body: "test dmg",
       headers: {
         "content-type": "application/x-apple-diskimage",
-        "content-disposition": 'attachment; filename="clemii-0.1.0-alpha.13-build.22.dmg"',
+        "content-disposition": `attachment; filename="${current.downloadName}"`,
         "cache-control": "public,max-age=31536000,immutable",
       },
     });
@@ -216,36 +227,35 @@ test("downloads the notarized alpha and stays on the page", async ({
   // sends the browser to the exact immutable DMG, never from a cache. (The browser's
   // download manager makes that first request, so the page does not report it.)
   await expect(page.getByRole("link", { name: "Download for Mac" }).first()).toHaveAttribute("href", "/download?from=%2F");
-  const requestPromise = page.waitForRequest(downloadURL);
   // The visitor stays on this page: Safari asks "Allow downloads?" in the tab that started the download.
   let newTabs = 0;
   context.on("page", () => newTabs++);
   const downloadPromise = browserName === "webkit" ? undefined : page.waitForEvent("download");
   await page.getByRole("link", { name: "Download for Mac" }).first().click();
-  await requestPromise;
+  await expect.poll(() => redirects).toEqual([downloadURL]);
   const redirect = await page.request.get("/download?from=%2F", { maxRedirects: 0 });
   expect(redirect.status()).toBe(302);
   expect(redirect.headers()["location"]).toBe(downloadURL);
   expect(redirect.headers()["cache-control"]).toBe("no-store");
   if (downloadPromise) {
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe("clemii-0.1.0-alpha.13-build.22.dmg");
+    expect(download.suggestedFilename()).toBe(`clemii-${current.version}-build.${current.build}.dmg`);
     await download.cancel();
   }
   await expect(page).toHaveURL(/\/$/);
   expect(newTabs).toBe(0);
   // The matching release notes, reached from the release index.
   const releasePage = page;
-  await releasePage.goto("/releases/0.1.0-alpha.13");
-  await expect(releasePage.getByRole("heading", { level: 1, name: "Your selection comes first." })).toBeVisible();
+  await releasePage.goto(`/releases/${current.slug}`);
+  await expect(releasePage.getByRole("heading", { level: 1, name: current.title })).toBeVisible();
   // clemii is open source already: no note promises it for the future.
   await expect(releasePage.getByText(/open-source the app in the future/)).toHaveCount(0);
-  await expect(releasePage.getByRole("heading", { name: "Good to know" })).toBeVisible();
-  await expect(releasePage.getByText(/Build 22/)).toBeVisible();
+  if (current.notes.length) await expect(releasePage.getByRole("heading", { name: "Good to know" })).toBeVisible();
+  await expect(releasePage.getByText(new RegExp(`Build ${current.build}\\b`))).toBeVisible();
   await expect(releasePage.getByText(/xattr|com\.apple\.quarantine|One extra step/)).toHaveCount(0);
   await expect(releasePage.getByRole("button", { name: /copy.*command/i })).toHaveCount(0);
   await expect(releasePage.locator('main a[download], main a[href*="updates.behu.sh/downloads/"], main a[href^="/download"]')).toHaveCount(0);
-  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", "/download?from=%2Freleases%2F0.1.0-alpha.13");
+  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", `/download?from=${encodeURIComponent(`/releases/${current.slug}`)}`);
   expect(await releasePage.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   )).toBe(false);
@@ -411,12 +421,13 @@ test("keeps unavailable release routes out of search indexing", async ({ request
     ["/releases/0.1.0-alpha.5", 200],
     ["/releases/0.1.0-alpha.11", 200],
     ["/releases/0.1.0-alpha.12", 200],
-    ["/releases/0.1.0-alpha.13", 200],
     ["/releases/0.1.0-alpha.10", 200],
     ["/releases/0.1.0-alpha.9", 200],
     ["/releases/0.1.0-alpha.8", 200],
     ["/releases/0.1.0-alpha.7", 200],
     ["/releases/0.1.0-alpha.6", 200],
+    // Every listed release, including the ones added after this test was written.
+    ...releases.map((release) => [`/releases/${release.slug}`, 200] as const),
     ["/releases/0.1.0-alpha.2", 404],
     ["/releases/0.1.0-alpha.1", 404],
     ["/releases/unknown", 404],
@@ -437,7 +448,7 @@ test("lists the corrected installer and retains the first notarized milestone", 
   await expect(page.getByRole("heading", { name: "hush is now clemii." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No more password prompts." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "One sheet, one action." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your selection comes first." })).toBeVisible();
+  for (const release of releases) await expect(page.getByRole("heading", { name: release.title })).toBeVisible();
   // The notes name the full public release as a future intention.
   await expect(page.getByText(/full public release/).first()).toBeVisible();
   await expect(page.locator("main ol > li")).toHaveCount(releases.length);
@@ -445,8 +456,8 @@ test("lists the corrected installer and retains the first notarized milestone", 
     .toHaveAttribute("href", "/releases/0.1.0-alpha.4");
   await expect(page.getByText(/A smoother way into clemii|Your voice, typed privately/)).toHaveCount(0);
   await page.goto("/releases/latest");
-  await expect(page.getByRole("heading", { level: 1, name: "Your selection comes first." })).toBeVisible();
-  await expect(page.getByText(/Build 22/)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: latestRelease!.title })).toBeVisible();
+  await expect(page.getByText(new RegExp(`Build ${latestRelease!.build}\\b`))).toBeVisible();
 });
 
 

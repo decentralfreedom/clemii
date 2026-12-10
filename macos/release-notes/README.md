@@ -6,9 +6,15 @@ is the only source for every place that shows the notes:
 | Where | How it gets there |
 | --- | --- |
 | Sparkle's update dialog | `scripts/package-update.sh` renders it next to the update archive |
-| clemii.com/releases | `bun run releases:generate` in `webapp/apps/web`, committed |
-| GitHub release `v<version>` | `scripts/announce-release.sh <version>` |
-| Discord #changelog | `scripts/announce-release.sh <version>` |
+| clemii.com/releases | the release workflow's pull request (`releases:generate` in `webapp/apps/web`) |
+| GitHub release `v<version>` | the release workflow (`scripts/announce-release.sh <version>` by hand) |
+| Discord #changelog | the release workflow (`scripts/announce-release.sh <version>` by hand) |
+
+Write the file in the pull request that ships the change, with `published:
+false`. After it merges, push the tag `v<version>` on that commit and approve
+the release; the workflow builds the app with this version and build, publishes
+it, lists it on the website and announces it
+([Release from a tag](../docs/operations/app-updates.md#release-from-a-tag)).
 
 ## Format
 
@@ -41,15 +47,17 @@ published: false
 - One or two sentences people should know before installing or after updating.
 ```
 
-- `version`, `build` and `date` match the app (`MARKETING_VERSION`,
-  `CLEMII_RELEASE_SLUG`, `CURRENT_PROJECT_VERSION`) and the day it ships. The
-  file is named after `version`.
+- `version` is the release tag without its `v`; the file is named after it.
+  `build` is the app's build number (`CFBundleVersion`): the release workflow
+  builds with it, so it must be higher than every published build. `date` is the
+  day it ships; the workflow sets it when it lists the release.
 - `title` is a short headline ending with a full stop; `summary` is one sentence.
 - `image` is the brothers' picture for the release: `duo` (the default),
   `clemii-cheering`, `clemii-waving`, `clemii-thinking`, `clemii-presenting`,
   `clemii-listening`, `big-cheering`, `big-pointing` or `big-presenting`.
-- `published` (default `true`) lists the release on the website. Write `false`
-  until the release's immutable download is published and verified.
+- `published` (default `true`) lists the release on the website. Write `false`;
+  the release workflow refuses notes without it and removes it once the
+  release's immutable download is published and verified.
 - `visibility` (default `private`) lets search engines index the release pages
   when set to `public`.
 - Sections appear in the order above; leave out any without items. Each item is
