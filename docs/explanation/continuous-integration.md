@@ -112,6 +112,17 @@ installing web dependencies took one second and browser setup took 43 seconds;
 adding broad caches would not address the dominant cost. No DerivedData cache
 is trusted as a replacement for a clean native compilation.
 
+On CI each website journey that fails gets one retry, the
+[standard Playwright setting](https://playwright.dev/docs/test-retries); locally
+there are none. A journey that passes on its retry counts as flaky, not as
+passed: the GitHub reporter annotates it with its first failure and lists it in
+the run's Playwright summary, and the job uploads the failed attempt's trace
+(`browser-failures-*`). Treat a flaky journey as a bug to fix, not as noise.
+The retry exists because hosted runners are sometimes several times slower
+than usual: on 10 December 2026 one shard's checkout, cache restore and build
+each took three to five times as long as in the next run, and its WebGL-heavy
+journeys timed out.
+
 Dependabot groups weekly GitHub Actions updates into one PR. Existing PRs keep
 their own review histories; the grouping applies to future updates.
 

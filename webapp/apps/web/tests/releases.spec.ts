@@ -35,7 +35,7 @@ test("RELEASES-001 lists every published release with its picture, newest first"
   await expectPicturesLoaded(page, "main ol img");
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await page.evaluate(() => scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("releases.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("releases.png"), fullPage: true, scale: "css" });
 
   await articles.first().getByRole("link", { name: newest!.title }).click();
   await expect(page).toHaveURL(new URL(`/releases/${newest!.slug}`, page.url()).href);
@@ -64,7 +64,7 @@ test("RELEASES-002 shows one release with its picture, changes and notes", async
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/media\/releases\/clemii-listening\.jpg$/);
   await expect(page.locator('meta[property="og:image:type"]')).toHaveAttribute("content", "image/jpeg");
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath("release.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("release.png"), fullPage: true, scale: "css" });
 
   await page.getByRole("link", { name: "All releases" }).click();
   await expect(page).toHaveURL(/\/releases$/);

@@ -14,7 +14,12 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   forbidOnly: Boolean(process.env.CI),
   globalTimeout: process.env.CI ? 15 * 60 * 1000 : undefined,
-  reporter: "line",
+  // One retry on CI (https://playwright.dev/docs/test-retries): a test that passes on
+  // its retry is reported as flaky, not hidden. The GitHub reporter annotates each
+  // flaky test with its first failure and lists them in the run summary, and the
+  // failed attempt's trace is uploaded with the job's artifacts.
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["line"]] : "line",
   use: {
     baseURL,
     trace: "retain-on-failure",

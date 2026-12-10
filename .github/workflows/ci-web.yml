@@ -137,8 +137,10 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
       - run: bun run build
       - run: bunx playwright test --shard=${{ matrix.shard }}/6
+      # Failed journeys, and flaky ones: a journey that passed on its retry keeps the
+      # trace of its failed attempt (trace: retain-on-failure).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || (!cancelled() && hashFiles('webapp/apps/web/test-results/**/trace.zip') != '')
         with:
           name: browser-failures-${{ matrix.shard }}
           path: webapp/apps/web/test-results/
@@ -184,8 +186,10 @@ jobs:
       # Covers are rendered with Chromium, so the browsers come first.
       - run: CLEMII_BLOG_CONTENT_DIR=scripts/blog/fixtures/content bun run build
       - run: bunx playwright test tests/blog.spec.ts
+      # Failed journeys, and flaky ones: a journey that passed on its retry keeps the
+      # trace of its failed attempt (trace: retain-on-failure).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || (!cancelled() && hashFiles('webapp/apps/web/test-results/**/trace.zip') != '')
         with:
           name: browser-failures-blog
           path: webapp/apps/web/test-results/

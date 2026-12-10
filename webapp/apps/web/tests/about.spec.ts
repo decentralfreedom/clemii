@@ -38,10 +38,12 @@ for (const about of pages) {
     await expect(faces).toHaveCount(2);
     for (const face of await faces.all()) await expect.poll(() => face.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth >= 128)).toBe(true);
 
+    // Review captures, not comparisons: at CSS scale, because an iPhone's 3x full page
+    // took 16 seconds per capture on a slow CI runner and timed the journey out.
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-      await page.screenshot({ path: testInfo.outputPath(`about-${about.language}-${width}.png`), fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`about-${about.language}-${width}.png`), fullPage: true, scale: "css" });
     }
 
     // The footer's language switcher moves to the other language's about page.
