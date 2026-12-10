@@ -397,3 +397,27 @@ Published 2026-12-03 as `0.1.0-alpha.13 (22)`, built from clean revision
   fix (Compose in another app opens that app's sheet); the selected-message path
   was verified on alpha.12 in TextEdit.
 - A clean-Mac offline installation remains untested.
+
+## Alpha.14 distribution record
+
+Published 2026-12-10 as `0.1.0-alpha.14 (23)`, built from clean revision
+`a43f66b` on main (#250) with Xcode 27.2.
+
+- `Package.resolved` is identical to alpha.13. The build used
+  `CLEMII_TRUST_PINNED_BUILD_TOOLS=1` into `artifacts/release-alpha14`.
+- Preflight passed for the app and the DMG.
+- Only submission: DMG `a5fc6703-5258-4456-b8c3-f1caed0009e1`, Accepted after
+  about 30 minutes (earlier releases took 1 to 2), so the script's 15-minute wait
+  ran out and the unchanged artifact was resumed with `--resume`. The DMG and the
+  exported app are stapled; the postflight passed.
+- The DMG was built as `hush-…` from an outdated example and renamed to
+  `clemii-0.1.0-alpha.14-build.23.dmg` after stapling; the ticket belongs to its
+  contents, and the staple validated after the rename.
+- Finder layout: compared, not viewed. The background SHA-256, the icon positions,
+  the window flags and the view options match alpha.13.
+- Public DMG SHA-256 starts `b46b9396d0405ce70e38`. The versioned download and
+  `hush-latest.dmg` match the accepted artifact byte for byte; a quarantined
+  download passes Gatekeeper (`Notarized Developer ID`) and staple validation.
+  `verify-update-feed.sh` passed against `updates.clemii.com`.
+- The Dock and menu fixes (#249) were tested by their journeys before merging.
+- A clean-Mac offline installation remains untested.
