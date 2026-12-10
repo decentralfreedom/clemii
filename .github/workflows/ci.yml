@@ -27,6 +27,7 @@ jobs:
       cms: ${{ steps.scope.outputs.cms }}
       native: ${{ steps.scope.outputs.native }}
       integration: ${{ steps.scope.outputs.integration }}
+      audit: ${{ steps.scope.outputs.audit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,8 +52,16 @@ jobs:
     if: needs.changes.outputs.cms == 'true'
     uses: ./.github/workflows/ci-cms.yml
 
+  # Only a change to the lockfile or a workspace manifest can bring in an advisory;
+  # the same workflow audits main daily for advisories published later.
+  audit:
+    name: Dependency audit
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    uses: ./.github/workflows/dependency-audit.yml
+
   # The Mac jobs wait for scarce macOS runners and the Release build takes about
-  # 25 minutes. Native changes are built and tested on a Mac before they are pushed,
+  # 25 minutes. Native changes run the tests that cover them on a Mac before they are pushed,
   # so pull requests skip them; the merge queue runs them before anything reaches
   # main, and main runs them again to keep the build caches warm for the queue.
   macos:
@@ -65,7 +74,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [changes, web, cms, macos]
+    needs: [changes, web, cms, audit, macos]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -78,19 +87,22 @@ jobs:
           CMS_REQUIRED: ${{ needs.changes.outputs.cms }}
           NATIVE_REQUIRED: ${{ needs.changes.outputs.native }}
           INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
+          AUDIT_REQUIRED: ${{ needs.changes.outputs.audit }}
           WEB_RESULT: ${{ needs.web.result }}
           CMS_RESULT: ${{ needs.cms.result }}
+          AUDIT_RESULT: ${{ needs.audit.result }}
           NATIVE_RESULT: ${{ needs.macos.result }}
         run: |
           python3 - <<'PY'
           import os
           if os.environ['SCOPE_RESULT'] != 'success':
               raise SystemExit('Component selection failed or was cancelled.')
-          if any(os.environ[key] not in {'true', 'false'} for key in ('WEB_REQUIRED', 'CMS_REQUIRED', 'NATIVE_REQUIRED', 'INTEGRATION_REQUIRED')):
+          if any(os.environ[key] not in {'true', 'false'} for key in ('WEB_REQUIRED', 'CMS_REQUIRED', 'NATIVE_REQUIRED', 'INTEGRATION_REQUIRED', 'AUDIT_REQUIRED')):
               raise SystemExit('Missing or invalid component selection outputs.')
           expected = {
               'WEB_RESULT': os.environ['WEB_REQUIRED'] == 'true',
               'CMS_RESULT': os.environ['CMS_REQUIRED'] == 'true',
+              'AUDIT_RESULT': os.environ['AUDIT_REQUIRED'] == 'true',
               # Pull requests leave the Mac checks to the merge queue (see the macos job).
               'NATIVE_RESULT': os.environ['EVENT_NAME'] != 'pull_request'
               and any(os.environ[key] == 'true' for key in ('NATIVE_REQUIRED', 'INTEGRATION_REQUIRED')),

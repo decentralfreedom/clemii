@@ -23,7 +23,7 @@ COMPONENT_WORKFLOWS = {
 # title check and labels (their own workflows, which run on every pull request),
 # the GitHub release notes categories and Dependabot's schedule.
 NO_COMPONENT = {".github/workflows/pull-request.yml", ".github/workflows/pull-request-labels.yml",
-                ".github/release.yml", ".github/dependabot.yml"}
+                ".github/workflows/dependency-audit.yml", ".github/release.yml", ".github/dependabot.yml"}
 
 # Apps checked by another app's job: the admin ships inside the CMS image, and
 # the CLI is a client of the CMS API, so a change to either side runs both.
@@ -117,7 +117,19 @@ def classify(paths, dependents=None):
     return scope
 
 
-def scope_for_event(event_name, event, cwd=None):
+def audits_dependencies(paths):
+    """Whether a change can bring in a new dependency advisory.
+
+    Only the lockfile and the workspace manifests choose dependency versions. New
+    advisories for unchanged dependencies are the daily audit's job
+    (dependency-audit.yml), so they never fail an unrelated change.
+    """
+    return any(path in {"webapp/bun.lock", ".github/workflows/dependency-audit.yml"} or re.fullmatch(r"webapp/((apps|packages)/[^/]+/)?package\.json", path)
+               for path in paths)
+
+
+def changed_paths(event_name, event, cwd=None):
+    """The paths an event changed, or None when every check must run."""
     if event_name == "pull_request":
         base = event.get("pull_request", {}).get("base", {}).get("sha", "")
         head = event.get("pull_request", {}).get("head", {}).get("sha", "")
@@ -131,34 +143,43 @@ def scope_for_event(event_name, event, cwd=None):
         base, head = group.get("base_sha", ""), group.get("head_sha", "")
         comparison = f"{base}..{head}"
     else:
-        return full_scope(), "Manual or unrecognized event: all checks."
+        return None, "Manual or unrecognized event: all checks."
     if not all(isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha)
                and sha != "0" * 40 for sha in (base, head)):
-        return full_scope(), "No complete comparison range: all checks."
+        return None, "No complete comparison range: all checks."
     try:
         changed = subprocess.check_output(
             ["git", "diff", "--name-only", "--no-renames", "-z", comparison, "--"],
             cwd=cwd, stderr=subprocess.PIPE,
         ).decode("utf-8").split("\0")
     except (subprocess.CalledProcessError, UnicodeError):
-        return full_scope(), "Comparison unavailable (for example, rewritten history): all checks."
+        return None, "Comparison unavailable (for example, rewritten history): all checks."
     paths = [path for path in changed if path]
-    return classify(paths), f"Compared {len(paths)} changed paths, including deletions."
+    return paths, f"Compared {len(paths)} changed paths, including deletions."
+
+
+def scope_for_event(event_name, event, cwd=None):
+    paths, reason = changed_paths(event_name, event, cwd)
+    return (full_scope() if paths is None else classify(paths)), reason
 
 
 def main():
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    scope, reason = scope_for_event(os.environ["GITHUB_EVENT_NAME"], event)
+    paths, reason = changed_paths(os.environ["GITHUB_EVENT_NAME"], event)
+    scope = full_scope() if paths is None else classify(paths)
+    audit = paths is None or audits_dependencies(paths)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for name, enabled in scope.items():
             output.write(f"{name}={str(enabled).lower()}\n")
+        output.write(f"audit={str(audit).lower()}\n")
     print(reason)
-    print(json.dumps(scope))
+    print(json.dumps({**scope, "audit": audit}))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a") as output:
             output.write("## Selected checks\n\n" + reason + "\n\n")
             for name, enabled in scope.items():
                 output.write(f"- {name}: {'run' if enabled else 'unaffected'}\n")
+            output.write(f"- dependency audit: {'run' if audit else 'dependencies unchanged'}\n")
 
 
 if __name__ == "__main__":

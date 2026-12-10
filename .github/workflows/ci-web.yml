@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Clemens Kressmann
 #
 # The website's checks: type checking, server tests and the production build,
-# every browser journey in three shards, the blog journeys and the zero-downtime
+# every browser journey in six shards, the blog journeys and the zero-downtime
 # deployment. A reusable workflow: ci.yml calls it when the selection
 # (.github/scripts/ci_scope.py) finds the component affected; a change to this
 # file affects only this component.
@@ -61,8 +61,6 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
       - name: Migrate the test database
         run: DATABASE_URL="$CLEMII_TEST_DATABASE_URL" bun run db:migrate
-      - name: Check dependency advisories
-        run: bun audit
       # The site catalogue imports the generated blog list; nothing generated is committed.
       - name: Generate the blog
         run: bun run blog:generate
