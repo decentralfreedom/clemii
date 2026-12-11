@@ -2,6 +2,39 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.14",
+    "version": "0.1.0-alpha.14",
+    "build": 23,
+    "date": "2026-12-10",
+    "displayVersion": "0.1 alpha 14",
+    "displayDate": "10 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "Out of the Dock when you're done.",
+    "summary": "clemii lives in the menu bar again, and its windows answer the keyboard shortcuts you expect.",
+    "image": "clemii-waving",
+    "sections": [
+      {
+        "label": "Fixed",
+        "items": [
+          {
+            "title": "No Dock icon left behind",
+            "detail": "clemii shows its Dock icon only while one of its windows is open, and leaves the Dock when you close the last one."
+          },
+          {
+            "title": "Window shortcuts work",
+            "detail": "Command-W, Command-M, Command-Q and the Edit shortcuts work in clemii's windows."
+          },
+          {
+            "title": "Your draft is safe",
+            "detail": "Command-Q in the composer no longer quits clemii and loses what you wrote."
+          }
+        ]
+      }
+    ],
+    "notes": []
+  },
+  {
     "slug": "0.1.0-alpha.13",
     "version": "0.1.0-alpha.13",
     "build": 22,
