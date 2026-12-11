@@ -12,9 +12,12 @@ private actor ModelPreparationProbe {
 
 private final class ProbeTranscriber: Transcriber, @unchecked Sendable {
     let probe: ModelPreparationProbe
+    /// Models whose preparation ends only by cancellation, so a test never races a timer.
+    let heldUntilCancelled: Set<String>
 
-    init(probe: ModelPreparationProbe) {
+    init(probe: ModelPreparationProbe, heldUntilCancelled: Set<String> = []) {
         self.probe = probe
+        self.heldUntilCancelled = heldUntilCancelled
     }
 
     func prepare(
@@ -23,7 +26,7 @@ private final class ProbeTranscriber: Transcriber, @unchecked Sendable {
     ) async throws {
         await probe.markStarted(modelID)
         progress(0.25)
-        try await Task.sleep(for: .milliseconds(120))
+        try await Task.sleep(for: heldUntilCancelled.contains(modelID) ? .seconds(3600) : .milliseconds(120))
         try Task.checkCancellation()
         await probe.markCompleted(modelID)
         progress(1)
@@ -70,12 +73,13 @@ struct ModelPreparationTests {
 
         let probe = ModelPreparationProbe()
         let coordinator = DictationCoordinator { _ in
-            ProbeTranscriber(probe: probe)
+            ProbeTranscriber(probe: probe, heldUntilCancelled: ["base"])
         }
 
         Settings.shared.modelID = "base"
         let base = Task { await coordinator.prepareModelInBackground() }
-        try? await Task.sleep(for: .milliseconds(25))
+        // Switch only once "base" is really loading; it can then end only by cancellation.
+        while await probe.started.isEmpty { try? await Task.sleep(for: .milliseconds(1)) }
 
         Settings.shared.modelID = "tiny.en"
         let tiny = Task { await coordinator.prepareModelInBackground() }
