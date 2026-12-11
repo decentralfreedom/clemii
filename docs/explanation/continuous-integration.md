@@ -155,7 +155,7 @@ the run's Playwright summary, and the job uploads the failed attempt's trace
 (`browser-failures-*`). Treat a flaky journey as a bug to fix, not as noise.
 The retry exists because hosted runners are sometimes several times slower
 than usual: on 10 December 2026 one shard's checkout, cache restore and build
-each took three to five times as long as in the next run, and its WebGL-heavy
+took four to seven times as long as in the next run, and its WebGL-heavy
 journeys timed out.
 
 Dependabot groups weekly GitHub Actions updates into one PR. Existing PRs keep

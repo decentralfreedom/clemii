@@ -203,8 +203,9 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: Visits through the website and Umami, imported by the CMS
         run: scripts/funnel-e2e.sh
+      # The website's Playwright config retries once on CI: keep a flaky run's trace too.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || (!cancelled() && hashFiles('webapp/apps/web/test-results/**/trace.zip') != '')
         with:
           name: funnel-failures
           path: webapp/apps/web/test-results/
