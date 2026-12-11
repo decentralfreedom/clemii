@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Clemens Kressmann
 #
 # The Mac checks: the proof package's Swift tests, Swift against the local proof
-# service, and the unsigned native Release build. A reusable workflow: ci.yml
+# service, and the app's unit tests in a Debug build. A reusable workflow: ci.yml
 # calls it when the selection (.github/scripts/ci_scope.py) finds the component
 # affected; a change to this file affects only this component.
 name: Native
@@ -11,7 +11,7 @@ on:
   workflow_call:
     inputs:
       native:
-        description: Also compile the native Release configuration (native code changed, not only the service it talks to).
+        description: Also build the app and run its unit tests (native code changed, not only the service it talks to).
         type: boolean
         required: true
 
@@ -93,20 +93,32 @@ jobs:
           CLEMII_PROVENANCE_E2E_BASE_URL=http://127.0.0.1:4300 swift test --package-path macos/Packages/ClemiiProvenance --force-resolved-versions --filter enrollsAndPublishesWithHonoService
       # Swift packages (MLX, WhisperKit, FluidAudio) and their build products dominate the
       # build; the newest cache for these resolved versions is restored and the build updates it.
+      # It includes Xcode's compilation cache (CompilationCache.noindex), which replays
+      # unchanged compile jobs even when build products are stale: measured on an M-series
+      # Mac, a build with the cache but without build products took 68 s instead of 171 s.
       - name: Restore the Swift packages and the native build
         if: inputs.native
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/hush-derived-data
-          key: native-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('macos/Clemii/Clemii.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
-          restore-keys: native-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('macos/Clemii/Clemii.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
-      - name: Compile the native Release configuration
+          key: native-debug-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('macos/Clemii/Clemii.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          restore-keys: native-debug-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('macos/Clemii/Clemii.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+      # The app's unit tests in Debug, the configuration they are written for, signed ad hoc
+      # because runners have no certificate (CLEMII_TEST_HOST keeps the host app inert). The
+      # Release configuration is compiled, signed and verified by the release build of each
+      # tagged version before anything is published. UI journeys need a signed app with
+      # macOS permissions and run on a Mac before release.
+      - name: Build the app and run its unit tests
         if: inputs.native
         working-directory: macos
+        env:
+          CLEMII_TEST_HOST: "1"
         run: >-
-          xcodebuild -project Clemii/Clemii.xcodeproj -scheme Clemii
-          -configuration Release -destination 'platform=macOS,arch=arm64'
+          xcodebuild test -project Clemii/Clemii.xcodeproj -scheme Clemii
+          -configuration Debug -destination 'platform=macOS,arch=arm64'
           -derivedDataPath "$RUNNER_TEMP/hush-derived-data"
           -onlyUsePackageVersionsFromResolvedFile
           -skipPackagePluginValidation -skipMacroValidation
-          CODE_SIGNING_ALLOWED=NO build
+          -only-testing:ClemiiTests
+          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          COMPILATION_CACHE_ENABLE_CACHING=YES COMPILER_INDEX_STORE_ENABLE=NO

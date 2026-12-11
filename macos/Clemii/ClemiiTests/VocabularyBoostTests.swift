@@ -30,14 +30,27 @@ struct VocabularyBoostTests {
     }
     #endif
 
-    @Test("Real words are protected, in English and German; misheard names are not")
+    @Test("Real English words are protected; misheard names are not")
     func everydayWords() {
         let languages: [NLLanguage] = [.english, .german]
-        for word in ["going", "April", "call at", "making", "selling", "Bahnhof", "morgen"] {
+        for word in ["going", "April", "call at", "making", "selling"] {
             #expect(EverydayWords.containsAny(of: word, languages: languages), "\(word)")
         }
         for word in ["Cressman", "Zyintrava", "Olima", "Quen", "Villorix"] {
             #expect(!EverydayWords.containsAny(of: word, languages: languages), "\(word)")
+        }
+    }
+
+    // macOS ships the German word list as an on-device asset that a fresh Mac, such as a
+    // CI runner, may not have; without it German words are not protected, never wrongly
+    // replaced by a stricter rule.
+    @Test(
+        "Real German words are protected",
+        .enabled(if: NLEmbedding.wordEmbedding(for: .german) != nil, "German word list not installed")
+    )
+    func everydayGermanWords() {
+        for word in ["Bahnhof", "morgen"] {
+            #expect(EverydayWords.containsAny(of: word, languages: [.german]), "\(word)")
         }
     }
 }

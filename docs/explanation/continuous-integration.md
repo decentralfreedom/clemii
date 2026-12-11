@@ -8,7 +8,7 @@ from the complete Git diff; pull requests run only the fast ones (see below). Dr
 draft ready starts its checks; converting it back to a draft cancels older work.
 Manual workflow runs always check both components.
 
-| Change | Web journeys | CMS service | Swift package and service integration | Native Release build |
+| Change | Web journeys | CMS service | Swift package and service integration | App build and unit tests |
 | --- | --- | --- | --- | --- |
 | Website UI, assets, legal contact or browser tests (`webapp/apps/web`) | Yes | No | No | No |
 | Proof service, shared proof contracts or OpenAPI | Yes | No | Yes | No |
@@ -26,7 +26,7 @@ is published; a native CI run would repeat it and keep the release waiting about
 minutes. Any other line changed in the Xcode project runs them.
 
 The two right-hand columns run on macOS runners, which GitHub has few of, and
-the Release build takes about 25 minutes. Native changes run the tests that cover
+the app build and its unit tests take about 15 minutes. Native changes run the tests that cover
 them on a Mac before they are pushed, so pull requests skip these checks: the merge
 queue runs them before anything reaches `main`, and the push to `main` runs them
 once more so the build caches the queue restores stay warm. Nobody waits for
@@ -116,7 +116,7 @@ checks cover. The flow, its secrets and their rotation are in
 ## Coverage and resource choices
 
 Web changes run three kinds of jobs in parallel. **Web checks** runs the
-dependency audit, the blog output check, backend tests against PostgreSQL, API
+blog output check, backend tests against PostgreSQL, API
 drift detection, the production build and the image build. **Web journeys**
 runs every Chromium desktop/mobile and WebKit journey, split across six
 machines with [Playwright sharding](https://playwright.dev/docs/test-sharding);
@@ -136,7 +136,15 @@ existing toolchain and package lockfiles.
 
 Service-only changes still exercise the real Swift client against the local
 Hono service on macOS, but do not compile the unrelated desktop app. Native
-changes retain both Swift tests and the unsigned Release compilation.
+changes also build the app in Debug, signed ad hoc because runners hold no
+certificate, and run its unit tests (`ClemiiTests`) headless. Debug is the
+configuration the tests are written for, and it reuses cached work far better
+than an optimised Release build: with Xcode 26's compilation cache
+(`COMPILATION_CACHE_ENABLE_CACHING`, kept in the restored build folder) a build
+without build products took 68 s instead of 171 s on an M-series Mac. The Release
+configuration is compiled, signed and verified by the release build of every
+tagged version before anything is published. The macOS UI journeys need a signed
+app with macOS permissions, so they run on a Mac before a release.
 
 Each Playwright shard keeps one CI worker and its global timeout. Increasing
 concurrency on one machine previously caused contention in software-rendered

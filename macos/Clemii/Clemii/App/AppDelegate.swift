@@ -368,7 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { _ in
-            MainActor.assumeIsolated { present() }
+            MainActor.assumeIsolated { _ = present() }
         }
         return true
     }

@@ -59,7 +59,7 @@ and tests together. Read the component's `AGENTS.md` for its required checks.
 
 The shared CI selects checks for the affected components: web type checking,
 server tests, API drift detection, browser journeys, Swift package tests,
-Swift-to-service integration and unsigned Release compilation. Ready PRs and
+Swift-to-service integration and the app's unit tests. Ready PRs and
 `main` pushes are checked; manual runs check everything. See the
 [CI guide](docs/explanation/continuous-integration.md) for the selection rules
 and the required `CI result` status. CI does not replace live model, permission,
