@@ -41,3 +41,15 @@ export const savedFields = (snapshot: unknown) => postFields.parse({ image: "", 
 export function frontMatterOf<T extends { image: string }>({ image, ...fields }: T) {
   return { ...fields, ...(image ? { image } : {}) };
 }
+
+/** The fields an author or agent writes, from a post's row and its secondary keywords, as stored in revisions. */
+export function editableFields(post: {
+  lang: string; slug: string; title: string; description: string; keyword: string; secondaryKeywords: string[];
+  type: string; cluster: string; author: string; imageAlt: string; image: string; markdown: string;
+}): PostFields {
+  return postFields.parse({
+    lang: post.lang, slug: post.slug, title: post.title, description: post.description,
+    keyword: post.keyword, secondaryKeywords: post.secondaryKeywords, type: post.type,
+    cluster: post.cluster, author: post.author, imageAlt: post.imageAlt, image: post.image, markdown: post.markdown,
+  });
+}

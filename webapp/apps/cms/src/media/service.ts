@@ -11,6 +11,7 @@ import { PostError } from "../posts/errors";
 import type { ObjectStore } from "../storage/object-store";
 import { recordAudit } from "../audit/log";
 import type { Actor } from "../auth/tokens";
+import { notePostChanges } from "../sets/members";
 
 export type Cms = { db: Database; media: ObjectStore };
 
@@ -62,6 +63,8 @@ export async function uploadMedia(cms: Cms, postId: string, name: string, bytes:
       .onConflictDoUpdate({ target: [media.postId, media.name], set: { ...values, createdAt: new Date() } })
       .returning();
     await recordAudit(tx, actor, "post.image_uploaded", { postId, subject: `${post.title.trim() || post.slug}: ${name}` });
+    // An image is content: it lapses the approval of a set the post is in.
+    await notePostChanges(tx, [postId], actor);
     return row!;
   });
 }

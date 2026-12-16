@@ -8,6 +8,7 @@ import { errorSchema, validationHook } from "./errors";
 import { bodyLimit } from "hono/body-limit";
 import { listMedia, maxImageBytes, uploadMedia, type Cms } from "../media/service";
 import { postFields, postPatch } from "../posts/fields";
+import { proposeInSet } from "../sets/service";
 import {
   applyProposal, approvePost, clearGoLivePlan, createDraft, deletePost, discardProposal, getPost, getProposal, listPosts, listRevisions, previewPost, proposeUpdate, publishPost,
   restoreRevision, schedulePost, setGoLivePlan, unpublishPost, updatePost,
@@ -28,7 +29,7 @@ const goLivePlanSchema = z.object({
   }).nullable().describe("Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again."),
 }).openapi("GoLivePlan");
 
-const postSchema = postFields.extend({
+export const postSchema = postFields.extend({
   id: z.uuid(),
   status: statusSchema,
   publishedAt: z.iso.datetime().nullable(),
@@ -57,9 +58,11 @@ const postSchema = postFields.extend({
     note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
     current: z.boolean().describe("Whether the live post is still as it was when proposed; only then can the owner apply it."),
   }).nullable().describe("An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."),
+  changeSet: z.object({ id: z.uuid(), title: z.string() }).nullable()
+    .describe("The open change set the post is in: it goes live with the set, as the owner approves it there, and not on its own (409 in_change_set)."),
 }).openapi("Post");
 
-const proposalSchema = z.object({
+export const proposalSchema = z.object({
   fields: postFields,
   contentHash: z.string(), note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
   current: z.boolean().describe("Whether the live post is still as it was when proposed."),
@@ -72,7 +75,7 @@ const revisionSchema = z.object({
 
 const thumbnailPath = (sha256: string) => `/v1/media/${sha256}/thumbnail`;
 
-const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) => postSchema.parse({
+export const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: Post) => postSchema.parse({
   ...post,
   publishedAt: post.publishedAt?.toISOString() ?? null,
   createdAt: post.createdAt.toISOString(),
@@ -304,18 +307,23 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "put", path: "/v1/posts/{id}/proposal", operationId: "proposeUpdate", tags: ["Proposed updates"], security,
-    description: "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.",
+    description: "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
     request: {
       params: idParam,
       body: { required: true, content: { "application/json": { schema: z.object({
         fields: postPatch.describe("The fields to change; the rest stay as they are live"),
         note: z.string().trim().min(1).max(300).describe("Why: what changed and why, shown to the owner"),
+        setId: z.uuid().optional().describe("The open change set the update belongs to"),
       }) } } },
     },
     responses: { 200: json(postSchema, "The live post, carrying the proposal"), ...errors },
   }), async (context) => {
-    const { fields, note } = context.req.valid("json");
-    return context.json(serialize(await proposeUpdate(cms, context.req.valid("param").id, fields, note, context.var.actor)), 200);
+    const { fields, note, setId } = context.req.valid("json");
+    const { id } = context.req.valid("param");
+    const inSet = setId ?? (await getPost(db, id)).changeSet?.id;
+    return context.json(serialize(inSet
+      ? await proposeInSet(cms, inSet, id, fields, note, context.var.actor)
+      : await proposeUpdate(cms, id, fields, note, context.var.actor)), 200);
   });
 
   app.openapi(createRoute({

@@ -20,6 +20,11 @@
 // a time); the owner's approval then carries it out in the same transaction,
 // through the same checks as publishing or scheduling by hand. A refused plan
 // leaves the approval standing and records why.
+//
+// A post in an open change set (sets/service.ts) goes live only with its set:
+// publishing, scheduling, its own plan or applying its proposal alone is
+// refused (409 in_change_set). Every change to a post tells its sets
+// (sets/members.ts), so a lapsed set approval is in the audit log.
 import { linkedSitePaths } from "@clemii/article/markdown";
 import { blogLanguages, blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, asc, desc, eq, inArray, like, lte, or, sql } from "drizzle-orm";
@@ -28,10 +33,11 @@ import { isAgent, systemActor, type Actor } from "../auth/tokens";
 import type { Database } from "../db/client";
 import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
+import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
 import { checkPost, sitePaths, type CoPublished, type LinkWait } from "./contract";
 import { PostError } from "./errors";
-import { draftDefaults, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
+import { draftDefaults, editableFields, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
 import { freeSlug, isUntitled, suggestedSlug, untitledSlug } from "./slug";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -53,6 +59,8 @@ export type Post = typeof posts.$inferSelect & {
   goLivePlan: GoLivePlan | null;
   /** For a published post, whether the website serves it yet (as the scheduler last saw it); null otherwise. */
   onSite: boolean | null;
+  /** The open change set the post is in (sets/service.ts): it goes live with the set, not on its own. */
+  changeSet: { id: string; title: string } | null;
 };
 
 /** How a draft goes live once the owner approves it (db/schema.ts postGoLivePlans). */
@@ -84,6 +92,7 @@ const withRelations = {
   proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
   goLivePlan: { columns: { postId: false as const } },
   revisions: { columns: { actor: true as const }, orderBy: [desc(postRevisions.createdAt), desc(postRevisions.id)], limit: 1 },
+  changeSets: { columns: { setId: true as const }, with: { set: { columns: { id: true as const, title: true as const, state: true as const } } } },
 };
 
 type Loaded = typeof posts.$inferSelect & {
@@ -94,6 +103,7 @@ type Loaded = typeof posts.$inferSelect & {
   proposal: { contentHash: string; baseHash: string; note: string; proposedBy: string; proposedAt: Date } | null;
   goLivePlan: Omit<typeof postGoLivePlans.$inferSelect, "postId"> | null;
   revisions: Array<{ actor: string }>;
+  changeSets: Array<{ setId: string; set: { id: string; title: string; state: string } }>;
 };
 
 /** The site revision the website serves, as the scheduler last saw it (site/deploy.ts). */
@@ -107,12 +117,14 @@ const planOf = (plan: Loaded["goLivePlan"]): GoLivePlan | null => plan && {
   refusal: plan.refusedAt ? { code: plan.refusalCode ?? "refused", message: plan.refusalMessage ?? "", problems: plan.refusalProblems ?? [], at: plan.refusedAt } : null,
 };
 
-const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval, proposal, goLivePlan, revisions, ...row }: Loaded): Post => {
+const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval, proposal, goLivePlan, revisions, changeSets, ...row }: Loaded): Post => {
   const post = { ...row, secondaryKeywords: secondaryKeywords.map((keyword) => keyword.keyword) };
   const hash = contentHash(editableFields(post), media);
   const titleImage = post.image ? media.find((item) => `media/${post.slug}/${item.name}` === post.image) : undefined;
+  const openSet = changeSets.find((member) => member.set.state === "open")?.set;
   return {
     ...post, contentHash: hash, titleImageSha256: titleImage?.sha256 ?? null, lastEditedBy: revisions[0]?.actor ?? null,
+    changeSet: openSet ? { id: openSet.id, title: openSet.title } : null,
     goLivePlan: planOf(goLivePlan),
     // A rendition from before the revision was recorded went live long ago.
     onSite: post.status !== "published" ? null : (post.rendition?.publishedRevision ?? 0) <= liveRevision,
@@ -130,14 +142,7 @@ async function load(db: Executor, id: string) {
   return compose(await siteLiveRevision(db))(post);
 }
 
-/** The fields an author or agent writes, as stored in revisions. */
-export function editableFields(post: typeof posts.$inferSelect & { secondaryKeywords: string[] }): PostFields {
-  return postFields.parse({
-    lang: post.lang, slug: post.slug, title: post.title, description: post.description,
-    keyword: post.keyword, secondaryKeywords: post.secondaryKeywords, type: post.type,
-    cluster: post.cluster, author: post.author, imageAlt: post.imageAlt, image: post.image, markdown: post.markdown,
-  });
-}
+export { editableFields };
 
 /** How long one run of autosaves stays a single revision. */
 const autosaveRunMs = 10 * 60_000;
@@ -224,6 +229,8 @@ async function write(db: Database | Transaction, actor: Actor, change: {
       }
       // A plan says how a draft goes live; once it is scheduled or published, it is done.
       if (change.row?.status && change.row.status !== "draft") await tx.delete(postGoLivePlans).where(eq(postGoLivePlans.postId, id));
+      // Before an autosave returns: any change to a member lapses its set's approval (sets/members.ts).
+      await notePostChanges(tx, [id], actor);
       const post = await load(tx, id);
       const snapshot = editableFields(post);
       if (change.autosave) {
@@ -260,6 +267,17 @@ const sameStatus = (seen: Post) => (current: Post) => {
 const sameContent = (seen: Post) => (current: Post) => {
   sameStatus(seen)(current);
   if (current.contentHash !== seen.contentHash) throw new PostError(409, "changed", "The post changed meanwhile; load it again and retry.");
+};
+
+/**
+ * A post in an open change set goes live with the set, as the owner approves it
+ * there (sets/service.ts), never on its own: neither published, scheduled, nor
+ * by its own plan or proposal.
+ */
+const outsideSet = (post: Pick<Post, "changeSet">) => {
+  if (post.changeSet) {
+    throw new PostError(409, "in_change_set", `This post goes live with the change set "${post.changeSet.title}": review and approve it there, or remove it from the set first.`);
+  }
 };
 
 /** When a live post's version goes live: a scheduled post at its time, a published one now. */
@@ -313,6 +331,13 @@ export async function listPosts(db: Executor, filter: { lang?: string; status?: 
 
 export const getPost = load;
 
+/** The posts with these ids, in no particular order. */
+export async function loadPosts(db: Executor, ids: string[]) {
+  if (!ids.length) return [];
+  const rows: Loaded[] = await db.query.posts.findMany({ where: inArray(posts.id, ids), with: withRelations });
+  return rows.map(compose(await siteLiveRevision(db)));
+}
+
 /** A post's images are referenced as media/<slug>/<name>, so they follow a changed slug. */
 const moveImages = (fields: PostFields, from: string): PostFields => (fields.slug === from ? fields
   : { ...fields, markdown: fields.markdown.replaceAll(`](media/${from}/`, `](media/${fields.slug}/`) });
@@ -353,9 +378,11 @@ export async function deletePost(db: Database, id: string, actor: Actor) {
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const post = await load(tx, id);
     if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Unpublish the post before deleting it.");
-    // Rows of the post go with it (cascade). Stored originals are named by their content and may be shared, so they stay.
+    const sets = await openSetsOf(tx, [id]);
+    // Rows of the post go with it (cascade), its place in a change set too. Stored originals are named by their content and may be shared, so they stay.
     await tx.delete(posts).where(and(eq(posts.id, id), eq(posts.status, "draft")));
     await recordAudit(tx, actor, "post.deleted", { postId: id, subject: subjectOf(post) });
+    await noteSetChanges(tx, sets, actor);
   });
 }
 
@@ -364,10 +391,11 @@ export async function schedulePost(cms: Cms, id: string, at: Date, actor: Actor)
   const post = await load(cms.db, id);
   if (post.status === "published") throw new PostError(409, "already_published", "Unpublish the post before scheduling it.");
   requireApproval(actor, post);
+  outsideSet(post);
   const rendition = await render(cms, id, editableFields(post), at, at, at);
   return write(cms.db, actor, {
     action: "post.scheduled", id, row: { status: "scheduled", publishedAt: at }, rendition,
-    check: (current) => { sameContent(post)(current); requireApproval(actor, current); },
+    check: (current) => { sameContent(post)(current); requireApproval(actor, current); outsideSet(current); },
   });
 }
 
@@ -380,13 +408,14 @@ export async function publishPost(cms: Cms, id: string, actor: Actor, dates?: { 
   const post = await load(cms.db, id);
   if (post.status === "published") return post;
   requireApproval(actor, post);
+  outsideSet(post);
   const publishedAt = dates?.publishedAt
     ?? (post.publishedAt && post.publishedAt.getTime() <= Date.now() ? post.publishedAt : new Date());
   const updatedAt = dates?.updatedAt ?? post.updatedAt;
   const rendition = await render(cms, id, editableFields(post), publishedAt, updatedAt, "now", coPublished);
   return write(cms.db, actor, {
     action: "post.published", id, row: { status: "published", publishedAt, updatedAt }, rendition, sitePaths: [pagePath(post)],
-    check: (current) => { sameContent(post)(current); requireApproval(actor, current); },
+    check: (current) => { sameContent(post)(current); requireApproval(actor, current); outsideSet(current); },
   });
 }
 
@@ -451,6 +480,7 @@ export async function approvePost(cms: Cms, id: string, reviewedHash: string, ac
   const seen = await load(cms.db, id);
   if (seen.contentHash !== reviewedHash) throw changedSinceReview();
   if (planChanged(seen.goLivePlan)) throw planChangedSinceReview();
+  if (reviewedPlan) outsideSet(seen);
   // Rendered before the transaction, as publishing does; the transaction checks the post is still as seen.
   let goLive: GoLive | undefined;
   let refusal: PostError | undefined;
@@ -467,6 +497,7 @@ export async function approvePost(cms: Cms, id: string, reviewedHash: string, ac
     const post = await load(tx, id);
     if (post.contentHash !== reviewedHash) throw changedSinceReview();
     if (planChanged(post.goLivePlan)) throw planChangedSinceReview();
+    if (reviewedPlan) outsideSet(post);
     const approval = { contentHash: post.contentHash, approvedBy: actor.name, approvedAt: new Date() };
     await tx.insert(postApprovals).values({ postId: id, ...approval }).onConflictDoUpdate({ target: postApprovals.postId, set: approval });
     await recordAudit(tx, actor, "post.approved", { postId: id, subject: subjectOf(post) });
@@ -504,6 +535,8 @@ export async function setGoLivePlan(db: Database, id: string, publishAt: Date | 
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const post = await load(tx, id);
     if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Only a draft has a go-live plan; this post is already scheduled or published.");
+    // A set has one go-live time for all its members.
+    if (post.changeSet) throw new PostError(409, "in_change_set", `This draft goes live with the change set "${post.changeSet.title}", at the set's time; it takes no plan of its own.`);
     // The same plan again (a repeated push) changes nothing, and keeps a refusal the owner should see.
     if (post.goLivePlan && sameMoment(post.goLivePlan.publishAt, publishAt)) return post;
     const plan = { publishAt, setBy: actor.name, setAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null };
@@ -526,6 +559,17 @@ export async function clearGoLivePlan(db: Database, id: string, actor: Actor) {
 }
 
 const noProposal = () => new PostError(404, "no_proposal", "This post has no proposed update.");
+const liveChanged = () => new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
+
+/** The later of two times a version goes live. */
+const laterOf = (a: Date | "now", b: Date | "now") => (a === "now" ? b : b === "now" ? a : a > b ? a : b);
+
+/**
+ * Proposing within a change set (sets/service.ts): the update is checked with
+ * the set's members counted as going live with it, at the set's time, and
+ * `join` adds the post to the set in the proposal's transaction.
+ */
+export type ProposalInSet = { coPublished: CoPublished; liveAt: Date | "now"; join: (tx: Transaction) => Promise<void> };
 
 /**
  * An agent proposes an update to a live post (PRD: proposed updates): the
@@ -535,7 +579,7 @@ const noProposal = () => new PostError(404, "no_proposal", "This post has no pro
  * post's language or slug), and its images are the post's own. A newer
  * proposal replaces the last, which leaves any review of the last lapsed.
  */
-export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note: string, actor: Actor) {
+export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note: string, actor: Actor, inSet?: ProposalInSet) {
   const post = await load(cms.db, id);
   if (post.status === "draft") throw new PostError(409, "not_live", "This post is a draft: change it directly.");
   const fields = postFields.parse({ ...editableFields(post), ...patch });
@@ -546,7 +590,9 @@ export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note
   const hash = contentHash(fields, images);
   if (hash === post.contentHash) throw new PostError(422, "no_change", "The proposed update is the live post as it is.");
   // Images a proposal references must be the post's own: an agent cannot add images to a live post.
-  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date(), { liveAt: liveAtOf(post) });
+  // In a set, a scheduled post's update goes live no earlier than the post itself.
+  const liveAt = inSet ? laterOf(liveAtOf(post), inSet.liveAt) : liveAtOf(post);
+  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date(), { liveAt, coPublished: inSet?.coPublished });
   if (problems.length) throw new PostError(422, "contract_failed", "The proposed update does not meet the article contract.", problems);
   const text = note.trim();
   return cms.db.transaction(async (tx) => {
@@ -556,6 +602,8 @@ export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note
     const proposal = { fields, contentHash: hash, baseHash: current.contentHash, note: text, proposedBy: actor.name, proposedAt: new Date() };
     await tx.insert(postProposals).values({ postId: id, ...proposal }).onConflictDoUpdate({ target: postProposals.postId, set: proposal });
     await recordAudit(tx, actor, "post.update_proposed", { postId: id, subject: subjectOf(current) });
+    await inSet?.join(tx);
+    await notePostChanges(tx, [id], actor);
     return load(tx, id);
   });
 }
@@ -579,9 +627,19 @@ export async function discardProposal(db: Database, id: string, actor: Actor) {
     }
     await tx.delete(postProposals).where(eq(postProposals.postId, id));
     await recordAudit(tx, actor, "post.update_discarded", { postId: id, subject: subjectOf(post) });
+    await notePostChanges(tx, [id], actor);
     return load(tx, id);
   });
 }
+
+/** In the transaction applying it: the proposal is still the one reviewed and was made from the live post as it is; it is used up. */
+const proposalAsReviewed = (id: string, reviewedHash: string) => async (tx: Transaction, current: Post) => {
+  const [row] = await tx.select().from(postProposals).where(eq(postProposals.postId, id)).for("update");
+  if (!row) throw noProposal();
+  if (row.contentHash !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
+  if (row.baseHash !== current.contentHash) throw liveChanged();
+  await tx.delete(postProposals).where(eq(postProposals.postId, id));
+};
 
 /**
  * The owner applies a proposed update as reviewed: `reviewedHash` is the
@@ -594,6 +652,7 @@ export async function applyProposal(cms: Cms, id: string, reviewedHash: string, 
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner applies a proposed update, in the admin.");
   const post = await load(cms.db, id);
   if (post.status === "draft") throw new PostError(409, "not_live", "This post is a draft now; the proposed update no longer applies.");
+  outsideSet(post);
   const { fields, contentHash: proposed } = await getProposal(cms.db, id);
   if (proposed !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
   const updatedAt = new Date();
@@ -601,17 +660,48 @@ export async function applyProposal(cms: Cms, id: string, reviewedHash: string, 
   const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
   return write(cms.db, actor, {
     action: "post.update_applied", id, fields, row: { updatedAt }, rendition, sitePaths,
-    check: sameStatus(post),
-    alsoInTransaction: async (tx, current) => {
-      const [row] = await tx.select().from(postProposals).where(eq(postProposals.postId, id)).for("update");
-      if (!row) throw noProposal();
-      if (row.contentHash !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
-      if (row.baseHash !== current.contentHash) {
-        throw new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
-      }
-      await tx.delete(postProposals).where(eq(postProposals.postId, id));
-    },
+    check: (current) => { sameStatus(post)(current); outsideSet(current); },
+    alsoInTransaction: proposalAsReviewed(id, reviewedHash),
   });
+}
+
+/**
+ * One post's part in going live together with others in one transaction (a
+ * change set, sets/service.ts): a draft is published and a live post takes its
+ * proposed update, each rendered and checked now as publishPost and
+ * applyProposal do, with `coPublished` counted as live. writeTogether then
+ * writes them, checking each is still as prepared, with one site revision.
+ */
+export type GoingLive = { post: Post; path: string | null; publishes: boolean; change: Parameters<typeof write>[2] };
+
+export async function prepareGoingLive(cms: Cms, post: Post, coPublished: CoPublished): Promise<GoingLive> {
+  const now = new Date();
+  if (post.status === "draft") {
+    const publishedAt = post.publishedAt && post.publishedAt <= now ? post.publishedAt : now;
+    const rendition = await render(cms, post.id, editableFields(post), publishedAt, post.updatedAt, "now", coPublished);
+    return {
+      post, path: pagePath(post), publishes: true,
+      change: { action: "post.published", id: post.id, row: { status: "published", publishedAt, updatedAt: post.updatedAt }, rendition, check: sameContent(post) },
+    };
+  }
+  const { fields, contentHash: proposed, current } = await getProposal(cms.db, post.id);
+  if (!current) throw liveChanged();
+  const rendition = await render(cms, post.id, fields, post.publishedAt!, now, liveAtOf(post), coPublished);
+  return {
+    post, path: post.status === "published" ? pagePath(post) : null, publishes: false,
+    change: { action: "post.update_applied", id: post.id, fields, row: { updatedAt: now }, rendition, check: sameStatus(post), alsoInTransaction: proposalAsReviewed(post.id, proposed) },
+  };
+}
+
+/** Writes prepared posts in the caller's transaction, then takes one site revision for every page they change. */
+export async function writeTogether(tx: Transaction, actor: Actor, going: GoingLive[]) {
+  for (const item of going) await write(tx, actor, item.change);
+  const paths = going.flatMap((item) => (item.path ? [item.path] : []));
+  if (!paths.length) return null;
+  const revision = await recordSiteChange(tx, paths);
+  const published = going.filter((item) => item.publishes).map((item) => item.post.id);
+  if (published.length) await tx.update(postRenditions).set({ publishedRevision: revision }).where(inArray(postRenditions.postId, published));
+  return revision;
 }
 
 export async function listRevisions(db: Database, id: string) {

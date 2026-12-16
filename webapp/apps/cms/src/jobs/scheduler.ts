@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Clemens Kressmann
 //
 // The CMS's clock, run as its own process (cms-scheduler in Compose; a CronJob
-// on Kubernetes): every minute it publishes scheduled posts that are due,
+// on Kubernetes): every minute it applies approved change sets whose time has
+// come (sets/service.ts) and publishes scheduled posts that are due,
 // deploys the website when it is behind the CMS and tells search engines about
 // changed pages (src/site/deploy.ts), and whenever the newest backup is a day
 // old it takes a new one, and likewise a Markdown export of every post
@@ -28,6 +29,7 @@ import { connectDatabase } from "../db/client";
 import { databaseIsNewer, migrateDatabase } from "../db/migrate";
 import { singleRunner } from "./single-runner";
 import { publishDuePosts } from "../posts/service";
+import { applyDueSets } from "../sets/service";
 import { searchConsoleClient } from "../search/console";
 import { importSearchConsole, searchImportDue } from "../search/import";
 import { syncSite } from "../site/deploy";
@@ -42,6 +44,8 @@ const config = loadConfig();
 await migrateDatabase(config.databaseUrl);
 const { db, close } = connectDatabase(config.databaseUrl);
 const backups = createObjectStore(config.backups);
+// Applying a change set renders its posts, as publishing in the API does.
+const media = createObjectStore(config.media);
 const searchConsole = config.searchConsole && searchConsoleClient(config.searchConsole);
 const umami = config.umami && umamiClient(config.umami);
 // Not ready until the backup bucket answers with these credentials (config-check.ts).
@@ -76,6 +80,16 @@ async function tick() {
 
 async function round() {
   let healthy = true;
+  // Sets first: a scheduled post linking to a post of a set then goes live in the same round.
+  try {
+    const { applied, held } = await applyDueSets({ db, media });
+    if (applied.length) log("info", "Applied due change sets", { sets: applied.map((set) => set.title), revisions: applied.map((set) => set.appliedRevision) });
+    // Logged every round: the set stays approved and is tried again until its posts pass.
+    for (const set of held) log("warn", "Holding a due change set: a post of it was refused", { set: set.title, code: set.code, problems: set.problems });
+  } catch (error) {
+    healthy = false;
+    log("error", "Applying due change sets failed", { error: String(error) });
+  }
   try {
     const { published, held } = await publishDuePosts(db);
     if (published.length) log("info", "Published due posts", { slugs: published.map((post) => `${post.lang}/${post.slug}`) });
