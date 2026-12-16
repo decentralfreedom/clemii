@@ -273,6 +273,12 @@ test("BLOG-014 copies a command from a code block with one click", async ({ page
   await expect(button).toHaveText("Copied");
   if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("killall corespeechd");
   await expect(button).toHaveText("Copy", { timeout: 4000 });
+  // The button sits in a band above the code: it never covers a line, on a phone either.
+  for (const block of await page.locator(".blog-code").all()) {
+    const buttonBox = (await block.getByRole("button").boundingBox())!;
+    const codeTop = await block.locator("pre code").evaluate((code) => code.getBoundingClientRect().top);
+    expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(codeTop);
+  }
 });
 
 test("BLOG-015 lists articles as cards with artwork and filters them by topic", async ({ page, request }) => {
