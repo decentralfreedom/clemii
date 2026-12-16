@@ -184,19 +184,8 @@ final class CoworkerVoice: CoworkerSpeaking {
 
     nonisolated static let warmUpSentence = "I'm ready. Tell me what you would like to change."
 
-    /// Kokoro's Alignment stage traps the process in Apple's BNNS whenever a sentence comes to
-    /// exactly 48 tokens on the Neural Engine route, as the setup sentence does (FluidAudio #1172).
-    /// On the CPU alone it runs cleanly and as fast. FluidAudio #1198 removes the stage, and with a
-    /// release that carries it this routing can go (#178).
-    nonisolated static var computeUnits: KokoroAneComputeUnits {
-        var units = KokoroAneComputeUnits.default
-        units.alignment = .cpuOnly
-        return units
-    }
-
     nonisolated static func makeManager() -> KokoroAneManager {
-        KokoroAneManager(defaultVoice: "af_heart", directory: AIModelStorage.fluidAudioRoot,
-                         computeUnits: computeUnits, version: .v3)
+        KokoroAneManager(defaultVoice: "af_heart", directory: AIModelStorage.fluidAudioRoot, version: .v3)
     }
 
     nonisolated static func chunks(_ text: String) -> [String] {
