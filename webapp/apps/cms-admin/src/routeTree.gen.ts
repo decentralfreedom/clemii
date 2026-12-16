@@ -17,6 +17,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppReviewIndexRouteImport } from './routes/_app/review.index'
 import { Route as AppReviewIdRouteImport } from './routes/_app/review.$id'
+import { Route as AppSetsIdRouteImport } from './routes/_app/sets.$id'
 import { Route as AppSettingsChar123SectionChar125RouteImport } from './routes/_app/settings.{-$section}'
 import { Route as EditorPostsIdRouteImport } from './routes/_editor/posts/$id'
 import { Route as AppPostsIdAnalyticsRouteImport } from './routes/_app/posts.$id.analytics'
@@ -59,6 +60,11 @@ const AppReviewIdRoute = AppReviewIdRouteImport.update({
   path: '/review/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSetsIdRoute = AppSetsIdRouteImport.update({
+  id: '/sets/$id',
+  path: '/sets/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsChar123SectionChar125Route =
   AppSettingsChar123SectionChar125RouteImport.update({
     id: '/settings/{-$section}',
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/analytics': typeof AppAnalyticsRoute
   '/review/$id': typeof AppReviewIdRoute
+  '/sets/$id': typeof AppSetsIdRoute
   '/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/posts/$id': typeof EditorPostsIdRoute
   '/review/': typeof AppReviewIndexRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/analytics': typeof AppAnalyticsRoute
   '/review/$id': typeof AppReviewIdRoute
+  '/sets/$id': typeof AppSetsIdRoute
   '/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/posts/$id': typeof EditorPostsIdRoute
   '/review': typeof AppReviewIndexRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/review/$id': typeof AppReviewIdRoute
+  '/_app/sets/$id': typeof AppSetsIdRoute
   '/_app/settings/{-$section}': typeof AppSettingsChar123SectionChar125Route
   '/_editor/posts/$id': typeof EditorPostsIdRoute
   '/_app/review/': typeof AppReviewIndexRoute
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/analytics'
     | '/review/$id'
+    | '/sets/$id'
     | '/settings/{-$section}'
     | '/posts/$id'
     | '/review/'
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/analytics'
     | '/review/$id'
+    | '/sets/$id'
     | '/settings/{-$section}'
     | '/posts/$id'
     | '/review'
@@ -144,6 +155,7 @@ export interface FileRouteTypes {
     | '/_app/analytics'
     | '/_app/'
     | '/_app/review/$id'
+    | '/_app/sets/$id'
     | '/_app/settings/{-$section}'
     | '/_editor/posts/$id'
     | '/_app/review/'
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReviewIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/sets/$id': {
+      id: '/_app/sets/$id'
+      path: '/sets/$id'
+      fullPath: '/sets/$id'
+      preLoaderRoute: typeof AppSetsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/{-$section}': {
       id: '/_app/settings/{-$section}'
       path: '/settings/{-$section}'
@@ -243,6 +262,7 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppReviewIdRoute: typeof AppReviewIdRoute
+  AppSetsIdRoute: typeof AppSetsIdRoute
   AppSettingsChar123SectionChar125Route: typeof AppSettingsChar123SectionChar125Route
   AppReviewIndexRoute: typeof AppReviewIndexRoute
   AppPostsIdAnalyticsRoute: typeof AppPostsIdAnalyticsRoute
@@ -252,6 +272,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppIndexRoute: AppIndexRoute,
   AppReviewIdRoute: AppReviewIdRoute,
+  AppSetsIdRoute: AppSetsIdRoute,
   AppSettingsChar123SectionChar125Route: AppSettingsChar123SectionChar125Route,
   AppReviewIndexRoute: AppReviewIndexRoute,
   AppPostsIdAnalyticsRoute: AppPostsIdAnalyticsRoute,

@@ -21,5 +21,5 @@ skill) and scripts use to draft, check, schedule and publish articles.
 ## Required verification
 
 - `bun run lint`, `bun run api:check` and `bun run build`
-- Journeys (CMS-CLI-001 to CMS-CLI-012 in `apps/cms/docs/user-journeys/cms.md`)
+- Journeys (CMS-CLI-001 to CMS-CLI-013 in `apps/cms/docs/user-journeys/cms.md`)
   against a real CMS: `CLEMII_TEST_DATABASE_URL=postgresql://... bun test`

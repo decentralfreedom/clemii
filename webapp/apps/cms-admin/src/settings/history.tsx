@@ -8,7 +8,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Archive, Ban, Check, Flag, KeyRound, Link2, ListFilter, LogIn, Pencil, Plus, Send, Sparkles, Trash2, Undo2, ImageUp, CalendarClock, History as HistoryIcon } from "lucide-react";
+import { Archive, Ban, Check, Flag, KeyRound, Layers, Link2, ListFilter, LogIn, Pencil, Plus, Send, ShieldAlert, Sparkles, Trash2, TriangleAlert, Undo2, ImageUp, CalendarClock, History as HistoryIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { listAudit, type AuditEntry, type ListAuditArea } from "@/api/cms.generated";
 import { actorName } from "@/lib/actor-name";
@@ -46,6 +46,14 @@ const actions: Record<AuditEntry["action"], { title: string; icon: ReactNode }> 
   "goal.approved": { title: "Goal approved", icon: <Check /> },
   "goal.archived": { title: "Goal archived", icon: <Archive /> },
   "goal.checked_in": { title: "Goal checked in", icon: <Pencil /> },
+  "set.created": { title: "Change set started", icon: <Layers /> },
+  "set.member_added": { title: "Post added to a change set", icon: <Plus /> },
+  "set.member_removed": { title: "Post taken out of a change set", icon: <Undo2 /> },
+  "set.approved": { title: "Change set approved", icon: <Check /> },
+  "set.approval_lapsed": { title: "Change set changed after approval", icon: <TriangleAlert /> },
+  "set.applied": { title: "Change set went live", icon: <Send /> },
+  "set.withdrawn": { title: "Change set withdrawn", icon: <Undo2 /> },
+  "set.approval_refused": { title: "A token tried to approve a change set", icon: <ShieldAlert /> },
   "token.created": { title: "Token added", icon: <KeyRound /> },
   "token.revoked": { title: "Token revoked", icon: <Ban /> },
   "device.approved": { title: "CLI sign-in approved", icon: <Check /> },
@@ -68,6 +76,14 @@ function HistoryAvatar({ entry }: { entry: AuditEntry }) {
 }
 
 function Subject({ entry, onNavigate }: { entry: AuditEntry; onNavigate: () => void }) {
+  // A change set's own entries open the set; a member's entries open the post.
+  if (entry.setId && !entry.postId) {
+    return (
+      <Link to="/sets/$id" params={{ id: entry.setId }} onClick={onNavigate} className="font-medium text-foreground underline-offset-4 hover:underline">
+        {entry.subject}
+      </Link>
+    );
+  }
   // A deleted post has no page to open; its entries keep the name it had.
   if (!entry.postId || entry.action === "post.deleted") return <>{entry.subject}</>;
   return (

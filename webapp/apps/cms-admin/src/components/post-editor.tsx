@@ -648,7 +648,13 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
                       {saveState === "saving" ? "Updating..." : saveState === "error" ? "Retry" : updated ? "Updated" : "Update"}
                     </Button>
                   )}
-                  {post?.status === "draft" && (
+                  {/* A draft of a change set goes live with the set, approved in its review. */}
+                  {post?.status === "draft" && post.changeSet && (
+                    <Button asChild variant="ghost" className={cn(headerButton, emphasis)}>
+                      <Link to="/sets/$id" params={{ id: post.changeSet.id }}>Review set</Link>
+                    </Button>
+                  )}
+                  {post?.status === "draft" && !post.changeSet && (
                     <Button variant="ghost" className={cn(headerButton, emphasis)} disabled={busy} onClick={() => setPublishOpen(true)}>Publish</Button>
                   )}
                   {/* The settings toggle floats over this place; it moves into the panel's header when the panel opens. */}
@@ -667,7 +673,7 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
                   <div className="relative mx-auto w-full max-w-[740px]">
                     {opened.article ? (
                       <>
-                        {live && post && <PostProposal post={post} />}
+                        {post && (live || post.changeSet) && <PostProposal post={post} />}
                         {post && (
                           <EditorTitleImage postId={post.id} slug={fields.slug} image={fields.image} alt={fields.imageAlt} onChange={changedFields} />
                         )}
@@ -750,11 +756,13 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
 
         <PostPreview
           open={showPreview && Boolean(post)} onOpenChange={setShowPreview} preview={preview} problems={shownProblems} lang={fields.lang} lead={fields.description}
-          approval={post?.status === "draft" ? {
+          approval={post?.status === "draft" && !post.changeSet ? {
             current: Boolean(post.approval?.current), lapsed: post.approval?.current === false, busy, plan: post.goLivePlan, login,
             onApprove: (withPlan) => void approve(withPlan), onChangePlan: () => setPlanOpen(true),
           } : undefined}
-          publish={post?.status === "draft" && <Button className="w-20 shrink-0" disabled={busy} onClick={() => { setShowPreview(false); setPublishOpen(true); }}>Publish</Button>}
+          publish={post?.status === "draft" && (post.changeSet
+            ? <Button asChild className="shrink-0"><Link to="/sets/$id" params={{ id: post.changeSet.id }}>Review set</Link></Button>
+            : <Button className="w-20 shrink-0" disabled={busy} onClick={() => { setShowPreview(false); setPublishOpen(true); }}>Publish</Button>)}
         />
 
         {post?.status === "draft" && (

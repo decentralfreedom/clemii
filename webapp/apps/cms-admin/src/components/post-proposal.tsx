@@ -3,18 +3,33 @@
 //
 // A live post with an update waiting says so above its title and leads to the
 // review (routes/_app/review.$id.tsx), where only the owner's yes applies it.
+// A post in a change set says so instead and leads to the set's review
+// (routes/_app/sets.$id.tsx): it goes live only with the set.
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Layers, Sparkles } from "lucide-react";
 import type { Post } from "@/api/cms.generated";
 import { Button } from "@/components/ui/button";
 
+const banner = "mb-8 flex flex-col gap-3 rounded-xl border border-purple/20 bg-purple-50/60 px-4 py-3 text-sm sm:flex-row sm:items-center dark:border-purple/30 dark:bg-purple-950/20";
+
 export function PostProposal({ post }: { post: Post }) {
+  if (post.changeSet) {
+    return (
+      <div data-testid="set-banner" className={banner}>
+        <Layers className="hidden size-4 shrink-0 text-purple sm:block" aria-hidden />
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">{post.status === "draft" ? "This draft" : "An update to this post"} is part of the change set &ldquo;{post.changeSet.title}&rdquo;.</span>{" "}
+          <span className="text-text-secondary">It goes live with the set, once you approve the set as a whole.</span>
+        </p>
+        <Button asChild size="sm" variant="outline" className="shrink-0 self-start bg-background sm:self-auto">
+          <Link to="/sets/$id" params={{ id: post.changeSet.id }}>Review set<ArrowRight /></Link>
+        </Button>
+      </div>
+    );
+  }
   if (!post.proposal) return null;
   return (
-    <div
-      data-testid="proposal-banner"
-      className="mb-8 flex flex-col gap-3 rounded-xl border border-purple/20 bg-purple-50/60 px-4 py-3 text-sm sm:flex-row sm:items-center dark:border-purple/30 dark:bg-purple-950/20"
-    >
+    <div data-testid="proposal-banner" className={banner}>
       <Sparkles className="hidden size-4 shrink-0 text-purple sm:block" aria-hidden />
       <p className="min-w-0 flex-1">
         <span className="font-medium">An update to this {post.status === "scheduled" ? "scheduled" : "live"} post is waiting for your review.</span>{" "}

@@ -1061,8 +1061,109 @@ async function agent(page: Page, baseURL: string, name: string) {
       return await created.json() as Post & { title: string };
     },
     plan: async (id: string, publishAt: string | null) => expect((await page.request.put(`/v1/posts/${id}/go-live-plan`, { data: { publishAt }, headers })).status()).toBe(200),
+    /** Any other call of the API, as the agent. */
+    send: async (method: "POST" | "PUT", path: string, data: unknown) => {
+      const response = await page.request.fetch(path, { method, data, headers });
+      expect(response.status(), await response.text()).toBeLessThan(300);
+      return await response.json() as Record<string, any>;
+    },
   };
 }
+
+/** A change set an agent gathered: a new article and the update of a live post that links to it. */
+async function changeSet(page: Page, baseURL: string, name: string, options: { clusterLinks?: string } = {}) {
+  const writer = await agent(page, baseURL, `hush-cms set ${name} ${crypto.randomUUID().slice(0, 8)}`);
+  const suffix = `${name}-${Date.now().toString(36)}`;
+  // The pillar went live before, by the owner.
+  const pillar = await writer.write(`pillar-${suffix}`);
+  await page.request.post(`/v1/posts/${pillar.id}/publish`, { headers: { origin: baseURL } });
+  const cluster = await writer.write(`cluster-${suffix}`, {
+    markdown: validPost().markdown.replace("# How to dictate on a Mac without the cloud", "# Local speech to text on a Mac")
+      .replace("## How does it work?", `${options.clusterLinks ? `Read [the draft](/blog/${options.clusterLinks}) first.\n\n` : ""}## How does it work?`),
+  });
+  const title = `Local speech to text cluster ${suffix}`;
+  const set = await writer.send("POST", "/v1/sets", { title, note: "A new cluster article, and the pillar's link to it so readers find it.", publishAt: null });
+  await writer.send("POST", `/v1/sets/${set.id}/members`, { postId: cluster.id });
+  await writer.send("PUT", `/v1/posts/${pillar.id}/proposal`, {
+    fields: {
+      markdown: validPost().markdown.replace("## How does it work?", `Next, read [the cluster article](/blog/${cluster.slug}).\n\n## How does it work?`),
+      imageAlt: "A Mac with a dictation waveform and the cluster's diagram.",
+    },
+    note: "Link the new cluster article.", setId: set.id,
+  });
+  return { set: set as { id: string }, title, pillar, cluster };
+}
+
+test("CMS-032 a change set waits in Review as one; its page shows every post with its check, links and preview, and one approval puts them live together", async ({ signedIn, baseURL }, testInfo) => {
+  const { set, title, pillar, cluster } = await changeSet(signedIn, baseURL!, testInfo.project.name);
+
+  // Review lists the set once; its posts do not wait on their own.
+  await signedIn.goto("/review");
+  const row = signedIn.getByRole("list", { name: "Change sets" }).locator(`a[href="/sets/${set.id}"]`);
+  await expect(row).toContainText(title);
+  await expect(row.getByTestId("set-line")).toContainText("1 new article and 1 update - go live together as soon as you approve them");
+  await expect(signedIn.locator(`a[href^="/posts/${cluster.id}"]`)).toHaveCount(0);
+  await expect(signedIn.locator(`a[href="/review/${pillar.id}"]`)).toHaveCount(0);
+  await row.scrollIntoViewIfNeeded();
+  await signedIn.screenshot({ path: testInfo.outputPath("review.png") });
+
+  // A post of the set points to the set from its editor, never to a Publish of its own.
+  await signedIn.goto(`/posts/${cluster.id}`);
+  await expect(signedIn.getByTestId("set-banner")).toContainText(`This draft is part of the change set “${title}”.`);
+  await expect(signedIn.getByRole("banner").getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+  await signedIn.getByTestId("set-banner").getByRole("link", { name: "Review set" }).click();
+  await expect(signedIn).toHaveURL(new RegExp(`/sets/${set.id}$`));
+
+  // The set: who proposed it and why, the combined result, and each post with its check and links.
+  await expect(signedIn.getByRole("heading", { level: 1 })).toHaveText(title);
+  await expect(signedIn.getByTestId("set-note")).toHaveText("A new cluster article, and the pillar's link to it so readers find it.");
+  await expect(signedIn.getByTestId("set-status")).toContainText("Goes live as soon as you approve it");
+  await expect(signedIn.getByTestId("set-checks")).toContainText("Ready to approve");
+  const members = signedIn.getByTestId("set-member");
+  await expect(members).toHaveCount(2);
+  const clusterCard = members.filter({ hasText: "New article" });
+  const pillarCard = members.filter({ hasText: "Update to a live post" });
+  await expect(clusterCard.getByTestId("member-check")).toHaveText("Meets the article contract inside the set");
+  await expect(pillarCard.getByTestId("member-links")).toContainText("Links to Local speech to text on a Mac");
+  await expect(clusterCard.getByTestId("member-links")).toContainText("Linked from How to dictate on a Mac without the cloud");
+  await expect(clusterCard.frameLocator("iframe[title=Preview]").getByRole("heading", { level: 1 })).toHaveText("Local speech to text on a Mac");
+  // The update: its changed field and lines, and the article before and after.
+  await expect(pillarCard.getByTestId("proposal-field")).toContainText("Image alt text");
+  await expect(pillarCard.getByTestId("proposal-diff").locator('[data-diff="add"]').filter({ hasText: "Next, read" })).toContainText(`Next, read [the cluster article](/blog/${cluster.slug}).`);
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("set.png"), fullPage: true });
+  await pillarCard.getByRole("tab", { name: "Before" }).click();
+  await expect(pillarCard.frameLocator("iframe[title=Preview]").locator("body")).toContainText("The speech model runs on your Mac.");
+  await expect(pillarCard.frameLocator("iframe[title=Preview]").locator("body")).not.toContainText("Next, read");
+  await pillarCard.getByRole("tab", { name: "After" }).click();
+  await expect(pillarCard.frameLocator("iframe[title=Preview]").getByRole("link", { name: "the cluster article" })).toBeVisible();
+
+  // One approval, confirmed once, puts both live together.
+  await signedIn.getByRole("button", { name: "Approve and publish the set" }).filter({ visible: true }).click();
+  const confirm = signedIn.getByRole("alertdialog", { name: "Publish 2 posts together?" });
+  await expect(confirm).toContainText("next site build");
+  await signedIn.screenshot({ path: testInfo.outputPath("confirm.png") });
+  await confirm.getByRole("button", { name: "Yes, publish" }).click();
+  await expect(signedIn).toHaveURL(/\/review$/);
+  await expect(signedIn.getByText(`Published 2 posts of “${title}” together. Readers see them with the next site build.`)).toBeVisible();
+  expect(await statusOf(signedIn, cluster.id)).toBe("published");
+  const updated = await (await signedIn.request.get(`/v1/posts/${pillar.id}`)).json() as { proposal: unknown; changeSet: unknown; markdown: string };
+  expect(updated).toMatchObject({ proposal: null, changeSet: null, markdown: expect.stringContaining(`(/blog/${cluster.slug})`) });
+  await expect(signedIn.locator(`a[href="/sets/${set.id}"]`)).toHaveCount(0);
+});
+
+test("CMS-032 a set whose posts do not all meet the contract says why and cannot be approved", async ({ signedIn, baseURL }, testInfo) => {
+  const outside = await agent(signedIn, baseURL!, `hush-cms outside ${crypto.randomUUID().slice(0, 8)}`);
+  const draft = await outside.write(`outside-${testInfo.project.name}-${Date.now().toString(36)}`);
+  const { set } = await changeSet(signedIn, baseURL!, `blocked-${testInfo.project.name}`, { clusterLinks: draft.slug });
+  await signedIn.goto(`/sets/${set.id}`);
+  const checks = signedIn.getByTestId("set-checks");
+  await expect(checks).toContainText("Not ready to approve");
+  await expect(checks).toContainText(`internal link /blog/${draft.slug} points to ${draft.slug}, which is not live yet (a draft)`);
+  await expect(signedIn.getByRole("button", { name: "Approve and publish the set" }).filter({ visible: true })).toBeDisabled();
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("blocked.png") });
+});
 
 test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carries it out; the owner changes it or approves without it", async ({ signedIn, baseURL }, testInfo) => {
   const writer = await agent(signedIn, baseURL!, `hush-cms on a ${testInfo.project.name} Mac ${crypto.randomUUID().slice(0, 8)}`);

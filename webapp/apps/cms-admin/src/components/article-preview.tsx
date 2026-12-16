@@ -8,7 +8,12 @@
 // the article's images then load as the admin's own (img-src 'self',
 // Cross-Origin-Resource-Policy same-origin). Allowing the origin is safe only
 // without allow-scripts; never add both.
+//
+// With `fit`, the frame takes the article's own height, as the change set's
+// review stacks several articles on one page: the admin measures the frame's
+// document (its own origin) and follows it as images load.
 import articleCss from "@clemii/article/article.css?raw";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 type TitleImage = { src: string; srcset: string; sizes: string; width: number; height: number; alt: string };
@@ -32,8 +37,28 @@ ${articleCss}
 .blog-image-full { pointer-events: none; }
 </style></head><body><main><h1 class="article-title">${heading.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</h1>${lead ? `<p class="article-lead">${lead.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>` : ""}${titleFigure(image)}<div class="article-prose">${html}</div></main></body></html>`;
 
-export function ArticlePreview({ heading, lead, html, lang, titleImage, className }: {
+export function ArticlePreview({ heading, lead, html, lang, titleImage, className, fit = false }: {
   heading: string; lead: string; html: string; lang: "en" | "de"; titleImage?: TitleImage | null; className?: string;
+  /** Takes the article's height instead of scrolling inside the frame. */
+  fit?: boolean;
 }) {
-  return <iframe title="Preview" sandbox="allow-same-origin" srcDoc={page(heading, lead, html, lang, titleImage)} className={cn("block bg-white", className)} />;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const observer = useRef<ResizeObserver | null>(null);
+  useEffect(() => () => observer.current?.disconnect(), []);
+  const measure = () => {
+    const element = frame.current;
+    const body = element?.contentDocument?.body;
+    if (!fit || !element || !body) return;
+    observer.current?.disconnect();
+    const follow = () => { element.style.height = `${element.contentDocument!.documentElement.scrollHeight}px`; };
+    observer.current = new ResizeObserver(follow);
+    observer.current.observe(body);
+    follow();
+  };
+  return (
+    <iframe
+      ref={frame} title="Preview" sandbox="allow-same-origin" srcDoc={page(heading, lead, html, lang, titleImage)} onLoad={measure}
+      scrolling={fit ? "no" : undefined} className={cn("block bg-white", className)}
+    />
+  );
 }
