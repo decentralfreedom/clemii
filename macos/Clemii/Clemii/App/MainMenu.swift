@@ -85,6 +85,8 @@ enum MainMenu {
 
     private static func makeHelpMenu() -> NSMenu {
         let menu = NSMenu(title: "Help")
+        // ⌘/ on a US layout. AppKit adapts it to the keyboard layout like every menu key
+        // (⌘ß on German, where "/" needs Shift), and the shortcut list shows the adapted key.
         menu.addItem(ClemiiShortcuts.menuItem(.keyboardShortcuts, title: "Keyboard Shortcuts",
                                               action: #selector(ClemiiMenuActions.showKeyboardShortcutsFromMenu(_:))))
         return menu

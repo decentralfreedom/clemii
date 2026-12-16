@@ -33,7 +33,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
 
     static func handsFreeSubtitle(settings: Settings = .shared) -> String {
         let limit = AudioRecorder.describe(limit: AudioRecorder.handsFreeMaxDuration)
-        return "For longer speech, up to \(limit), without holding a key. Press \(settings.hotkey.displayName) to insert, \(ShortcutChord(KeyCombo.cancelDictation).displayName) to cancel."
+        return "Talk for up to \(limit) without holding a key. Press \(settings.hotkey.displayName) to insert, \(ShortcutChord(KeyCombo.cancelDictation).displayName) to cancel."
     }
 
     required init?(coder: NSCoder) { fatalError() }

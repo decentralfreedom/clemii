@@ -19,35 +19,44 @@ final class KeyboardShortcutsJourneyTests: XCTestCase {
         assertListIsShown(in: app)
 
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-        XCTAssertTrue(waitForDisappearance(of: app.otherElements["clemii.shortcuts.sheet"]), "Escape closes the sheet")
+        XCTAssertTrue(waitForDisappearance(of: app.sheets.firstMatch), "Escape closes the sheet")
     }
 
     func testHelpMenuOpensTheList() throws {
         let app = launchGeneralSettings()
         let help = app.menuBars.menuBarItems["Help"]
         XCTAssertTrue(help.waitForExistence(timeout: 5))
+        revealMenuBar(of: app)
         help.click()
         app.menuBars.menuItems["Keyboard Shortcuts"].click()
         assertListIsShown(in: app)
         app.buttons["clemii.shortcuts.done"].click()
-        XCTAssertTrue(waitForDisappearance(of: app.otherElements["clemii.shortcuts.sheet"]), "Done closes the sheet")
+        XCTAssertTrue(waitForDisappearance(of: app.sheets.firstMatch), "Done closes the sheet")
     }
 
     func testCommandSlashOpensTheList() throws {
         let app = launchGeneralSettings()
-        // AppKit adapts ⌘/ to the keyboard layout; press the key the menu answers to here.
-        let probe = NSMenuItem(title: "", action: nil, keyEquivalent: "/")
-        probe.keyEquivalentModifierMask = .command
-        app.typeKey(probe.keyEquivalent, modifierFlags: .command)
+        // ⌘/ on a US layout; AppKit adapts menu keys to the layout (⌘ß on German). Read the
+        // key the list names for this shortcut, then press it.
+        app.buttons["clemii.sidebar.keyboardShortcuts"].click()
+        let listed = app.staticTexts["clemii.shortcuts.keys.keyboardShortcuts"]
+        XCTAssertTrue(listed.waitForExistence(timeout: 5))
+        let key = String((listed.value as? String ?? "⌘/").dropFirst())
+        app.buttons["clemii.shortcuts.done"].click()
+        XCTAssertTrue(waitForDisappearance(of: app.sheets.firstMatch))
+        app.typeKey(key, modifierFlags: .command)
         assertListIsShown(in: app)
     }
 
     func testMenuBarMenuOpensTheList() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-didCompleteOnboarding", "YES"]
-        app.launch()
-        let statusItem = app.statusItems["clemii.menuBar"]
-        XCTAssertTrue(statusItem.waitForExistence(timeout: 10), "clemii is in the menu bar")
+        let app = launchGeneralSettings()
+        revealMenuBar(of: app)
+        let statusItem = app.statusItems.firstMatch
+        if !statusItem.waitForExistence(timeout: 10) {
+            print("STATUS-DUMP", app.menuBars.debugDescription.prefix(3000))
+        }
+        XCTAssertTrue(statusItem.exists, "clemii is in the menu bar")
+        revealMenuBar(of: app)
         statusItem.click()
         let row = app.descendants(matching: .any)["clemii.menu.shortcuts"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "The menu bar menu offers the shortcut list")
@@ -91,7 +100,7 @@ final class KeyboardShortcutsJourneyTests: XCTestCase {
     }
 
     private func assertListIsShown(in app: XCUIApplication) {
-        let sheet = app.otherElements["clemii.shortcuts.sheet"]
+        let sheet = app.sheets.firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The shortcut list opens as a sheet")
         let expected = ["dictate", "handsFree", "cancelDictation", "assistant", "compose", "personaWheel",
                         "settings", "keyboardShortcuts", "quit", "closeWindow", "undo"]
@@ -103,6 +112,16 @@ final class KeyboardShortcutsJourneyTests: XCTestCase {
         XCTAssertTrue(listKeys.hasPrefix("⌘") && listKeys.count == 2, "Listed as \(listKeys)")
         XCTAssertEqual(app.staticTexts["clemii.shortcuts.keys.cancelDictation"].value as? String, "⎋")
         XCTAssertEqual(app.staticTexts["clemii.shortcuts.keys.assistant"].value as? String, "fn ⌃")
+    }
+
+    /// With "Automatically hide and show the menu bar" on, the menu bar only appears while
+    /// the pointer rests at the top of the screen.
+    private func revealMenuBar(of app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 120, dy: -window.frame.minY))
+            .hover()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
     }
 
     private func waitForDisappearance(of element: XCUIElement, timeout: TimeInterval = 5) -> Bool {

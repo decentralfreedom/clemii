@@ -41,7 +41,10 @@ struct ShortcutChord: Equatable, Sendable {
     var keyCaps: [String] {
         let glyphs = KeyCombo.modifierGlyphs(modifiers)
         switch key {
-        case .character(let character): return glyphs + [character.uppercased()]
+        case .character(let character):
+            // "q" reads as Q, but "ß" must not become "SS".
+            let upper = character.uppercased()
+            return glyphs + [upper.count == character.count ? upper : character]
         case .keyCode(let code): return glyphs + [KeyCombo.keyName(for: code)]
         case .solo(let solo): return glyphs + [solo.displayName]
         case .modifiersOnly: return glyphs
