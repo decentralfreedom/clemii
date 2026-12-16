@@ -25,8 +25,18 @@ A paragraph with **strong text** and an external [source](https://example.com/).
 
 Run this in Terminal:
 
-```
+```bash
 killall corespeechd
+```
+
+An app can check the microphone permission first:
+
+```swift
+import AVFoundation
+
+// Ask once; macOS remembers the answer.
+let granted = await AVCaptureDevice.requestAccess(for: .audio)
+print("Microphone access: \(granted)")
 ```
 
 ![A synthetic image for testing responsive article figures](media/fixture-dictation-without-cloud/responsive-image.png "A generated test image, not a product screenshot.")

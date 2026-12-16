@@ -12,6 +12,7 @@ import remarkRehype, { defaultHandlers } from "remark-rehype";
 import { unified } from "unified";
 import type { BlogAuthorId } from "./authors.ts";
 import { chartLanguage, parseChart, renderChart, type Chart } from "./chart.ts";
+import { codeHighlighter, codeLanguage, highlightCode } from "./highlight.ts";
 import { faqHeadings, isLink, isTldr, parseMarkdown, sitePathOf, sourcesHeadings, tldrMarker, tldrTitles, type MdNode } from "./markdown.ts";
 import { blogPath, editorialPolicySlugs, type BlogClusterId, type BlogLanguage } from "./taxonomy.ts";
 import type { FrontMatter, ParsedArticle } from "./file.ts";
@@ -100,12 +101,20 @@ const copyLabels: Record<BlogLanguage, { label: string; text: string; copied: st
   de: { label: "Code kopieren", text: "Kopieren", copied: "Kopiert" },
 };
 
-/** Wraps every code block with a copy button; the article page handles the click. */
+/**
+ * Wraps every code block with a copy button (the article page handles the click) and,
+ * for a language the blog highlights, its name beside it. Both sit outside the pre,
+ * so the copy button copies only the code.
+ */
 function addCopyButtons(node: HastNode, lang: BlogLanguage) {
   node.children = node.children?.map((child) => {
     if (child.type !== "element" || child.tagName !== "pre") { addCopyButtons(child, lang); return child; }
+    const fence = (child.children?.[0]?.properties?.className as string[] | undefined)?.find((name) => name.startsWith("language-"));
+    const language = codeLanguage(fence?.slice("language-".length));
     return {
-      type: "element", tagName: "div", properties: { className: ["blog-code"] }, children: [child, {
+      type: "element", tagName: "div", properties: { className: ["blog-code"] }, children: [
+        ...(language ? [{ type: "element", tagName: "span", properties: { className: ["blog-code-lang"] }, children: [{ type: "text", value: language.label }] }] : []),
+        child, {
         type: "element", tagName: "button", properties: { type: "button", className: ["blog-code-copy"], ariaLabel: copyLabels[lang].label, dataCopiedLabel: copyLabels[lang].copied },
         children: [{ type: "text", value: copyLabels[lang].text }],
       }],
@@ -278,11 +287,20 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
   }
 
   let chartIds = 0;
+  const highlighter = await codeHighlighter();
   const hast = await unified()
     // A valid chart becomes its exhibit; an invalid one stays a code block, so a preview shows what to fix.
+    // Other code is highlighted when the blog knows its language, else it stays plain.
     .use(remarkRehype, { handlers: { code: (state, node) => {
       const chart = charts.get(node as MdNode);
-      return chart ? renderChart(chart, lang, `blog-chart-${++chartIds}`) as never : defaultHandlers.code(state, node);
+      if (chart) return renderChart(chart, lang, `blog-chart-${++chartIds}`) as never;
+      const pre = defaultHandlers.code(state, node) as unknown as HastNode;
+      const code = pre.children?.[0];
+      // The block's exact text as remark-rehype wrote it, its closing newline included.
+      const source = code?.children?.length === 1 ? code.children[0]!.value : undefined;
+      const tokens = source === undefined || node.lang === chartLanguage ? undefined : highlightCode(highlighter, source, node.lang);
+      if (code && tokens) code.children = tokens;
+      return pre as never;
     } } })
     .use(rehypeSlug)
     .run(tree as never) as unknown as HastNode;
