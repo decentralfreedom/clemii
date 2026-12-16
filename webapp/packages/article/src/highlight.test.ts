@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { describe, expect, test } from "bun:test";
+import { parseFragment } from "parse5";
 import { renderArticle, type FrontMatter } from "./article.ts";
 import { codeColors } from "./highlight.ts";
 
@@ -14,9 +15,15 @@ const render = async (fences: string, lang: "en" | "de" = "en") => (await render
   { knownPaths: new Set(), loadImage: async () => undefined },
 )).post.html;
 
-/** The text a reader copies: the pre's text with tags removed and entities decoded, as innerText gives it. */
-const codeText = (html: string) => [...html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map((match) => match[1]!
-  .replace(/<[^>]+>/g, "").replace(/&#x3C;/g, "<").replace(/&#x26;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&amp;/g, "&"));
+type Node = { nodeName: string; value?: string; childNodes?: Node[] };
+const textOf = (node: Node): string => node.nodeName === "#text" ? node.value! : (node.childNodes ?? []).map(textOf).join("");
+/** The text a reader copies: each pre's text, parsed as a browser parses it (tags dropped, entities decoded). */
+const codeText = (html: string) => {
+  const pres: string[] = [];
+  const walk = (node: Node) => node.nodeName === "pre" ? pres.push(textOf(node)) : node.childNodes?.forEach(walk);
+  walk(parseFragment(html) as Node);
+  return pres;
+};
 
 const swift = 'import Foundation\n\n// Ask for the microphone first.\nlet greeting = "Hello, \\(name)"\nfunc listen(for seconds: Int = 5) -> Bool { true }';
 const bash = 'brew install --cask clemii # the app\necho "$HOME" > /tmp/out.txt';
