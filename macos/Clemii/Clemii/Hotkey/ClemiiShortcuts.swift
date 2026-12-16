@@ -48,18 +48,12 @@ struct ShortcutChord: Equatable, Sendable {
         }
     }
 
-    /// As a menu shows it: "⌘Q", "⇧⌘Z", "fn Space", "fn ⌃".
+    /// As a menu shows it: "⌘Q", "⇧⌘Z", "⌥⇧Space", "fn Space", "fn ⌃". Symbols run
+    /// together; fn is a word and keeps a space, as `KeyCombo.displayName` writes it.
     var displayName: String {
         let caps = keyCaps
-        guard let first = caps.first else { return "" }
-        var text = first
-        var previousIsWord = first.count > 1
-        for cap in caps.dropFirst() {
-            let isWord = cap.count > 1
-            text += (previousIsWord || isWord) ? " " + cap : cap
-            previousIsWord = isWord
-        }
-        return text
+        guard caps.first == "fn", caps.count > 1 else { return caps.joined() }
+        return "fn " + caps.dropFirst().joined()
     }
 
     /// For `NSMenuItem` and `NSButton`.
@@ -118,7 +112,7 @@ enum ShortcutID: String, CaseIterable, Sendable {
     // In clemii's panels
     case closePanel
     // In clemii's windows
-    case settings, back, closeWindow, minimize, hide, hideOthers, quit
+    case settings, keyboardShortcuts, back, closeWindow, minimize, hide, hideOthers, quit
     // Editing text in clemii
     case undo, redo, cut, copy, paste, selectAll
     // Sheets and dialogs
@@ -157,6 +151,7 @@ enum ClemiiShortcuts {
         case .composerClose, .closePanel, .cancelDialog: return ShortcutChord([], .keyCode(ShortcutChord.escapeKey))
         case .confirmDialog: return ShortcutChord([], .keyCode(ShortcutChord.returnKey))
         case .settings: return ShortcutChord([.command], .character(","))
+        case .keyboardShortcuts: return ShortcutChord([.command], .character("/"))
         case .back: return ShortcutChord([.command], .character("["))
         case .closeWindow: return ShortcutChord([.command], .character("w"))
         case .minimize: return ShortcutChord([.command], .character("m"))
@@ -185,8 +180,21 @@ enum ClemiiShortcuts {
         case .personaWheel: return [ShortcutChord(settings.personaHotkey)]
         case .composerNewLine:
             return [chord(id), ShortcutChord([.option], .keyCode(ShortcutChord.returnKey))]
-        default: return [chord(id)]
+        default: return [menuChord(id) ?? chord(id)]
         }
+    }
+
+    /// The keys a menu item really answers to. AppKit adapts key equivalents to the
+    /// keyboard layout (`NSMenuItem.allowsAutomaticKeyEquivalentLocalization`), so ⌘/ can
+    /// become ⌘ß on a German layout; the list shows what the menu shows.
+    private static func menuChord(_ id: ShortcutID) -> ShortcutChord? {
+        guard let item = MainMenu.item(for: id), !item.keyEquivalent.isEmpty else { return nil }
+        let mask = item.keyEquivalentModifierMask.intersection([.control, .option, .shift, .command])
+        return ShortcutChord(mask, .character(item.keyEquivalent.lowercased()))
+    }
+
+    static func menuItemIdentifier(_ id: ShortcutID) -> NSUserInterfaceItemIdentifier {
+        NSUserInterfaceItemIdentifier("clemii.shortcut.\(id.rawValue)")
     }
 
     static func isCustomised(_ id: ShortcutID, settings: Settings = .shared) -> Bool {
@@ -213,7 +221,7 @@ enum ClemiiShortcuts {
             ("While clemii is listening", [.cancelDictation]),
             ("In the composer", [.composerAsk, .composerNewLine, .composerInsert, .composerClose]),
             ("In clemii panels", [.closePanel]),
-            ("In clemii windows", [.settings, .back, .closeWindow, .minimize, .hide, .hideOthers, .quit]),
+            ("In clemii windows", [.settings, .keyboardShortcuts, .back, .closeWindow, .minimize, .hide, .hideOthers, .quit]),
             ("Editing text", [.undo, .redo, .cut, .copy, .paste, .selectAll]),
             ("Sheets and dialogs", [.confirmDialog, .cancelDialog]),
         ]
@@ -227,6 +235,7 @@ enum ClemiiShortcuts {
         let chord = chord(id)
         let item = NSMenuItem(title: title, action: action, keyEquivalent: chord.keyEquivalent)
         item.keyEquivalentModifierMask = chord.keyEquivalentModifierMask
+        item.identifier = menuItemIdentifier(id)
         return item
     }
 
@@ -256,6 +265,7 @@ enum ClemiiShortcuts {
         case .composerClose: return ("Close the composer", "Stops a running request first.")
         case .closePanel: return ("Close a panel", "Closes the persona wheel, or stops the assistant.")
         case .settings: return ("Settings", "Also in the clemii menu bar menu.")
+        case .keyboardShortcuts: return ("Keyboard shortcuts", "Shows this list. Also in the Help menu and the menu bar menu.")
         case .back: return ("Back", "Returns to the previous settings page.")
         case .closeWindow: return ("Close window", "")
         case .minimize: return ("Minimize", "")

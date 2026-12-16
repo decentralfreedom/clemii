@@ -15,7 +15,7 @@ final class MenuBarController: NSObject {
             self?.performAfterClosing { self?.onShowSettings?(.general) }
         },
         onShortcuts: { [weak self] in
-            self?.performAfterClosing { self?.onShowSettings?(.shortcuts) }
+            self?.performAfterClosing { self?.onShowKeyboardShortcuts?() }
         },
         onPermissions: { [weak self] in
             self?.performAfterClosing { self?.onShowSettings?(.permissions(focusFirstMissing: true)) }
@@ -35,6 +35,7 @@ final class MenuBarController: NSObject {
     )
 
     var onShowSettings: ((ClemiiDestination) -> Void)?
+    var onShowKeyboardShortcuts: (() -> Void)?
     var onShowOnboarding: (() -> Void)?
     var onCheckForUpdates: (() -> Void)?
     var onQuit: (() -> Void)?

@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menuBar = MenuBarController(coordinator: coordinator)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
+        menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
         menuBar.onCheckForUpdates = { [weak self] in self?.updateManager.checkForUpdates() }
         menuBar.onQuit = { NSApp.terminate(nil) }
@@ -131,6 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.arguments.contains("--open-general-settings") {
             DispatchQueue.main.async { [weak self] in self?.showClemii(destination: .general) }
         }
+        if ProcessInfo.processInfo.arguments.contains("--open-keyboard-shortcuts") {
+            DispatchQueue.main.async { [weak self] in self?.showKeyboardShortcuts() }
+        }
         #endif
     }
 
@@ -141,7 +145,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showKeyboardShortcutsFromMenu(_ sender: Any?) {
-        showClemii(destination: .shortcuts)
+        showKeyboardShortcuts()
+    }
+
+    /// KS-001: the shortcut list opens as a sheet on the control center window, which is
+    /// brought up first, on the page it was on, when it is not open.
+    private func showKeyboardShortcuts() {
+        if settingsWindowController?.window?.isVisible != true {
+            showClemii(destination: settingsWindowController?.currentDestination ?? .general)
+        } else if let win = settingsWindowController?.window {
+            DockPresence.shared.present(win)
+        }
+        settingsWindowController?.showKeyboardShortcuts()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -405,8 +420,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .history()
         } else if arguments.contains("--preview-general") {
             destination = .general
-        } else if arguments.contains("--preview-shortcuts") {
-            destination = .shortcuts
         } else if arguments.contains("--preview-hud") {
             destination = .interface
         } else if arguments.contains("--preview-verified-messages") {
@@ -451,6 +464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             controller.navigate(to: destination)
             window.makeKeyAndOrderFront(nil)
+            if arguments.contains("--preview-keyboard-shortcuts") { controller.showKeyboardShortcuts() }
         }
         return true
     }

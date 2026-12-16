@@ -35,6 +35,18 @@ enum MainMenu {
         return menu
     }()
 
+    /// The menu item built for a registered shortcut, if the menus have one.
+    static func item(for id: ShortcutID) -> NSMenuItem? {
+        func find(in menu: NSMenu) -> NSMenuItem? {
+            for item in menu.items {
+                if item.identifier == ClemiiShortcuts.menuItemIdentifier(id) { return item }
+                if let submenu = item.submenu, let found = find(in: submenu) { return found }
+            }
+            return nil
+        }
+        return find(in: menu)
+    }
+
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "clemii")
         menu.addItem(withTitle: "About clemii", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
@@ -73,7 +85,8 @@ enum MainMenu {
 
     private static func makeHelpMenu() -> NSMenu {
         let menu = NSMenu(title: "Help")
-        menu.addItem(withTitle: "Keyboard Shortcuts", action: #selector(ClemiiMenuActions.showKeyboardShortcutsFromMenu(_:)), keyEquivalent: "")
+        menu.addItem(ClemiiShortcuts.menuItem(.keyboardShortcuts, title: "Keyboard Shortcuts",
+                                              action: #selector(ClemiiMenuActions.showKeyboardShortcutsFromMenu(_:))))
         return menu
     }
 

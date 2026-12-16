@@ -15,7 +15,6 @@ enum ClemiiDestination: Hashable {
     case verifiedMessages
     case permissions(focusFirstMissing: Bool = false)
     case about
-    case shortcuts
 
     var title: String {
         switch self {
@@ -33,7 +32,6 @@ enum ClemiiDestination: Hashable {
         case .verifiedMessages: return "Verified Messages"
         case .permissions: return "Permissions"
         case .about: return "About"
-        case .shortcuts: return "Keyboard Shortcuts"
         }
     }
 
@@ -43,7 +41,6 @@ enum ClemiiDestination: Hashable {
         case .liveWrite, .assistant: return .ai
         case .timeSaved: return .dashboard
         case .transcriptionEngine: return .transcription
-        case .shortcuts: return .general
         default: return nil
         }
     }
@@ -64,7 +61,6 @@ enum ClemiiDestination: Hashable {
         case .verifiedMessages: return "verified-messages"
         case .permissions: return "permissions"
         case .about: return "about"
-        case .shortcuts: return "shortcuts"
         }
     }
 }
@@ -191,11 +187,33 @@ final class ClemiiControlCenterViewController: NSViewController {
         navigationScroll.documentView = navigationDocument
         sidebar.addSubview(navigationScroll)
         navigationDocument.addSubview(navigationStack)
+
+        // A secondary action, not a destination: the sidebar's footer, like the bottom bar
+        // of a Finder or Mail sidebar.
+        let shortcutsButton = NSButton(
+            image: NSImage(systemSymbolName: "keyboard", accessibilityDescription: "Keyboard shortcuts")!,
+            target: self,
+            action: #selector(showKeyboardShortcuts)
+        )
+        shortcutsButton.bezelStyle = .accessoryBarAction
+        shortcutsButton.isBordered = false
+        shortcutsButton.contentTintColor = .secondaryLabelColor
+        shortcutsButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        shortcutsButton.toolTip = "Keyboard shortcuts (\(ClemiiShortcuts.chord(.keyboardShortcuts).displayName))"
+        shortcutsButton.setAccessibilityLabel("Keyboard shortcuts")
+        shortcutsButton.setAccessibilityIdentifier("clemii.sidebar.keyboardShortcuts")
+        shortcutsButton.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(shortcutsButton)
+
         NSLayoutConstraint.activate([
+            shortcutsButton.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16),
+            shortcutsButton.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
+            shortcutsButton.widthAnchor.constraint(equalToConstant: 28),
+            shortcutsButton.heightAnchor.constraint(equalToConstant: 24),
             navigationScroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 16),
             navigationScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
             navigationScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            navigationScroll.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -12),
+            navigationScroll.bottomAnchor.constraint(equalTo: shortcutsButton.topAnchor, constant: -10),
             navigationDocument.widthAnchor.constraint(equalTo: navigationScroll.contentView.widthAnchor),
             navigationStack.topAnchor.constraint(equalTo: navigationDocument.topAnchor),
             navigationStack.bottomAnchor.constraint(equalTo: navigationDocument.bottomAnchor),
@@ -340,10 +358,8 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .general:
             return GeneralSettingsPageViewController(
                 coordinator: coordinator,
-                onShowShortcuts: { [weak self] in self?.navigate(to: .shortcuts) }
+                onShowShortcuts: { [weak self] in self?.showKeyboardShortcuts() }
             )
-        case .shortcuts:
-            return KeyboardShortcutsPageViewController()
         case .transcription:
             return TranscriptionSettingsPageViewController(
                 coordinator: coordinator,
@@ -373,6 +389,13 @@ final class ClemiiControlCenterViewController: NSViewController {
         for row in navigationRows.values {
             row.isHidden = !query.isEmpty && !row.searchText.contains(query)
         }
+    }
+
+    /// KS-001: the list of every shortcut, as a sheet on this window. One at a time.
+    @objc func showKeyboardShortcuts() {
+        loadViewIfNeeded()
+        guard !(presentedViewControllers ?? []).contains(where: { $0 is KeyboardShortcutsSheetController }) else { return }
+        presentAsSheet(KeyboardShortcutsSheetController())
     }
 
     @objc private func navigateBack(_ sender: Any?) {
