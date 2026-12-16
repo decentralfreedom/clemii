@@ -694,7 +694,7 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
                           <hr className="mt-4 mb-12 border-border-default" />
                         </div>
                         <ArticleEditor
-                          handle={editor} initialBlocks={opened.article.blocks} summaryTitle={tldrTitles[fields.lang]} dark={darkMode}
+                          handle={editor} initialBlocks={opened.article.blocks} lang={fields.lang} summaryTitle={tldrTitles[fields.lang]} dark={darkMode}
                           onChange={changedContent} onWords={onWords} onTyping={onTyping} onLeaveUp={onLeaveUp}
                         />
                       </>

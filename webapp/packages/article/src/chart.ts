@@ -10,6 +10,8 @@
 // The SVG is laid out in CSS pixels with horizontal positions in percent, so
 // one drawing fits every column width while its text keeps its real size: a
 // viewBox that scales would shrink the text below 12px on phones.
+import rehypeStringify from "rehype-stringify";
+import { unified } from "unified";
 import { z } from "zod";
 import { placeLabels, textDescent, type Band, type Item, type Marker, type X } from "./chart-labels.ts";
 import type { BlogLanguage } from "./taxonomy.ts";
@@ -121,28 +123,34 @@ export type Chart = BarChart | ScatterChart;
 /** Where a problem is, as an author finds it in the JSON: panels[0].rows[1].value. */
 const pathOf = (path: ReadonlyArray<PropertyKey>) => path.map((key, index) => (typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${String(key)}`)).join("");
 
+/** A problem with a chart's JSON: where it is (keys and indexes from the top), and what is wrong there. */
+export type ChartIssue = { path: Array<string | number>; message: string };
+
 /**
  * Reads the JSON of a chart block. Problems name the field and say what is
  * wrong, without a prefix; the article contract adds which chart it is.
+ * `issues` holds the same problems, one each, with the path to the field.
  */
-export function parseChart(source: string): { chart: Chart; problems?: undefined } | { chart?: undefined; problems: string[] } {
+export function parseChart(source: string): { chart: Chart; problems?: undefined; issues?: undefined } | { chart?: undefined; problems: string[]; issues: ChartIssue[] } {
+  const fail = (issues: ChartIssue[]) => ({
+    issues, problems: issues.map(({ path, message }) => (path.length ? `${pathOf(path)} ${message}` : message)),
+  });
   let data: unknown;
   try {
     data = JSON.parse(source);
   } catch (error) {
-    return { problems: [`is not valid JSON (${(error as Error).message})`] };
+    return fail([{ path: [], message: `is not valid JSON (${(error as Error).message})` }]);
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return { problems: ["must be a JSON object"] };
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return fail([{ path: [], message: "must be a JSON object" }]);
   const kind = (data as { kind?: unknown }).kind;
   const schema = typeof kind === "string" && Object.hasOwn(chartKinds, kind) ? chartKinds[kind as keyof typeof chartKinds] : undefined;
-  if (!schema) return { problems: [`kind must be "bar" or "scatter"`] };
+  if (!schema) return fail([{ path: [], message: `kind must be "bar" or "scatter"` }]);
   const result = schema.safeParse(data);
   if (!result.success) {
-    return { problems: result.error.issues.map((issue) => {
-      const where = pathOf(issue.path);
-      const message = issue.code === "unrecognized_keys" ? `has unknown keys: ${issue.keys.map((key) => `"${key}"`).join(", ")}` : issue.message;
-      return where ? `${where} ${message}` : message;
-    }) };
+    return fail(result.error.issues.map((issue) => ({
+      path: issue.path.map((key) => (typeof key === "number" ? key : String(key))),
+      message: issue.code === "unrecognized_keys" ? `has unknown keys: ${issue.keys.map((key) => `"${key}"`).join(", ")}` : issue.message,
+    })));
   }
   // Read back from its canonical spelling, so keys are in one order however it was typed.
   return { chart: JSON.parse(formatChart(result.data)) as Chart };
@@ -469,4 +477,9 @@ export function renderChart(chart: Chart, lang: BlogLanguage, id: string): Chart
       notes,
       h("p", {}, h("span", { className: ["blog-chart-foot-label"] }, words[lang].source), ` ${chart.source}`)),
     table);
+}
+
+/** A chart as the HTML the website serves for it: renderChart, written out as renderArticle writes articles. */
+export function chartHtml(chart: Chart, lang: BlogLanguage, id: string): string {
+  return unified().use(rehypeStringify).stringify({ type: "root", children: [renderChart(chart, lang, id)] } as never);
 }

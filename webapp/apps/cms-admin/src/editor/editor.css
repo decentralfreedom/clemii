@@ -345,3 +345,140 @@
     border-top-color: var(--grey-900);
   }
 }
+
+/* A chart card (chart-card.tsx): the chart as readers see it, drawn in a shadow
+   root with article.css, and its JSON one click away. The bar above it holds the
+   view toggle; the card is outlined when selected, as an image card is. */
+.koenig-lexical {
+  --editor-chart-code-bg: #f4f5f6;
+  --editor-chart-code-border: #ebeef0;
+  --editor-chart-code-text: #394047;
+  --editor-chart-code-selection: #d7dde2;
+}
+
+.koenig-lexical.dark {
+  --editor-chart-code-bg: var(--grey-950);
+  --editor-chart-code-border: var(--grey-900);
+  --editor-chart-code-text: var(--grey-300);
+  --editor-chart-code-selection: var(--grey-800);
+}
+
+.koenig-lexical .kg-prose > div.editor-chart {
+  line-height: inherit;
+}
+
+.editor-chart-card {
+  position: relative;
+  margin: 0;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  transition: box-shadow 150ms;
+}
+
+.editor-chart-card:hover {
+  box-shadow: 0 0 0 1px var(--green);
+}
+
+.editor-chart-card.is-selected {
+  box-shadow: 0 0 0 2px var(--green);
+}
+
+.editor-chart-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 3.2rem;
+  margin-bottom: 0.8rem;
+}
+
+.editor-chart-state {
+  font-size: 1.3rem;
+  color: var(--destructive);
+}
+
+.editor-chart-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 3.2rem;
+  padding: 0 1.2rem;
+  border: 1px solid var(--grey-300);
+  border-radius: 6px;
+  background: var(--white);
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--grey-900);
+  cursor: pointer;
+  transition: border-color 150ms, color 150ms;
+}
+
+.editor-chart-toggle svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.editor-chart-toggle:hover:not(:disabled) {
+  border-color: var(--grey-500);
+}
+
+.editor-chart-toggle:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.editor-chart-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.koenig-lexical.dark .editor-chart-toggle {
+  border-color: var(--grey-800);
+  background: var(--grey-950);
+  color: var(--grey-200);
+}
+
+/* Readers see charts on a light page: in the dark editor the chart keeps that page. */
+.koenig-lexical.dark .editor-chart-drawing {
+  padding: 2rem;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.editor-chart-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+}
+
+.editor-chart-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-chart-problems:not(:empty) {
+  margin-top: 0.8rem;
+}
+
+.editor-chart-problems li {
+  position: relative;
+  margin: 0.4rem 0 0;
+  padding-left: 1.8rem;
+  font-size: 1.35rem;
+  line-height: 1.5;
+  color: var(--destructive);
+}
+
+.editor-chart-problems li::before {
+  content: "";
+  position: absolute;
+  top: 0.65rem;
+  left: 0.3rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: currentColor;
+}

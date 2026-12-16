@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderArticle, type FrontMatter } from "./article.ts";
 import { readArticle, writeArticle } from "./blocks.ts";
-import { formatChart, niceTicks, parseChart, wrapLabel } from "./chart.ts";
+import { chartHtml, formatChart, niceTicks, parseChart, wrapLabel } from "./chart.ts";
 
 const bar = {
   kind: "bar",
@@ -221,6 +221,11 @@ describe("rendering a chart", () => {
     // The chart's JSON is not counted as reading time, nor rendered as code.
     expect(html).not.toContain("&#x22;kind&#x22;");
     expect(post.readingMinutes).toBe(1);
+  });
+
+  test("chartHtml is the HTML the article page serves for the chart", async () => {
+    const { post } = await render("en", [JSON.stringify(scatter)]);
+    expect(post.html).toContain(chartHtml(parseChart(JSON.stringify(scatter)).chart!, "en", "blog-chart-1"));
   });
 
   test("German charts use German words and decimal commas", async () => {
