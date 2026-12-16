@@ -20,7 +20,9 @@ const entrySchema = z.object({
   postId: z.uuid().nullable(),
   tokenId: z.uuid().nullable(),
   revisionId: z.uuid().nullable().describe("The revision the change saved, to see what it changed"),
-  subject: z.string().describe("The post's title or the token's name at that moment"),
+  setId: z.uuid().nullable().describe("The change set the entry is about"),
+  setHash: z.string().nullable().describe("The change set's hash at that moment: what was approved, applied or withdrawn"),
+  subject: z.string().describe("The post's title, the token's name or the change set's title at that moment"),
 }).openapi("AuditEntry");
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -37,7 +39,7 @@ export function auditRoutes(db: Database) {
         limit: z.coerce.number().int().min(1).max(100).default(50),
         cursor: z.uuid().optional().describe("nextCursor of the previous page"),
         postId: z.uuid().optional().describe("Only the entries about this post"),
-        area: z.enum(["posts", "access"]).optional().describe("posts: changes to posts; access: tokens, CLI sign-ins and the owner's sign-ins"),
+        area: z.enum(["posts", "access"]).optional().describe("posts: changes to posts, change sets and tracked links; access: tokens, CLI sign-ins and the owner's sign-ins"),
       }),
     },
     responses: {
@@ -54,7 +56,7 @@ export function auditRoutes(db: Database) {
     return context.json({
       entries: page.map((row) => ({
         id: row.id, at: row.at.toISOString(), action: row.action, actor: row.actor, actorTokenId: row.actorTokenId,
-        postId: row.postId, tokenId: row.tokenId, revisionId: row.revisionId, subject: row.subject,
+        postId: row.postId, tokenId: row.tokenId, revisionId: row.revisionId, setId: row.setId, setHash: row.setHash, subject: row.subject,
       })),
       nextCursor: rows.length > limit && last ? last.id : null,
     }, 200);

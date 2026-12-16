@@ -264,7 +264,15 @@
               "goal.created",
               "goal.approved",
               "goal.archived",
-              "goal.checked_in"
+              "goal.checked_in",
+              "set.created",
+              "set.member_added",
+              "set.member_removed",
+              "set.approved",
+              "set.approval_lapsed",
+              "set.applied",
+              "set.withdrawn",
+              "set.approval_refused"
             ]
           },
           "actor": {
@@ -301,9 +309,24 @@
             "format": "uuid",
             "description": "The revision the change saved, to see what it changed"
           },
+          "setId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The change set the entry is about"
+          },
+          "setHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change set's hash at that moment: what was approved, applied or withdrawn"
+          },
           "subject": {
             "type": "string",
-            "description": "The post's title or the token's name at that moment"
+            "description": "The post's title, the token's name or the change set's title at that moment"
           }
         },
         "required": [
@@ -315,6 +338,8 @@
           "postId",
           "tokenId",
           "revisionId",
+          "setId",
+          "setHash",
           "subject"
         ]
       },
@@ -2328,6 +2353,26 @@
               "current"
             ],
             "description": "An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."
+          },
+          "changeSet": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "description": "The open change set the post is in: it goes live with the set, as the owner approves it there, and not on its own (409 in_change_set)."
           }
         },
         "required": [
@@ -2356,7 +2401,8 @@
           "goLivePlan",
           "contentHash",
           "approval",
-          "proposal"
+          "proposal",
+          "changeSet"
         ],
         "additionalProperties": false
       },
@@ -2840,6 +2886,390 @@
           "proposedBy",
           "proposedAt",
           "current"
+        ]
+      },
+      "ChangeSet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why the agent proposes the set, shown to the owner"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "token:<name>[ on <device>] for an agent, github:<login> for the owner"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the set goes live once approved; null: as soon as the owner approves it"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "approved",
+              "applied",
+              "withdrawn",
+              "outdated"
+            ],
+            "description": "open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again"
+          },
+          "hash": {
+            "type": "string",
+            "description": "Names every post of the set as it is now and the go-live time; the owner approves the set by it"
+          },
+          "approval": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "current": {
+                "type": "boolean",
+                "description": "Whether it covers the set as it is now; any change to a post, a post added or removed, or another time leaves it lapsed. Always true once applied: the set went live as approved."
+              }
+            },
+            "required": [
+              "approvedBy",
+              "approvedAt",
+              "current"
+            ]
+          },
+          "refusal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "problems",
+              "at"
+            ],
+            "description": "Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval."
+          },
+          "appliedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "appliedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The site revision that put the set live"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeSetMember"
+            }
+          },
+          "problems": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Everything that keeps the set from being approved, each post's problems named by it; only on GET /v1/sets/{id} of an open set"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "note",
+          "createdBy",
+          "createdAt",
+          "publishAt",
+          "status",
+          "hash",
+          "approval",
+          "refusal",
+          "appliedAt",
+          "appliedRevision",
+          "withdrawnAt",
+          "members",
+          "problems"
+        ]
+      },
+      "ChangeSetMember": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "proposal",
+              "missing"
+            ],
+            "description": "draft: published as it is; proposal: the live post takes its proposed update; missing: a live post without one, which keeps the set from going live"
+          },
+          "proposal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "lang": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "de"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "how-to",
+                  "comparison",
+                  "guide",
+                  "listicle",
+                  "essay",
+                  "news"
+                ]
+              },
+              "cluster": {
+                "type": "string",
+                "enum": [
+                  "local-dictation",
+                  "dictation-on-mac",
+                  "local-ai",
+                  "speech-models",
+                  "voice-writing",
+                  "typing-less",
+                  "verified-messages"
+                ]
+              },
+              "author": {
+                "type": "string",
+                "enum": [
+                  "clemens-kressmann"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "keyword": {
+                "type": "string"
+              },
+              "secondaryKeywords": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 8
+              },
+              "imageAlt": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "markdown": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lang",
+              "slug",
+              "type",
+              "cluster",
+              "author",
+              "title",
+              "description",
+              "keyword",
+              "secondaryKeywords",
+              "imageAlt",
+              "image",
+              "markdown"
+            ],
+            "additionalProperties": false,
+            "description": "The proposed update's fields, for a live post that has one"
+          },
+          "addedBy": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "check": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the article contract refuses, inside the set"
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The posts of the set this one links to"
+              },
+              "rendition": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "heading": {
+                    "type": "string"
+                  },
+                  "html": {
+                    "type": "string"
+                  },
+                  "toc": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text"
+                      ]
+                    }
+                  },
+                  "readingMinutes": {
+                    "type": "integer"
+                  },
+                  "titleImage": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "src": {
+                        "type": "string"
+                      },
+                      "srcset": {
+                        "type": "string"
+                      },
+                      "sizes": {
+                        "type": "string"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      },
+                      "alt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "src",
+                      "srcset",
+                      "sizes",
+                      "width",
+                      "height",
+                      "alt"
+                    ]
+                  }
+                },
+                "required": [
+                  "heading",
+                  "html",
+                  "toc",
+                  "readingMinutes",
+                  "titleImage"
+                ],
+                "description": "The post as it goes live with the set: the draft, or the live post with its update"
+              }
+            },
+            "required": [
+              "problems",
+              "links",
+              "rendition"
+            ],
+            "description": "The contract inside the set; only on GET /v1/sets/{id} of an open set"
+          }
+        },
+        "required": [
+          "post",
+          "kind",
+          "proposal",
+          "addedBy",
+          "addedAt",
+          "check"
         ]
       },
       "SiteExport": {
@@ -3378,10 +3808,10 @@
                 "posts",
                 "access"
               ],
-              "description": "posts: changes to posts; access: tokens, CLI sign-ins and the owner's sign-ins"
+              "description": "posts: changes to posts, change sets and tracked links; access: tokens, CLI sign-ins and the owner's sign-ins"
             },
             "required": false,
-            "description": "posts: changes to posts; access: tokens, CLI sign-ins and the owner's sign-ins",
+            "description": "posts: changes to posts, change sets and tracked links; access: tokens, CLI sign-ins and the owner's sign-ins",
             "name": "area",
             "in": "query"
           }
@@ -6735,7 +7165,7 @@
             "bearer": []
           }
         ],
-        "description": "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.",
+        "description": "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
         "parameters": [
           {
             "schema": {
@@ -6832,6 +7262,11 @@
                     "minLength": 1,
                     "maxLength": 300,
                     "description": "Why: what changed and why, shown to the owner"
+                  },
+                  "setId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The open change set the update belongs to"
                   }
                 },
                 "required": [
@@ -7184,6 +7619,697 @@
           },
           "422": {
             "description": "Not a valid image or name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets": {
+      "get": {
+        "operationId": "listSets",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "applied",
+                "withdrawn"
+              ],
+              "description": "open includes approved and outdated sets that have not gone live"
+            },
+            "required": false,
+            "description": "open includes approved and outdated sets that have not gone live",
+            "name": "state",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Change sets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChangeSet"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sets"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSet",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Starts a change set: new drafts and proposed updates of live posts that belong together, which the owner reviews and approves as one. Add posts with POST /v1/sets/{id}/members, or propose an update with setId. Nothing goes live without the owner's approval of the whole set.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Why: what the set does and why, shown to the owner"
+                  },
+                  "publishAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "When the set goes live once approved; null: as soon as the owner approves it"
+                  }
+                },
+                "required": [
+                  "title",
+                  "note",
+                  "publishAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A time that is not in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets/{id}": {
+      "get": {
+        "operationId": "getSet",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "withdrawSet",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Withdraws the set: the owner, or the agent that created it. Its drafts and proposed updates stay as they are, outside any set; the set is kept as withdrawn.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The withdrawn set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the set's state or another set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets/{id}/members": {
+      "post": {
+        "operationId": "addSetMember",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Adds a post to the set: a draft, or a live post with its proposed update (422 no_proposal without one). A post is in one open set at a time (409 in_other_set), and a draft with a go-live plan of its own joins none (409 has_go_live_plan). Only the owner or the set's agent; any change lapses the owner's approval of the set.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "postId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The set with the post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the set's state or another set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A post of the set does not meet the article contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets/{id}/members/{postId}": {
+      "delete": {
+        "operationId": "removeSetMember",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Takes a post out of the set; the draft or proposed update stays as it is. Only the owner or the set's agent.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "postId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set without the post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the required scope, or the change needs the owner or the set's agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the set's state or another set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets/{id}/approve": {
+      "post": {
+        "operationId": "approveSet",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string",
+                    "description": "The set's hash as the owner reviewed it"
+                  }
+                },
+                "required": [
+                  "hash"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The approved set: applied when it was to go live now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the set's state or another set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A post of the set does not meet the article contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sets/{id}/apply": {
+      "post": {
+        "operationId": "applySet",
+        "tags": [
+          "Change sets"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The applied set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the set's state or another set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A post of the set does not meet the article contract",
             "content": {
               "application/json": {
                 "schema": {

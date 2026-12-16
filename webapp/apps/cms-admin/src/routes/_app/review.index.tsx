@@ -1,22 +1,71 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// Review: everything agents wrote that waits for the owner's yes. New articles
-// open in the editor's preview, where the owner approves them for an agent to
-// schedule; updates to live posts open the full review, where only the owner's
-// confirmed yes puts them live. An agent never changes what readers see.
+// Review: everything agents wrote that waits for the owner's yes. Change sets
+// (related new articles and updates, approved as one) open their own review;
+// new articles open in the editor's preview, where the owner approves them for
+// an agent to schedule; updates to live posts open the full review, where only
+// the owner's confirmed yes puts them live. An agent never changes what readers see.
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Bot, CalendarClock, ChevronRight, CircleAlert, CircleCheck, Send, TriangleAlert, User } from "lucide-react";
+import { Bot, CalendarClock, ChevronRight, CircleAlert, CircleCheck, Layers, Send, TriangleAlert, User } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Post } from "@/api/cms.generated";
+import type { ChangeSet, Post } from "@/api/cms.generated";
 import { sessionQuery } from "@/api/session";
 import { planAuthor, planWords, plannedTime } from "@/components/go-live-plan";
+import { atTime } from "@/components/publish-flow";
 import { PostCover } from "@/components/post-cover";
 import { ago, proposer } from "@/review/proposer";
-import { useReviewQueue, type ProposedPost } from "@/review/use-proposals";
+import { setWaits, useReviewQueue, type ProposedPost } from "@/review/use-proposals";
 
 export const Route = createFileRoute("/_app/review/")({ component: ReviewInbox });
+
+/** A change set: its posts, when it goes live, and where it stands. */
+function SetRow({ set, login }: { set: ChangeSet; login: string }) {
+  const who = proposer(set.createdBy, login);
+  const Icon = who.agent ? Bot : User;
+  const fresh = set.members.filter((member) => member.kind === "draft").length;
+  const updates = set.members.length - fresh;
+  const posts = [fresh && `${fresh} new ${fresh === 1 ? "article" : "articles"}`, updates && `${updates} ${updates === 1 ? "update" : "updates"}`].filter(Boolean).join(" and ") || "No posts yet";
+  const at = set.publishAt && new Date(set.publishAt).getTime() > Date.now() ? new Date(set.publishAt) : null;
+  const first = set.members[0]?.post;
+  const state = set.status === "approved" && set.refusal
+    ? <span className="flex items-start gap-1.5 font-medium text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Approved, but it could not go live: {set.refusal.problems[0] ?? set.refusal.message}</span></span>
+    : set.status === "approved"
+      ? <span className="flex items-center gap-1.5 font-medium text-foreground"><CalendarClock className="size-3.5 shrink-0 text-green" aria-hidden />Approved, goes live {at ? atTime(at) : "now"}</span>
+      : <span className="flex items-start gap-1.5 text-foreground">
+        {at ? <CalendarClock className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden /> : <Send className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden />}
+        <span className="line-clamp-2"><span className="font-medium">{posts}</span><span className="text-text-secondary"> - {at ? `go live ${atTime(at)} once you approve them` : "go live together as soon as you approve them"}</span></span>
+      </span>;
+  return (
+    <li className="group border-b border-border-default hover:bg-table-row-hover">
+      <Link
+        to="/sets/$id" params={{ id: set.id }}
+        className="flex items-start gap-4 px-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:ring-inset"
+      >
+        {first
+          ? <PostCover src={first.cover} fallback={first.thumbnail} className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 rounded-sm sm:block lg:w-[100px]" />
+          : <span className="mt-0.5 hidden aspect-[16/10] w-[80px] shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground sm:flex lg:w-[100px]"><Layers className="size-5" /></span>}
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate text-md font-semibold text-foreground">{set.title}</span>
+          <span className="line-clamp-2 text-sm text-foreground/80">{set.note}</span>
+          <span className="text-sm" data-testid="set-line">{state}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-secondary">
+            <Icon className="size-3.5 shrink-0 text-purple" aria-hidden />
+            <span className="font-medium text-purple">{who.name}</span>
+            <span>proposed {ago(set.createdAt)}</span>
+            {set.status === "outdated" && <span className="inline-flex items-center gap-1 font-medium text-orange"><TriangleAlert className="size-3.5" />Outdated</span>}
+            {set.status === "open" && set.approval && !set.approval.current && (
+              <span className="inline-flex items-center gap-1 font-medium text-orange"><TriangleAlert className="size-3.5" />Changed since you approved it</span>
+            )}
+          </span>
+        </span>
+        <span className="mt-0.5 shrink-0 text-sm font-medium text-text-secondary group-hover:text-foreground max-sm:hidden">{setWaits(set) ? "Review set" : "Open"}</span>
+        <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
+    </li>
+  );
+}
 
 function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
   const who = proposer(post.proposal.proposedBy, login);
@@ -110,7 +159,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 
 function ReviewInbox() {
   const { data: session } = useSuspenseQuery(sessionQuery);
-  const { drafts, updates, count, isPending, isError } = useReviewQueue();
+  const { drafts, updates, sets, count, isPending, isError } = useReviewQueue();
   return (
     <div className="mx-auto flex h-full w-full max-w-(--content-width) flex-col px-(--page-gutter)">
       <header className="sticky top-0 z-50 -mx-(--page-gutter) flex flex-col gap-1 bg-gradient-to-b from-background via-background/70 to-background/70 px-(--page-gutter) pt-[28px] pb-5 backdrop-blur-md">
@@ -119,12 +168,17 @@ function ReviewInbox() {
       </header>
       {isPending && <div className="flex grow items-center justify-center py-24 text-sm text-muted-foreground">Loading…</div>}
       {isError && <p className="py-24 text-center text-sm text-destructive">Error loading what waits for review</p>}
-      {!isPending && !isError && count === 0 && (
+      {!isPending && !isError && count === 0 && sets.length === 0 && (
         <div className="flex grow flex-col items-center justify-center gap-3 py-24 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-muted [&_svg]:size-5"><CircleCheck /></span>
           <p className="text-md font-medium">Nothing to review</p>
           <p className="max-w-xs text-sm text-text-secondary">When an agent writes an article or proposes an update to a live post, it waits here for your yes.</p>
         </div>
+      )}
+      {sets.length > 0 && (
+        <Section title="Change sets" hint="Related new articles and updates, reviewed together. Approving a set puts all its posts live at once, never one without the others.">
+          {sets.map((set) => <SetRow key={set.id} set={set} login={session.login} />)}
+        </Section>
       )}
       {drafts.length > 0 && (
         <Section title="New articles to approve" hint="Approve one in its preview. With a go-live plan, approving puts it live as planned; without one, an agent may schedule or publish it as it is.">

@@ -13,8 +13,8 @@ type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type AuditAction = (typeof auditLog.$inferInsert)["action"];
 export type AuditEntry = typeof auditLog.$inferSelect;
 
-/** What a change touched: a post or a token by id, named as it is now. */
-export type AuditTarget = { subject: string; postId?: string; tokenId?: string; revisionId?: string };
+/** What a change touched: a post, a token or a change set by id (a set with its hash then), named as it is now. */
+export type AuditTarget = { subject: string; postId?: string; tokenId?: string; revisionId?: string; setId?: string; setHash?: string };
 
 export async function recordAudit(tx: Transaction | Database, actor: Actor, action: AuditAction, target: AuditTarget) {
   await tx.insert(auditLog).values({
@@ -40,9 +40,9 @@ export async function listAudit(db: Database, options: { limit: number; before?:
     .where(and(
       postId ? eq(auditLog.postId, postId) : undefined,
       // Posts are post.*; access is tokens, CLI sign-ins and the owner's sign-ins.
-      // Tracked links are content work, beside posts; access is tokens, devices and sign-ins.
-      area === "posts" ? sql`(${auditLog.action}::text like 'post.%' or ${auditLog.action}::text like 'link.%')` : undefined,
-      area === "access" ? sql`${auditLog.action}::text not like 'post.%' and ${auditLog.action}::text not like 'link.%'` : undefined,
+      // Tracked links and change sets are content work, beside posts; access is tokens, devices and sign-ins.
+      area === "posts" ? sql`(${auditLog.action}::text like 'post.%' or ${auditLog.action}::text like 'link.%' or ${auditLog.action}::text like 'set.%')` : undefined,
+      area === "access" ? sql`${auditLog.action}::text not like 'post.%' and ${auditLog.action}::text not like 'link.%' and ${auditLog.action}::text not like 'set.%'` : undefined,
       before ? sql`(${auditLog.at}, ${auditLog.id}) < (select at, id from audit_log where id = ${before})` : undefined,
     ))
     .orderBy(desc(auditLog.at), desc(auditLog.id))

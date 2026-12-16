@@ -113,12 +113,18 @@ export function requireScope(db: Database, scope?: TokenScope) {
   });
 }
 
-/** Only the signed-in owner: approvals are never a token's, whatever its scopes. */
-export function requireOwner(db: Database) {
+/**
+ * Only the signed-in owner: approvals are never a token's, whatever its scopes.
+ * `refused` runs when a valid token tries, such as to record it in the audit log.
+ */
+export function requireOwner(db: Database, refused?: (context: Context, caller: Caller) => Promise<void>) {
   return createMiddleware<{ Variables: AuthVariables }>(async (context, next) => {
     const caller = await authenticate(db, context);
     if (!("actor" in caller)) return context.json({ error: caller }, 401);
-    if (!caller.owner) return context.json({ error: { code: "owner_only", message: "Only the owner does this, signed in to the admin." } }, 403);
+    if (!caller.owner) {
+      await refused?.(context, caller);
+      return context.json({ error: { code: "owner_only", message: "Only the owner does this, signed in to the admin." } }, 403);
+    }
     context.set("actor", caller.actor);
     context.set("caller", caller);
     await next();

@@ -13,9 +13,10 @@ import { hostname } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  addSetMember, createSet, getSet, listSets, withdrawSet,
   archiveLink, clearGoLivePlan, createDraft, createLink, proposeUpdate, shortenLink, deletePost, getGoalCatalog, listGoals, listLinks, proposeGoal, getCaller, getMediaOriginal, getPost, getPostSearch, getPostSearchQueries, listMedia, listPosts, listRevisions, pollDeviceSignIn, previewPost, publishPost,
   restoreRevision, revokeCaller, schedulePost, setGoLivePlan, startDeviceSignIn, unpublishPost, updatePost, uploadMedia,
-  type CreateDraftBody, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post, type Preview,
+  type ChangeSet, type CreateDraftBody, type ListSetsState, type NewGoalObjective, type ListPostsLang, type ListPostsStatus, type NewTrackedLinkSharedOn, type Post, type Preview,
 } from "./api/cms.generated";
 import { cmsOrigin, connect } from "./api/fetcher";
 import { CredentialError, deleteToken, promptToken, readToken, saveToken, storedToken } from "./credentials";
@@ -29,12 +30,15 @@ Usage: hush-cms <command> [options]
 Posts
   posts list [--lang en|de] [--status draft|scheduled|published]
   posts get <post>                   Fields, status, dates, the owner's approval and the go-live plan
-  posts push <file.md> [--go-live now|<time>] [--note <why>]
+  posts push <file.md> [--go-live now|<time>] [--note <why>] [--set <id>]
                                      Saves an article file as a draft, or updates the draft with
                                      its language and slug; uploads the images in media/<slug>/
                                      beside it. --go-live sets its go-live plan (see posts plan).
                                      For a scheduled or published post it proposes an update
-                                     instead, with --note saying why; the owner applies it
+                                     instead, with --note saying why; the owner applies it.
+                                     --set adds the draft or the update to a change set, whose
+                                     posts may link to each other (it has one go-live time, so
+                                     no --go-live); pushing again lapses the set's approval
   posts plan <post> --now | --at <time> | --clear
                                      How the draft goes live once the owner approves it in the
                                      admin: --now publishes it on approval, --at schedules it for an
@@ -55,6 +59,15 @@ Posts
                                      days (default 28) or since a day, never before the first day
                                      the CMS has; --queries lists the searches instead (Google
                                      leaves out rare ones). Google lags two to three days.
+
+Change sets (related drafts and updates the owner reviews and approves as one)
+  sets create --title <title> --note <why> [--go-live now|<time>]
+                                     Starts a set and prints its id; it goes live once the owner
+                                     approves it (now), or at an ISO 8601 time after that
+  sets get <id>                      Its posts, how each meets the contract inside the set, the
+                                     links between them, the go-live time and the owner's approval
+  sets list [--state open|applied|withdrawn]
+  sets withdraw <id>                 Ends the set; its drafts and proposed updates stay as they are
 
 Tracked links (campaign tags for the links you share)
   links list [--days <n> | --since <YYYY-MM-DD>] [--archived]
@@ -187,7 +200,7 @@ async function pushMedia(post: Post, file: string) {
  * proposed update, which the owner applies in the admin. Its images must be
  * the ones it has; adding images to a live post is the owner's.
  */
-async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string, note: string | undefined) {
+async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string, note: string | undefined, setId: string | undefined) {
   const directory = join(dirname(file), "media", post.slug);
   const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => imageTypes[extname(name).toLowerCase()]).sort();
   const { media } = ok(await listMedia(post.id));
@@ -200,13 +213,17 @@ async function proposeFromFile(post: Post, fields: CreateDraftBody, file: string
   const { lang: _lang, slug: _slug, ...rest } = fields;
   const changed = Object.fromEntries((Object.keys(rest) as Array<keyof typeof rest>)
     .filter((key) => JSON.stringify(rest[key]) !== JSON.stringify(post[key])).map((key) => [key, rest[key]]));
-  if (!Object.keys(changed).length) return { action: "unchanged" as const, post, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
+  if (!Object.keys(changed).length) {
+    // The update proposed before joins the set as it is.
+    const joined = setId && post.changeSet?.id !== setId ? (ok(await addSetMember(setId, { postId: post.id })), ok(await getPost(post.id))) : post;
+    return { action: "unchanged" as const, post: joined, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
+  }
   if (!note?.trim()) throw usageError(`${post.lang}/${post.slug} is ${post.status}, so this becomes a proposed update for the owner: say why with --note "<what changed and why>".`);
-  const proposed = ok(await proposeUpdate(post.id, { fields: changed, note: note.trim() }));
+  const proposed = ok(await proposeUpdate(post.id, { fields: changed, note: note.trim(), ...(setId ? { setId } : {}) }));
   return { action: "proposed" as const, post: proposed, media: { uploaded: [], unchanged: names }, problems: [] as string[], pending: [] as Preview["pending"] };
 }
 
-async function push(file: string | undefined, note?: string, goLive?: { publishAt: string | null }) {
+async function push(file: string | undefined, note?: string, goLive?: { publishAt: string | null }, setId?: string) {
   if (!file) throw usageError("Name the article file to push.");
   const source = Bun.file(file);
   if (!await source.exists()) throw new Failure(`${file} does not exist.`);
@@ -220,7 +237,7 @@ async function push(file: string | undefined, note?: string, goLive?: { publishA
     : undefined;
   if (existing && existing.status !== "draft") {
     if (goLive) throw new Failure(`${existing.lang}/${existing.slug} is ${existing.status}: it is live or going live already, so it takes no go-live plan.`);
-    return proposeFromFile(existing, fields, file, note);
+    return proposeFromFile(existing, fields, file, note, setId);
   }
   let post = existing ?? ok(await createDraft(fields));
   // Images first: the CMS checks the post with its images, and a live one refuses an agent's change before anything is written.
@@ -230,6 +247,11 @@ async function push(file: string | undefined, note?: string, goLive?: { publishA
   if (changed) post = ok(await updatePost(post.id, fields));
   // After the content: a plan names how this version goes live once the owner approves it.
   if (goLive) post = ok(await setGoLivePlan(post.id, goLive));
+  // After the content: the set takes the draft as it is now; adding it again changes nothing.
+  if (setId && post.changeSet?.id !== setId) {
+    ok(await addSetMember(setId, { postId: post.id }));
+    post = ok(await getPost(post.id));
+  }
   const { problems, pending } = ok(await previewPost(post.id, {}));
   return { action: existing ? (changed ? "updated" : "unchanged") : "created", post, media, problems, pending };
 }
@@ -259,6 +281,79 @@ async function pull(post: Post, outDir: string) {
 
 type Output = { json: unknown; text: string; exitCode?: number };
 
+/** A set's go-live time in words. */
+const setTime = (set: ChangeSet) => (set.publishAt ? `at ${when(set.publishAt)} once the owner approves it` : "as soon as the owner approves it");
+const setStatusText: Record<ChangeSet["status"], string> = {
+  open: "waiting for the owner's review",
+  approved: "approved by the owner, waiting for its time",
+  applied: "live",
+  withdrawn: "withdrawn",
+  outdated: "outdated: a live post changed after its update was proposed; push the update again",
+};
+
+/** Where the owner reviews a set. */
+const setUrl = (id: string) => `${cmsOrigin()}/sets/${id}`;
+
+/** A set with its checks (sets get), as an agent reads it. */
+function setText(set: ChangeSet) {
+  const slugs = new Map(set.members.map((member) => [member.post.id, member.post.slug]));
+  const lines = table([
+    ["id", set.id], ["title", set.title], ["status", setStatusText[set.status]], ["note", set.note], ["goes live", setTime(set)],
+    ["created by", `${set.createdBy}, ${when(set.createdAt)}`],
+    ["approval", !set.approval ? "not approved by the owner"
+      : `${set.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${set.approval.approvedBy}, ${when(set.approval.approvedAt)}`],
+    ...(set.refusal ? [["refused", `${when(set.refusal.at)}: ${set.refusal.message}`]] : []),
+  ]);
+  const members = set.members.length
+    ? table([["KIND", "STATUS", "POST", "CONTRACT", "LINKS TO"], ...set.members.map((member) => [
+      member.kind === "draft" ? "new" : member.kind === "proposal" ? "update" : "no update",
+      member.post.status, `${member.post.lang}/${member.post.slug}`,
+      !member.check ? "-" : member.check.problems.length ? `${member.check.problems.length} problem${member.check.problems.length === 1 ? "" : "s"}` : "meets it",
+      member.check?.links.map((id) => slugs.get(id)).join(", ") || "-",
+    ])])
+    : "No posts yet: add them with hush-cms posts push <file.md> --set " + set.id;
+  const problems = set.problems === null ? []
+    : set.problems.length ? [`The set cannot be approved yet:\n${set.problems.map((problem) => `  - ${problem}`).join("\n")}`]
+    : set.members.length ? ["Every post meets the article contract inside the set."] : [];
+  const refusal = set.refusal?.problems.length ? [`Going live was refused:\n${set.refusal.problems.map((problem) => `  - ${problem}`).join("\n")}`] : [];
+  return [lines, "", members, ...problems, ...refusal, ...(set.status === "open" || set.status === "outdated" ? [`The owner reviews it at ${setUrl(set.id)}`] : [])].join("\n");
+}
+
+async function setsCommand(action: string | undefined, args: string[], values: Record<string, string | boolean | undefined>): Promise<Output> {
+  switch (action) {
+    case "create": {
+      const title = values.title as string | undefined;
+      const note = values.note as string | undefined;
+      if (!title?.trim() || !note?.trim()) throw usageError("sets create needs --title and --note saying why.");
+      const goLive = goLiveOption(values["go-live"] as string | undefined) ?? { publishAt: null };
+      const set = ok(await createSet({ title: title.trim(), note: note.trim(), publishAt: goLive.publishAt }));
+      return {
+        json: set,
+        text: `Created change set ${set.id} "${set.title}"; it goes live ${setTime(set)}.\nAdd posts with: hush-cms posts push <file.md> --set ${set.id}`,
+      };
+    }
+    case "get": {
+      if (!args[0]) throw usageError("sets get needs the set's id (hush-cms sets list).");
+      const set = ok(await getSet(args[0]));
+      return { json: set, text: setText(set) };
+    }
+    case "list": {
+      const state = values.state as string | undefined;
+      if (state && !["open", "applied", "withdrawn"].includes(state)) throw usageError(`--state is open, applied or withdrawn, not ${state}.`);
+      const answer = ok(await listSets(state ? { state: state as ListSetsState } : {}));
+      const rows = answer.sets.map((set) => [set.status, String(set.members.length), set.publishAt ? when(set.publishAt) : "on approval", set.id, set.title]);
+      return { json: answer, text: rows.length ? table([["STATUS", "POSTS", "GOES LIVE", "ID", "TITLE"], ...rows]) : "No change sets." };
+    }
+    case "withdraw": {
+      if (!args[0]) throw usageError("sets withdraw needs the set's id (hush-cms sets list).");
+      const set = ok(await withdrawSet(args[0]));
+      return { json: set, text: `Withdrew change set "${set.title}"; its drafts and proposed updates stay as they are.` };
+    }
+    default:
+      throw usageError(action ? `Unknown command "sets ${action}".` : "sets needs a command: create, get, list or withdraw.");
+  }
+}
+
 async function postsCommand(action: string | undefined, args: string[], values: Record<string, string | boolean | undefined>): Promise<Output> {
   const lang = values.lang as string | undefined;
   if (lang && !languages.includes(lang as never)) throw usageError(`--lang is en or de, not ${lang}.`);
@@ -280,22 +375,39 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["approval", !post.approval ? "not approved by the owner"
           : `${post.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${post.approval.approvedBy}, ${when(post.approval.approvedAt)}`],
         ["go-live plan", planText(post)],
+        ["change set", post.changeSet ? `"${post.changeSet.title}" (${post.changeSet.id}): goes live with the set` : "none"],
         ["proposed update", !post.proposal ? "none"
           : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${post.proposal.current ? ", waiting for the owner" : ", outdated: the live post changed since"}`],
       ];
       return { json: post, text: table(lines) };
     }
     case "push": {
-      const result = await push(args[0], values.note as string | undefined, goLiveOption(values["go-live"] as string | undefined));
+      const setId = values.set as string | undefined;
+      // A set has one go-live time for all its posts.
+      if (setId && values["go-live"] !== undefined) throw usageError("A post in a change set goes live with the set: give the time to sets create, not --go-live.");
+      if (setId && !uuid.test(setId)) throw usageError(`--set is a change set's id (hush-cms sets list), not ${setId}.`);
+      const result = await push(args[0], values.note as string | undefined, goLiveOption(values["go-live"] as string | undefined), setId);
       const { post, media, problems } = result;
+      // The set's own check: inside it, links between its posts are no problem.
+      const set = post.changeSet ? ok(await getSet(post.changeSet.id)) : undefined;
+      const inSet = set && `In change set "${set.title}" with ${set.members.length} post${set.members.length === 1 ? "" : "s"}: ${set.problems?.length
+        ? `it cannot be approved yet:\n${set.problems.map((problem) => `  - ${problem}`).join("\n")}`
+        : "every post meets the article contract inside the set."}\nThe owner reviews and approves the set as one at ${setUrl(set.id)}`;
       if (result.action === "proposed") {
-        return { json: result, text: `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}` };
+        return {
+          json: { ...result, set },
+          text: set ? `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner approves the set.\n${inSet}`
+            : `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}`,
+        };
       }
+      if (set && result.action === "unchanged" && post.status !== "draft") return { json: { ...result, set }, text: `No change to the update proposed for ${post.lang}/${post.slug}.\n${inSet}` };
       const lines = [`${result.action === "created" ? "Created" : result.action === "updated" ? "Updated" : "No change to"} ${post.status} ${post.lang}/${post.slug} (${post.id}).`];
       if (media.uploaded.length) lines.push(`Uploaded ${media.uploaded.join(", ")}.`);
       lines.push(problems.length ? `The article contract still refuses:\n${problems.map((problem) => `  - ${problem}`).join("\n")}` : "It meets the article contract.");
       if (result.pending.length) lines.push(pendingText(result.pending));
       if (values["go-live"] !== undefined) lines.push(`Go-live plan: ${planText(post)}.`);
+      // Inside a set, its check is what counts: links to the set's posts are no problem there.
+      if (set) return { json: { ...result, set }, text: [lines[0], ...media.uploaded.length ? [lines[1]!] : [], inSet].join("\n") };
       return { json: result, text: lines.join("\n") };
     }
     case "pull": {
@@ -542,7 +654,7 @@ export async function run(argv: string[]): Promise<number> {
           options: {
             json: { type: "boolean" }, url: { type: "string" }, help: { type: "boolean", short: "h" },
             lang: { type: "string" }, status: { type: "string" }, at: { type: "string" }, out: { type: "string" }, days: { type: "string" }, since: { type: "string" }, queries: { type: "boolean" },
-            quarter: { type: "string" },
+            quarter: { type: "string" }, title: { type: "string" }, set: { type: "string" }, state: { type: "string" },
             to: { type: "string" }, on: { type: "string" }, campaign: { type: "string" }, who: { type: "string" }, content: { type: "string" }, name: { type: "string" }, archived: { type: "boolean" }, short: { type: "string" }, note: { type: "string" },
             "with-token": { type: "boolean" }, "no-browser": { type: "boolean" },
             now: { type: "boolean" }, clear: { type: "boolean" }, "go-live": { type: "string" },
@@ -562,11 +674,12 @@ export async function run(argv: string[]): Promise<number> {
     let output: Output;
     if (group === "auth") {
       output = await authCommand(action, origin, values);
-    } else if (group === "posts" || group === "links" || group === "goals") {
+    } else if (group === "posts" || group === "links" || group === "goals" || group === "sets") {
       const stored = await readToken(origin);
       if (!stored) throw new Failure(`No token for ${origin}. Run hush-cms auth login, or set CLEMII_CMS_TOKEN.`);
       connect(origin, stored.token);
       output = group === "posts" ? await postsCommand(action, args, values)
+        : group === "sets" ? await setsCommand(action, args, values)
         : group === "links" ? await linksCommand(action, args, values) : await goalsCommand(action, args, values);
     } else {
       throw usageError(`Unknown command "${group}".`);

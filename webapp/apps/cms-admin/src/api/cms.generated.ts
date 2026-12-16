@@ -153,6 +153,14 @@ export const AuditEntryAction = {
   goalapproved: 'goal.approved',
   goalarchived: 'goal.archived',
   goalchecked_in: 'goal.checked_in',
+  setcreated: 'set.created',
+  setmember_added: 'set.member_added',
+  setmember_removed: 'set.member_removed',
+  setapproved: 'set.approved',
+  setapproval_lapsed: 'set.approval_lapsed',
+  setapplied: 'set.applied',
+  setwithdrawn: 'set.withdrawn',
+  setapproval_refused: 'set.approval_refused',
 } as const;
 
 export interface AuditEntry {
@@ -175,7 +183,17 @@ export interface AuditEntry {
      * @nullable
      */
   revisionId: string | null;
-  /** The post's title or the token's name at that moment */
+  /**
+     * The change set the entry is about
+     * @nullable
+     */
+  setId: string | null;
+  /**
+     * The change set's hash at that moment: what was approved, applied or withdrawn
+     * @nullable
+     */
+  setHash: string | null;
+  /** The post's title, the token's name or the change set's title at that moment */
   subject: string;
 }
 
@@ -1135,6 +1153,15 @@ export type PostProposal = {
 } | null;
 
 /**
+ * The open change set the post is in: it goes live with the set, as the owner approves it there, and not on its own (409 in_change_set).
+ * @nullable
+ */
+export type PostChangeSet = {
+  id: string;
+  title: string;
+} | null;
+
+/**
  * Why the owner's last approval could not carry out the plan; the approval stands. Cleared when the plan is set again.
  * @nullable
  */
@@ -1229,6 +1256,11 @@ export interface Post {
      * @nullable
      */
   proposal: PostProposal;
+  /**
+     * The open change set the post is in: it goes live with the set, as the owner approves it there, and not on its own (409 in_change_set).
+     * @nullable
+     */
+  changeSet: PostChangeSet;
 }
 
 export type PreviewPendingItemStatus = typeof PreviewPendingItemStatus[keyof typeof PreviewPendingItemStatus];
@@ -1456,6 +1488,222 @@ export interface Proposal {
   current: boolean;
 }
 
+/**
+ * open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again
+ */
+export type ChangeSetStatus = typeof ChangeSetStatus[keyof typeof ChangeSetStatus];
+
+
+export const ChangeSetStatus = {
+  open: 'open',
+  approved: 'approved',
+  applied: 'applied',
+  withdrawn: 'withdrawn',
+  outdated: 'outdated',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ChangeSetApproval = {
+  approvedBy: string;
+  approvedAt: string;
+  /** Whether it covers the set as it is now; any change to a post, a post added or removed, or another time leaves it lapsed. Always true once applied: the set went live as approved. */
+  current: boolean;
+} | null;
+
+/**
+ * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+ * @nullable
+ */
+export type ChangeSetRefusal = {
+  code: string;
+  message: string;
+  problems: string[];
+  at: string;
+} | null;
+
+/**
+ * draft: published as it is; proposal: the live post takes its proposed update; missing: a live post without one, which keeps the set from going live
+ */
+export type ChangeSetMemberKind = typeof ChangeSetMemberKind[keyof typeof ChangeSetMemberKind];
+
+
+export const ChangeSetMemberKind = {
+  draft: 'draft',
+  proposal: 'proposal',
+  missing: 'missing',
+} as const;
+
+export type ChangeSetMemberProposalLang = typeof ChangeSetMemberProposalLang[keyof typeof ChangeSetMemberProposalLang];
+
+
+export const ChangeSetMemberProposalLang = {
+  en: 'en',
+  de: 'de',
+} as const;
+
+export type ChangeSetMemberProposalType = typeof ChangeSetMemberProposalType[keyof typeof ChangeSetMemberProposalType];
+
+
+export const ChangeSetMemberProposalType = {
+  'how-to': 'how-to',
+  comparison: 'comparison',
+  guide: 'guide',
+  listicle: 'listicle',
+  essay: 'essay',
+  news: 'news',
+} as const;
+
+export type ChangeSetMemberProposalCluster = typeof ChangeSetMemberProposalCluster[keyof typeof ChangeSetMemberProposalCluster];
+
+
+export const ChangeSetMemberProposalCluster = {
+  'local-dictation': 'local-dictation',
+  'dictation-on-mac': 'dictation-on-mac',
+  'local-ai': 'local-ai',
+  'speech-models': 'speech-models',
+  'voice-writing': 'voice-writing',
+  'typing-less': 'typing-less',
+  'verified-messages': 'verified-messages',
+} as const;
+
+export type ChangeSetMemberProposalAuthor = typeof ChangeSetMemberProposalAuthor[keyof typeof ChangeSetMemberProposalAuthor];
+
+
+export const ChangeSetMemberProposalAuthor = {
+  'clemens-kressmann': 'clemens-kressmann',
+} as const;
+
+/**
+ * The proposed update's fields, for a live post that has one
+ * @nullable
+ */
+export type ChangeSetMemberProposal = {
+  lang: ChangeSetMemberProposalLang;
+  /** @pattern ^[a-z0-9]+(-[a-z0-9]+)*$ */
+  slug: string;
+  type: ChangeSetMemberProposalType;
+  cluster: ChangeSetMemberProposalCluster;
+  author: ChangeSetMemberProposalAuthor;
+  title: string;
+  description: string;
+  keyword: string;
+  /**
+     * @maxItems 8
+     * @items.minLength 1
+     */
+  secondaryKeywords: string[];
+  imageAlt: string;
+  image: string;
+  markdown: string;
+} | null;
+
+export type ChangeSetMemberCheckRenditionTocItem = {
+  id: string;
+  text: string;
+};
+
+/**
+ * @nullable
+ */
+export type ChangeSetMemberCheckRenditionTitleImage = {
+  src: string;
+  srcset: string;
+  sizes: string;
+  width: number;
+  height: number;
+  alt: string;
+} | null;
+
+/**
+ * The post as it goes live with the set: the draft, or the live post with its update
+ * @nullable
+ */
+export type ChangeSetMemberCheckRendition = {
+  heading: string;
+  html: string;
+  toc: ChangeSetMemberCheckRenditionTocItem[];
+  readingMinutes: number;
+  /** @nullable */
+  titleImage: ChangeSetMemberCheckRenditionTitleImage;
+} | null;
+
+/**
+ * The contract inside the set; only on GET /v1/sets/{id} of an open set
+ * @nullable
+ */
+export type ChangeSetMemberCheck = {
+  /** What the article contract refuses, inside the set */
+  problems: string[];
+  /** The posts of the set this one links to */
+  links: string[];
+  /**
+     * The post as it goes live with the set: the draft, or the live post with its update
+     * @nullable
+     */
+  rendition: ChangeSetMemberCheckRendition;
+} | null;
+
+export interface ChangeSetMember {
+  post: Post;
+  /** draft: published as it is; proposal: the live post takes its proposed update; missing: a live post without one, which keeps the set from going live */
+  kind: ChangeSetMemberKind;
+  /**
+     * The proposed update's fields, for a live post that has one
+     * @nullable
+     */
+  proposal: ChangeSetMemberProposal;
+  addedBy: string;
+  addedAt: string;
+  /**
+     * The contract inside the set; only on GET /v1/sets/{id} of an open set
+     * @nullable
+     */
+  check: ChangeSetMemberCheck;
+}
+
+export interface ChangeSet {
+  id: string;
+  title: string;
+  /** Why the agent proposes the set, shown to the owner */
+  note: string;
+  /** token:<name>[ on <device>] for an agent, github:<login> for the owner */
+  createdBy: string;
+  createdAt: string;
+  /**
+     * When the set goes live once approved; null: as soon as the owner approves it
+     * @nullable
+     */
+  publishAt: string | null;
+  /** open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again */
+  status: ChangeSetStatus;
+  /** Names every post of the set as it is now and the go-live time; the owner approves the set by it */
+  hash: string;
+  /** @nullable */
+  approval: ChangeSetApproval;
+  /**
+     * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+     * @nullable
+     */
+  refusal: ChangeSetRefusal;
+  /** @nullable */
+  appliedAt: string | null;
+  /**
+     * The site revision that put the set live
+     * @nullable
+     */
+  appliedRevision: number | null;
+  /** @nullable */
+  withdrawnAt: string | null;
+  members: ChangeSetMember[];
+  /**
+     * Everything that keeps the set from being approved, each post's problems named by it; only on GET /v1/sets/{id} of an open set
+     * @nullable
+     */
+  problems: string[] | null;
+}
+
 export type SiteExportFilesItemMediaItem = {
   /** <lang>/media/<slug>/<name> */
   path: string;
@@ -1505,7 +1753,7 @@ export type ListAuditParams = {
   cursor?: string;
   /** Only the entries about this post */
   postId?: string;
-  /** posts: changes to posts; access: tokens, CLI sign-ins and the owner's sign-ins */
+  /** posts: changes to posts, change sets and tracked links; access: tokens, CLI sign-ins and the owner's sign-ins */
   area?: ListAuditArea;
 };
 
@@ -2042,11 +2290,59 @@ export type ProposeUpdateBody = {
      * @maxLength 300
      */
   note: string;
+  /** The open change set the update belongs to */
+  setId?: string;
 };
 
 export type ApplyProposalBody = {
   /** The proposal's contentHash as the owner reviewed it */
   contentHash: string;
+};
+
+export type ListSetsParams = {
+  /** open includes approved and outdated sets that have not gone live */
+  state?: ListSetsState;
+};
+
+export type ListSetsState = typeof ListSetsState[keyof typeof ListSetsState];
+
+
+export const ListSetsState = {
+  open: 'open',
+  applied: 'applied',
+  withdrawn: 'withdrawn',
+} as const;
+
+export type ListSets200 = {
+  sets: ChangeSet[];
+};
+
+export type CreateSetBody = {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  title: string;
+  /**
+     * Why: what the set does and why, shown to the owner
+     * @minLength 1
+     * @maxLength 300
+     */
+  note: string;
+  /**
+     * When the set goes live once approved; null: as soon as the owner approves it
+     * @nullable
+     */
+  publishAt: string | null;
+};
+
+export type AddSetMemberBody = {
+  postId: string;
+};
+
+export type ApproveSetBody = {
+  /** The set's hash as the owner reviewed it */
+  hash: string;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -7488,7 +7784,7 @@ export const getProposeUpdateUrl = (id: string,) => {
 }
 
 /**
- * Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last.
+ * Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).
  */
 export const proposeUpdate = async (id: string,
     proposeUpdateBody: ProposeUpdateBody, options?: Parameters<typeof cmsFetch>[1]): Promise<proposeUpdateResponse> => {
@@ -7540,7 +7836,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ProposeUpdateMutationError = Error
     export type ProposeUpdateMutationVariables = {id: string;data: ProposeUpdateBody}
 
-    /** Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. */
+    /** Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403). */
 export const useProposeUpdate = <TError = Error,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeUpdate>>, TError,ProposeUpdateMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -7877,6 +8173,918 @@ export const useUploadMedia = <TError = Error,
         TContext
       > => {
       return useMutation(getUploadMediaMutationOptions(options), queryClient);
+    }
+
+export type listSetsResponse200 = {
+  data: ListSets200
+  status: 200
+}
+
+export type listSetsResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type listSetsResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type listSetsResponseSuccess = (listSetsResponse200) & {
+  headers: Headers;
+};
+export type listSetsResponseError = (listSetsResponse401 | listSetsResponse403) & {
+  headers: Headers;
+};
+
+export type listSetsResponse = (listSetsResponseSuccess | listSetsResponseError)
+
+export const getListSetsUrl = (params?: ListSetsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/sets?${stringifiedParams}` : `/v1/sets`
+}
+
+/**
+ * Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}.
+ */
+export const listSets = async (params?: ListSetsParams, options?: Parameters<typeof cmsFetch>[1]): Promise<listSetsResponse> => {
+
+  return cmsFetch<listSetsResponse>(getListSetsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSetsQueryKey = (params?: ListSetsParams,) => {
+    return [
+    `/v1/sets`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSetsQueryOptions = <TData = Awaited<ReturnType<typeof listSets>>, TError = Error>(params?: ListSetsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSetsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSets>>> = ({ signal }) => listSets(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSetsQueryResult = NonNullable<Awaited<ReturnType<typeof listSets>>>
+export type ListSetsQueryError = Error
+
+
+/** Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}. */
+export function useListSets<TData = Awaited<ReturnType<typeof listSets>>, TError = Error>(
+ params: undefined |  ListSetsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSets>>,
+          TError,
+          Awaited<ReturnType<typeof listSets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}. */
+export function useListSets<TData = Awaited<ReturnType<typeof listSets>>, TError = Error>(
+ params?: ListSetsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSets>>,
+          TError,
+          Awaited<ReturnType<typeof listSets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}. */
+export function useListSets<TData = Awaited<ReturnType<typeof listSets>>, TError = Error>(
+ params?: ListSetsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Change sets, newest first, with their posts and status; the contract's results come with GET /v1/sets/{id}. */
+export function useListSets<TData = Awaited<ReturnType<typeof listSets>>, TError = Error>(
+ params?: ListSetsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSets>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSetsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createSetResponse201 = {
+  data: ChangeSet
+  status: 201
+}
+
+export type createSetResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type createSetResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type createSetResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type createSetResponseSuccess = (createSetResponse201) & {
+  headers: Headers;
+};
+export type createSetResponseError = (createSetResponse401 | createSetResponse403 | createSetResponse422) & {
+  headers: Headers;
+};
+
+export type createSetResponse = (createSetResponseSuccess | createSetResponseError)
+
+export const getCreateSetUrl = () => {
+
+
+
+
+  return `/v1/sets`
+}
+
+/**
+ * Starts a change set: new drafts and proposed updates of live posts that belong together, which the owner reviews and approves as one. Add posts with POST /v1/sets/{id}/members, or propose an update with setId. Nothing goes live without the owner's approval of the whole set.
+ */
+export const createSet = async (createSetBody: CreateSetBody, options?: Parameters<typeof cmsFetch>[1]): Promise<createSetResponse> => {
+
+  return cmsFetch<createSetResponse>(getCreateSetUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createSetBody)
+  }
+);}
+
+
+
+
+
+export const getCreateSetMutationKey = () => ['createSet'] as const;
+
+export const getCreateSetMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSet>>, TError,CreateSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSet>>, TError,CreateSetMutationVariables, TContext> => {
+
+const mutationKey = getCreateSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSet>>, CreateSetMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSet(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSetMutationResult = NonNullable<Awaited<ReturnType<typeof createSet>>>
+    export type CreateSetMutationBody = CreateSetBody
+    export type CreateSetMutationError = Error
+    export type CreateSetMutationVariables = {data: CreateSetBody}
+
+    /** Starts a change set: new drafts and proposed updates of live posts that belong together, which the owner reviews and approves as one. Add posts with POST /v1/sets/{id}/members, or propose an update with setId. Nothing goes live without the owner's approval of the whole set. */
+export const useCreateSet = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSet>>, TError,CreateSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSet>>,
+        TError,
+        CreateSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSetMutationOptions(options), queryClient);
+    }
+
+export type getSetResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type getSetResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type getSetResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type getSetResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type getSetResponseSuccess = (getSetResponse200) & {
+  headers: Headers;
+};
+export type getSetResponseError = (getSetResponse401 | getSetResponse403 | getSetResponse404) & {
+  headers: Headers;
+};
+
+export type getSetResponse = (getSetResponseSuccess | getSetResponseError)
+
+export const getGetSetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/sets/${id}`
+}
+
+/**
+ * The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions.
+ */
+export const getSet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<getSetResponse> => {
+
+  return cmsFetch<getSetResponse>(getGetSetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSetQueryKey = (id: string,) => {
+    return [
+    `/v1/sets/${id}`
+    ] as const;
+    }
+
+
+export const getGetSetQueryOptions = <TData = Awaited<ReturnType<typeof getSet>>, TError = Error>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSetQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSet>>> = ({ signal }) => getSet(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSetQueryResult = NonNullable<Awaited<ReturnType<typeof getSet>>>
+export type GetSetQueryError = Error
+
+
+/** The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions. */
+export function useGetSet<TData = Awaited<ReturnType<typeof getSet>>, TError = Error>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSet>>,
+          TError,
+          Awaited<ReturnType<typeof getSet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions. */
+export function useGetSet<TData = Awaited<ReturnType<typeof getSet>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSet>>,
+          TError,
+          Awaited<ReturnType<typeof getSet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions. */
+export function useGetSet<TData = Awaited<ReturnType<typeof getSet>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The set with every post, its contract result inside the set (the set's posts count as going live with it, at its time), the links between its posts and how each renders, and everything that keeps it from being approved. Renders the posts; saves nothing but image renditions. */
+export function useGetSet<TData = Awaited<ReturnType<typeof getSet>>, TError = Error>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSet>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSetQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type withdrawSetResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type withdrawSetResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type withdrawSetResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type withdrawSetResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type withdrawSetResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type withdrawSetResponseSuccess = (withdrawSetResponse200) & {
+  headers: Headers;
+};
+export type withdrawSetResponseError = (withdrawSetResponse401 | withdrawSetResponse403 | withdrawSetResponse404 | withdrawSetResponse409) & {
+  headers: Headers;
+};
+
+export type withdrawSetResponse = (withdrawSetResponseSuccess | withdrawSetResponseError)
+
+export const getWithdrawSetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/sets/${id}`
+}
+
+/**
+ * Withdraws the set: the owner, or the agent that created it. Its drafts and proposed updates stay as they are, outside any set; the set is kept as withdrawn.
+ */
+export const withdrawSet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<withdrawSetResponse> => {
+
+  return cmsFetch<withdrawSetResponse>(getWithdrawSetUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getWithdrawSetMutationKey = () => ['withdrawSet'] as const;
+
+export const getWithdrawSetMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawSet>>, TError,WithdrawSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof withdrawSet>>, TError,WithdrawSetMutationVariables, TContext> => {
+
+const mutationKey = getWithdrawSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof withdrawSet>>, WithdrawSetMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  withdrawSet(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type WithdrawSetMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawSet>>>
+
+    export type WithdrawSetMutationError = Error
+    export type WithdrawSetMutationVariables = {id: string}
+
+    /** Withdraws the set: the owner, or the agent that created it. Its drafts and proposed updates stay as they are, outside any set; the set is kept as withdrawn. */
+export const useWithdrawSet = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawSet>>, TError,WithdrawSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof withdrawSet>>,
+        TError,
+        WithdrawSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getWithdrawSetMutationOptions(options), queryClient);
+    }
+
+export type addSetMemberResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type addSetMemberResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type addSetMemberResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type addSetMemberResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type addSetMemberResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type addSetMemberResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type addSetMemberResponseSuccess = (addSetMemberResponse200) & {
+  headers: Headers;
+};
+export type addSetMemberResponseError = (addSetMemberResponse401 | addSetMemberResponse403 | addSetMemberResponse404 | addSetMemberResponse409 | addSetMemberResponse422) & {
+  headers: Headers;
+};
+
+export type addSetMemberResponse = (addSetMemberResponseSuccess | addSetMemberResponseError)
+
+export const getAddSetMemberUrl = (id: string,) => {
+
+
+
+
+  return `/v1/sets/${id}/members`
+}
+
+/**
+ * Adds a post to the set: a draft, or a live post with its proposed update (422 no_proposal without one). A post is in one open set at a time (409 in_other_set), and a draft with a go-live plan of its own joins none (409 has_go_live_plan). Only the owner or the set's agent; any change lapses the owner's approval of the set.
+ */
+export const addSetMember = async (id: string,
+    addSetMemberBody: AddSetMemberBody, options?: Parameters<typeof cmsFetch>[1]): Promise<addSetMemberResponse> => {
+
+  return cmsFetch<addSetMemberResponse>(getAddSetMemberUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addSetMemberBody)
+  }
+);}
+
+
+
+
+
+export const getAddSetMemberMutationKey = () => ['addSetMember'] as const;
+
+export const getAddSetMemberMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addSetMember>>, TError,AddSetMemberMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addSetMember>>, TError,AddSetMemberMutationVariables, TContext> => {
+
+const mutationKey = getAddSetMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addSetMember>>, AddSetMemberMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addSetMember(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddSetMemberMutationResult = NonNullable<Awaited<ReturnType<typeof addSetMember>>>
+    export type AddSetMemberMutationBody = AddSetMemberBody
+    export type AddSetMemberMutationError = Error
+    export type AddSetMemberMutationVariables = {id: string;data: AddSetMemberBody}
+
+    /** Adds a post to the set: a draft, or a live post with its proposed update (422 no_proposal without one). A post is in one open set at a time (409 in_other_set), and a draft with a go-live plan of its own joins none (409 has_go_live_plan). Only the owner or the set's agent; any change lapses the owner's approval of the set. */
+export const useAddSetMember = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addSetMember>>, TError,AddSetMemberMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addSetMember>>,
+        TError,
+        AddSetMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddSetMemberMutationOptions(options), queryClient);
+    }
+
+export type removeSetMemberResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type removeSetMemberResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type removeSetMemberResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type removeSetMemberResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type removeSetMemberResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type removeSetMemberResponseSuccess = (removeSetMemberResponse200) & {
+  headers: Headers;
+};
+export type removeSetMemberResponseError = (removeSetMemberResponse401 | removeSetMemberResponse403 | removeSetMemberResponse404 | removeSetMemberResponse409) & {
+  headers: Headers;
+};
+
+export type removeSetMemberResponse = (removeSetMemberResponseSuccess | removeSetMemberResponseError)
+
+export const getRemoveSetMemberUrl = (id: string,
+    postId: string,) => {
+
+
+
+
+  return `/v1/sets/${id}/members/${postId}`
+}
+
+/**
+ * Takes a post out of the set; the draft or proposed update stays as it is. Only the owner or the set's agent.
+ */
+export const removeSetMember = async (id: string,
+    postId: string, options?: Parameters<typeof cmsFetch>[1]): Promise<removeSetMemberResponse> => {
+
+  return cmsFetch<removeSetMemberResponse>(getRemoveSetMemberUrl(id,postId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveSetMemberMutationKey = () => ['removeSetMember'] as const;
+
+export const getRemoveSetMemberMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSetMember>>, TError,RemoveSetMemberMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeSetMember>>, TError,RemoveSetMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveSetMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeSetMember>>, RemoveSetMemberMutationVariables> = (props) => {
+          const {id,postId} = props ?? {};
+
+          return  removeSetMember(id,postId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveSetMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeSetMember>>>
+
+    export type RemoveSetMemberMutationError = Error
+    export type RemoveSetMemberMutationVariables = {id: string;postId: string}
+
+    /** Takes a post out of the set; the draft or proposed update stays as it is. Only the owner or the set's agent. */
+export const useRemoveSetMember = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSetMember>>, TError,RemoveSetMemberMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeSetMember>>,
+        TError,
+        RemoveSetMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveSetMemberMutationOptions(options), queryClient);
+    }
+
+export type approveSetResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type approveSetResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type approveSetResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type approveSetResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type approveSetResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type approveSetResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type approveSetResponseSuccess = (approveSetResponse200) & {
+  headers: Headers;
+};
+export type approveSetResponseError = (approveSetResponse401 | approveSetResponse403 | approveSetResponse404 | approveSetResponse409 | approveSetResponse422) & {
+  headers: Headers;
+};
+
+export type approveSetResponse = (approveSetResponseSuccess | approveSetResponseError)
+
+export const getApproveSetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/sets/${id}/approve`
+}
+
+/**
+ * The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.
+ */
+export const approveSet = async (id: string,
+    approveSetBody: ApproveSetBody, options?: Parameters<typeof cmsFetch>[1]): Promise<approveSetResponse> => {
+
+  return cmsFetch<approveSetResponse>(getApproveSetUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(approveSetBody)
+  }
+);}
+
+
+
+
+
+export const getApproveSetMutationKey = () => ['approveSet'] as const;
+
+export const getApproveSetMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSet>>, TError,ApproveSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveSet>>, TError,ApproveSetMutationVariables, TContext> => {
+
+const mutationKey = getApproveSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveSet>>, ApproveSetMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveSet(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveSetMutationResult = NonNullable<Awaited<ReturnType<typeof approveSet>>>
+    export type ApproveSetMutationBody = ApproveSetBody
+    export type ApproveSetMutationError = Error
+    export type ApproveSetMutationVariables = {id: string;data: ApproveSetBody}
+
+    /** The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded. */
+export const useApproveSet = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSet>>, TError,ApproveSetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveSet>>,
+        TError,
+        ApproveSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveSetMutationOptions(options), queryClient);
+    }
+
+export type applySetResponse200 = {
+  data: ChangeSet
+  status: 200
+}
+
+export type applySetResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type applySetResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type applySetResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type applySetResponse409 = {
+  data: Error
+  status: 409
+}
+
+export type applySetResponse422 = {
+  data: Error
+  status: 422
+}
+
+export type applySetResponseSuccess = (applySetResponse200) & {
+  headers: Headers;
+};
+export type applySetResponseError = (applySetResponse401 | applySetResponse403 | applySetResponse404 | applySetResponse409 | applySetResponse422) & {
+  headers: Headers;
+};
+
+export type applySetResponse = (applySetResponseSuccess | applySetResponseError)
+
+export const getApplySetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/sets/${id}/apply`
+}
+
+/**
+ * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded.
+ */
+export const applySet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<applySetResponse> => {
+
+  return cmsFetch<applySetResponse>(getApplySetUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApplySetMutationKey = () => ['applySet'] as const;
+
+export const getApplySetMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applySet>>, TError,ApplySetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applySet>>, TError,ApplySetMutationVariables, TContext> => {
+
+const mutationKey = getApplySetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applySet>>, ApplySetMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  applySet(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplySetMutationResult = NonNullable<Awaited<ReturnType<typeof applySet>>>
+
+    export type ApplySetMutationError = Error
+    export type ApplySetMutationVariables = {id: string}
+
+    /** The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded. */
+export const useApplySet = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applySet>>, TError,ApplySetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applySet>>,
+        TError,
+        ApplySetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplySetMutationOptions(options), queryClient);
     }
 
 export type getSiteRevisionResponse200 = {

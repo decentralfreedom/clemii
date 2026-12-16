@@ -216,6 +216,56 @@ export const postGoLivePlans = pgTable("post_go_live_plans", {
   refusedAt: timestamp("refused_at", { withTimezone: true }),
 });
 
+/**
+ * A change set (PRD: change sets): new drafts and proposed updates of live
+ * posts that belong together, reviewed and approved by the owner as one and
+ * applied together in one transaction (sets/service.ts). `state` is only the
+ * lifecycle; whether the approval holds, or a member's live post changed since
+ * its proposal, follows from the members as they are now (sets/members.ts), as
+ * a post's approval does. The approval names the whole set by its hash, which
+ * covers every member and the go-live time. Withdrawing or applying keeps the
+ * row and its members as a record; posts stay as they are.
+ */
+export const changeSetState = pgEnum("change_set_state", ["open", "applied", "withdrawn"]);
+
+export const changeSets = pgTable("change_sets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  /** Why the agent proposes it, shown to the owner. */
+  note: text("note").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When the set goes live once approved; null: as soon as the owner approves it. */
+  publishAt: timestamp("publish_at", { withTimezone: true }),
+  state: changeSetState("state").notNull().default("open"),
+  approvedHash: text("approved_hash"),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** When a change left the approval lapsed, so the audit log records each lapse once. */
+  approvalLapsedAt: timestamp("approval_lapsed_at", { withTimezone: true }),
+  /** Why applying the approved set was last refused: the CMS's error code, message and the contract's problems. */
+  refusalCode: text("refusal_code"),
+  refusalMessage: text("refusal_message"),
+  refusalProblems: jsonb("refusal_problems").$type<string[]>(),
+  refusedAt: timestamp("refused_at", { withTimezone: true }),
+  appliedAt: timestamp("applied_at", { withTimezone: true }),
+  /** The site revision that put the set live. */
+  appliedRevision: bigint("applied_revision", { mode: "number" }),
+  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+}, (table) => [index("change_sets_state").on(table.state, table.publishAt)]);
+
+/**
+ * The posts of a set: a draft, with its content as it is, or a live post, with
+ * its proposed update. A post is in at most one open set, which the CMS keeps
+ * under the post's row lock (sets/service.ts).
+ */
+export const changeSetMembers = pgTable("change_set_members", {
+  setId: uuid("set_id").notNull().references(() => changeSets.id, { onDelete: "cascade" }),
+  postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  addedBy: text("added_by").notNull(),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.setId, table.postId] }), index("change_set_members_post").on(table.postId)]);
+
 export const auditAction = pgEnum("audit_action", [
   "post.created", "post.edited", "post.image_uploaded", "post.scheduled", "post.published", "post.unpublished", "post.approved", "post.deleted",
   "post.update_proposed", "post.update_applied", "post.update_discarded",
@@ -223,6 +273,8 @@ export const auditAction = pgEnum("audit_action", [
   "token.created", "token.revoked", "device.approved", "device.denied", "owner.signed_in",
   "link.created", "link.archived", "link.shortened",
   "goal.proposed", "goal.created", "goal.approved", "goal.archived", "goal.checked_in",
+  "set.created", "set.member_added", "set.member_removed", "set.approved", "set.approval_lapsed", "set.applied", "set.withdrawn",
+  "set.approval_refused",
 ]);
 
 /**
@@ -244,6 +296,9 @@ export const auditLog = pgTable("audit_log", {
   postId: uuid("post_id"),
   tokenId: uuid("token_id"),
   revisionId: uuid("revision_id"),
+  /** The change set an entry is about, and its hash at that moment (sets/members.ts). */
+  setId: uuid("set_id"),
+  setHash: text("set_hash"),
   subject: text("subject").notNull(),
 }, (table) => [
   index("audit_log_at").on(table.at, table.id),
@@ -458,6 +513,14 @@ export const postRelations = relations(posts, ({ many, one }) => ({
   proposal: one(postProposals, { fields: [posts.id], references: [postProposals.postId] }),
   goLivePlan: one(postGoLivePlans, { fields: [posts.id], references: [postGoLivePlans.postId] }),
   revisions: many(postRevisions),
+  changeSets: many(changeSetMembers),
+}));
+export const changeSetRelations = relations(changeSets, ({ many }) => ({
+  members: many(changeSetMembers),
+}));
+export const changeSetMemberRelations = relations(changeSetMembers, ({ one }) => ({
+  set: one(changeSets, { fields: [changeSetMembers.setId], references: [changeSets.id] }),
+  post: one(posts, { fields: [changeSetMembers.postId], references: [posts.id] }),
 }));
 export const postRevisionRelations = relations(postRevisions, ({ one }) => ({
   post: one(posts, { fields: [postRevisions.postId], references: [posts.id] }),

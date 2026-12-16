@@ -15,6 +15,7 @@ import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
 import { validationHook } from "./routes/errors";
 import { postRoutes } from "./routes/posts";
+import { setRoutes } from "./routes/sets";
 import { searchRoutes } from "./routes/search";
 import { siteSearchRoutes } from "./routes/site-search";
 import { blogRoutes } from "./routes/blog";
@@ -99,6 +100,7 @@ export function createApp(cms: Cms, options: AppOptions = {}) {
   app.route("/", linksRoutes(cms.db, options.siteUrl, options.shortLinkUrl));
   app.route("/", goalsRoutes(cms.db));
   app.route("/", postRoutes(cms, options.siteUrl));
+  app.route("/", setRoutes(cms, options.siteUrl));
   app.route("/", siteRoutes(cms));
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", { type: "http", scheme: "bearer" });
   app.doc31("/openapi.json", { openapi: "3.1.0", info: { title: "clemii CMS", version: "1.0.0" } });
