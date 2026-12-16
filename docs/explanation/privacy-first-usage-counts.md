@@ -92,6 +92,37 @@ working and take precedence.
   domain, and anything that is not a domain is dropped.
 - When there is no referrer, the source is "direct".
 
+### 3.4 Version adoption and update speed
+
+No new data is needed: the daily signal already carries the version, and every
+release has a publish time (`macos/release-notes`, the Sparkle appcast).
+
+- **Version share:** the share of daily actives on each version per day.
+- **Update speed per release:** the share of daily actives on the new version
+  1, 3, 7 and 14 days after it shipped, and the days until 50% and 90% are on
+  it.
+- **Stragglers:** actives still on a version more than two releases old, by
+  macOS version. This shows when users are stuck because a build does not
+  support their system, or when automatic updates do not reach them.
+
+These are shares of anonymous daily totals, so no user is ever followed from one
+version to the next.
+
+### 3.5 A repeatable privacy-first measurement process
+
+Like the hush-seo skill's routine for articles, each release gets the same
+check:
+
+1. When a release ships, record its publish time and the starting version shares.
+2. At day 1, 3, 7 and 14, report the update speed (3.4), downloads by source (3.3),
+   and actives against the previous release's curve, using only the stored totals.
+3. Flag deviations: slower adoption than the last three releases, a rise in
+   stragglers on one macOS version, or downloads without a matching rise in actives
+   (a failed install or a broken first launch).
+4. Every new metric goes through a privacy check before it is added: does it
+   need an identifier, a new field or a free-text value? If so, it is not added
+   until the owner approves it and the privacy policy says so.
+
 ## 4. What the owner sees
 
 The CMS analytics show daily, weekly and monthly active users; the versions
@@ -127,10 +158,13 @@ example: a Mac that is offline sends nothing that day.
   domain or a fixed name, with UTM precedence; journey tests.
 - **R5** The CMS views (section 4), with stated limits.
 - **R6** Privacy policy updates and the legal-review entry.
+- **R7** Version adoption and update speed (3.4) in the CMS, and the release
+  routine (3.5) as a CLI report (`hush-cms usage release <version>`), so an agent
+  or the owner gets the same numbers after each release.
 
 ## 7. Rollout
 
 1. R2 and R4, website and server only: source attribution starts right away.
 2. R3: needs read access to Cloudflare analytics for `updates.clemii.com`.
 3. R1 in the next app release, with R6 published before that release.
-4. R5 as the data arrives.
+4. R5 and R7 as the data arrives.
