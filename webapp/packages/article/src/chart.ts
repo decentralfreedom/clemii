@@ -11,6 +11,7 @@
 // one drawing fits every column width while its text keeps its real size: a
 // viewBox that scales would shrink the text below 12px on phones.
 import { z } from "zod";
+import { placeLabels, textDescent, type Band, type Item, type Marker, type X } from "./chart-labels.ts";
 import type { BlogLanguage } from "./taxonomy.ts";
 
 /** The info string of a fenced code block that holds a chart. */
@@ -297,44 +298,55 @@ function renderBars(chart: BarChart, lang: BlogLanguage) {
   return { panels, table: barTable(chart, format, lang) };
 }
 
-// Scatter: points in the plot, each labelled beside it.
-const plot = { top: 40, height: 260, inset: 14, font: 13, tick: 12 };
+// Scatter: points in the plot, each labelled beside it (chart-labels.ts places the labels).
+const plot = { top: 40, height: 300, inset: 14, font: 13, numberFont: 12, tick: 12 };
 const scatterHeight = plot.top + plot.height + 44;
 /**
- * The widths a scatter plot's labels are placed for: one set of places each for small phones
- * (from a 320px phone's column), phones and wider plots (up to the article column). The page
- * shows the set for its width (article.css). Positions are linear in the width, so steps
- * between the ends catch labels that clear each other one way at one end and another way at the other.
+ * The plot widths labels are placed for, from a 320px phone's column (280px) to the article
+ * column; article.css shows each band's labels by the plot's width (keep the two in step).
  */
-const scatterRanges = { small: [280, 310, 339], medium: [340, 420, 519], wide: [520, 600, 680, 740] } as const;
+export const scatterBands: Band[] = [
+  { name: "xs", from: 280, to: 339 },
+  { name: "s", from: 340, to: 419 },
+  { name: "m", from: 420, to: 559 },
+  { name: "l", from: 560, to: 760 },
+];
+/**
+ * Text widths for placing labels: the estimate with room for wider fonts than the site's
+ * (Verdana, the widest common fallback, draws up to 12% wider than textWidth estimates).
+ */
+const labelWidth = (text: string, size: number, bold: boolean) => textWidth(text, size, bold) * 1.12 + 2;
 
-/** Round steps (1, 2, 5 times a power of ten) covering the values, about `count` of them. */
-export function niceTicks(min: number, max: number, count: number) {
+/**
+ * Round steps (1, 2, 2.5 or 5 times a power of ten) covering the values with 3 to
+ * `most` ticks, the tightest that fits, so the axis has no needless empty space.
+ */
+export function niceTicks(min: number, max: number, most: number) {
   if (min === max) { min -= 1; max += 1; }
-  const rough = (max - min) / count;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].map((factor) => +(factor * power).toPrecision(6)).find((candidate) => candidate >= rough)!;
-  const start = Math.floor(min / step + 1e-9) * step;
-  const end = Math.ceil(max / step - 1e-9) * step;
-  const ticks: number[] = [];
-  for (let tick = start; tick <= end + step / 1e6; tick += step) ticks.push(+tick.toFixed(10));
-  return { ticks, step };
+  let best: { ticks: number[]; step: number } | undefined;
+  const power = 10 ** Math.floor(Math.log10(max - min));
+  for (const scale of [power / 100, power / 10, power, power * 10]) {
+    for (const factor of [1, 2, 2.5, 5]) {
+      const step = +(factor * scale).toPrecision(6);
+      const start = Math.floor(min / step + 1e-9) * step;
+      const end = Math.ceil(max / step - 1e-9) * step;
+      const count = Math.round((end - start) / step) + 1;
+      if (count < 3 || count > most) continue;
+      const ticks = Array.from({ length: count }, (_tick, index) => +(start + index * step).toFixed(10));
+      const span = end - start;
+      const bestSpan = best ? best.ticks.at(-1)! - best.ticks[0]! : Infinity;
+      if (span < bestSpan - 1e-9 || (Math.abs(span - bestSpan) <= 1e-9 && count < best!.ticks.length)) best = { ticks, step };
+    }
+  }
+  return best!;
 }
 
-type Box = { left: number; right: number; top: number; bottom: number };
-const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-
-/** A horizontal position: a share of the width plus pixels, so it holds at any width. */
-type X = { share: number; offset: number };
-const at = ({ share, offset }: X, width: number) => share * width + offset;
-
-function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
+/** The scatter plot's geometry: markers, tick labels and the labels placed for every band. Exported for tests. */
+export function scatterLayout(chart: ScatterChart, lang: BlogLanguage) {
   const xs = chart.points.map((point) => point.x);
   const ys = chart.points.map((point) => point.y);
-  const formatX = numberFormat(lang, decimalsOf(xs, chart.x.decimals));
-  const formatY = numberFormat(lang, decimalsOf(ys, chart.y.decimals));
-  const xTicks = niceTicks(Math.min(...xs), Math.max(...xs), 4);
-  const yTicks = niceTicks(Math.min(...ys), Math.max(...ys), 4);
+  const xTicks = niceTicks(Math.min(...xs), Math.max(...xs), 6);
+  const yTicks = niceTicks(Math.min(...ys), Math.max(...ys), 8);
   // Ticks may show fewer decimals than the data when their step is whole.
   const tickFormat = (step: number, chosen?: number) => numberFormat(lang, Math.min(chosen ?? 4, (String(step).split(".")[1] ?? "").length));
   const formatXTick = tickFormat(xTicks.step, chart.x.decimals);
@@ -345,141 +357,83 @@ function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
     const share = (value - x0) / (x1 - x0);
     return { share, offset: plot.inset - share * 2 * plot.inset };
   };
-  const yOf = (value: number) => plot.top + plot.height - ((value - y0) / (y1 - y0)) * plot.height;
-  const bottom = plot.top + plot.height;
+  const yOf = (value: number) => +(plot.top + plot.height - ((value - y0) / (y1 - y0)) * plot.height).toFixed(2);
   const highlighted = new Set(chart.highlight ?? []);
+  // Values sit on their gridlines at the left, the lowest on the axis.
+  const yLabels = yTicks.ticks.map((tick) => ({ y: yOf(tick), text: formatYTick(tick), axis: tick === y0 }));
+  const obstacles: Item[] = yLabels.map(({ y, text }) => ({ x: { share: 0, offset: 0 }, anchor: "start", width: labelWidth(text, plot.tick, false), top: y - 5 - plot.tick, bottom: y - 2 }));
+  const markers: Marker[] = chart.points.map((point) => ({
+    label: point.label, x: xOf(point.x), y: yOf(point.y), r: highlighted.has(point.label) ? 7 : 4.5, highlight: highlighted.has(point.label),
+  }));
+  const layouts = placeLabels({
+    markers, obstacles, top: 22, bottom: plot.top + plot.height - 1, font: plot.font, numberFont: plot.numberFont, widthOf: labelWidth, bands: scatterBands,
+  });
+  const xLabels = xTicks.ticks.map((tick, index) => ({ x: xOf(tick), text: formatXTick(tick), index, last: index === xTicks.ticks.length - 1 }));
+  return { markers, obstacles, layouts, yLabels, xLabels, font: plot.font, numberFont: plot.numberFont };
+}
+
+const percent = (x: X) => `${+(x.share * 100).toFixed(3)}%`;
+
+function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
+  const formatX = numberFormat(lang, decimalsOf(chart.points.map((point) => point.x), chart.x.decimals));
+  const formatY = numberFormat(lang, decimalsOf(chart.points.map((point) => point.y), chart.y.decimals));
+  const { markers, layouts, yLabels, xLabels } = scatterLayout(chart, lang);
+  const bottom = plot.top + plot.height;
 
   const nodes: ChartNode[] = [];
-  const obstacles: Array<{ x: X; width: number; top: number; bottom: number; anchor: "start" | "middle" | "end" }> = [];
-  // Gridlines, with their values sitting on them at the left.
-  for (const tick of yTicks.ticks) {
-    const y = +yOf(tick).toFixed(2);
-    nodes.push(h("line", { className: [tick === y0 ? "blog-chart-axis" : "blog-chart-grid"], x1: 0, x2: "100%", y1: y, y2: y }));
-    if (tick === y0) continue;
-    const label = formatYTick(tick);
-    nodes.push(h("text", { className: ["blog-chart-tick"], x: 0, y: y - 5 }, label));
-    obstacles.push({ x: { share: 0, offset: 0 }, width: textWidth(label, plot.tick), top: y - 5 - plot.tick, bottom: y, anchor: "start" });
+  for (const { y, text, axis } of yLabels) {
+    nodes.push(h("line", { className: [axis ? "blog-chart-axis" : "blog-chart-grid"], x1: 0, x2: "100%", y1: y, y2: y }));
+    nodes.push(h("text", { className: ["blog-chart-tick"], x: 0, y: y - 5 }, text));
   }
-  xTicks.ticks.forEach((tick, index) => {
-    const x = xOf(tick);
-    const anchor = index === 0 ? "start" : index === xTicks.ticks.length - 1 ? "end" : "middle";
+  for (const { x, text, index, last } of xLabels) {
+    const anchor = index === 0 ? "start" : last ? "end" : "middle";
     const shift = anchor === "start" ? -plot.inset : anchor === "end" ? plot.inset : 0;
-    nodes.push(h("text", { className: ["blog-chart-tick"], x: `${+(x.share * 100).toFixed(3)}%`, dx: +(x.offset + shift).toFixed(2), y: bottom + 18, textAnchor: anchor }, formatXTick(tick)));
-  });
+    nodes.push(h("text", { className: ["blog-chart-tick"], x: percent(x), dx: +(x.offset + shift).toFixed(2), y: bottom + 18, textAnchor: anchor }, text));
+  }
   const yTitle = metricLine(chart.y.metric, chart.y.unit, chart.y.lowerIsBetter, lang);
   const xTitle = metricLine(chart.x.metric, chart.x.unit, chart.x.lowerIsBetter, lang);
   nodes.push(h("text", { className: ["blog-chart-axis-title"], x: 0, y: 14 }, h("tspan", { className: ["blog-chart-strong"] }, yTitle.bold), yTitle.rest));
   nodes.push(h("text", { className: ["blog-chart-axis-title"], x: "100%", y: scatterHeight - 4, textAnchor: "end" }, h("tspan", { className: ["blog-chart-strong"] }, xTitle.bold), xTitle.rest));
 
   // Context points first, highlights on top.
-  const drawOrder = [...chart.points].sort((a, b) => Number(highlighted.has(a.label)) - Number(highlighted.has(b.label)));
-  const radius = (label: string) => (highlighted.has(label) ? 7 : 4.5);
-  for (const point of drawOrder) {
-    const x = xOf(point.x);
+  for (const marker of [...markers].sort((a, b) => Number(a.highlight) - Number(b.highlight))) {
     nodes.push(h("circle", {
-      className: ["blog-chart-point", ...(highlighted.has(point.label) ? ["is-highlight"] : [])],
-      cx: `${+(x.share * 100).toFixed(3)}%`, cy: +yOf(point.y).toFixed(2), r: radius(point.label), transform: `translate(${+x.offset.toFixed(2)} 0)`,
+      className: ["blog-chart-point", ...(marker.highlight ? ["is-highlight"] : [])],
+      cx: percent(marker.x), cy: marker.y, r: marker.r, transform: `translate(${+marker.x.offset.toFixed(2)} 0)`,
     }));
   }
-  for (const point of chart.points) {
-    const r = radius(point.label) + 1;
-    obstacles.push({ x: xOf(point.x), width: 2 * r, top: yOf(point.y) - r, bottom: yOf(point.y) + r, anchor: "middle" });
-  }
 
-  const boxAt = (item: (typeof obstacles)[number], width: number): Box => {
-    const x = at(item.x, width);
-    const left = item.anchor === "start" ? x : item.anchor === "end" ? x - item.width : x - item.width / 2;
-    return { left, right: left + item.width, top: item.top, bottom: item.bottom };
-  };
-  type Candidate = { dx: number; baseline: number; anchor: "start" | "middle" | "end" };
-  const labelItem = (point: ScatterChart["points"][number], candidate: Candidate) => ({
-    x: { share: xOf(point.x).share, offset: xOf(point.x).offset + candidate.dx }, width: textWidth(point.label, plot.font, highlighted.has(point.label)),
-    top: candidate.baseline - plot.font * 0.78, bottom: candidate.baseline + plot.font * 0.22, anchor: candidate.anchor,
-  });
-  const candidatesOf = (point: ScatterChart["points"][number]): Candidate[] => {
-    const y = yOf(point.y);
-    const gap = radius(point.label) + 5;
-    return [
-      { dx: gap, baseline: y + plot.font * 0.35, anchor: "start" },
-      { dx: -gap, baseline: y + plot.font * 0.35, anchor: "end" },
-      { dx: 0, baseline: y - gap - 2, anchor: "middle" },
-      { dx: 0, baseline: y + gap + plot.font * 0.8, anchor: "middle" },
-      { dx: gap - 3, baseline: y - gap + 1, anchor: "start" },
-      { dx: -gap + 3, baseline: y - gap + 1, anchor: "end" },
-      { dx: gap - 3, baseline: y + gap + plot.font * 0.6, anchor: "start" },
-      { dx: -gap + 3, baseline: y + gap + plot.font * 0.6, anchor: "end" },
-      // Last, a line further away, where a crowded corner leaves no room beside the point.
-      { dx: gap - 5, baseline: y - gap - plot.font, anchor: "start" },
-      { dx: -gap + 5, baseline: y - gap - plot.font, anchor: "end" },
-      { dx: gap - 5, baseline: y + gap + plot.font * 1.6, anchor: "start" },
-      { dx: -gap + 5, baseline: y + gap + plot.font * 1.6, anchor: "end" },
-    ];
-  };
-  /** Places labels one after another, each at the first place beside its point that clears what is placed at every width. */
-  const place = (order: ScatterChart["points"], widths: readonly number[]) => {
-    const placed = [...obstacles];
-    const chosen = new Map<string, Candidate>();
-    let total = 0;
-    let distance = 0;
-    for (const point of order) {
-      let best: { candidate: Candidate; cost: number } | undefined;
-      for (const candidate of candidatesOf(point)) {
-        const item = labelItem(point, candidate);
-        let cost = 0;
-        for (const size of widths) {
-          const box = boxAt(item, size);
-          // Outside the drawing, or over the axis titles and tick labels below the plot, costs most.
-          cost += 4 * (Math.max(0, -box.left) + Math.max(0, box.right - size)) * plot.font;
-          cost += 4 * (Math.max(0, plot.top - 6 - box.top) + Math.max(0, box.bottom - bottom - 2)) * item.width;
-          for (const other of placed) cost += overlap(box, boxAt(other, size));
-        }
-        if (!best || cost < best.cost) best = { candidate, cost };
-        if (cost === 0) break;
-      }
-      chosen.set(point.label, best!.candidate);
-      placed.push(labelItem(point, best!.candidate));
-      total += best!.cost;
-      // How far down the list of places (nearest first) the label had to go.
-      distance += candidatesOf(point).findIndex((candidate) => candidate.dx === best!.candidate.dx && candidate.baseline === best!.candidate.baseline && candidate.anchor === best!.candidate.anchor);
-    }
-    return { chosen, total, distance };
-  };
-  const better = (a: ReturnType<typeof place>, b: ReturnType<typeof place>) => a.total < b.total || (a.total === b.total && a.distance < b.distance);
-  /** The labels for a range of widths: highlights first, then other orders (a fixed sequence, so builds repeat) while they clear more, or stay nearer their points. */
-  const labelsFor = (widths: readonly number[]) => {
-    let order = [...chart.points].sort((a, b) => Number(highlighted.has(b.label)) - Number(highlighted.has(a.label)));
-    let best = place(order, widths);
-    let seed = 7;
-    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    for (let attempt = 0; attempt < 40 && (best.total > 0 || best.distance > 0); attempt++) {
-      order = [...order];
-      // A Fisher-Yates shuffle with the fixed sequence.
-      for (let index = order.length - 1; index > 0; index--) {
-        const other = Math.floor(random() * (index + 1));
-        [order[index], order[other]] = [order[other]!, order[index]!];
-      }
-      const tried = place(order, widths);
-      if (better(tried, best)) best = tried;
-    }
-    return chart.points.map((point) => {
-      const candidate = best.chosen.get(point.label)!;
-      const x = xOf(point.x);
-      return h("text", {
-        className: ["blog-chart-point-label", ...(highlighted.has(point.label) ? ["is-highlight"] : [])],
-        x: `${+(x.share * 100).toFixed(3)}%`, dx: +(x.offset + candidate.dx).toFixed(2), y: +candidate.baseline.toFixed(2),
-        textAnchor: candidate.anchor === "start" ? undefined : candidate.anchor,
-      }, point.label);
+  const byLabel = new Map(markers.map((marker) => [marker.label, marker]));
+  const sets = layouts.map(({ band, placements, key }) => {
+    const labels = placements.flatMap((placement) => {
+      const marker = byLabel.get(placement.label)!;
+      const size = placement.kind === "number" ? plot.numberFont : plot.font;
+      const leader = placement.leader
+        ? [h("line", { className: ["blog-chart-leader"], x1: percent(marker.x), x2: percent(marker.x), y1: +placement.leader.y1.toFixed(2), y2: +placement.leader.y2.toFixed(2), transform: `translate(${+marker.x.offset.toFixed(2)} 0)` })]
+        : [];
+      return [...leader, h("text", {
+        className: [placement.kind === "number" ? "blog-chart-point-number" : "blog-chart-point-label", ...(marker.highlight ? ["is-highlight"] : [])],
+        x: percent(placement.item.x), dx: +placement.item.x.offset.toFixed(2), y: +(placement.item.bottom - size * textDescent).toFixed(2),
+        textAnchor: placement.item.anchor === "start" ? undefined : placement.item.anchor,
+      }, placement.text)];
     });
-  };
-  const sets = Object.entries(scatterRanges).map(([range, widths]) => ({ range, labels: labelsFor(widths) }));
-  // One set when every range places every label alike; else each range its own, shown by width.
-  if (new Set(sets.map((set) => JSON.stringify(set.labels))).size === 1) nodes.push(h("g", { className: ["blog-chart-labels"] }, ...sets[0]!.labels));
-  else nodes.push(...sets.map((set) => h("g", { className: ["blog-chart-labels"], dataRange: set.range }, ...set.labels)));
+    const keyNode = key.length
+      ? h("p", { className: ["blog-chart-key"] }, ...key.flatMap(({ number, label }, index) => [
+        ...(index ? [" "] : []), h("span", {}, h("b", {}, String(number)), ` ${label}`),
+      ]))
+      : undefined;
+    return { band, labels, key: keyNode };
+  });
+  // One set when every band places every label alike; else each band its own, shown by the plot's width.
+  const same = new Set(sets.map((set) => JSON.stringify([set.labels, set.key]))).size === 1;
+  const ranged = (node: ChartNode, band: Band) => (same || node.type !== "element" ? node : { ...node, properties: { ...node.properties, dataRange: band.name } });
+  for (const set of same ? sets.slice(0, 1) : sets) nodes.push(ranged(h("g", { className: ["blog-chart-labels"] }, ...set.labels), set.band));
+  const keys = (same ? sets.slice(0, 1) : sets).flatMap((set) => (set.key ? [ranged(set.key, set.band)] : []));
 
   const svg = h("svg", { className: ["blog-chart-svg"], width: "100%", height: scatterHeight, focusable: "false" }, ...nodes);
   const head = (axisSpec: ScatterChart["x"]) => `${axisSpec.metric}${axisSpec.unit ? `, ${axisSpec.unit}` : ""}`;
   const table = dataTable(lang, ["", head(chart.x), head(chart.y)], chart.points.map((point) => [point.label, formatX(point.x), formatY(point.y)]));
-  return { panels: h("div", { className: ["blog-chart-panels"], dataCount: 1 }, h("div", { className: ["blog-chart-panel"] }, svg)), table };
+  return { panels: h("div", { className: ["blog-chart-panels"], dataCount: 1 }, h("div", { className: ["blog-chart-panel"] }, svg, ...keys)), table };
 }
 
 function dataTable(lang: BlogLanguage, head: string[], rows: string[][]) {

@@ -98,7 +98,7 @@ describe("blog content pipeline", () => {
   test("renders chart blocks as figures with inline SVG and a data table", async () => {
     const { posts } = await buildBlog(fixtures, staticPaths);
     const charts = posts.find((post) => post.slug === "fixture-speech-model-charts")!;
-    expect(charts.html.match(/<figure class="blog-chart"/g)).toHaveLength(3);
+    expect(charts.html.match(/<figure class="blog-chart"/g)).toHaveLength(4);
     expect(charts.html).toContain('<div class="blog-chart-plot" role="img" aria-labelledby="blog-chart-1-title" aria-describedby="blog-chart-1-subtitle">');
     expect(charts.html).toContain('<text class="blog-chart-label is-highlight" x="0" y="70">Parakeet Ultra</text>');
     expect(charts.html).toContain('<tr><th scope="row">Parakeet v2</th><td>5.94</td><td></td></tr>');

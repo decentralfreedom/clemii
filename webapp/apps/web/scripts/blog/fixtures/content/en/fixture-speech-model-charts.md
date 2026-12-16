@@ -119,6 +119,29 @@ Each bar is one model on the same clips.
 }
 ```
 
+## How does speed trade against accuracy?
+
+```chart
+{
+  "kind": "scatter",
+  "title": "Parakeet Ultra transcribed English 2.4 times faster than Whisper large-v3-turbo at nearly the same error rate.",
+  "subtitle": "100 FLEURS clips in English, MacBook Pro M5",
+  "x": {"metric": "Speed", "unit": "times real time", "decimals": 1},
+  "y": {"metric": "Word error rate", "unit": "%", "lowerIsBetter": true, "decimals": 2},
+  "highlight": ["Parakeet Ultra"],
+  "points": [
+    {"label": "Whisper large-v3-turbo", "x": 22.7, "y": 4.4},
+    {"label": "Whisper small", "x": 47.5, "y": 6.09},
+    {"label": "Parakeet v3", "x": 53.7, "y": 5.2},
+    {"label": "Parakeet Ultra", "x": 55, "y": 4.63},
+    {"label": "Parakeet v2", "x": 60.6, "y": 4.4},
+    {"label": "Whisper base", "x": 99.1, "y": 10.67}
+  ],
+  "notes": ["Speed is seconds of audio per second of processing; higher is faster."],
+  "source": "clemii benchmark with Apple MLX, measured Nov 29 and Dec 16, 2026"
+}
+```
+
 ## Frequently asked questions
 
 ### Are these numbers real?

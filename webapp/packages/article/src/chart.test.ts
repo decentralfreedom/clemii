@@ -158,9 +158,12 @@ describe("the chart block contract", () => {
   });
 
   test("ticks are round steps that cover the values", () => {
-    expect(niceTicks(41, 118, 4).ticks).toEqual([40, 60, 80, 100, 120]);
-    expect(niceTicks(4.4, 8.9, 4)).toEqual({ ticks: [4, 6, 8, 10], step: 2 });
-    expect(niceTicks(0.12, 0.31, 4).ticks).toEqual([0.1, 0.15, 0.2, 0.25, 0.3, 0.35]);
+    expect(niceTicks(41, 118, 6).ticks).toEqual([40, 60, 80, 100, 120]);
+    // The tightest round bounds, with the lowest tick labelled on the axis: not 2 to 12.
+    expect(niceTicks(4.4, 10.67, 8)).toEqual({ ticks: [4, 5, 6, 7, 8, 9, 10, 11], step: 1 });
+    expect(niceTicks(4.4, 8.9, 8)).toEqual({ ticks: [4, 5, 6, 7, 8, 9], step: 1 });
+    expect(niceTicks(0.12, 0.31, 6).ticks).toEqual([0.1, 0.15, 0.2, 0.25, 0.3, 0.35]);
+    expect(niceTicks(22.7, 99.1, 6).ticks).toEqual([20, 40, 60, 80, 100]);
   });
 });
 
