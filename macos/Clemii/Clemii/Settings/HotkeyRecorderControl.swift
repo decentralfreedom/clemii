@@ -31,7 +31,20 @@ final class HotkeyRecorderControl: NSView {
     private var monitor: Any?
     private var flagsMonitor: Any?
     private var lastFlags: NSEvent.ModifierFlags = []
-    private var recording = false
+    /// Posted when a recorder starts or stops listening. The coordinator pauses clemii's own
+    /// hot keys meanwhile, as the KeyboardShortcuts library does, so a registered hot key
+    /// (which macOS consumes) can be recorded again and fn does not start a dictation.
+    static let isRecordingDidChange = Notification.Name("clemii.hotkeyRecorder.isRecordingDidChange")
+    /// Whether any recorder is listening for keys now.
+    private(set) static var isAnyRecording = false
+
+    private var recording = false {
+        didSet {
+            guard recording != oldValue else { return }
+            Self.isAnyRecording = recording
+            NotificationCenter.default.post(name: Self.isRecordingDidChange, object: self)
+        }
+    }
 
     /// A modifier on its own is committed when it is released, so a key pressed while it
     /// is held wins: fn then Space records fn-Space, and an F-row key (which sets the
@@ -105,6 +118,12 @@ final class HotkeyRecorderControl: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Leaving the window ends recording, so clemii's hot keys never stay paused.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, recording { cancel() }
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

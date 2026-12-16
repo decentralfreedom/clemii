@@ -199,7 +199,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         shortcutsButton.isBordered = false
         shortcutsButton.contentTintColor = .secondaryLabelColor
         shortcutsButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        shortcutsButton.toolTip = "Keyboard shortcuts (\(ClemiiShortcuts.chord(.keyboardShortcuts).displayName))"
+        shortcutsButton.toolTip = "Keyboard shortcuts (\(ClemiiShortcuts.chords(.keyboardShortcuts).first?.displayName ?? ""))"
         shortcutsButton.setAccessibilityLabel("Keyboard shortcuts")
         shortcutsButton.setAccessibilityIdentifier("clemii.sidebar.keyboardShortcuts")
         shortcutsButton.translatesAutoresizingMaskIntoConstraints = false

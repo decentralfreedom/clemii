@@ -102,7 +102,7 @@ final class PermissionJourneyTests: XCTestCase {
         app.buttons["Cancel"].click()
         XCTAssertTrue(app.buttons["Resume setup"].waitForExistence(timeout: 4))
         app.buttons["Resume setup"].click()
-        XCTAssertTrue(app.staticTexts["Ready. Hold Control + Fn in any app to talk."].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["Ready. Hold fn ⌃ in any app to talk."].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["Cancel"].isHittable)
         XCTAssertFalse(setup.isHittable)
         attach(app, "Assistant - setup completed fixture")

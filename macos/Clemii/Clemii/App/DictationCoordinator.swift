@@ -133,6 +133,11 @@ final class DictationCoordinator {
             .sink { [weak self] _ in Task { @MainActor in self?.refreshVocabulary(force: true) } }
             .store(in: &subscriptions)
 
+        NotificationCenter.default.publisher(for: HotkeyRecorderControl.isRecordingDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.pauseGlobalShortcuts(HotkeyRecorderControl.isAnyRecording) }
+            .store(in: &subscriptions)
+
         hotkey.onPress = { [weak self] in self?.handleDictationKey(.dictationKeyDown) }
         hotkey.onRelease = { [weak self] in self?.handleDictationKey(.dictationKeyUp) }
         handsFreeHotkey.onPress = { [weak self] in self?.handleDictationKey(.handsFreeKeyDown) }
@@ -178,6 +183,18 @@ final class DictationCoordinator {
         personaHotkey.start()
         handsFreeHotkey.start()
         Task { await prepareModelInBackground() }
+    }
+
+    /// While the user records a shortcut in Settings, clemii's own global shortcuts step
+    /// aside: a registered hot key is consumed by macOS before the recorder could see it.
+    private func pauseGlobalShortcuts(_ paused: Bool) {
+        guard isStarted else { return }
+        let managers = [hotkey, composeHotkey, personaHotkey, handsFreeHotkey]
+        if paused {
+            managers.forEach { $0.stop() }
+        } else {
+            managers.forEach { $0.start() }
+        }
     }
 
     func stop() {
@@ -783,7 +800,7 @@ final class DictationCoordinator {
         guard PermissionsChecker.microphoneStatus == .authorized else {
             Task {
                 let ok = await PermissionsChecker.requestMicrophone()
-                if ok { self.beginRecording(assistantID: assistantID) }
+                if ok { self.beginRecording(assistantID: assistantID, handsFree: handsFree) }
                 else if let assistantTarget { self.onAssistantCaptureState?(assistantTarget, "Allow microphone access in System Settings to talk to clemii.") }
                 else if editorTarget != nil { self.showComposerVoiceError("Microphone access is required") }
                 else { self.hud.flash(message: "Microphone access denied") }

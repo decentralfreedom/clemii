@@ -6,7 +6,7 @@ import SwiftUI
 final class AssistantCompanionController: NSObject, ObservableObject {
     enum Phase { case ready, listening, transcribing, thinking, speaking, review, acting, stopped }
     @Published private(set) var phase: Phase = .ready
-    @Published private(set) var status = "Hold ⌃ Fn and tell me what you need." {
+    @Published private(set) var status = "Hold \(ClemiiShortcuts.chord(.assistant).displayName) and tell me what you need." {
         didSet { if status != oldValue { stageStartedAt = Date() } }
     }
     @Published private(set) var stageStartedAt = Date()
@@ -91,7 +91,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     var canRecordRequest: Bool { !mutationInFlight }
     var isWorking: Bool { [.listening, .transcribing, .thinking, .speaking, .acting].contains(phase) }
     func progressCaption(at now: Date) -> String {
-        guard isWorking else { return "clemii · hold ⌃ Fn to talk" }
+        guard isWorking else { return "clemii · hold \(ClemiiShortcuts.chord(.assistant).displayName) to talk" }
         var parts = ["clemii", sourceName]
         if [.thinking, .acting].contains(phase), let progress, !progress.checkpoints.isEmpty {
             parts.append("Step \(progress.checkpoints.count + 1)")
@@ -342,7 +342,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             self.interrupt()
             self.phase = .ready
             self.status = "Let's try that again"
-            self.response = "That took too long. Hold Control and Fn to try a shorter request."
+            self.response = "That took too long. Hold \(ClemiiShortcuts.chord(.assistant).displayName) to try a shorter request."
             self.expanded = true
             self.waitingForInput = true
             #if DEBUG
@@ -887,7 +887,7 @@ private struct CompanionCursorView: View {
                     .frame(width: 33, height: 37)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Talk to clemii\u{2019}s AI assistant · Control + Fn")
+            .buttonStyle(.plain).help("Talk to clemii\u{2019}s AI assistant · \(ClemiiShortcuts.chord(.assistant).displayName)")
             .accessibilityLabel("Talk to clemii\u{2019}s AI assistant").accessibilityIdentifier("clemii.companion.microphone")
 
             VStack(alignment: .leading, spacing: 4) {
@@ -985,7 +985,7 @@ private struct CompanionDetailView: View {
                     .accessibilityIdentifier("clemii.companion.notice")
             }
             if controller.spokenText.isEmpty {
-                Text("Hold ⌃ Fn to answer · Esc to stop")
+                Text("Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer · Esc to stop")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
             }
 

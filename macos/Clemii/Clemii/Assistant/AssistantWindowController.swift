@@ -216,7 +216,7 @@ private struct AssistantUnavailableView: View {
             Text("Start in your email").font(.headline)
             Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("clemii.assistant.unavailable")
-            Text("This preview writes and inserts email drafts in Apple Mail. Open it with Control + Fn while the email body is focused.")
+            Text("This preview writes and inserts email drafts in Apple Mail. Open it with \(ClemiiShortcuts.chord(.assistant).displayName) while the email body is focused.")
                 .font(.system(size: 13)).foregroundStyle(.secondary)
             Button("Open clemii settings", action: onSettings)
             Spacer()

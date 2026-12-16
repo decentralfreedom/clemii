@@ -178,20 +178,35 @@ struct KeyboardShortcutRegistryTests {
         "Settings/SettingsViewController.swift": "legacy window that nothing instantiates (checked below)",
     ]
 
-    /// Escape through AppKit's `cancelOperation`, per file, and the entry that lists it.
-    private static let cancelOperationOwners: [String: ShortcutID] = [
-        "VerifiedMessages/ClemiiSelectionEditor.swift": .composerClose,
-        "ControlCenter/KeyboardShortcutsSheet.swift": .cancelDialog,
-        "HUD/PersonaWheelController.swift": .closePanel,
-        "Assistant/AssistantCompanionController.swift": .closePanel,
-        "Assistant/AssistantWindowController.swift": .closePanel,
-    ]
-
-    /// Global key monitors, per file, and the entry that lists what they react to.
-    private static let globalKeyMonitorOwners: [String: ShortcutID] = [
-        "Hotkey/HotkeyManager.swift": .dictate,
-        "Assistant/AssistantCompanionController.swift": .closePanel,
-        "Assistant/AssistantWindowController.swift": .closePanel,
+    /// Key handlers that bind no literal key but react to keys, per kind and file, with the
+    /// registry entry that lists what they react to. A new handler fails until it is listed.
+    private static let handlerOwners: [(name: String, pattern: String, owners: [String: ShortcutID])] = [
+        ("Escape via cancelOperation", #"func cancelOperation"#, [
+            "VerifiedMessages/ClemiiSelectionEditor.swift": .composerClose,
+            "ControlCenter/KeyboardShortcutsSheet.swift": .cancelDialog,
+            "HUD/PersonaWheelController.swift": .closePanel,
+            "Assistant/AssistantCompanionController.swift": .closePanel,
+            "Assistant/AssistantWindowController.swift": .closePanel,
+        ]),
+        ("keyDown override", #"override func keyDown"#, [
+            "VerifiedMessages/ClemiiSelectionEditor.swift": .composerAsk,
+            "ControlCenter/KeyboardShortcutsSheet.swift": .cancelDialog,
+        ]),
+        ("key equivalent override", #"override func performKeyEquivalent"#, [
+            "MenuBar/MenuBarPanelView.swift": .settings,
+            "VerifiedMessages/ClemiiSelectionEditor.swift": .copy,
+        ]),
+        ("global key monitor", #"addGlobalMonitorForEvents.*(keyDown|flagsChanged|mask)"#, [
+            "Hotkey/HotkeyManager.swift": .dictate,
+            "Assistant/AssistantCompanionController.swift": .closePanel,
+            "Assistant/AssistantWindowController.swift": .closePanel,
+        ]),
+        ("local key monitor", #"addLocalMonitorForEvents.*(keyDown|flagsChanged|mask)"#, [
+            "Hotkey/HotkeyManager.swift": .dictate,
+            "Assistant/AssistantCompanionController.swift": .closePanel,
+            // Records the user's shortcuts; Escape cancels recording, as in a sheet.
+            "Settings/HotkeyRecorderControl.swift": .cancelDialog,
+        ]),
     ]
 
     @Test("No key is bound in code outside the registry")
@@ -207,6 +222,7 @@ struct KeyboardShortcutRegistryTests {
         let rules: [(name: String, pattern: String)] = [
             ("literal key equivalent", #"keyEquivalent(:| =) "[^"]"#),
             ("literal key code", #"keyCode == [0-9]"#),
+            ("virtual key constant", #"kVK_"#),
             ("Carbon hot key outside HotkeyManager", #"RegisterEventHotKey\("#),
             ("character comparison", #"charactersIgnoringModifiers"#),
             ("SwiftUI shortcut other than default or cancel", #"\.keyboardShortcut\((?!\.defaultAction|\.cancelAction)"#),
@@ -223,22 +239,19 @@ struct KeyboardShortcutRegistryTests {
                     if rule.name.hasPrefix("Carbon"), relative == "Hotkey/HotkeyManager.swift" { continue }
                     violations.append("\(relative):\(number + 1) \(rule.name)")
                 }
-                if line.contains("func cancelOperation"), Self.cancelOperationOwners[relative] == nil {
-                    violations.append("\(relative):\(number + 1) Escape via cancelOperation, not in the registry")
-                }
-                if line.contains("addGlobalMonitorForEvents"), line.contains(".keyDown") || line.contains(".flagsChanged") || line.contains("mask"),
-                   Self.globalKeyMonitorOwners[relative] == nil {
-                    violations.append("\(relative):\(number + 1) global key monitor, not in the registry")
+                for handler in Self.handlerOwners
+                where line.range(of: handler.pattern, options: .regularExpression) != nil && handler.owners[relative] == nil {
+                    violations.append("\(relative):\(number + 1) \(handler.name), not in the registry")
                 }
             }
         }
         #expect(scanned > 100)
         #expect(violations.isEmpty, "Bind keys through ClemiiShortcuts and list them: \(violations)")
 
-        // Every owner named above is a listed shortcut.
-        let listed = Set(ShortcutID.allCases)
-        #expect(Set(Self.cancelOperationOwners.values).isSubset(of: listed))
-        #expect(Set(Self.globalKeyMonitorOwners.values).isSubset(of: listed))
+        // Every file named above still exists, so a stale entry cannot hide a new one.
+        let relativePaths = Set(files.map { String($0.path.dropFirst(root.path.count + 1)) })
+        let named = Set(Self.exclusions.keys).union(Self.handlerOwners.flatMap { $0.owners.keys })
+        #expect(named.subtracting(relativePaths).isEmpty, "Stale entries: \(named.subtracting(relativePaths))")
 
         // The legacy settings window stays excluded only while nothing can open it.
         let instantiations = try files.filter { file in
