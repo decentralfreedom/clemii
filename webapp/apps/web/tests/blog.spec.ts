@@ -294,3 +294,16 @@ test("BLOG-015 lists articles as cards with artwork and filters them by topic", 
   await expect(topics.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
   await expect(cards).toHaveCount(2);
 });
+
+test("BLOG-016 lines up the author page's way back, profile and articles on the blog index's left edge", async ({ page }) => {
+  await page.goto("/blog");
+  const indexEdge = await page.locator(".blog-card").first().evaluate((element) => element.getBoundingClientRect().left);
+  for (const path of ["/authors/clemens-kressmann", "/de/autoren/clemens-kressmann"]) {
+    await page.goto(path);
+    const edges = await page.evaluate(() => [".blog-back", ".blog-author-avatar", ".blog-author-bio", ".blog-author-links", ".blog-author-section", ".blog-card"]
+      .map((selector) => [selector, document.querySelector(selector)!.getBoundingClientRect().left] as const));
+    for (const [selector, left] of edges) expect(Math.abs(left - indexEdge), `${path} ${selector}`).toBeLessThanOrEqual(1);
+    // The bio keeps a reading width instead of running under the whole card grid.
+    expect(await page.locator(".blog-author-bio").evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(680);
+  }
+});
