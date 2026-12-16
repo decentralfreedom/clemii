@@ -26,6 +26,7 @@ builds them in at deploy time.
 | BLOG-014 | Code blocks have a localized copy button that copies the command and confirms with "Copied". | BLOG-014 |
 | BLOG-015 | The blog index shows a tinted header with topic filters and articles as cards with artwork, topic, summary, author and reading time. | BLOG-015 |
 | BLOG-016 | The author page is laid out like the blog index: the way back, the profile (its bio at reading width) and the article cards share the index's left edge at every width, in both languages. | BLOG-016 |
+| BLOG-017 | A chart written in the article (a `chart` code block of JSON, ranked bars or a scatter plot) shows as a prerendered exhibit: action title, "**metric,** unit" subtitle, inline SVG with real text and the highlight in the accent colour, notes and source, all named by the title as one image, with every number in a table under "Show the data". Panels sit side by side on wide screens and stack on phones, with no sideways scrolling and no chart text below 12px. | BLOG-017 |
 
 The browser tests run in CI against fixture articles in
 `scripts/blog/fixtures/content`, built only inside the CI job. Without
@@ -52,4 +53,6 @@ articles they skip, so they never depend on real articles.
   `scripts/blog/build-blog.test.ts` covers validation: strict front matter
   fields and lengths, one H1 and ordered headings, the FAQ section per language,
   em dashes and banned phrases, raw HTML, unsafe link schemes, dead or
-  cross-language internal links, duplicate keywords per language and drafts.
+  cross-language internal links, duplicate keywords per language, drafts and
+  charts that break the chart contract (`packages/article/src/chart.test.ts`
+  covers each rule and the canonical JSON spelling).

@@ -8,6 +8,7 @@
     ".": "./src/article.ts",
     "./authors": "./src/authors.ts",
     "./blocks": "./src/blocks.ts",
+    "./chart": "./src/chart.ts",
     "./markdown": "./src/markdown.ts",
     "./taxonomy": "./src/taxonomy.ts",
     "./article.css": "./src/article.css",

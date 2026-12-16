@@ -22,6 +22,40 @@ CMS and this build apply the same rules.
   paragraph of their own: `![Alt text](media/<slug>/name.png "Optional caption")`.
   Alt text (10 to 160 characters) is required; images should be at least 680px
   wide. Crop away anything personal, such as account names in sidebars.
+- **Charts:** write numbers as a chart, not a picture of one: a fenced code
+  block with the info string `chart` holding JSON. The site draws it as an
+  exhibit with real text and a table of the data. `"kind": "bar"` ranks bars in
+  the order given, in 1 to 6 `panels` of 2 to 12 `rows` (`{"label", "value"}`,
+  values 0 or more) that share one scale; `"kind": "scatter"` places 2 to 20
+  `points` (`{"label", "x", "y"}`) on an `x` and a `y` axis
+  (`{"metric", "unit", "lowerIsBetter", "decimals"}`). Both need an action
+  `title` (one sentence ending with a period: what the reader should take
+  away) and a `source`, and take an optional `subtitle`, `highlight` (labels
+  drawn in the accent colour) and up to 4 `notes`; bars also need a `metric`
+  and take `unit`, `lowerIsBetter` and `decimals`. Unknown keys are refused.
+  The CMS rewrites the JSON in one canonical layout. Example:
+
+  ````md
+  ```chart
+  {
+    "kind": "bar",
+    "title": "Parakeet Ultra made 11% fewer errors than Parakeet v3 in English.",
+    "metric": "Word error rate",
+    "unit": "%",
+    "lowerIsBetter": true,
+    "highlight": ["Parakeet Ultra"],
+    "panels": [
+      {
+        "rows": [
+          {"label": "Parakeet Ultra", "value": 4.63},
+          {"label": "Parakeet v3", "value": 5.21}
+        ]
+      }
+    ],
+    "source": "clemii benchmark, Apple MLX, measured Dec 16, 2026"
+  }
+  ```
+  ````
 
 ## Preview locally
 

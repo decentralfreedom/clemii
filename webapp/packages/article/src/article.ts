@@ -8,9 +8,10 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
-import remarkRehype from "remark-rehype";
+import remarkRehype, { defaultHandlers } from "remark-rehype";
 import { unified } from "unified";
 import type { BlogAuthorId } from "./authors.ts";
+import { chartLanguage, parseChart, renderChart, type Chart } from "./chart.ts";
 import { faqHeadings, isLink, isTldr, parseMarkdown, sitePathOf, sourcesHeadings, tldrMarker, tldrTitles, type MdNode } from "./markdown.ts";
 import { blogPath, editorialPolicySlugs, type BlogClusterId, type BlogLanguage } from "./taxonomy.ts";
 import type { FrontMatter, ParsedArticle } from "./file.ts";
@@ -147,6 +148,16 @@ async function planImage(context: ArticleContext, slug: string, node: MdNode, pr
   return { url, alt, title: node.title ?? undefined, width, height, sha256, source: file.source, renditions };
 }
 
+/** A chart's title as typed, to name it in problems even when its JSON breaks the schema. */
+function chartTitleOf(source: string) {
+  try {
+    const title = (JSON.parse(source) as { title?: unknown } | null)?.title;
+    return typeof title === "string" ? title : "";
+  } catch {
+    return "";
+  }
+}
+
 function walk<T extends { children?: T[] }>(node: T, visit: (node: T) => void) {
   visit(node);
   for (const child of node.children ?? []) walk(child, visit);
@@ -195,8 +206,20 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
   if (front.slug === editorialPolicySlugs[lang]) problems.push(`slug "${front.slug}" is reserved for the editorial policy`);
   const headings: Array<{ depth: number; text: string }> = [];
   const imageNodes: MdNode[] = [];
+  const charts = new Map<MdNode, Chart>();
+  let chartCount = 0;
+  let chartWords = 0;
   let tldrCount = 0;
   walk(tree, (node) => {
+    if (node.type === "code" && node.lang === chartLanguage) {
+      const parsed = parseChart(node.value ?? "");
+      chartWords += (node.value ?? "").split(/\s+/).filter(Boolean).length;
+      const title = chartTitleOf(node.value ?? "").replace(/^(.{40}).+$/, "$1...");
+      const name = `chart ${++chartCount}${title ? ` ("${title}")` : ""}`;
+      if (node.meta) problems.push(`${name}: write only "${chartLanguage}" after the opening fence`);
+      if (parsed.chart) charts.set(node, parsed.chart);
+      else problems.push(...parsed.problems.map((problem) => `${name}: ${problem}`));
+    }
     if (node.type === "blockquote" && isTldr(node)) {
       tldrCount++;
       if (headings.some((heading) => heading.depth === 2)) problems.push(`the ${tldrMarker} summary must come before the first section`);
@@ -254,8 +277,13 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     }
   }
 
+  let chartIds = 0;
   const hast = await unified()
-    .use(remarkRehype)
+    // A valid chart becomes its exhibit; an invalid one stays a code block, so a preview shows what to fix.
+    .use(remarkRehype, { handlers: { code: (state, node) => {
+      const chart = charts.get(node as MdNode);
+      return chart ? renderChart(chart, lang, `blog-chart-${++chartIds}`) as never : defaultHandlers.code(state, node);
+    } } })
     .use(rehypeSlug)
     .run(tree as never) as unknown as HastNode;
   addCopyButtons(hast, lang);
@@ -326,7 +354,8 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
     }
   });
   const html = unified().use(rehypeStringify).stringify(hast as never);
-  const words = body.split(/\s+/).filter(Boolean).length;
+  // A chart's JSON is not reading.
+  const words = body.split(/\s+/).filter(Boolean).length - chartWords;
 
   const post: BlogPost = {
     slug: front.slug,
