@@ -21,10 +21,18 @@ const oneLine = (max: number) => z.string()
   .max(max, `must be at most ${max} characters`)
   .refine((value) => !/[\r\n]/.test(value) && value.trim() === value, "must be one line without leading or trailing spaces");
 
+// Abbreviations that end in a period inside a sentence ("z. B." and "e.g." count as short words or inner periods).
+const abbreviations = new Set(["ca", "vs", "bzw", "etc", "inkl", "ggf", "evtl", "usw", "nr", "dr", "mr", "ms", "approx", "incl"]);
+/** Whether text holds a sentence end followed by another sentence: ". The", but not "z. B. Die" or "vs. Whisper". */
+const secondSentence = (text: string) => [...text.matchAll(/(\S*?)[.!?](?=\s+\p{Lu})/gu)].some(([, word]) => {
+  const letters = (word ?? "").replace(/^\P{L}+/u, "");
+  return letters.length > 2 && !letters.includes(".") && !abbreviations.has(letters.toLowerCase());
+});
+
 /** An action title: the one sentence the reader should take away. */
 const actionTitle = oneLine(160)
   .refine((value) => value.length >= 20, "must be at least 20 characters: say what the chart shows")
-  .refine((value) => value.endsWith(".") && !value.endsWith("..") && !/[.!?]\s/.test(value.slice(0, -1)),
+  .refine((value) => value.endsWith(".") && !value.endsWith("..") && !secondSentence(value.slice(0, -1)),
     "must be one sentence ending with a period (an action title: what the reader should take away)");
 
 const decimals = z.number().int("must be a whole number").min(0, "must be 0 to 4").max(4, "must be 0 to 4");
@@ -218,30 +226,50 @@ const metricLine = (metric: string, unit: string | undefined, lowerIsBetter: boo
 
 // Bars: a label above each bar, the value at its end, one value scale for every panel.
 const bar = { label: 14, value: 14, labelBaseline: 14, top: 21, thickness: 20, gap: 15, radius: 4 };
-const barRowHeight = bar.top + bar.thickness + bar.gap;
-/** The narrowest a panel gets (a phone, or one of three panels side by side); value labels must fit beside the longest bar there. */
+/** The narrowest a panel of several gets (one of three side by side, or of two at the breakpoint); labels and values fit there. */
 const narrowestPanel = 200;
+/** The narrowest the article column gets (a 320px phone). */
+const narrowestColumn = 280;
+
+/** Splits a label into lines that fit a width, at spaces; a single word wider than that stays whole. */
+export function wrapLabel(label: string, width: number, size: number, bold: boolean) {
+  const lines: string[] = [];
+  for (const word of label.split(" ")) {
+    const last = lines.at(-1);
+    if (last !== undefined && textWidth(`${last} ${word}`, size, bold) <= width) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+const labelLineHeight = 18;
 
 function barPanelSvg(chart: BarChart, panel: BarChart["panels"][number], max: number, reach: number, format: (value: number) => string) {
-  const height = panel.rows.length * barRowHeight - bar.gap;
   const highlighted = new Set(chart.highlight ?? []);
-  const rows = panel.rows.flatMap((row, index) => {
-    const y = index * barRowHeight;
+  // Labels fit the narrowest the panel gets: a phone's column for a single panel, else a column of three.
+  const labelWidth = chart.panels.length > 1 ? narrowestPanel : narrowestColumn;
+  let y = 0;
+  const rows = panel.rows.flatMap((row) => {
+    const on = highlighted.has(row.label);
+    const lines = wrapLabel(row.label, labelWidth, bar.label, on);
+    const top = y;
+    const barY = top + bar.top + (lines.length - 1) * labelLineHeight;
+    y = barY + bar.thickness + bar.gap;
     const share = max > 0 ? (row.value / max) * reach * 100 : 0;
     const width = `${+share.toFixed(3)}%`;
-    const on = highlighted.has(row.label);
-    const barY = y + bar.top;
+    const highlight = on ? ["is-highlight"] : [];
     return [
-      h("text", { className: ["blog-chart-label", ...(on ? ["is-highlight"] : [])], x: 0, y: y + bar.labelBaseline }, row.label),
+      h("text", { className: ["blog-chart-label", ...highlight], x: 0, y: top + bar.labelBaseline },
+        ...(lines.length === 1 ? [row.label] : lines.map((line, index) => h("tspan", { x: 0, dy: index ? labelLineHeight : undefined }, line)))),
       // The data end is rounded, the end at the baseline square: a rounded bar under a square half.
-      h("rect", { className: ["blog-chart-bar", ...(on ? ["is-highlight"] : [])], x: 0, y: barY, width, height: bar.thickness, rx: bar.radius }),
-      h("rect", { className: ["blog-chart-bar", ...(on ? ["is-highlight"] : [])], x: 0, y: barY, width: `${+(share / 2).toFixed(3)}%`, height: bar.thickness }),
-      h("text", { className: ["blog-chart-value", ...(on ? ["is-highlight"] : [])], x: width, dx: 6, y: barY + bar.thickness / 2 + bar.value * 0.35 }, format(row.value)),
+      h("rect", { className: ["blog-chart-bar", ...highlight], x: 0, y: barY, width, height: bar.thickness, rx: bar.radius }),
+      h("rect", { className: ["blog-chart-bar", ...highlight], x: 0, y: barY, width: `${+(share / 2).toFixed(3)}%`, height: bar.thickness }),
+      h("text", { className: ["blog-chart-value", ...highlight], x: width, dx: 6, y: barY + bar.thickness / 2 + bar.value * 0.35 }, format(row.value)),
       // The zero baseline, beside each bar only, so it never runs through the labels above them.
       h("line", { className: ["blog-chart-baseline"], x1: 0.5, x2: 0.5, y1: barY - 3, y2: barY + bar.thickness + 3 }),
     ];
   });
-  return h("svg", { className: ["blog-chart-svg"], width: "100%", height, focusable: "false" }, ...rows);
+  return h("svg", { className: ["blog-chart-svg"], width: "100%", height: y - bar.gap, focusable: "false" }, ...rows);
 }
 
 function barTable(chart: BarChart, format: (value: number) => string, lang: BlogLanguage) {
@@ -272,8 +300,13 @@ function renderBars(chart: BarChart, lang: BlogLanguage) {
 // Scatter: points in the plot, each labelled beside it.
 const plot = { top: 40, height: 260, inset: 14, font: 13, tick: 12 };
 const scatterHeight = plot.top + plot.height + 44;
-/** The widths a scatter plot is checked at: label positions that clear at both clear at every width between (positions are linear in the width). */
-const scatterWidths = [300, 740];
+/**
+ * The widths a scatter plot's labels are placed for: one set of places each for small phones
+ * (from a 320px phone's column), phones and wider plots (up to the article column). The page
+ * shows the set for its width (article.css). Positions are linear in the width, so steps
+ * between the ends catch labels that clear each other one way at one end and another way at the other.
+ */
+const scatterRanges = { small: [280, 310, 339], medium: [340, 420, 519], wide: [520, 600, 680, 740] } as const;
 
 /** Round steps (1, 2, 5 times a power of ten) covering the values, about `count` of them. */
 export function niceTicks(min: number, max: number, count: number) {
@@ -339,9 +372,9 @@ function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
   nodes.push(h("text", { className: ["blog-chart-axis-title"], x: "100%", y: scatterHeight - 4, textAnchor: "end" }, h("tspan", { className: ["blog-chart-strong"] }, xTitle.bold), xTitle.rest));
 
   // Context points first, highlights on top.
-  const order = [...chart.points].sort((a, b) => Number(highlighted.has(a.label)) - Number(highlighted.has(b.label)));
+  const drawOrder = [...chart.points].sort((a, b) => Number(highlighted.has(a.label)) - Number(highlighted.has(b.label)));
   const radius = (label: string) => (highlighted.has(label) ? 7 : 4.5);
-  for (const point of order) {
+  for (const point of drawOrder) {
     const x = xOf(point.x);
     nodes.push(h("circle", {
       className: ["blog-chart-point", ...(highlighted.has(point.label) ? ["is-highlight"] : [])],
@@ -358,15 +391,15 @@ function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
     const left = item.anchor === "start" ? x : item.anchor === "end" ? x - item.width : x - item.width / 2;
     return { left, right: left + item.width, top: item.top, bottom: item.bottom };
   };
-  // Labels: highlights first, each at the first place beside its point that clears everything placed so far at every width.
-  const labelOrder = [...chart.points].sort((a, b) => Number(highlighted.has(b.label)) - Number(highlighted.has(a.label)));
-  for (const point of labelOrder) {
-    const on = highlighted.has(point.label);
-    const width = textWidth(point.label, plot.font, on);
-    const x = xOf(point.x);
+  type Candidate = { dx: number; baseline: number; anchor: "start" | "middle" | "end" };
+  const labelItem = (point: ScatterChart["points"][number], candidate: Candidate) => ({
+    x: { share: xOf(point.x).share, offset: xOf(point.x).offset + candidate.dx }, width: textWidth(point.label, plot.font, highlighted.has(point.label)),
+    top: candidate.baseline - plot.font * 0.78, bottom: candidate.baseline + plot.font * 0.22, anchor: candidate.anchor,
+  });
+  const candidatesOf = (point: ScatterChart["points"][number]): Candidate[] => {
     const y = yOf(point.y);
     const gap = radius(point.label) + 5;
-    const candidates: Array<{ dx: number; baseline: number; anchor: "start" | "middle" | "end" }> = [
+    return [
       { dx: gap, baseline: y + plot.font * 0.35, anchor: "start" },
       { dx: -gap, baseline: y + plot.font * 0.35, anchor: "end" },
       { dx: 0, baseline: y - gap - 2, anchor: "middle" },
@@ -375,29 +408,73 @@ function renderScatter(chart: ScatterChart, lang: BlogLanguage) {
       { dx: -gap + 3, baseline: y - gap + 1, anchor: "end" },
       { dx: gap - 3, baseline: y + gap + plot.font * 0.6, anchor: "start" },
       { dx: -gap + 3, baseline: y + gap + plot.font * 0.6, anchor: "end" },
+      // Last, a line further away, where a crowded corner leaves no room beside the point.
+      { dx: gap - 5, baseline: y - gap - plot.font, anchor: "start" },
+      { dx: -gap + 5, baseline: y - gap - plot.font, anchor: "end" },
+      { dx: gap - 5, baseline: y + gap + plot.font * 1.6, anchor: "start" },
+      { dx: -gap + 5, baseline: y + gap + plot.font * 1.6, anchor: "end" },
     ];
-    let best: { candidate: (typeof candidates)[number]; cost: number } | undefined;
-    for (const candidate of candidates) {
-      const item = { x: { share: x.share, offset: x.offset + candidate.dx }, width, top: candidate.baseline - plot.font * 0.78, bottom: candidate.baseline + plot.font * 0.22, anchor: candidate.anchor };
-      let cost = 0;
-      for (const size of scatterWidths) {
-        const box = boxAt(item, size);
-        // Outside the drawing, or over the axis titles and tick labels below the plot, costs most.
-        cost += 4 * (Math.max(0, -box.left) + Math.max(0, box.right - size)) * plot.font;
-        cost += 4 * (Math.max(0, plot.top - 6 - box.top) + Math.max(0, box.bottom - bottom - 2)) * width;
-        for (const other of obstacles) cost += overlap(box, boxAt(other, size));
+  };
+  /** Places labels one after another, each at the first place beside its point that clears what is placed at every width. */
+  const place = (order: ScatterChart["points"], widths: readonly number[]) => {
+    const placed = [...obstacles];
+    const chosen = new Map<string, Candidate>();
+    let total = 0;
+    let distance = 0;
+    for (const point of order) {
+      let best: { candidate: Candidate; cost: number } | undefined;
+      for (const candidate of candidatesOf(point)) {
+        const item = labelItem(point, candidate);
+        let cost = 0;
+        for (const size of widths) {
+          const box = boxAt(item, size);
+          // Outside the drawing, or over the axis titles and tick labels below the plot, costs most.
+          cost += 4 * (Math.max(0, -box.left) + Math.max(0, box.right - size)) * plot.font;
+          cost += 4 * (Math.max(0, plot.top - 6 - box.top) + Math.max(0, box.bottom - bottom - 2)) * item.width;
+          for (const other of placed) cost += overlap(box, boxAt(other, size));
+        }
+        if (!best || cost < best.cost) best = { candidate, cost };
+        if (cost === 0) break;
       }
-      if (!best || cost < best.cost) best = { candidate, cost };
-      if (cost === 0) break;
+      chosen.set(point.label, best!.candidate);
+      placed.push(labelItem(point, best!.candidate));
+      total += best!.cost;
+      // How far down the list of places (nearest first) the label had to go.
+      distance += candidatesOf(point).findIndex((candidate) => candidate.dx === best!.candidate.dx && candidate.baseline === best!.candidate.baseline && candidate.anchor === best!.candidate.anchor);
     }
-    const { candidate } = best!;
-    obstacles.push({ x: { share: x.share, offset: x.offset + candidate.dx }, width, top: candidate.baseline - plot.font * 0.78, bottom: candidate.baseline + plot.font * 0.22, anchor: candidate.anchor });
-    nodes.push(h("text", {
-      className: ["blog-chart-point-label", ...(on ? ["is-highlight"] : [])],
-      x: `${+(x.share * 100).toFixed(3)}%`, dx: +(x.offset + candidate.dx).toFixed(2), y: +candidate.baseline.toFixed(2),
-      textAnchor: candidate.anchor === "start" ? undefined : candidate.anchor,
-    }, point.label));
-  }
+    return { chosen, total, distance };
+  };
+  const better = (a: ReturnType<typeof place>, b: ReturnType<typeof place>) => a.total < b.total || (a.total === b.total && a.distance < b.distance);
+  /** The labels for a range of widths: highlights first, then other orders (a fixed sequence, so builds repeat) while they clear more, or stay nearer their points. */
+  const labelsFor = (widths: readonly number[]) => {
+    let order = [...chart.points].sort((a, b) => Number(highlighted.has(b.label)) - Number(highlighted.has(a.label)));
+    let best = place(order, widths);
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let attempt = 0; attempt < 40 && (best.total > 0 || best.distance > 0); attempt++) {
+      order = [...order];
+      // A Fisher-Yates shuffle with the fixed sequence.
+      for (let index = order.length - 1; index > 0; index--) {
+        const other = Math.floor(random() * (index + 1));
+        [order[index], order[other]] = [order[other]!, order[index]!];
+      }
+      const tried = place(order, widths);
+      if (better(tried, best)) best = tried;
+    }
+    return chart.points.map((point) => {
+      const candidate = best.chosen.get(point.label)!;
+      const x = xOf(point.x);
+      return h("text", {
+        className: ["blog-chart-point-label", ...(highlighted.has(point.label) ? ["is-highlight"] : [])],
+        x: `${+(x.share * 100).toFixed(3)}%`, dx: +(x.offset + candidate.dx).toFixed(2), y: +candidate.baseline.toFixed(2),
+        textAnchor: candidate.anchor === "start" ? undefined : candidate.anchor,
+      }, point.label);
+    });
+  };
+  const sets = Object.entries(scatterRanges).map(([range, widths]) => ({ range, labels: labelsFor(widths) }));
+  // One set when every range places every label alike; else each range its own, shown by width.
+  if (new Set(sets.map((set) => JSON.stringify(set.labels))).size === 1) nodes.push(h("g", { className: ["blog-chart-labels"] }, ...sets[0]!.labels));
+  else nodes.push(...sets.map((set) => h("g", { className: ["blog-chart-labels"], dataRange: set.range }, ...set.labels)));
 
   const svg = h("svg", { className: ["blog-chart-svg"], width: "100%", height: scatterHeight, focusable: "false" }, ...nodes);
   const head = (axisSpec: ScatterChart["x"]) => `${axisSpec.metric}${axisSpec.unit ? `, ${axisSpec.unit}` : ""}`;

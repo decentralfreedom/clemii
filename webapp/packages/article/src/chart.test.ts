@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderArticle, type FrontMatter } from "./article.ts";
 import { readArticle, writeArticle } from "./blocks.ts";
-import { formatChart, niceTicks, parseChart } from "./chart.ts";
+import { formatChart, niceTicks, parseChart, wrapLabel } from "./chart.ts";
 
 const bar = {
   kind: "bar",
@@ -143,6 +143,19 @@ describe("the chart block contract", () => {
       expect(problems!.join("\n")).toContain(message);
     });
   }
+
+  test("abbreviations inside an action title are no second sentence", () => {
+    for (const title of [
+      "Lokale Modelle wie z. B. Parakeet Ultra machen weniger Fehler als die Cloud.",
+      "Parakeet Ultra beats Whisper vs. Apple Speech, e.g. on German clips.",
+      "Lokale Modelle sind ca. 3 Mal schneller als u. a. Whisper in der Cloud.",
+    ]) expect(parseChart(withChange(bar, (c) => { c.title = title; })).problems).toBeUndefined();
+  });
+
+  test("long labels wrap to the panel at spaces", () => {
+    expect(wrapLabel("Whisper large-v3-turbo", 200, 14, false)).toEqual(["Whisper large-v3-turbo"]);
+    expect(wrapLabel("Apple Speech with on-device recognition only", 200, 14, true)).toEqual(["Apple Speech with", "on-device recognition only"]);
+  });
 
   test("ticks are round steps that cover the values", () => {
     expect(niceTicks(41, 118, 4).ticks).toEqual([40, 60, 80, 100, 120]);

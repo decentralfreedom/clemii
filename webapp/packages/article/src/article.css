@@ -247,6 +247,16 @@
 .blog-chart-point.is-highlight { fill: var(--chart-accent); stroke: var(--chart-surface); stroke-width: 2; }
 /* Point labels keep a halo of the surface, so gridlines never cross their letters. */
 .blog-chart-svg .blog-chart-point-label { font-size: 13px; paint-order: stroke; stroke: var(--chart-surface); stroke-width: 3px; stroke-linejoin: round; }
+/* A scatter plot may place its labels once for phones and once for wider plots (chart.ts); each width shows its own. */
+.blog-chart-labels:is([data-range="medium"], [data-range="wide"]) { display: none; }
+@container (min-width: 340px) {
+  .blog-chart-labels[data-range="small"] { display: none; }
+  .blog-chart-labels[data-range="medium"] { display: inline; }
+}
+@container (min-width: 520px) {
+  .blog-chart-labels[data-range="medium"] { display: none; }
+  .blog-chart-labels[data-range="wide"] { display: inline; }
+}
 .blog-chart .blog-chart-foot { margin-top: 20px; font-size: 13px; line-height: 1.5; color: var(--chart-muted); }
 .blog-chart .blog-chart-foot p { margin: 0; }
 .blog-chart .blog-chart-foot p + p { margin-top: 2px; }

@@ -301,13 +301,13 @@ test("BLOG-016 draws charts as labelled exhibits with real text and a data table
   const context = await browser.newContext({ javaScriptEnabled: false });
   const plain = await context.newPage();
   await plain.goto(charts);
-  await expect(plain.locator("figure.blog-chart")).toHaveCount(2);
-  await expect(plain.locator('figure.blog-chart[data-chart="bar"] svg text').filter({ hasText: "4.63" })).toHaveCount(1);
+  await expect(plain.locator("figure.blog-chart")).toHaveCount(3);
+  await expect(plain.locator('figure.blog-chart[data-chart="bar"]').first().locator("svg text").filter({ hasText: "4.63" })).toHaveCount(1);
   await expect(plain.locator('figure.blog-chart[data-chart="scatter"] svg circle.is-highlight')).toHaveCount(1);
   await context.close();
 
   await page.goto(charts);
-  const bar = page.locator('figure.blog-chart[data-chart="bar"]');
+  const bar = page.locator('figure.blog-chart[data-chart="bar"]').first();
   // The drawing is one image named by its action title.
   await expect(bar.getByRole("img", { name: "Parakeet Ultra made 11% fewer errors than Parakeet v3 in English and 17% fewer in German." })).toBeVisible();
   await expect(bar.locator(".blog-chart-subtitle")).toHaveText("Word error rate, %, lower is better · 100 FLEURS clips per language, MacBook Pro M5");
@@ -324,7 +324,7 @@ test("BLOG-016 draws charts as labelled exhibits with real text and a data table
 
   // No sideways scrolling, every label inside its drawing, and no text below 12px as shown.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  const texts = await page.evaluate(() => [...document.querySelectorAll(".blog-chart-svg text")].map((text) => {
+  const texts = await page.evaluate(() => [...document.querySelectorAll(".blog-chart-svg text")].filter((text) => getComputedStyle(text.closest(".blog-chart-labels") ?? text).display !== "none").map((text) => {
     const box = text.getBoundingClientRect();
     const svg = text.closest("svg")!.getBoundingClientRect();
     return {
@@ -335,7 +335,7 @@ test("BLOG-016 draws charts as labelled exhibits with real text and a data table
   expect(texts.length).toBeGreaterThan(30);
   expect(texts.filter((text) => text.size < 12 || !text.inside)).toEqual([]);
   // Point labels never overlap each other.
-  const labels = await scatter.locator(".blog-chart-point-label").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect));
+  const labels = await scatter.locator(".blog-chart-point-label").evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node.closest(".blog-chart-labels") ?? node).display !== "none").map((node) => node.getBoundingClientRect().toJSON() as DOMRect));
   labels.forEach((a, index) => {
     for (const b of labels.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
   });

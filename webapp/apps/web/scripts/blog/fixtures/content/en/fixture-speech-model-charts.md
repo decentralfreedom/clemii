@@ -81,6 +81,44 @@ Each bar is one model on the same clips.
 }
 ```
 
+## Which clips are hardest?
+
+```chart
+{
+  "kind": "bar",
+  "title": "Noisy clips cost every model accuracy, the cloud service most.",
+  "metric": "Word error rate",
+  "unit": "%",
+  "lowerIsBetter": true,
+  "decimals": 1,
+  "highlight": ["Parakeet Ultra"],
+  "panels": [
+    {
+      "title": "Short clips",
+      "rows": [
+        {"label": "Parakeet Ultra", "value": 4.1},
+        {"label": "Apple Speech with on-device recognition", "value": 6.8}
+      ]
+    },
+    {
+      "title": "Long clips",
+      "rows": [
+        {"label": "Parakeet Ultra", "value": 5.2},
+        {"label": "Apple Speech with on-device recognition", "value": 8.4}
+      ]
+    },
+    {
+      "title": "Noisy clips",
+      "rows": [
+        {"label": "Parakeet Ultra", "value": 9.7},
+        {"label": "Apple Speech with on-device recognition", "value": 17.3}
+      ]
+    }
+  ],
+  "source": "clemii benchmark, Apple MLX, measured Dec 16, 2026"
+}
+```
+
 ## Frequently asked questions
 
 ### Are these numbers real?
