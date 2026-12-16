@@ -231,6 +231,62 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     await writeFile(file(article), source);
   });
 
+  test("CMS-CLI-013 gathers a new article and a live post's update linking to it in a change set, shows it and withdraws it", async () => {
+    const source = (await readFile(file(article), "utf8")).replace(/\n!\[[^\n]*\n/, "\n");
+    const variant = (slug: string, keyword: string, link?: string) => source
+      .replace('slug: "dictate-from-the-terminal"', `slug: "${slug}"`).replace('keyword: "dictate in the terminal"', `keyword: "${keyword}"`)
+      .replace("## How does it work?", `${link ? `Next, read [the cluster article](/blog/${link}).\n\n` : ""}## How does it work?`);
+    // A live pillar, as the owner published it.
+    await writeFile(file("en/terminal-pillar.md"), variant("terminal-pillar", "terminal pillar"));
+    await cli(["posts", "push", file("en/terminal-pillar.md")]);
+    const pillar = (await cli(["posts", "get", "terminal-pillar", "--json"])).json();
+    await database()`insert into post_approvals (post_id, content_hash, approved_by) values (${pillar.id}, ${pillar.contentHash}, 'github:owner')`;
+    expect((await cli(["posts", "publish", "terminal-pillar"], { token: tokens.publisher })).exitCode).toBe(0);
+
+    const created = await cli(["sets", "create", "--title", "Terminal cluster", "--note", "A cluster article and the pillar's link to it."]);
+    expect(created.stdout).toMatch(/^Created change set [0-9a-f-]{36} "Terminal cluster"; it goes live as soon as the owner approves it\.\nAdd posts with: hush-cms posts push <file\.md> --set [0-9a-f-]{36}\n$/);
+    const id = /change set ([0-9a-f-]{36})/.exec(created.stdout)![1]!;
+    expect((await cli(["sets", "create", "--title", "No reason"])).exitCode).toBe(2);
+
+    await writeFile(file("en/terminal-cluster.md"), variant("terminal-cluster", "terminal cluster"));
+    const cluster = await cli(["posts", "push", file("en/terminal-cluster.md"), "--set", id]);
+    expect(cluster.stdout).toContain(`Created draft en/terminal-cluster`);
+    expect(cluster.stdout).toContain(`In change set "Terminal cluster" with 1 post: every post meets the article contract inside the set.\nThe owner reviews and approves the set as one at ${url}/sets/${id}\n`);
+
+    // Outside the set, the live pillar may not link to the draft; inside it, it may.
+    await writeFile(file("en/terminal-pillar.md"), variant("terminal-pillar", "terminal pillar", "terminal-cluster"));
+    const alone = await cli(["posts", "push", file("en/terminal-pillar.md"), "--note", "Link the cluster article."]);
+    expect([alone.exitCode, alone.stderr]).toEqual([1, expect.stringContaining("points to terminal-cluster, which is not live yet (a draft)")]);
+    expect((await cli(["posts", "push", file("en/terminal-pillar.md"), "--set", id, "--go-live", "now"])).exitCode).toBe(2);
+    const update = await cli(["posts", "push", file("en/terminal-pillar.md"), "--note", "Link the cluster article.", "--set", id]);
+    expect(update.stdout).toBe([
+      "Proposed an update to published en/terminal-pillar; readers see nothing of it until the owner approves the set.",
+      `In change set "Terminal cluster" with 2 posts: every post meets the article contract inside the set.`,
+      `The owner reviews and approves the set as one at ${url}/sets/${id}`, "",
+    ].join("\n"));
+
+    const shown = await cli(["sets", "get", id]);
+    expect(shown.stdout).toMatch(/^status\s+waiting for the owner's review$/m);
+    expect(shown.stdout).toMatch(/^new\s+draft\s+en\/terminal-cluster\s+meets it\s+-$/m);
+    expect(shown.stdout).toMatch(/^update\s+published\s+en\/terminal-pillar\s+meets it\s+terminal-cluster$/m);
+    expect(shown.stdout).toContain("Every post meets the article contract inside the set.");
+    expect((await cli(["sets", "get", id, "--json"])).json()).toMatchObject({ status: "open", problems: [], approval: null });
+    expect((await cli(["posts", "get", "terminal-cluster"])).stdout).toMatch(/^change set\s+"Terminal cluster" \([0-9a-f-]{36}\): goes live with the set$/m);
+    // A post of a set goes live only with it.
+    const planned = await cli(["posts", "plan", "terminal-cluster", "--now"]);
+    expect([planned.exitCode, planned.stderr]).toEqual([1, expect.stringContaining("goes live with the change set \"Terminal cluster\"")]);
+
+    const listed = await cli(["sets", "list", "--state", "open"]);
+    expect(listed.stdout).toMatch(new RegExp(`^open\\s+2\\s+on approval\\s+${id}\\s+Terminal cluster$`, "m"));
+    const withdrawn = await cli(["sets", "withdraw", id]);
+    expect(withdrawn.stdout).toBe("Withdrew change set \"Terminal cluster\"; its drafts and proposed updates stay as they are.\n");
+    // The draft and the update stay, outside any set.
+    const after = (await cli(["posts", "get", "terminal-pillar", "--json"])).json();
+    expect(after).toMatchObject({ changeSet: null, proposal: { note: "Link the cluster article.", current: true } });
+    expect((await cli(["posts", "get", "terminal-cluster", "--json"])).json()).toMatchObject({ status: "draft", changeSet: null });
+    expect((await cli(["sets", "withdraw", id])).stderr).toBe("hush-cms: This change set is withdrawn; it no longer changes.\n");
+  });
+
   test("CMS-CLI-005 pulls a post as an article file with its images that pushes back unchanged", async () => {
     const pulled = await cli(["posts", "pull", "dictate-from-the-terminal", "--out", "pulled"]);
     expect(pulled.stdout).toBe("Wrote pulled/en/dictate-from-the-terminal.md and 1 image.\n");
