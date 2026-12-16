@@ -2,16 +2,18 @@ import AppKit
 import Carbon.HIToolbox
 import OSLog
 
-/// System-wide hotkey listener. Uses **Carbon `RegisterEventHotKey`** — the same API
-/// every other macOS hotkey app uses (Alfred, Raycast, BetterTouchTool, KeyboardShortcuts,
-/// Sindre Sorhus's HotKey, …). The OS itself owns the hotkey registration and calls our
-/// handler, so there's no Input Monitoring / Accessibility permission to grant; the user
-/// just picks a key in settings and it works.
+/// System-wide hotkey listener. Uses **Carbon `RegisterEventHotKey`**, the same API
+/// other macOS hotkey apps and libraries use (Alfred, Raycast, KeyboardShortcuts,
+/// Sindre Sorhus's HotKey). The OS owns the registration and calls our handler, so
+/// there is no Input Monitoring or Accessibility permission to grant. A registered hot
+/// key is also consumed: the focused app never receives the keystroke.
 ///
 /// Carbon emits both `kEventHotKeyPressed` and `kEventHotKeyReleased`, so push-to-talk
-/// (hold to record / release to transcribe) is supported out of the box.
+/// (hold to record, release to transcribe) is supported out of the box. A combo that
+/// includes fn registers with `kEventKeyModifierFnMask` (CarbonEvents.h: "the Fn key was
+/// pressed when this keyboard event was generated"), which is how fn-Space works.
 ///
-/// Modifier-only hotkeys (Fn alone, right Option…) aren't representable as Carbon hotkeys,
+/// Modifier-only hotkeys (fn alone, right Option...) aren't representable as Carbon hotkeys,
 /// so for those we fall back to a `flagsChanged` event monitor.
 @MainActor
 final class HotkeyManager {
@@ -24,38 +26,42 @@ final class HotkeyManager {
     var onAssistantRelease: (() -> Void)?
     private var assistantChord = AssistantChordState()
 
-    private var combo: KeyCombo = .defaultHotkey
-    private var hotKeyRef: EventHotKeyRef?
+    /// Also fires while fn is held, for a key the user may press with fn still down,
+    /// such as Escape during a hold-to-talk dictation on the fn key.
+    var alsoWhileFnHeld = false
+
+    private(set) var combo: KeyCombo = .defaultHotkey
+    private var hotKeyRefs: [EventHotKeyRef] = []
+    private var hotKeyIDs: [UInt32] = []
     private var modifierMonitor: Any?
     private var modifierLocalMonitor: Any?
     private var isHeld = false
 
-    /// Registry mapping a Carbon hotkey id → its `HotkeyManager`. Carbon handlers are
+    /// Registry mapping a Carbon hotkey id to its `HotkeyManager`. Carbon handlers are
     /// `@convention(c)`, so they can't capture `self`; we look it up from the id passed
     /// in the event payload.
     nonisolated(unsafe) private static var registry: [UInt32: WeakBox] = [:]
     nonisolated(unsafe) private static var nextID: UInt32 = 1
     nonisolated(unsafe) private static var sharedHotKeyHandler: EventHandlerRef?
     private final class WeakBox { weak var manager: HotkeyManager?; init(_ m: HotkeyManager) { manager = m } }
-    private var hotKeyID: UInt32 = 0
 
-    /// Used to ignore the synthetic keyDown that Carbon sometimes emits before the
-    /// matching keyUp — we only want one onPress per real press.
-    private var awaitingRelease = false
+    /// Whether the hot key is registered or monitored right now.
+    var isActive: Bool { !hotKeyRefs.isEmpty || modifierMonitor != nil }
+
+    init(combo: KeyCombo = .defaultHotkey) {
+        self.combo = combo
+    }
 
     func update(combo: KeyCombo) {
-        // Bail if nothing changed — `DictationCoordinator.applySettings()`
-        // fires on every Settings mutation (including each tick of the
-        // creativity slider), so without this guard the hotkey monitor
-        // restarts hundreds of times during a slider drag, flooding the
-        // log with `HotkeyManager.start kind=modifierOnly combo=Fn` and
-        // briefly toggling the Carbon registration off/on under the user.
+        // Bail if nothing changed: `DictationCoordinator.applySettings()` fires on every
+        // Settings mutation (including each tick of the creativity slider), so without
+        // this guard the hotkey monitor restarts hundreds of times during a slider drag
+        // and briefly toggles the Carbon registration off and on under the user.
         guard combo != self.combo else { return }
         self.combo = combo
         isHeld = false
-        awaitingRelease = false
         // Re-install with the new combo if we were already running.
-        if hotKeyRef != nil || modifierMonitor != nil {
+        if isActive {
             stop()
             start()
         }
@@ -74,28 +80,34 @@ final class HotkeyManager {
     }
 
     func stop() {
-        if let ref = hotKeyRef {
-            UnregisterEventHotKey(ref)
-            hotKeyRef = nil
-        }
-        if hotKeyID != 0 {
-            Self.registry.removeValue(forKey: hotKeyID)
-            hotKeyID = 0
-        }
+        for ref in hotKeyRefs { UnregisterEventHotKey(ref) }
+        hotKeyRefs = []
+        for id in hotKeyIDs { Self.registry.removeValue(forKey: id) }
+        hotKeyIDs = []
         if let m = modifierMonitor { NSEvent.removeMonitor(m); modifierMonitor = nil }
         if let m = modifierLocalMonitor { NSEvent.removeMonitor(m); modifierLocalMonitor = nil }
         isHeld = false
-        awaitingRelease = false
         assistantChord = AssistantChordState()
     }
 
     deinit {
-        if let ref = hotKeyRef { UnregisterEventHotKey(ref) }
+        for ref in hotKeyRefs { UnregisterEventHotKey(ref) }
         if let m = modifierMonitor { NSEvent.removeMonitor(m) }
         if let m = modifierLocalMonitor { NSEvent.removeMonitor(m) }
     }
 
     // MARK: - Carbon hotkey path
+
+    /// Carbon's modifier mask for a combo's modifiers, including fn.
+    nonisolated static func carbonModifiers(_ modifiers: NSEvent.ModifierFlags) -> UInt32 {
+        var carbon: UInt32 = 0
+        if modifiers.contains(.command) { carbon |= UInt32(cmdKey) }
+        if modifiers.contains(.option) { carbon |= UInt32(optionKey) }
+        if modifiers.contains(.control) { carbon |= UInt32(controlKey) }
+        if modifiers.contains(.shift) { carbon |= UInt32(shiftKey) }
+        if modifiers.contains(.function) { carbon |= UInt32(kEventKeyModifierFnMask) }
+        return carbon
+    }
 
     private func installCarbonHotkey() {
         guard let keyCode = combo.keyCode else { return }
@@ -106,41 +118,38 @@ final class HotkeyManager {
             return
         }
 
-        // Generate a unique 32-bit id and remember the back-pointer.
-        let id: UInt32 = {
-            Self.nextID &+= 1
-            return Self.nextID
-        }()
-        hotKeyID = id
+        let modifiers = NSEvent.ModifierFlags(rawValue: combo.modifierFlags)
+        var masks = [Self.carbonModifiers(modifiers)]
+        if alsoWhileFnHeld, !modifiers.contains(.function) {
+            masks.append(Self.carbonModifiers(modifiers.union(.function)))
+        }
+        for mask in masks { register(keyCode: keyCode, carbonModifiers: mask) }
+    }
+
+    private func register(keyCode: UInt16, carbonModifiers: UInt32) {
+        // A unique 32-bit id per registration, with a back-pointer to this manager.
+        Self.nextID &+= 1
+        let id = Self.nextID
         Self.registry[id] = WeakBox(self)
 
-        // Translate NSEvent modifiers to Carbon's mask.
-        let nsModifiers = NSEvent.ModifierFlags(rawValue: combo.modifierFlags)
-        var carbonModifiers: UInt32 = 0
-        if nsModifiers.contains(.command) { carbonModifiers |= UInt32(cmdKey) }
-        if nsModifiers.contains(.option)  { carbonModifiers |= UInt32(optionKey) }
-        if nsModifiers.contains(.control) { carbonModifiers |= UInt32(controlKey) }
-        if nsModifiers.contains(.shift)   { carbonModifiers |= UInt32(shiftKey) }
-
         // Carbon delivers both press and release events for this unique id.
-        let signature: OSType = 0x44_43_54_4C  // "DCTL" — arbitrary 4cc unique to us
-        let hkID = EventHotKeyID(signature: signature, id: id)
+        let signature: OSType = 0x44_43_54_4C  // "DCTL", an arbitrary 4cc unique to us
         var ref: EventHotKeyRef?
         let regStatus = RegisterEventHotKey(
             UInt32(keyCode),
             carbonModifiers,
-            hkID,
+            EventHotKeyID(signature: signature, id: id),
             GetApplicationEventTarget(),
             0,
             &ref
         )
-        guard regStatus == noErr, ref != nil else {
+        guard regStatus == noErr, let ref else {
             Self.log.error("RegisterEventHotKey failed with OSStatus \(regStatus)")
             Self.registry.removeValue(forKey: id)
-            hotKeyID = 0
             return
         }
-        hotKeyRef = ref
+        hotKeyRefs.append(ref)
+        hotKeyIDs.append(id)
     }
 
     /// Carbon allows a callback to be installed only once for the same target.
@@ -183,9 +192,9 @@ final class HotkeyManager {
 
     // MARK: - Modifier-only path
     //
-    // Carbon doesn't know how to register a "modifier alone" as a hotkey, so for Fn /
-    // right Option / right Shift we keep an `NSEvent` flagsChanged monitor. These don't
-    // require Input Monitoring — modifier flag changes are observable by every app.
+    // Carbon doesn't know how to register a "modifier alone" as a hotkey, so for fn,
+    // right Option or right Shift we keep an `NSEvent` flagsChanged monitor. These don't
+    // require Input Monitoring: modifier flag changes are observable by every app.
 
     private func installModifierMonitor() {
         let mask: NSEvent.EventTypeMask = [.flagsChanged]
@@ -222,7 +231,7 @@ final class HotkeyManager {
         }
     }
 
-    // MARK: - Carbon → Swift bridge
+    // MARK: - Carbon to Swift bridge
 
     fileprivate static func lookup(id: UInt32) -> HotkeyManager? {
         registry[id]?.manager
