@@ -16,7 +16,7 @@ are never indexed.
 | --- | --- | --- |
 | CMS-API-001 | Requests without a valid token get 401; a token without the needed scope gets 403 naming the scope. | `tests/posts.test.ts` |
 | CMS-API-002 | A draft keeps every field and its secondary keywords in order; a second post with the same slug and language is refused with 409. | `tests/posts.test.ts` |
-| CMS-API-003 | Publishing a post that breaks the article contract is refused with 422 and the contract's problems; the post stays a draft. | `tests/posts.test.ts` |
+| CMS-API-003 | Publishing a post that breaks the article contract is refused with 422 and the contract's problems; the post stays a draft. A chart block that breaks the chart contract is named by its position and title and the field at fault (`chart 1 ("..."): panels[0].rows needs 2 to 12 rows`), also in `posts check` and the preview, which shows it as code; a valid chart goes live as its exhibit. | `tests/posts.test.ts` |
 | CMS-API-004 | Publishing a valid post stores its rendered HTML (no H1, headings with ids) and a revision naming the token; a second live post targeting the same keyword is refused. | `tests/posts.test.ts` |
 | CMS-API-005 | A post scheduled for the future is validated and rendered at once; the publish job publishes it only when due and exactly once, recorded as the scheduler. | `tests/posts.test.ts` |
 | CMS-API-006 | Unpublishing returns a post to draft and removes its rendition; publishing it again keeps its original date. | `tests/posts.test.ts` |

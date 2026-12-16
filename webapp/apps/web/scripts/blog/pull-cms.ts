@@ -7,6 +7,10 @@
 // Fails on any problem: a build must never ship an empty or partial blog.
 //
 //   CLEMII_CMS_URL=http://127.0.0.1:3100 CLEMII_CMS_TOKEN=... bun scripts/blog/pull-cms.ts <dir>
+//
+// On a Mac signed in with `hush-cms auth login`, both are optional: the URL
+// defaults to the live CMS and the token comes from the CLI's Keychain item
+// (apps/cms-cli/src/credentials.ts), so `bun run blog:pull` needs no setup.
 import { withFormerNames } from "../../shared/former-names";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
@@ -57,13 +61,21 @@ export async function pullFromCms(options: { url: string; token: string; dir: st
   return { revision: site.revision, articles: site.files.length, images };
 }
 
+/** The token `hush-cms auth login` stored for this CMS origin, if any; never printed. */
+function keychainToken(origin: string) {
+  if (process.platform !== "darwin") return undefined;
+  const found = Bun.spawnSync(["security", "find-generic-password", "-s", "hush-cms", "-a", origin, "-w"], { stderr: "ignore" });
+  return found.exitCode === 0 ? found.stdout.toString().trim() || undefined : undefined;
+}
+
 if (import.meta.main) {
   const dir = Bun.argv[2];
   const env = withFormerNames(process.env);
-  const url = env.CLEMII_CMS_URL;
-  const token = env.CLEMII_CMS_TOKEN;
-  if (!dir || !url || !token) {
+  const url = env.CLEMII_CMS_URL ?? "https://cms.clemii.com";
+  const token = env.CLEMII_CMS_TOKEN ?? keychainToken(new URL(url).origin);
+  if (!dir || !token) {
     console.error("Usage: CLEMII_CMS_URL=... CLEMII_CMS_TOKEN=... bun scripts/blog/pull-cms.ts <empty directory>");
+    console.error("On a Mac, `hush-cms auth login` once replaces both.");
     process.exit(1);
   }
   const result = await pullFromCms({ url, token, dir });

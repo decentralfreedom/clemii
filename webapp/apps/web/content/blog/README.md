@@ -22,6 +22,40 @@ CMS and this build apply the same rules.
   paragraph of their own: `![Alt text](media/<slug>/name.png "Optional caption")`.
   Alt text (10 to 160 characters) is required; images should be at least 680px
   wide. Crop away anything personal, such as account names in sidebars.
+- **Charts:** write numbers as a chart, not a picture of one: a fenced code
+  block with the info string `chart` holding JSON. The site draws it as an
+  exhibit with real text and a table of the data. `"kind": "bar"` ranks bars in
+  the order given, in 1 to 6 `panels` of 2 to 12 `rows` (`{"label", "value"}`,
+  values 0 or more) that share one scale; `"kind": "scatter"` places 2 to 20
+  `points` (`{"label", "x", "y"}`) on an `x` and a `y` axis
+  (`{"metric", "unit", "lowerIsBetter", "decimals"}`). Both need an action
+  `title` (one sentence ending with a period: what the reader should take
+  away) and a `source`, and take an optional `subtitle`, `highlight` (labels
+  drawn in the accent colour) and up to 4 `notes`; bars also need a `metric`
+  and take `unit`, `lowerIsBetter` and `decimals`. Unknown keys are refused.
+  The CMS rewrites the JSON in one canonical layout. Example:
+
+  ````md
+  ```chart
+  {
+    "kind": "bar",
+    "title": "Parakeet Ultra made 11% fewer errors than Parakeet v3 in English.",
+    "metric": "Word error rate",
+    "unit": "%",
+    "lowerIsBetter": true,
+    "highlight": ["Parakeet Ultra"],
+    "panels": [
+      {
+        "rows": [
+          {"label": "Parakeet Ultra", "value": 4.63},
+          {"label": "Parakeet v3", "value": 5.21}
+        ]
+      }
+    ],
+    "source": "clemii benchmark, Apple MLX, measured Dec 16, 2026"
+  }
+  ```
+  ````
 
 ## Preview locally
 
@@ -34,14 +68,22 @@ bun run dev                          # or: bun run build && bun run serve:e2e
 `bun run blog:generate` validates the articles and rebuilds the blog output;
 `dev`, `build`, `lint` and `test` run it first.
 
+To see the live blog instead, with every published article and its images:
+
+```sh
+hush-cms auth login                  # once; the token stays in the Keychain
+bun run blog:pull                    # the published posts into content/cms/
+bun run dev:cms                      # dev, built from content/cms/
+```
+
+`content/cms/` is ignored by Git and replaced on every pull; your drafts here
+are left alone.
+
 ## Publish
 
 1. The author fact-checks the article, including title, description and alt text.
-2. Import it into the CMS: `bun run cms:import <dir>` in the `cms` container
-   reads this layout (`<lang>/<slug>.md` plus `<lang>/media/<slug>/`), keeps
-   drafts as drafts and publishes the rest. Through the API, create a draft,
-   upload its images and publish or schedule it (`apps/cms/openapi/hush-cms.json`).
+2. Push it to the CMS as a draft: `hush-cms posts push <lang>/<slug>.md`
+   (`apps/cms-cli`) uploads the file and its `media/<slug>/` images. The owner
+   approves it in the admin, which publishes or schedules it.
 3. The CMS deploys the website on its own within minutes and tells search
    engines through IndexNow.
-
-Until the CMS admin and CLI ship, the API is reachable only on the server.
