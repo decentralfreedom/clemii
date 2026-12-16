@@ -8,8 +8,8 @@ import unittest
 
 import json
 
-from ci_scope import (COMPONENT_WORKFLOWS, REPOSITORY, XCODE_PROJECT, audits_dependencies, changed_paths, classify,
-                      full_scope, only_version_changed, scope_for_event, workspace_dependents)
+from ci_scope import (COMPONENT_WORKFLOWS, NO_COMPONENT, REPOSITORY, XCODE_PROJECT, audits_dependencies, changed_paths,
+                      classify, full_scope, only_version_changed, scope_for_event, workspace_dependents)
 
 
 class ScopeTests(unittest.TestCase):
@@ -121,9 +121,17 @@ class ScopeTests(unittest.TestCase):
                          dict(web=True, cms=True, native=False, integration=False))
 
     def test_configuration_without_a_component_runs_no_product_checks(self):
-        for path in [".github/workflows/pull-request.yml", ".github/dependabot.yml"]:
+        for path in [".github/workflows/pull-request.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml"]:
             with self.subTest(path=path):
                 self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
+
+    def test_every_workflow_is_classified(self):
+        # An unlisted workflow falls back to every check, including the macOS build:
+        # each one must be a component's, ci.yml itself, or build nothing.
+        for workflow in sorted((REPOSITORY / ".github/workflows").glob("*.yml")):
+            path = workflow.relative_to(REPOSITORY).as_posix()
+            with self.subTest(path=path):
+                self.assertTrue(path in COMPONENT_WORKFLOWS or path in NO_COMPONENT or path == ".github/workflows/ci.yml")
 
     def test_every_component_workflow_exists_and_is_called(self):
         workflows = REPOSITORY / ".github/workflows"

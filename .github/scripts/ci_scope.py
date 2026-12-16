@@ -23,10 +23,11 @@ COMPONENT_WORKFLOWS = {
 # title check and labels (their own workflows, which run on every pull request),
 # the tag-triggered release workflow (it runs only for a release tag, and the
 # release scripts it calls are native files the native checks cover), the GitHub
-# release notes categories and Dependabot's schedule.
+# release notes categories, Dependabot's schedule and CodeQL (its own workflow, which
+# runs on every pull request, so a change to it is checked by that run).
 NO_COMPONENT = {".github/workflows/pull-request.yml", ".github/workflows/pull-request-labels.yml",
                 ".github/workflows/dependency-audit.yml", ".github/workflows/release-macos.yml",
-                ".github/release.yml", ".github/dependabot.yml"}
+                ".github/workflows/codeql.yml", ".github/release.yml", ".github/dependabot.yml"}
 
 # Apps checked by another app's job: the admin ships inside the CMS image, and
 # the CLI is a client of the CMS API, so a change to either side runs both.
