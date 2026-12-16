@@ -191,7 +191,11 @@ def lockfile_scope(old_text, new_text, dependents=None):
             raise LockfileError("a workspace package entry changed")
         affected = {key for key in new["workspaces"] if old["workspaces"][key] != new["workspaces"][key]}
         old_closures, new_closures = _closures(old), _closures(new)
+        reached = set().union(*old_closures.values(), *new_closures.values())
         affected |= {key for key in new["workspaces"] if changed & (old_closures[key] | new_closures[key])}
+        if unreached := sorted(changed - reached):
+            # The graph walk missed it, so which apps install it is unknown.
+            raise LockfileError(f"no workspace reaches {', '.join(unreached[:3])}")
     except LockfileError as error:
         return None, f"The lockfile change cannot be scoped ({error}): every web app."
     scope = dict.fromkeys(full_scope(), False)

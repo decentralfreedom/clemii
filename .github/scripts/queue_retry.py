@@ -69,11 +69,14 @@ def capacity_only(jobs, annotations):
     return True, "No runner took: " + ", ".join(unacquired) + "."
 
 
-def requeue_decision(run_head_sha, pull, capacity):
+def requeue_decision(run_head_sha, pull, capacity, head_tested_at):
     """Whether to put the pull request back in the queue, and why.
 
     pull is the GraphQL pull request: state, isDraft, isInMergeQueue, headRefOid,
     comments (bodies) and its merge queue timeline events, oldest first.
+    head_tested_at is when the first pull request run for headRefOid was created
+    (None without one): a head pushed after the pull request was queued was never
+    in the failed group, so nobody asked for it to be queued.
     """
     ok, why = capacity
     if not ok:
@@ -89,6 +92,10 @@ def requeue_decision(run_head_sha, pull, capacity):
         return False, f"Removed from the queue for another reason ({events[removal].get('reason')})."
     if pull.get("isInMergeQueue") or any(event.get("__typename") == "AddedToMergeQueueEvent" for event in events[removal + 1:]):
         return False, "Someone has put the pull request back in the queue already."
+    added = next((event.get("createdAt") for event in reversed(events[:removal])
+                  if event.get("__typename") == "AddedToMergeQueueEvent"), None)
+    if not added or not head_tested_at or head_tested_at >= added:
+        return False, f"The head {pull.get('headRefOid')} may have been pushed after the pull request was queued."
     marker = MARKER.format(pull.get("headRefOid"))
     if any(marker in (body or "") for body in pull.get("comments", [])):
         return False, f"Already re-queued once for {pull.get('headRefOid')}; a person decides now."
@@ -109,6 +116,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       timelineItems(last: 20, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
         nodes {
           __typename
+          ... on AddedToMergeQueueEvent { createdAt }
           ... on RemovedFromMergeQueueEvent { reason beforeCommit { oid } }
         }
       }
@@ -148,7 +156,9 @@ def decide(repository, run_id):
         if removed or time.monotonic() >= deadline:
             break
         time.sleep(REMOVAL_POLL_SECONDS)
-    requeue, why = requeue_decision(run["head_sha"], pull, capacity)
+    runs = gh("api", f"repos/{repository}/actions/runs?head_sha={pull['headRefOid']}&event=pull_request&per_page=100")
+    head_tested_at = min((item["created_at"] for item in runs["workflow_runs"]), default=None)
+    requeue, why = requeue_decision(run["head_sha"], pull, capacity, head_tested_at)
     if requeue:
         outputs.update(requeue="true", number=str(number), pull_request_id=pull["id"], head_sha=pull["headRefOid"])
     return outputs, f"#{number}: {why}"

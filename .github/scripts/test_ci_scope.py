@@ -273,6 +273,7 @@ class LockfileScopeTests(unittest.TestCase):
                           ("overrides", lockfile(BASE_PACKAGES, overrides={"zod": "4.0.1"})),
                           ("new workspace", lockfile(BASE_PACKAGES, workspaces)),
                           ("renamed workspace", lockfile(BASE_PACKAGES, renamed)),
+                          ("package no workspace reaches", lockfile({**BASE_PACKAGES, "orphan": ["orphan@1.0.0", "", {}, "sha512-o"]})),
                           ("unknown entry format", lockfile({**BASE_PACKAGES, "zod": {"version": "4"}}))]:
             with self.subTest(name=name):
                 self.assertIsNone(lockfile_scope(old, new, DEPENDENTS)[0])

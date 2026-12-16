@@ -115,8 +115,10 @@ must have removed the pull request for that run with `failed_checks`, nobody may
 have re-queued it since, and it must not have been re-queued automatically for its
 current head commit before. That last rule is kept by a comment on the pull request
 with a hidden marker naming the commit, so a second capacity failure of the same
-commit is left to a person. Any other failure, an unknown signal or a changed head
-commit (the queue call names the expected head) leaves the pull request out of the
+commit is left to a person. The head commit must also be the one that was queued:
+its first pull request run must predate the pull request's entry into the queue, and
+the queue call names that head, so a commit pushed later is never queued on anyone's
+behalf. Any other failure or an unknown signal leaves the pull request out of the
 queue as before.
 
 Queueing needs a GitHub App token. A merge group queued with `GITHUB_TOKEN` would

@@ -31,14 +31,16 @@ PULL = {
     "id": "PR_kwDOVqJO-M8AAAABXcdzgg", "state": "OPEN", "isDraft": False, "isInMergeQueue": False, "headRefOid": PR_HEAD,
     "comments": ["Looks good."],
     "queueEvents": [
-        {"__typename": "AddedToMergeQueueEvent"},
+        {"__typename": "AddedToMergeQueueEvent", "createdAt": "2026-12-16T15:57:28Z"},
         {"__typename": "RemovedFromMergeQueueEvent", "reason": "failed_checks", "beforeCommit": {"oid": RUN_HEAD}},
     ],
 }
+# The first pull request run for f2619a5, before it was queued.
+HEAD_TESTED_AT = "2026-12-16T15:52:15Z"
 
 
-def decision(jobs=JOBS, annotations=ANNOTATIONS, pull=PULL):
-    return requeue_decision(RUN_HEAD, pull, capacity_only(jobs, annotations))[0]
+def decision(jobs=JOBS, annotations=ANNOTATIONS, pull=PULL, head_tested_at=HEAD_TESTED_AT):
+    return requeue_decision(RUN_HEAD, pull, capacity_only(jobs, annotations), head_tested_at)[0]
 
 
 def changed(job_id, **fields):
@@ -86,6 +88,13 @@ class QueueRetryTests(unittest.TestCase):
         events[1].update(reason="failed_checks", beforeCommit={"oid": "c" * 40})
         self.assertFalse(decision(pull={**PULL, "queueEvents": events}))
         self.assertFalse(decision(pull={**PULL, "queueEvents": PULL["queueEvents"][:1]}))
+
+    def test_a_head_pushed_after_queueing_is_not_requeued(self):
+        # It was never in the failed group, and nobody queued it.
+        self.assertFalse(decision(head_tested_at="2026-12-16T16:05:00Z"))
+        self.assertFalse(decision(head_tested_at=None))
+        events = [{**PULL["queueEvents"][0], "createdAt": None}, PULL["queueEvents"][1]]
+        self.assertFalse(decision(pull={**PULL, "queueEvents": events}))
 
     def test_a_closed_or_draft_pull_request_is_not_requeued(self):
         self.assertFalse(decision(pull={**PULL, "state": "MERGED"}))
