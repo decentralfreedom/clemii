@@ -173,8 +173,10 @@ a:hover .blog-arrow-forward .blog-arrow-head, a:focus-visible .blog-arrow-forwar
 }
 .blog-topics button:hover { border-color: rgb(0 0 0 / 0.24); }
 .blog-topics button[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
-/* Same content edges as the band above: 1160px plus the 20px page padding on each side. */
-.blog-index-grid { max-width: 1200px; margin: 0 auto; padding: 32px 20px 96px; }
+/* Same content edges as the band above: 1160px plus the 20px page padding on each side.
+   The author page shares them, so its way back, profile and cards start on one line. */
+.blog-index-grid, .blog-author-main { max-width: 1200px; margin: 0 auto; padding: 32px 20px 96px; }
+.blog-author-main { padding-top: 48px; }
 
 /* Article card */
 .blog-card-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
@@ -194,7 +196,7 @@ a:hover .blog-arrow-forward .blog-arrow-head, a:focus-visible .blog-arrow-forwar
 
 /* Author profile */
 .blog-author-header { margin-bottom: 0; }
-.blog-author-articles { max-width: 1160px; margin: 64px auto 0; }
+.blog-author-articles { margin-top: 64px; }
 .blog-author-identity { display: flex; align-items: center; gap: 18px; }
 .blog-author-avatar { display: grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08); background: var(--color-ink); color: #fff; font-weight: 600; letter-spacing: -0.02em; }
 .blog-author-avatar-large { width: 64px; height: 64px; font-size: 22px; }
