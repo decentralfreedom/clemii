@@ -26,6 +26,8 @@
     "test": "bun run blog:generate && bun test server",
     "test:e2e": "bun run build && playwright test",
     "blog:generate": "bun scripts/blog/generate-blog.ts",
+    "blog:pull": "rm -rf content/cms && bun scripts/blog/pull-cms.ts content/cms",
+    "dev:cms": "CLEMII_BLOG_CONTENT_DIR=content/cms bun run dev",
     "releases:generate": "bun scripts/releases/generate-releases.ts",
     "releases:check": "bun scripts/releases/generate-releases.ts --check",
     "check:i18n": "inlang check --project ./project.inlang"
