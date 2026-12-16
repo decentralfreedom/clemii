@@ -10,6 +10,8 @@
 // The SVG is laid out in CSS pixels with horizontal positions in percent, so
 // one drawing fits every column width while its text keeps its real size: a
 // viewBox that scales would shrink the text below 12px on phones.
+import rehypeStringify from "rehype-stringify";
+import { unified } from "unified";
 import { z } from "zod";
 import { placeLabels, textDescent, type Band, type Item, type Marker, type X } from "./chart-labels.ts";
 import type { BlogLanguage } from "./taxonomy.ts";
@@ -469,4 +471,9 @@ export function renderChart(chart: Chart, lang: BlogLanguage, id: string): Chart
       notes,
       h("p", {}, h("span", { className: ["blog-chart-foot-label"] }, words[lang].source), ` ${chart.source}`)),
     table);
+}
+
+/** A chart as the HTML the website serves for it: renderChart, written out as renderArticle writes articles. */
+export function chartHtml(chart: Chart, lang: BlogLanguage, id: string): string {
+  return unified().use(rehypeStringify).stringify({ type: "root", children: [renderChart(chart, lang, id)] } as never);
 }
