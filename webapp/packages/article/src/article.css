@@ -247,16 +247,18 @@
 .blog-chart-point.is-highlight { fill: var(--chart-accent); stroke: var(--chart-surface); stroke-width: 2; }
 /* Point labels keep a halo of the surface, so gridlines never cross their letters. */
 .blog-chart-svg .blog-chart-point-label { font-size: 13px; paint-order: stroke; stroke: var(--chart-surface); stroke-width: 3px; stroke-linejoin: round; }
-/* A scatter plot may place its labels once for phones and once for wider plots (chart.ts); each width shows its own. */
-.blog-chart-labels:is([data-range="medium"], [data-range="wide"]) { display: none; }
-@container (min-width: 340px) {
-  .blog-chart-labels[data-range="small"] { display: none; }
-  .blog-chart-labels[data-range="medium"] { display: inline; }
-}
-@container (min-width: 520px) {
-  .blog-chart-labels[data-range="medium"] { display: none; }
-  .blog-chart-labels[data-range="wide"] { display: inline; }
-}
+/* A scatter plot's labels are placed once per band of plot widths (scatterBands in
+   chart.ts, keep the bounds in step); each width shows only its band's labels and key. */
+@container (width < 340px) { .blog-chart [data-range]:not([data-range="xs"]) { display: none; } }
+@container (340px <= width < 420px) { .blog-chart [data-range]:not([data-range="s"]) { display: none; } }
+@container (420px <= width < 560px) { .blog-chart [data-range]:not([data-range="m"]) { display: none; } }
+@container (width >= 560px) { .blog-chart [data-range]:not([data-range="l"]) { display: none; } }
+/* A label a little away from its marker, joined to it by a hairline. */
+.blog-chart-leader { stroke: var(--chart-muted); stroke-width: 1; }
+/* Where a crowded plot leaves no room for a label: a number at the marker, the label in the key below. */
+.blog-chart-svg .blog-chart-point-number { font-size: 12px; font-weight: 700; fill: var(--chart-ink); paint-order: stroke; stroke: var(--chart-surface); stroke-width: 3px; stroke-linejoin: round; }
+.blog-chart .blog-chart-key { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--chart-text); }
+.blog-chart .blog-chart-key b { margin-right: 4px; color: var(--chart-ink); }
 .blog-chart .blog-chart-foot { margin-top: 20px; font-size: 13px; line-height: 1.5; color: var(--chart-muted); }
 .blog-chart .blog-chart-foot p { margin: 0; }
 .blog-chart .blog-chart-foot p + p { margin-top: 2px; }

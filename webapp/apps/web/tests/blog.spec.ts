@@ -314,9 +314,9 @@ test("BLOG-017 draws charts as labelled exhibits with real text and a data table
   const context = await browser.newContext({ javaScriptEnabled: false });
   const plain = await context.newPage();
   await plain.goto(charts);
-  await expect(plain.locator("figure.blog-chart")).toHaveCount(3);
+  await expect(plain.locator("figure.blog-chart")).toHaveCount(4);
   await expect(plain.locator('figure.blog-chart[data-chart="bar"]').first().locator("svg text").filter({ hasText: "4.63" })).toHaveCount(1);
-  await expect(plain.locator('figure.blog-chart[data-chart="scatter"] svg circle.is-highlight')).toHaveCount(1);
+  await expect(plain.locator('figure.blog-chart[data-chart="scatter"] svg circle.is-highlight')).toHaveCount(2);
   await context.close();
 
   await page.goto(charts);
@@ -331,7 +331,7 @@ test("BLOG-017 draws charts as labelled exhibits with real text and a data table
   await bar.getByText("Show the data").click();
   await expect(table.getByRole("row", { name: "Parakeet Ultra 4.63 3.96" })).toBeVisible();
   await expect(table.getByRole("columnheader")).toHaveText(["Word error rate, %", "English", "German"]);
-  const scatter = page.locator('figure.blog-chart[data-chart="scatter"]');
+  const scatter = page.locator('figure.blog-chart[data-chart="scatter"]').first();
   await scatter.getByText("Show the data").click();
   await expect(scatter.getByRole("row", { name: "Whisper base 96 11.20" })).toBeVisible();
 
@@ -347,9 +347,34 @@ test("BLOG-017 draws charts as labelled exhibits with real text and a data table
   }));
   expect(texts.length).toBeGreaterThan(30);
   expect(texts.filter((text) => text.size < 12 || !text.inside)).toEqual([]);
-  // Point labels never overlap each other.
-  const labels = await scatter.locator(".blog-chart-point-label").evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node.closest(".blog-chart-labels") ?? node).display !== "none").map((node) => node.getBoundingClientRect().toJSON() as DOMRect));
-  labels.forEach((a, index) => {
-    for (const b of labels.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
-  });
+  // Scatter labels at phone and desktop widths: none over another, over any marker, or outside
+  // the plot, each beside its own marker (or joined to it by a leader line), as the browser draws them.
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const problems = await page.evaluate(() => [...document.querySelectorAll('figure.blog-chart[data-chart="scatter"] svg')].flatMap((svg, chart) => {
+      const shown = (node: Element) => getComputedStyle(node.closest(".blog-chart-labels") ?? node).display !== "none";
+      const plot = svg.getBoundingClientRect();
+      const texts = [...svg.querySelectorAll(".blog-chart-point-label, .blog-chart-point-number")].filter(shown).map((node) => ({ text: node.textContent!, box: node.getBoundingClientRect() }));
+      const markers = [...svg.querySelectorAll("circle")].map((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2, r: box.width / 2 };
+      });
+      const leaders = [...svg.querySelectorAll(".blog-chart-leader")].filter(shown).map((node) => node.getBoundingClientRect());
+      const gap = (box: DOMRect, x: number, y: number) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+      const crosses = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const found: string[] = [];
+      texts.forEach(({ text, box }, index) => {
+        const where = `chart ${chart + 1} at ${innerWidth}px: ${text}`;
+        if (box.left < plot.left - 0.5 || box.right > plot.right + 0.5) found.push(`${where} leaves the plot`);
+        for (const other of texts.slice(index + 1)) if (crosses(box, other.box)) found.push(`${where} over ${other.text}`);
+        for (const marker of markers) if (gap(box, marker.x, marker.y) < marker.r) found.push(`${where} over a marker`);
+        // Beside some marker within 8px, or at the end of a leader line.
+        const near = markers.some((marker) => gap(box, marker.x, marker.y) <= marker.r + 8);
+        const led = leaders.some((line) => line.left >= box.left - 10 && line.right <= box.right + 10 && (Math.abs(line.bottom - box.bottom) < 2 || Math.abs(line.top - box.top) < 2 || Math.abs(line.bottom - box.top) < 2 || Math.abs(line.top - box.bottom) < 2));
+        if (!near && !led) found.push(`${where} is away from every marker`);
+      });
+      return found;
+    }));
+    expect(problems).toEqual([]);
+  }
 });
