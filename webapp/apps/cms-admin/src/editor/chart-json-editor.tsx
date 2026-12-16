@@ -11,7 +11,7 @@ import { json } from "@codemirror/lang-json";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter, type Diagnostic } from "@codemirror/lint";
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, keymap, tooltips } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { checkChart, type ChartProblem } from "./chart-data";
 
@@ -64,6 +64,9 @@ export default function ChartJsonEditor({ value, problems, onChange, onDone }: {
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Chart data (JSON)", "aria-multiline": "true", "aria-describedby": listId.current }),
           EditorView.updateListener.of((update) => { if (update.docChanged) callbacks.current.onChange(update.state.doc.toString()); }),
+          // A problem's tooltip lives outside the article editor: inside it, WebKit drew it over the
+          // text it explains, and a click on it put the cursor in the article, not in the JSON.
+          tooltips({ parent: document.body }),
           theme,
         ],
       }),
