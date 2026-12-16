@@ -68,14 +68,22 @@ bun run dev                          # or: bun run build && bun run serve:e2e
 `bun run blog:generate` validates the articles and rebuilds the blog output;
 `dev`, `build`, `lint` and `test` run it first.
 
+To see the live blog instead, with every published article and its images:
+
+```sh
+hush-cms auth login                  # once; the token stays in the Keychain
+bun run blog:pull                    # the published posts into content/cms/
+bun run dev:cms                      # dev, built from content/cms/
+```
+
+`content/cms/` is ignored by Git and replaced on every pull; your drafts here
+are left alone.
+
 ## Publish
 
 1. The author fact-checks the article, including title, description and alt text.
-2. Import it into the CMS: `bun run cms:import <dir>` in the `cms` container
-   reads this layout (`<lang>/<slug>.md` plus `<lang>/media/<slug>/`), keeps
-   drafts as drafts and publishes the rest. Through the API, create a draft,
-   upload its images and publish or schedule it (`apps/cms/openapi/hush-cms.json`).
+2. Push it to the CMS as a draft: `hush-cms posts push <lang>/<slug>.md`
+   (`apps/cms-cli`) uploads the file and its `media/<slug>/` images. The owner
+   approves it in the admin, which publishes or schedules it.
 3. The CMS deploys the website on its own within minutes and tells search
    engines through IndexNow.
-
-Until the CMS admin and CLI ship, the API is reachable only on the server.

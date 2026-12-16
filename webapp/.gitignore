@@ -26,3 +26,5 @@ apps/web/public/robots.txt
 # Local article previews; published articles live in the CMS
 apps/web/content/blog/*/*
 !apps/web/content/blog/*/.gitkeep
+# The published posts, pulled for a local preview (bun run blog:pull)
+apps/web/content/cms/

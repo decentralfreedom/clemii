@@ -25,7 +25,8 @@ builds them in at deploy time.
 | BLOG-013 | The footer links to the editorial policy, which explains research, testing, AI use, corrections and the absence of affiliate links in both blog languages. | BLOG-013 |
 | BLOG-014 | Code blocks have a localized copy button that copies the command and confirms with "Copied". | BLOG-014 |
 | BLOG-015 | The blog index shows a tinted header with topic filters and articles as cards with artwork, topic, summary, author and reading time. | BLOG-015 |
-| BLOG-016 | A chart written in the article (a `chart` code block of JSON, ranked bars or a scatter plot) shows as a prerendered exhibit: action title, "**metric,** unit" subtitle, inline SVG with real text and the highlight in the accent colour, notes and source, all named by the title as one image, with every number in a table under "Show the data". Panels sit side by side on wide screens and stack on phones, with no sideways scrolling and no chart text below 12px. | BLOG-016 |
+| BLOG-016 | The author page is laid out like the blog index: the way back, the profile (its bio at reading width) and the article cards share the index's left edge at every width, in both languages. | BLOG-016 |
+| BLOG-017 | A chart written in the article (a `chart` code block of JSON, ranked bars or a scatter plot) shows as a prerendered exhibit: action title, "**metric,** unit" subtitle, inline SVG with real text and the highlight in the accent colour, notes and source, all named by the title as one image, with every number in a table under "Show the data". Panels sit side by side on wide screens and stack on phones, with no sideways scrolling and no chart text below 12px. | BLOG-017 |
 
 The browser tests run in CI against fixture articles in
 `scripts/blog/fixtures/content`, built only inside the CI job. Without
