@@ -63,10 +63,12 @@ const shortcuts: Transformer[] = [
   INLINE_CODE, BOLD_ITALIC_STAR, BOLD_STAR, BOLD_UNDERSCORE, ITALIC_STAR, ITALIC_UNDERSCORE, STRIKETHROUGH, LINK,
 ];
 
-export function ArticleEditor({ handle, initialBlocks, summaryTitle, dark, onChange, onWords, onTyping, onLeaveUp }: {
+export function ArticleEditor({ handle, initialBlocks, lang, summaryTitle, dark, onChange, onWords, onTyping, onLeaveUp }: {
   handle: Ref<ArticleEditorHandle>;
   /** The body when the editor opens; it keeps its own text after that. */
   initialBlocks: Block[];
+  /** The article's language, which charts are drawn in. */
+  lang: "en" | "de";
   /** The summary box's heading in the article's language. */
   summaryTitle: string;
   dark: boolean;
@@ -89,6 +91,7 @@ export function ArticleEditor({ handle, initialBlocks, summaryTitle, dark, onCha
       tableCellSelected: "editor-cell-selected",
       hrSelected: "editor-selected",
       summaryTitle,
+      lang,
     },
     // Set once: the editor owns its content from here on.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,7 +5,7 @@
 // (the same messages the preview and `hush-cms posts check` give, without the
 // "chart 1" prefix), each placed on the characters it is about where that can
 // be told. Free of the DOM, so it is tested on its own.
-import { parseChart, type Chart } from "@clemii/article/chart";
+import { formatChart, parseChart, type Chart } from "@clemii/article/chart";
 
 /** A problem, with the range of the JSON text it is about when that can be told. */
 export type ChartProblem = { message: string; from?: number; to?: number };
@@ -117,4 +117,19 @@ export function checkChart(source: string): ChartCheck {
       return { message, from: span.from, to: multiline ? span.from + 1 : span.to };
     }),
   };
+}
+
+/** What a chart card shows: the chart, or its JSON. */
+export type ChartView = "chart" | "data";
+
+/** A chart opens as the chart; JSON the contract refuses opens as the JSON, with its problems. */
+export const initialView = (source: string): ChartView => (checkChart(source).chart ? "chart" : "data");
+
+/**
+ * "Show chart" from the JSON: the chart in its one canonical spelling, which the
+ * card stores, or nothing while the JSON is not a chart (the JSON stays open).
+ */
+export function showChart(source: string): { source: string; view: "chart" } | undefined {
+  const { chart } = checkChart(source);
+  return chart ? { source: formatChart(chart), view: "chart" } : undefined;
 }

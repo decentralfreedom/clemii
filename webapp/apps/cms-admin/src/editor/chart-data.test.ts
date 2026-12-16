@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { expect, test } from "bun:test";
-import { formatChart, parseChart } from "@clemii/article/chart";
-import { checkChart, locate } from "./chart-data";
+import { chartHtml, formatChart, parseChart } from "@clemii/article/chart";
+import { checkChart, initialView, locate, showChart } from "./chart-data";
 
 const valid = formatChart(parseChart(JSON.stringify({
   kind: "bar",
@@ -56,4 +56,24 @@ test("locate finds every value by its path", () => {
   expect(at(["a", 1, "b"])).toEqual({ from: 16, to: 19 });
   expect(at(["c"])).toEqual({ from: 28, to: 32 });
   expect(keys.get(JSON.stringify(["c"]))).toEqual({ from: 23, to: 26 });
+});
+
+test("a chart card opens as the chart, or as its JSON when the contract refuses it", () => {
+  expect(initialView(valid)).toBe("chart");
+  expect(initialView(valid.replace('"value": 1.2', '"value": "1.2"'))).toBe("data");
+  expect(initialView("{oops")).toBe("data");
+});
+
+test("Show chart stores the canonical spelling, and is refused while the JSON is not a chart", () => {
+  const typed = JSON.stringify(JSON.parse(valid));
+  expect(showChart(typed)).toEqual({ source: valid, view: "chart" });
+  expect(showChart(valid)).toEqual({ source: valid, view: "chart" });
+  expect(showChart(valid.replace('"kind": "bar"', '"kind": "pie"'))).toBeUndefined();
+});
+
+test("the card draws what the website draws", () => {
+  const html = chartHtml(checkChart(valid).chart!, "en", "editor-chart-1");
+  expect(html).toContain('role="img" aria-labelledby="editor-chart-1-title"');
+  expect(html).toContain(">Local dictation finished every clip faster than the cloud service.</p>");
+  expect(html).toContain("<summary>Show the data</summary>");
 });

@@ -18,7 +18,7 @@ import {
   $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $getState, $isElementNode, $isLineBreakNode, $isParagraphNode,
   $isTextNode, $setState, type ElementNode, type LexicalNode,
 } from "lexical";
-import { $createImageNode, $createSummaryNode, $isImageNode, $isSummaryNode, looseListState, tableAlignState } from "./nodes";
+import { $createChartNode, $createImageNode, $createSummaryNode, $isChartNode, $isImageNode, $isSummaryNode, looseListState, tableAlignState } from "./nodes";
 
 type Text = Extract<Inline, { text: string }>;
 const formats = [["bold", "bold"], ["italic", "italic"], ["strike", "strikethrough"], ["code", "code"]] as const;
@@ -62,9 +62,10 @@ function $blockNode(block: Block): LexicalNode {
     case "quote": return $createQuoteNode().append(...$inlineNodes(block.content));
     case "summary": return $createSummaryNode().append(...(block.blocks.length ? block.blocks : [{ type: "paragraph" as const, content: [] }]).map($blockNode));
     case "list": return $listNode(block);
-    // A chart is edited as its JSON, in a code block marked "chart"; the preview draws it.
-    case "chart": return $blockNode({ type: "code", language: chartLanguage, code: formatChart(block.chart) });
+    // A chart shows as the chart; a "chart" code block the contract refuses shows as its JSON, to be fixed.
+    case "chart": return $createChartNode(formatChart(block.chart));
     case "code": {
+      if (block.language === chartLanguage) return $createChartNode(block.code);
       const lines = block.code.split("\n");
       return $createCodeNode(block.language).append(...lines.flatMap((line, index) => [
         ...(index ? [$createLineBreakNode()] : []), ...(line ? [$createTextNode(line)] : []),
@@ -164,6 +165,12 @@ function $block(node: LexicalNode): Block[] {
     }));
     const align = $getState(node, tableAlignState);
     return rows.length ? [{ type: "table", ...(align?.some(Boolean) ? { align } : {}), rows }] : [];
+  }
+  if ($isChartNode(node)) {
+    // Written as the chart when its JSON is one, else as the code block it is, word for word.
+    const source = node.getSource();
+    const { chart } = parseChart(source);
+    return [chart ? { type: "chart", chart } : { type: "code", language: chartLanguage, code: source }];
   }
   if ($isImageNode(node)) {
     const { src, alt, caption } = node.getImage();
