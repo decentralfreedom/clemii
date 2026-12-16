@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# Puts a pull request back in the merge queue once when its CI run failed only
+# because no GitHub runner ever took a job (macOS arm64 capacity). A real failure
+# still takes it out of the queue. The decision is .github/scripts/queue_retry.py.
+#
+# Enqueueing needs a GitHub App token: a merge group queued with GITHUB_TOKEN would
+# be an event GITHUB_TOKEN triggered, and those start no workflow runs, so CI would
+# never test it. Without the App (CLEMII_QUEUE_APP_CLIENT_ID) this only reports.
+# workflow_run runs this file from main, never a pull request's version of it.
+name: Merge queue retry
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Re-queue after runner capacity
+    if: github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The run's jobs and their annotations, and the pull request's queue history.
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    env:
+      APP_CLIENT_ID: ${{ vars.CLEMII_QUEUE_APP_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Decide whether only runner capacity failed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/queue_retry.py decide
+      - name: Without the App, re-queue by hand
+        if: steps.decide.outputs.requeue == 'true' && env.APP_CLIENT_ID == ''
+        env:
+          NUMBER: ${{ steps.decide.outputs.number }}
+        run: |
+          echo "::notice::Not re-queued: the merge queue App is not set up (CLEMII_QUEUE_APP_CLIENT_ID). Re-queue #${NUMBER} by hand."
+          echo "Not re-queued: the merge queue App is not set up (CLEMII_QUEUE_APP_CLIENT_ID). Re-queue #${NUMBER} by hand." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.decide.outputs.requeue == 'true' && env.APP_CLIENT_ID != ''
+        id: app
+        with:
+          client-id: ${{ env.APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLEMII_QUEUE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Put the pull request back in the merge queue
+        if: steps.decide.outputs.requeue == 'true' && env.APP_CLIENT_ID != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          NUMBER: ${{ steps.decide.outputs.number }}
+          PULL_REQUEST_ID: ${{ steps.decide.outputs.pull_request_id }}
+          HEAD_SHA: ${{ steps.decide.outputs.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: python3 .github/scripts/queue_retry.py requeue

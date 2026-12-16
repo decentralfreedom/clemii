@@ -14,7 +14,8 @@ Manual workflow runs always check both components.
 | Proof service, shared proof contracts or OpenAPI | Yes | No | Yes | No |
 | The CMS (`webapp/apps/cms`), its admin or the `hush-cms` CLI | No | Yes | No | No |
 | A shared package (`webapp/packages/*`) | Apps that depend on it | Apps that depend on it | No | No |
-| Workspace root: manifest, lockfile, Docker or Compose files | Yes | Yes | Yes | No |
+| The lockfile (`webapp/bun.lock`) | Apps whose dependencies it changes | Apps whose dependencies it changes | If the website's own dependencies change | No |
+| Workspace root: manifest, Docker or Compose files, or a lockfile change that cannot be scoped | Yes | Yes | Yes | No |
 | Native source, resources, packages or build scripts | No | No | Yes | Yes |
 | A release bump: only `CURRENT_PROJECT_VERSION` and `CLEMII_RELEASE_SLUG` in the Xcode project, with its release notes | Yes (release notes) | No | No | No |
 | Documentation, licenses or issue forms only | No | No | No | No |
@@ -49,7 +50,26 @@ title check and Dependabot's settings select no product checks.
 
 Which apps a shared package affects is read from the workspace manifests
 (`workspace:*` dependencies, including packages that depend on packages), so a
-new package or app needs no CI change to be scoped correctly. A merge-queue run
+new package or app needs no CI change to be scoped correctly.
+
+A lockfile change is scoped the same way. The selection reads `webapp/bun.lock` on
+both sides of the change (a pull request from its merge base) and lists the external
+packages added, removed or changed in version, integrity or their own dependencies.
+It follows the lockfile's dependency graph, including optional and peer dependencies
+and Bun's nested copies, from each workspace's declared dependencies in both the old
+and new lockfile; a workspace whose own dependency list changed counts too. Each
+affected workspace then selects its apps as its source would: an app its own job, a
+shared package the apps that depend on it. The Swift integration runs when the
+website's own dependencies (`apps/web`, including its development dependencies)
+reach a changed package, because its server installs all of them; a change that
+reaches the website only through a shared package follows that package's rule, as
+a source change there does. Anything the selection cannot be sure of runs every web
+app and the integration, as before: an unreadable or unknown lockfile format, a new
+or removed lockfile, a changed workspace list, root manifest, override or other
+setting, or an unknown app or package. For example, adding `@shikijs/*` to
+`packages/article` (#272) selects the website and the CMS without the Mac.
+
+A merge-queue run
 (`merge_group`) selects from the queue's whole range: the base branch plus every
 queued pull request.
 
@@ -78,6 +98,35 @@ job skipped on one event counting as passed
 Nothing reaches `main` without every journey; a journey that fails in the queue takes the
 pull request out of it. Run the affected journeys locally before pushing a UI change; the whole suite is the
 queue's job.
+
+### No runner is a capacity problem, not a failure
+
+GitHub sometimes has no macOS arm64 runner free. The Mac job then waits about 15
+minutes and is cancelled with "The job was not acquired by Runner of type hosted
+even after multiple attempts"; "CI result" fails and the queue removes the pull
+request although nothing was tested. On 16 December 2026 this happened to three
+queue runs (#263, #256, #272), each of which someone re-queued by hand.
+
+`merge-queue-retry.yml` runs after every failed merge-queue run of CI and puts the
+pull request back in the queue once (`.github/scripts/queue_retry.py`). It does so
+only when every job passed or was skipped except "CI result" and jobs that never
+started: cancelled, no runner, no steps and GitHub's annotation above. The queue
+must have removed the pull request for that run with `failed_checks`, nobody may
+have re-queued it since, and it must not have been re-queued automatically for its
+current head commit before. That last rule is kept by a comment on the pull request
+with a hidden marker naming the commit, so a second capacity failure of the same
+commit is left to a person. Any other failure, an unknown signal or a changed head
+commit (the queue call names the expected head) leaves the pull request out of the
+queue as before.
+
+Queueing needs a GitHub App token. A merge group queued with `GITHUB_TOKEN` would
+be an event `GITHUB_TOKEN` triggered, and such events start no workflow runs
+([GitHub: `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)),
+so CI would never test the group. The workflow reads the App's client ID from the
+repository variable `CLEMII_QUEUE_APP_CLIENT_ID` and its key from the secret
+`CLEMII_QUEUE_APP_PRIVATE_KEY`; without them it only writes "re-queue by hand" to the
+run summary. `workflow_run` runs the workflow file from `main`, so a pull request
+cannot change what runs with the App's token.
 
 Measured on 30 November 2026, before this split: a website pull request spent about
 5 minutes in CI and the same again in the queue, and each web journey shard spent

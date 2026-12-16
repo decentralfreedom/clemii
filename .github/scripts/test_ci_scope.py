@@ -9,7 +9,8 @@ import unittest
 import json
 
 from ci_scope import (COMPONENT_WORKFLOWS, NO_COMPONENT, REPOSITORY, XCODE_PROJECT, audits_dependencies, changed_paths,
-                      classify, full_scope, only_version_changed, scope_for_event, workspace_dependents)
+                      classify, full_scope, lockfile_scope, only_version_changed, parse_lockfile, scope_for_event,
+                      workspace_dependents)
 
 
 class ScopeTests(unittest.TestCase):
@@ -121,7 +122,8 @@ class ScopeTests(unittest.TestCase):
                          dict(web=True, cms=True, native=False, integration=False))
 
     def test_configuration_without_a_component_runs_no_product_checks(self):
-        for path in [".github/workflows/pull-request.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml"]:
+        for path in [".github/workflows/pull-request.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml",
+                     ".github/workflows/merge-queue-retry.yml", ".github/scripts/queue_retry.py"]:
             with self.subTest(path=path):
                 self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
 
@@ -182,6 +184,106 @@ class ScopeTests(unittest.TestCase):
                       "+\t\t\t\tCURRENT_PROJECT_VERSION = 23;\n+\t\t\t\tENABLE_APP_SANDBOX = YES;\n", ""]:
             with self.subTest(diff=other):
                 self.assertFalse(only_version_changed(other))
+
+
+def lockfile(packages, workspaces=None, **settings):
+    """A bun.lock as Bun writes it: JSON with trailing commas."""
+    data = {"lockfileVersion": 1, "configVersion": 1, "workspaces": workspaces or {
+        "": {"name": "root"},
+        "apps/web": {"name": "@x/web", "dependencies": {"@x/article": "workspace:*", "hono": "4.0.0", "zod": "4.0.0"}},
+        "apps/cms": {"name": "@x/cms", "dependencies": {"@x/article": "workspace:*"}},
+        "packages/article": {"name": "@x/article", "dependencies": {"shiki": "1.0.0", "zod": "4.0.0"}},
+    }, **settings, "packages": {
+        "@x/article": ["@x/article@workspace:packages/article"],
+        "@x/web": ["@x/web@workspace:apps/web"],
+        "@x/cms": ["@x/cms@workspace:apps/cms"],
+        **packages,
+    }}
+    text = json.dumps(data, indent=2)
+    return text.replace("\n  }", ",\n  }").replace("\n    }", ",\n    }").replace('"]', '",]')
+
+
+BASE_PACKAGES = {
+    "hono": ["hono@4.0.0", "", {"dependencies": {"tslib": "^2"}}, "sha512-hono"],
+    "shiki": ["shiki@1.0.0", "", {"dependencies": {"oniguruma": "^1"}}, "sha512-shiki"],
+    "oniguruma": ["oniguruma@1.0.0", "", {}, "sha512-oniguruma"],
+    "zod": ["zod@4.0.0", "", {}, "sha512-zod"],
+    "tslib": ["tslib@2.0.0", "", {}, "sha512-tslib"],
+}
+DEPENDENTS = {"article": {"web", "cms"}}
+
+
+class LockfileScopeTests(unittest.TestCase):
+    def scope(self, new_packages=None, old=None, new=None):
+        old = old if old is not None else lockfile(BASE_PACKAGES)
+        new = new if new is not None else lockfile(new_packages)
+        return lockfile_scope(old, new, DEPENDENTS)[0]
+
+    def test_bun_writes_trailing_commas_which_are_parsed(self):
+        text = lockfile(BASE_PACKAGES)
+        self.assertIn(",\n  }", text)
+        self.assertEqual(parse_lockfile(text)["packages"]["zod"][3], "sha512-zod")
+        # A comma inside a string is kept.
+        self.assertEqual(parse_lockfile(lockfile({"a": ["a@1", "", {}, "x,}"]}))["packages"]["a"][3], "x,}")
+
+    def test_the_repository_lockfile_is_understood(self):
+        text = (REPOSITORY / "webapp/bun.lock").read_text()
+        self.assertEqual(lockfile_scope(text, text)[0], dict(web=False, cms=False, native=False, integration=False))
+
+    def test_a_package_only_the_article_package_uses_runs_its_apps_without_integration(self):
+        changed = {**BASE_PACKAGES, "shiki": ["shiki@1.1.0", "", {"dependencies": {"oniguruma": "^1"}}, "sha512-new"]}
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=False))
+
+    def test_a_transitive_dependency_reaches_the_workspace(self):
+        changed = {**BASE_PACKAGES, "oniguruma": ["oniguruma@1.0.1", "", {}, "sha512-new"]}
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=False))
+        changed = {**BASE_PACKAGES, "tslib": ["tslib@2.0.0", "", {}, "sha512-other-integrity"]}
+        self.assertEqual(self.scope(changed), dict(web=True, cms=False, native=False, integration=True))
+
+    def test_a_change_to_the_web_apps_own_dependencies_runs_integration(self):
+        changed = {**BASE_PACKAGES, "hono": ["hono@4.0.1", "", {"dependencies": {"tslib": "^2"}}, "sha512-new"]}
+        self.assertEqual(self.scope(changed), dict(web=True, cms=False, native=False, integration=True))
+        # Shared with the article package: both rules apply.
+        changed = {**BASE_PACKAGES, "zod": ["zod@4.0.1", "", {}, "sha512-new"]}
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=True))
+
+    def test_a_removed_package_counts_for_the_workspaces_that_used_it(self):
+        removed = {key: value for key, value in BASE_PACKAGES.items() if key != "oniguruma"}
+        removed["shiki"] = ["shiki@1.0.0", "", {}, "sha512-shiki"]
+        self.assertEqual(self.scope(removed), dict(web=True, cms=True, native=False, integration=False))
+
+    def test_a_nested_copy_counts_for_its_parent(self):
+        nested = {**BASE_PACKAGES, "hono/tslib": ["tslib@1.0.0", "", {}, "sha512-old-tslib"]}
+        self.assertEqual(self.scope(nested), dict(web=True, cms=False, native=False, integration=True))
+
+    def test_a_workspace_that_declares_a_new_dependency_is_affected(self):
+        workspaces = json.loads(json.dumps(parse_lockfile(lockfile(BASE_PACKAGES))["workspaces"]))
+        workspaces["apps/cms"]["dependencies"]["left-pad"] = "1.0.0"
+        new = lockfile({**BASE_PACKAGES, "left-pad": ["left-pad@1.0.0", "", {}, "sha512-pad"]}, workspaces)
+        self.assertEqual(self.scope(new=new), dict(web=False, cms=True, native=False, integration=False))
+
+    def test_unreadable_or_restructured_lockfiles_fall_back_to_every_web_app(self):
+        old = lockfile(BASE_PACKAGES)
+        workspaces = json.loads(json.dumps(parse_lockfile(old)["workspaces"]))
+        workspaces["apps/new"] = {"name": "@x/new"}
+        renamed = json.loads(json.dumps(parse_lockfile(old)["workspaces"]))
+        renamed["apps/cms"]["name"] = "@x/content"
+        for name, new in [("malformed", old[:-20]), ("missing", None), ("not JSON", "lockfile v2\n"),
+                          ("another version", old.replace('"lockfileVersion": 1', '"lockfileVersion": 2')),
+                          ("overrides", lockfile(BASE_PACKAGES, overrides={"zod": "4.0.1"})),
+                          ("new workspace", lockfile(BASE_PACKAGES, workspaces)),
+                          ("renamed workspace", lockfile(BASE_PACKAGES, renamed)),
+                          ("unknown entry format", lockfile({**BASE_PACKAGES, "zod": {"version": "4"}}))]:
+            with self.subTest(name=name):
+                self.assertIsNone(lockfile_scope(old, new, DEPENDENTS)[0])
+                self.assertEqual(classify(["webapp/bun.lock"], DEPENDENTS, lockfile_scope(old, new, DEPENDENTS)[0]),
+                                 dict(web=True, cms=True, native=False, integration=True))
+
+    def test_other_workspace_root_files_keep_every_web_app(self):
+        selection = dict(web=False, cms=True, native=False, integration=False)
+        self.assertEqual(classify(["webapp/bun.lock", "webapp/package.json"], DEPENDENTS, selection),
+                         dict(web=True, cms=True, native=False, integration=True))
+        self.assertEqual(classify(["webapp/bun.lock"], DEPENDENTS, selection), selection)
 
 
 class GitJourneyTests(unittest.TestCase):
@@ -253,6 +355,33 @@ class GitJourneyTests(unittest.TestCase):
         changed = self.commit("README.md", "settings")
         scope, _ = scope_for_event("push", dict(before=head, after=changed), self.repo)
         self.assertEqual(scope, dict(web=False, cms=False, native=True, integration=True))
+
+    def test_a_pull_request_lockfile_is_compared_from_its_merge_base(self):
+        # main took the same package update meanwhile: the PR still changes it.
+        self.commit("webapp/bun.lock", lockfile(BASE_PACKAGES))
+        updated = lockfile({**BASE_PACKAGES, "shiki": ["shiki@1.1.0", "", {"dependencies": {"oniguruma": "^1"}}, "sha512-new"]})
+        self.git("checkout", "-b", "feature")
+        head = self.commit("webapp/bun.lock", updated)
+        self.git("checkout", "main")
+        self.write("README.md", "an unrelated change on main")
+        base = self.commit("webapp/bun.lock", updated)
+        event = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
+        scope, reason = scope_for_event("pull_request", event, self.repo, DEPENDENTS)
+        self.assertEqual(scope, dict(web=True, cms=True, native=False, integration=False))
+        self.assertIn("shiki", reason)
+
+    def test_a_merge_group_scopes_its_lockfile_change(self):
+        base = self.commit("webapp/bun.lock", lockfile(BASE_PACKAGES))
+        head = self.commit("webapp/bun.lock", lockfile({**BASE_PACKAGES, "hono": ["hono@4.0.1", "", {}, "sha512-new"]}))
+        event = {"merge_group": {"base_sha": base, "head_sha": head}}
+        scope, _ = scope_for_event("merge_group", event, self.repo, DEPENDENTS)
+        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=True))
+
+    def test_a_new_lockfile_runs_every_web_app(self):
+        base = self.git("rev-parse", "HEAD")
+        head = self.commit("webapp/bun.lock", lockfile(BASE_PACKAGES))
+        scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo, DEPENDENTS)
+        self.assertEqual(scope, dict(web=True, cms=True, native=False, integration=True))
 
     def test_rewritten_or_missing_base_runs_everything(self):
         scope, _ = scope_for_event("push", dict(before="a" * 40, after=self.git("rev-parse", "HEAD")), self.repo)
