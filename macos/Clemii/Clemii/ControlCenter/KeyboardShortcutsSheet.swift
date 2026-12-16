@@ -52,9 +52,9 @@ final class KeyboardShortcutsSheetController: NSViewController {
             separator.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1),
-            separator.bottomAnchor.constraint(equalTo: done.topAnchor, constant: -14),
+            separator.bottomAnchor.constraint(equalTo: done.topAnchor, constant: -16),
             done.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            done.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
+            done.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18),
             done.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
         ])
     }
@@ -133,7 +133,7 @@ final class KeyboardShortcutsPageViewController: ControlCenterPageViewController
     private func subtitle(for entry: ShortcutEntry) -> String? {
         let detail = entry.detail.isEmpty ? nil : entry.detail
         guard entry.isCustomised else { return detail }
-        return [detail, "Your shortcut."].compactMap { $0 }.joined(separator: " ")
+        return [detail, "Set by you."].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The keys as a menu shows them, alternatives joined by "or".

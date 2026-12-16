@@ -48,7 +48,10 @@ final class HUDGlassDebugJourneyController {
         window.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
         movingBackground.start()
-        if ProcessInfo.processInfo.arguments.contains("--hud-hands-free") {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--preview-light-appearance") { NSApp.appearance = NSAppearance(named: .aqua) }
+        if arguments.contains("--preview-dark-appearance") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if arguments.contains("--hud-hands-free") {
             // DR-003: the hands-free HUD, with the keys of the current settings.
             hud.show(state: .recording)
             hud.showHandsFree(
