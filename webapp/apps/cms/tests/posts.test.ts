@@ -86,6 +86,20 @@ describe.skipIf(!serverUrl)("CMS API", () => {
     expect((await read(await call("GET", `/v1/posts/${post.id}`, tokens.reader))).status).toBe("draft");
   });
 
+  test("CMS-API-003 refuses a chart that breaks the chart contract and publishes a valid one as its exhibit", async () => {
+    const chart = (rows: string) => `\`\`\`chart\n{"kind": "bar", "title": "Local dictation finished every clip faster than the cloud.", "metric": "Time to text", "unit": "s", "panels": [{"rows": [${rows}]}], "source": "clemii test"}\n\`\`\``;
+    const markdown = (rows: string) => validPost().markdown.replace("The speech model runs on your Mac.", chart(rows));
+    const broken = await draft({ slug: "broken-chart", keyword: "broken chart", markdown: markdown('{"label": "clemii", "value": 0.4}') });
+    const { error } = await read(await call("POST", `/v1/posts/${broken.id}/publish`, tokens.owner));
+    expect(error.code).toBe("contract_failed");
+    expect(error.problems).toContain('chart 1 ("Local dictation finished every clip fast..."): panels[0].rows needs 2 to 12 rows');
+    const valid = await draft({ slug: "valid-chart", keyword: "valid chart", markdown: markdown('{"label": "clemii", "value": 0.4}, {"label": "Cloud", "value": 1.2}') });
+    const published = await read(await call("POST", `/v1/posts/${valid.id}/publish`, tokens.owner));
+    expect(published.status).toBe("published");
+    expect(published.rendition.html).toContain('<figure class="blog-chart" id="blog-chart-1" data-chart="bar">');
+    expect(published.rendition.html).toContain('<tr><th scope="row">Cloud</th><td>1.2</td></tr>');
+  });
+
   test("CMS-API-004 publishes a valid post with its rendered HTML and a revision", async () => {
     const post = await draft({ slug: "goes-live", keyword: "goes live" });
     expect(post.cover).toBeNull();

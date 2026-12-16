@@ -12,6 +12,7 @@ import { $createHeadingNode, $createQuoteNode, $isHeadingNode, $isQuoteNode } fr
 import {
   $createTableCellNode, $createTableNode, $createTableRowNode, $isTableCellNode, $isTableNode, $isTableRowNode, TableCellHeaderStates,
 } from "@lexical/table";
+import { chartLanguage, formatChart, parseChart } from "@clemii/article/chart";
 import { tidyInline, type Block, type Inline, type ListBlock, type ListItem, type ParagraphBlock } from "@clemii/article/blocks";
 import {
   $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $getState, $isElementNode, $isLineBreakNode, $isParagraphNode,
@@ -61,6 +62,8 @@ function $blockNode(block: Block): LexicalNode {
     case "quote": return $createQuoteNode().append(...$inlineNodes(block.content));
     case "summary": return $createSummaryNode().append(...(block.blocks.length ? block.blocks : [{ type: "paragraph" as const, content: [] }]).map($blockNode));
     case "list": return $listNode(block);
+    // A chart is edited as its JSON, in a code block marked "chart"; the preview draws it.
+    case "chart": return $blockNode({ type: "code", language: chartLanguage, code: formatChart(block.chart) });
     case "code": {
       const lines = block.code.split("\n");
       return $createCodeNode(block.language).append(...lines.flatMap((line, index) => [
@@ -147,6 +150,10 @@ function $block(node: LexicalNode): Block[] {
   if ($isListNode(node)) return [$list(node)];
   if ($isCodeNode(node)) {
     const language = node.getLanguage();
+    if (language === chartLanguage) {
+      const { chart } = parseChart(node.getTextContent());
+      if (chart) return [{ type: "chart", chart }];
+    }
     return [{ type: "code", ...(language ? { language } : {}), code: node.getTextContent() }];
   }
   if ($isTableNode(node)) {

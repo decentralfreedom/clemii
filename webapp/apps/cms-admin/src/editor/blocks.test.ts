@@ -64,6 +64,29 @@ defaults read com.apple.speech
 no language
 \`\`\`
 
+\`\`\`chart
+{
+  "kind": "bar",
+  "title": "Local dictation finished every clip faster than the cloud service.",
+  "metric": "Time to text",
+  "unit": "s",
+  "highlight": ["clemii"],
+  "panels": [
+    {
+      "rows": [
+        {"label": "clemii", "value": 0.4},
+        {"label": "Cloud", "value": 1.2}
+      ]
+    }
+  ],
+  "source": "clemii test, Dec 2026"
+}
+\`\`\`
+
+\`\`\`chart
+{"kind": "bar", "title": "A chart the contract refuses stays code"}
+\`\`\`
+
 > Speech stays on the *device*.
 
 ---
@@ -92,7 +115,7 @@ function through(blocks: Block[]) {
 
 test("every kind of block survives the editor unchanged", () => {
   const { blocks } = readArticle(article).article!;
-  expect(new Set(blocks.map((block) => block.type))).toEqual(new Set(["summary", "paragraph", "heading", "list", "image", "table", "code", "quote", "divider"]));
+  expect(new Set(blocks.map((block) => block.type))).toEqual(new Set(["summary", "paragraph", "heading", "list", "image", "table", "code", "chart", "quote", "divider"]));
   expect(through(blocks)).toEqual(blocks);
   expect(writeArticle({ title: "How to dictate on a Mac without the cloud", blocks: through(blocks) })).toBe(writeArticle(readArticle(article).article!));
 });

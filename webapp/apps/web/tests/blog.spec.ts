@@ -83,7 +83,7 @@ test("BLOG-004 links section headings and continues to related articles", async 
 test("BLOG-005 lists articles per language and keeps drafts and unknown slugs out", async ({ page, request }) => {
   await page.goto("/blog");
   await expect(page.getByRole("heading", { level: 1, name: "The clemii blog" })).toBeVisible();
-  await expect(page.locator(".blog-card-grid .blog-card")).toHaveCount(2);
+  await expect(page.locator(".blog-card-grid .blog-card")).toHaveCount(3);
   await page.goto("/de/blog");
   await expect(page.getByRole("heading", { level: 1, name: "Der clemii Blog" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
@@ -120,7 +120,7 @@ test("BLOG-007 links bylines to a prerendered author profile with ProfilePage da
       image: "https://clemii.com/media/authors/clemens-kressmann.webp",
       sameAs: ["https://www.linkedin.com/in/clemens-kressmann/", "https://github.com/Powermama"] },
   });
-  await expect(plain.locator(".blog-card-grid .blog-card")).toHaveCount(2);
+  await expect(plain.locator(".blog-card-grid .blog-card")).toHaveCount(3);
   expect((await plain.request.get("/media/authors/clemens-kressmann.webp")).headers()["content-type"]).toBe("image/webp");
   await context.close();
 
@@ -181,7 +181,7 @@ test("BLOG-009 serves the article artwork as the social preview and on cards; on
   await expect(page.locator('.blog-article img[src*="/blog/covers/"]')).toHaveCount(0);
   await expect(page.locator(".article-title-image")).toHaveCount(0);
   await page.goto("/blog");
-  await expect(page.locator('.blog-card img[src*="/blog/covers/"][src$="-card.webp"]')).toHaveCount(2);
+  await expect(page.locator('.blog-card img[src*="/blog/covers/"][src$="-card.webp"]')).toHaveCount(3);
 
   // An article with a title image shows it above the text, as its first and most urgent picture,
   // and the same picture is its link preview and card.
@@ -273,12 +273,18 @@ test("BLOG-014 copies a command from a code block with one click", async ({ page
   await expect(button).toHaveText("Copied");
   if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("killall corespeechd");
   await expect(button).toHaveText("Copy", { timeout: 4000 });
+  // The button sits in a band above the code: it never covers a line, on a phone either.
+  for (const block of await page.locator(".blog-code").all()) {
+    const buttonBox = (await block.getByRole("button").boundingBox())!;
+    const codeTop = await block.locator("pre code").evaluate((code) => code.getBoundingClientRect().top);
+    expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(codeTop);
+  }
 });
 
 test("BLOG-015 lists articles as cards with artwork and filters them by topic", async ({ page, request }) => {
   await page.goto("/blog");
   const cards = page.locator(".blog-card-grid .blog-card");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
   const image = cards.first().locator("img.blog-card-image");
   await expect(image).toBeVisible();
   expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
@@ -293,4 +299,88 @@ test("BLOG-015 lists articles as cards with artwork and filters them by topic", 
   await topics.getByRole("button", { name: "Dictation without the cloud" }).click();
   await expect(topics.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
   await expect(cards).toHaveCount(2);
+});
+
+test("BLOG-016 lines up the author page's way back, profile and articles on the blog index's left edge", async ({ page }) => {
+  await page.goto("/blog");
+  const indexEdge = await page.locator(".blog-card").first().evaluate((element) => element.getBoundingClientRect().left);
+  for (const path of ["/authors/clemens-kressmann", "/de/autoren/clemens-kressmann"]) {
+    await page.goto(path);
+    const edges = await page.evaluate(() => [".blog-back", ".blog-author-avatar", ".blog-author-bio", ".blog-author-links", ".blog-author-section", ".blog-card"]
+      .map((selector) => [selector, document.querySelector(selector)!.getBoundingClientRect().left] as const));
+    for (const [selector, left] of edges) expect(Math.abs(left - indexEdge), `${path} ${selector}`).toBeLessThanOrEqual(1);
+    // The bio keeps a reading width instead of running under the whole card grid.
+    expect(await page.locator(".blog-author-bio").evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(680);
+  }
+});
+
+test("BLOG-017 draws charts as labelled exhibits with real text and a data table, readable on phones", async ({ browser, page }) => {
+  const charts = "/blog/fixture-speech-model-charts";
+  // Prerendered: the drawing and every number are in the page without JavaScript.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.goto(charts);
+  await expect(plain.locator("figure.blog-chart")).toHaveCount(4);
+  await expect(plain.locator('figure.blog-chart[data-chart="bar"]').first().locator("svg text").filter({ hasText: "4.63" })).toHaveCount(1);
+  await expect(plain.locator('figure.blog-chart[data-chart="scatter"] svg circle.is-highlight')).toHaveCount(2);
+  await context.close();
+
+  await page.goto(charts);
+  const bar = page.locator('figure.blog-chart[data-chart="bar"]').first();
+  // The drawing is one image named by its action title.
+  await expect(bar.getByRole("img", { name: "Parakeet Ultra made 11% fewer errors than Parakeet v3 in English and 17% fewer in German." })).toBeVisible();
+  await expect(bar.locator(".blog-chart-subtitle")).toHaveText("Word error rate, %, lower is better · 100 FLEURS clips per language, MacBook Pro M5");
+  await expect(bar.locator(".blog-chart-foot")).toContainText("Source: clemii benchmark");
+  // Every number is in a table under "Show the data".
+  const table = bar.getByRole("table");
+  await expect(table).toBeHidden();
+  await bar.getByText("Show the data").click();
+  await expect(table.getByRole("row", { name: "Parakeet Ultra 4.63 3.96" })).toBeVisible();
+  await expect(table.getByRole("columnheader")).toHaveText(["Word error rate, %", "English", "German"]);
+  const scatter = page.locator('figure.blog-chart[data-chart="scatter"]').first();
+  await scatter.getByText("Show the data").click();
+  await expect(scatter.getByRole("row", { name: "Whisper base 96 11.20" })).toBeVisible();
+
+  // No sideways scrolling, every label inside its drawing, and no text below 12px as shown.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  const texts = await page.evaluate(() => [...document.querySelectorAll(".blog-chart-svg text")].filter((text) => getComputedStyle(text.closest(".blog-chart-labels") ?? text).display !== "none").map((text) => {
+    const box = text.getBoundingClientRect();
+    const svg = text.closest("svg")!.getBoundingClientRect();
+    return {
+      text: text.textContent, size: parseFloat(getComputedStyle(text).fontSize) * (text as SVGTextElement).getScreenCTM()!.a,
+      inside: box.left >= svg.left - 1 && box.right <= svg.right + 1,
+    };
+  }));
+  expect(texts.length).toBeGreaterThan(30);
+  expect(texts.filter((text) => text.size < 12 || !text.inside)).toEqual([]);
+  // Scatter labels at phone and desktop widths: none over another, over any marker, or outside
+  // the plot, each beside its own marker (or joined to it by a leader line), as the browser draws them.
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const problems = await page.evaluate(() => [...document.querySelectorAll('figure.blog-chart[data-chart="scatter"] svg')].flatMap((svg, chart) => {
+      const shown = (node: Element) => getComputedStyle(node.closest(".blog-chart-labels") ?? node).display !== "none";
+      const plot = svg.getBoundingClientRect();
+      const texts = [...svg.querySelectorAll(".blog-chart-point-label, .blog-chart-point-number")].filter(shown).map((node) => ({ text: node.textContent!, box: node.getBoundingClientRect() }));
+      const markers = [...svg.querySelectorAll("circle")].map((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2, r: box.width / 2 };
+      });
+      const leaders = [...svg.querySelectorAll(".blog-chart-leader")].filter(shown).map((node) => node.getBoundingClientRect());
+      const gap = (box: DOMRect, x: number, y: number) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+      const crosses = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const found: string[] = [];
+      texts.forEach(({ text, box }, index) => {
+        const where = `chart ${chart + 1} at ${innerWidth}px: ${text}`;
+        if (box.left < plot.left - 0.5 || box.right > plot.right + 0.5) found.push(`${where} leaves the plot`);
+        for (const other of texts.slice(index + 1)) if (crosses(box, other.box)) found.push(`${where} over ${other.text}`);
+        for (const marker of markers) if (gap(box, marker.x, marker.y) < marker.r) found.push(`${where} over a marker`);
+        // Beside some marker within 8px, or at the end of a leader line.
+        const near = markers.some((marker) => gap(box, marker.x, marker.y) <= marker.r + 8);
+        const led = leaders.some((line) => line.left >= box.left - 10 && line.right <= box.right + 10 && (Math.abs(line.bottom - box.bottom) < 2 || Math.abs(line.top - box.top) < 2 || Math.abs(line.bottom - box.top) < 2 || Math.abs(line.top - box.bottom) < 2));
+        if (!near && !led) found.push(`${where} is away from every marker`);
+      });
+      return found;
+    }));
+    expect(problems).toEqual([]);
+  }
 });

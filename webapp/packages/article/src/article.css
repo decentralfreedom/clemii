@@ -31,11 +31,13 @@
 .blog-prose .blog-image-full { display: flex; align-items: center; width: fit-content; min-height: 44px; font-size: 13px; }
 /* Code blocks scroll inside their own box, like tables. */
 .blog-prose .blog-code { position: relative; margin: 0 0 1.25em; }
-.blog-prose .blog-code pre { margin: 0; padding-right: 92px; }
+/* The button sits in its own band above the code, so it never covers a line, even when
+   long lines scroll sideways on a phone. */
+.blog-prose .blog-code pre { margin: 0; padding-top: 50px; }
 .blog-code-copy {
-  position: absolute; top: 50%; right: 10px; translate: 0 -50%; display: inline-flex; align-items: center; gap: 6px;
+  position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 6px;
   min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(0 0 0 / 0.1); background: #fff;
-  font-size: 12.5px; font-weight: 600; color: var(--color-muted); cursor: pointer; transition: color 0.2s, border-color 0.2s;
+  font-family: var(--font-sans, sans-serif); font-size: 12.5px; font-weight: 600; color: var(--color-muted); cursor: pointer; transition: color 0.2s, border-color 0.2s;
 }
 .blog-code-copy::before {
   content: ""; width: 13px; height: 13px; background: currentColor;
@@ -152,8 +154,9 @@
 .article-prose > :is(p, ul, ol, blockquote, h2, h3, h4) + .blog-code { margin-top: 32px; }
 .article-prose :is(h2, h3, h4) + .blog-code { margin-top: 16px; }
 .article-prose .blog-code { position: relative; }
+.article-prose .blog-code pre { padding-top: 54px; }
 .article-prose pre {
-  margin: 0; padding: 16px 92px 16px 20px; overflow-x: auto; border: 1px solid var(--prose-code-border); border-radius: 4px;
+  margin: 0; padding: 16px 20px; overflow-x: auto; border: 1px solid var(--prose-code-border); border-radius: 4px;
   background: var(--prose-code-bg); font-size: 15px; line-height: 1.6;
 }
 .article-prose pre code { padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; line-height: inherit; white-space: pre; vertical-align: baseline; }
@@ -202,6 +205,83 @@
   content: ""; position: absolute; left: 7px; top: 17px; width: 6px; height: 4px; border: solid #fff; border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg);
 }
 .article-prose .blog-tldr p:not(.blog-tldr-title) { margin: 0 0 8px; }
+
+/* Charts ("```chart" in Markdown, chart.ts), drawn as a consulting exhibit: the
+   action title and the metric above, the drawing, notes and source below, every
+   number in a table under "Show the data". One accent marks what the title is
+   about (the article accent); everything else is context grey. Text never takes
+   the data colour. The drawing's text keeps its real size at every width: the
+   SVG is laid out in pixels and percent, not scaled by a viewBox. */
+.blog-chart {
+  --chart-accent: var(--prose-accent, #7667d7);
+  --chart-context: var(--color-soft, #a7a8a1);
+  --chart-ink: var(--prose-heading, var(--color-ink));
+  --chart-text: var(--prose-text, var(--color-ink));
+  --chart-muted: var(--color-muted, #686963);
+  --chart-rule: var(--prose-rule, #dde1e5);
+  --chart-surface: var(--color-canvas, #fff);
+  container-type: inline-size;
+  margin: 0; padding-top: 18px; border-top: 1px solid var(--chart-ink);
+  font-family: var(--font-sans, sans-serif); font-style: normal; line-height: 1.45; color: var(--chart-text);
+}
+.article-prose > .blog-chart { margin-top: 44px; }
+.article-prose > .blog-chart + :is(p, ul, ol, blockquote) { margin-top: 36px; }
+.article-prose :is(h2, h3, h4) + .blog-chart { margin-top: 24px; }
+.blog-chart .blog-chart-head { margin: 0 0 22px; max-width: none; text-align: left; font-size: inherit; color: inherit; text-wrap: wrap; }
+.blog-chart .blog-chart-title { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: -0.012em; color: var(--chart-ink); text-wrap: pretty; }
+.blog-chart .blog-chart-subtitle { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--chart-text); }
+.blog-chart .blog-chart-subtitle strong { font-weight: 700; color: var(--chart-ink); }
+.blog-chart-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px 28px; }
+@container (min-width: 500px) { .blog-chart-panels:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 680px) { .blog-chart-panels:is([data-count="3"], [data-count="5"], [data-count="6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.blog-chart .blog-chart-panel-title { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--chart-rule); font-size: 15px; line-height: 1.3; font-weight: 700; color: var(--chart-ink); }
+.blog-chart-svg { display: block; overflow: visible; font-family: inherit; font-variant-numeric: tabular-nums; }
+.blog-chart-svg text { fill: var(--chart-text); }
+.blog-chart-svg .blog-chart-label, .blog-chart-svg .blog-chart-value { font-size: 14px; }
+.blog-chart-svg .blog-chart-label.is-highlight, .blog-chart-svg .blog-chart-value.is-highlight,
+.blog-chart-svg .blog-chart-point-label.is-highlight, .blog-chart-svg .blog-chart-strong { font-weight: 700; fill: var(--chart-ink); }
+.blog-chart-bar { fill: var(--chart-context); }
+.blog-chart-bar.is-highlight { fill: var(--chart-accent); }
+.blog-chart-baseline, .blog-chart-axis { stroke: var(--chart-muted); stroke-width: 1; shape-rendering: crispEdges; }
+.blog-chart-grid { stroke: var(--chart-rule); stroke-width: 1; shape-rendering: crispEdges; }
+.blog-chart-svg .blog-chart-tick { font-size: 12px; fill: var(--chart-muted); }
+.blog-chart-svg .blog-chart-axis-title { font-size: 13px; }
+.blog-chart-point { fill: var(--chart-surface); stroke: var(--chart-muted); stroke-width: 1.5; }
+.blog-chart-point.is-highlight { fill: var(--chart-accent); stroke: var(--chart-surface); stroke-width: 2; }
+/* Point labels keep a halo of the surface, so gridlines never cross their letters. */
+.blog-chart-svg .blog-chart-point-label { font-size: 13px; paint-order: stroke; stroke: var(--chart-surface); stroke-width: 3px; stroke-linejoin: round; }
+/* A scatter plot's labels are placed once per band of plot widths (scatterBands in
+   chart.ts, keep the bounds in step); each width shows only its band's labels and key. */
+@container (width < 340px) { .blog-chart [data-range]:not([data-range="xs"]) { display: none; } }
+@container (340px <= width < 420px) { .blog-chart [data-range]:not([data-range="s"]) { display: none; } }
+@container (420px <= width < 560px) { .blog-chart [data-range]:not([data-range="m"]) { display: none; } }
+@container (width >= 560px) { .blog-chart [data-range]:not([data-range="l"]) { display: none; } }
+/* A label a little away from its marker, joined to it by a hairline. */
+.blog-chart-leader { stroke: var(--chart-muted); stroke-width: 1; }
+/* Where a crowded plot leaves no room for a label: a number at the marker, the label in the key below. */
+.blog-chart-svg .blog-chart-point-number { font-size: 12px; font-weight: 700; fill: var(--chart-ink); paint-order: stroke; stroke: var(--chart-surface); stroke-width: 3px; stroke-linejoin: round; }
+.blog-chart .blog-chart-key { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--chart-text); }
+.blog-chart .blog-chart-key b { margin-right: 4px; color: var(--chart-ink); }
+.blog-chart .blog-chart-foot { margin-top: 20px; font-size: 13px; line-height: 1.5; color: var(--chart-muted); }
+.blog-chart .blog-chart-foot p { margin: 0; }
+.blog-chart .blog-chart-foot p + p { margin-top: 2px; }
+.blog-chart .blog-chart-foot-label { color: var(--chart-text); }
+.blog-chart .blog-chart-data { margin-top: 10px; }
+.blog-chart .blog-chart-data summary {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none;
+  font-size: 14px; font-weight: 600; color: var(--chart-ink);
+}
+.blog-chart .blog-chart-data summary::-webkit-details-marker { display: none; }
+.blog-chart .blog-chart-data summary::before {
+  content: ""; width: 7px; height: 7px; margin: 0 3px 0 1px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: -45deg; transition: rotate 0.15s;
+}
+.blog-chart .blog-chart-data[open] summary::before { rotate: 45deg; translate: 0 -2px; }
+.blog-chart .blog-chart-data summary:hover { color: var(--chart-accent); }
+.blog-chart .blog-chart-data summary:focus-visible { outline: 2px solid var(--chart-accent); outline-offset: 2px; border-radius: 4px; }
+.blog-chart .blog-chart-data table { margin: 4px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.blog-chart .blog-chart-data :is(th, td) { min-width: 0; padding: 8px 14px; }
+.blog-chart .blog-chart-data td { text-align: right; }
+.blog-chart .blog-chart-data tbody th { font-weight: 400; background: none; }
 
 /* Phones: Koenig's smaller steps. */
 @media (max-width: 500px) {

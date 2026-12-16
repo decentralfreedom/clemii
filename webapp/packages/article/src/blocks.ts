@@ -8,6 +8,7 @@
 // readArticle only returns blocks for Markdown it can write back unchanged in
 // meaning, so an editor working on blocks never alters what it did not touch.
 // Free of Node-only code (see AGENTS.md).
+import { chartLanguage, formatChart, parseChart, type Chart } from "./chart.ts";
 import { formatMarkdown, isTldr, parseMarkdown, tldrMarker, type MdNode } from "./markdown.ts";
 
 /** A stretch of text with one formatting, or a line break. */
@@ -38,6 +39,8 @@ export type Block =
   /** The first row holds the column headings. */
   | { type: "table"; align?: Array<"left" | "right" | "center" | null>; rows: Inline[][][] }
   | { type: "image"; src: string; alt: string; caption?: string }
+  /** A chart: a "chart" code block holding valid chart JSON (chart.ts). Invalid JSON stays a code block. */
+  | { type: "chart"; chart: Chart }
   | { type: "divider" };
 
 export type Article = { title: string; blocks: Block[] };
@@ -151,6 +154,10 @@ function readBlock(node: MdNode): Block {
     case "list": return readList(node);
     case "code":
       if (node.meta) unsupported("a code block with options after its language");
+      if (node.lang === chartLanguage) {
+        const { chart } = parseChart(node.value ?? "");
+        if (chart) return { type: "chart", chart };
+      }
       return { type: "code", ...(node.lang ? { language: node.lang } : {}), code: node.value ?? "" };
     case "table": {
       const align = node.align ?? [];
@@ -243,6 +250,7 @@ function writeBlock(block: Block): MdNode {
       children: block.rows.map((row) => ({ type: "tableRow", children: row.map((cell) => ({ type: "tableCell", children: writeInline(cell) })) })),
     };
     case "image": return { type: "paragraph", children: [{ type: "image", url: block.src, alt: block.alt, title: block.caption ?? null }] };
+    case "chart": return { type: "code", lang: chartLanguage, meta: null, value: formatChart(block.chart) };
     case "divider": return { type: "thematicBreak" };
   }
 }

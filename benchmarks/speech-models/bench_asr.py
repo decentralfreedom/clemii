@@ -17,6 +17,12 @@ import mlx.core as mx
 
 kind, model_id, lang = sys.argv[1:4]
 clips = json.load(open(f"data/{lang}/clips.json"))
+# A model outside mlx-community is pinned to one commit: <repo>@<revision>.
+model_id, _, revision = model_id.partition("@")
+source = model_id
+if revision:
+    from huggingface_hub import snapshot_download
+    source = snapshot_download(model_id, revision=revision)
 
 def norm(text):
     # The same for every model: lowercase, letters and digits only, single spaces.
@@ -34,7 +40,7 @@ if kind == "whisper":
         return mlx_whisper.transcribe(path, path_or_hf_repo=model_id, language=language, temperature=0.0, condition_on_previous_text=False)["text"]
 else:
     from parakeet_mlx import from_pretrained
-    model = from_pretrained(model_id)
+    model = from_pretrained(source)
     def transcribe(path):
         return model.transcribe(path).text
 load_s = time.perf_counter() - t0
@@ -50,7 +56,7 @@ for clip in clips:
     refs.append(norm(clip["text"])); hyps.append(norm(text))
 wer = jiwer.wer(refs, hyps)
 result = {
-    "kind": kind, "model": model_id, "lang": lang, "clips": len(clips), "audio_min": round(audio / 60, 1),
+    "kind": kind, "model": model_id, **({"revision": revision} if revision else {}), "lang": lang, "clips": len(clips), "audio_min": round(audio / 60, 1),
     "wer_pct": round(wer * 100, 2), "rtf": round(sum(times) / audio, 4), "speed_x": round(audio / sum(times), 1),
     "median_ms": round(statistics.median(times) * 1000), "p90_ms": round(sorted(times)[int(len(times) * 0.9)] * 1000),
     "peak_mem_gb": round(mx.get_peak_memory() / 1e9, 2), "load_s": round(load_s, 1),

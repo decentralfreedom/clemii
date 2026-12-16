@@ -60,8 +60,7 @@ jobs:
     if: needs.changes.outputs.audit == 'true'
     uses: ./.github/workflows/dependency-audit.yml
 
-  # The Mac jobs wait for scarce macOS runners and the Release build takes about
-  # 25 minutes. Native changes run the tests that cover them on a Mac before they are pushed,
+  # The Mac jobs wait for scarce macOS runners and take about 15 minutes. Native changes run the tests that cover them on a Mac before they are pushed,
   # so pull requests skip them; the merge queue runs them before anything reaches
   # main, and main runs them again to keep the build caches warm for the queue.
   macos:
