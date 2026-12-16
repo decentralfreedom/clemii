@@ -33,12 +33,16 @@
 .blog-prose .blog-code { position: relative; margin: 0 0 1.25em; }
 /* The button sits in its own band above the code, so it never covers a line, even when
    long lines scroll sideways on a phone. */
-.blog-prose .blog-code pre { margin: 0; padding-top: 50px; }
+.blog-prose .blog-code pre { margin: 0; padding-top: 58px; }
+/* A hairline under the band separates it from the code, as on Tailwind, shadcn and MDN. */
+.blog-code::after { content: ""; position: absolute; top: 44px; left: 1px; right: 1px; border-top: 1px solid rgb(0 0 0 / 0.08); pointer-events: none; }
 .blog-code-copy {
-  position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 6px;
-  min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(0 0 0 / 0.1); background: #fff;
+  position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgb(0 0 0 / 0.1); background: #fff;
   font-family: var(--font-sans, sans-serif); font-size: 12.5px; font-weight: 600; color: var(--color-muted); cursor: pointer; transition: color 0.2s, border-color 0.2s;
 }
+/* The visible button stays small on short snippets; its touch target is 44px tall. */
+.blog-code-copy::after { content: ""; position: absolute; inset: -8px -8px; }
 .blog-code-copy::before {
   content: ""; width: 13px; height: 13px; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15V5a2 2 0 0 1 2-2h10'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -48,12 +52,13 @@
    button's quiet type. It sits outside the pre and cannot be selected, so neither copying
    nor selecting picks it up. */
 .blog-code-lang {
-  position: absolute; top: 10px; left: 21px; display: flex; align-items: center; min-height: 30px;
+  position: absolute; top: 8px; left: 21px; display: flex; align-items: center; min-height: 28px;
   font-family: var(--font-sans, sans-serif); font-size: 12.5px; font-weight: 600; color: var(--color-muted);
   -webkit-user-select: none; user-select: none;
 }
 .blog-prose .blog-code-lang { left: 19px; }
 .blog-code-copy:hover, .blog-code-copy:focus-visible { color: var(--color-ink); border-color: rgb(0 0 0 / 0.22); }
+.blog-code-copy:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .blog-code-copy[data-copied] { color: #2a8f57; border-color: rgb(42 143 87 / 0.35); }
 .blog-code-copy[data-copied]::before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
@@ -163,7 +168,8 @@
 .article-prose > :is(p, ul, ol, blockquote, h2, h3, h4) + .blog-code { margin-top: 32px; }
 .article-prose :is(h2, h3, h4) + .blog-code { margin-top: 16px; }
 .article-prose .blog-code { position: relative; }
-.article-prose .blog-code pre { padding-top: 54px; }
+.article-prose .blog-code pre { padding-top: 60px; }
+.article-prose .blog-code::after { border-top-color: var(--prose-code-border); }
 .article-prose pre {
   margin: 0; padding: 16px 20px; overflow-x: auto; border: 1px solid var(--prose-code-border); border-radius: 4px;
   background: var(--prose-code-bg); font-size: 15px; line-height: 1.6;

@@ -271,6 +271,7 @@ test("BLOG-014 copies a command from a code block with one click", async ({ page
   await expect(button).toHaveText("Copy");
   await button.click();
   await expect(button).toHaveText("Copied");
+  await expect(page.getByRole("status").filter({ hasText: "Copied" })).toHaveCount(1);
   if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("killall corespeechd");
   await expect(button).toHaveText("Copy", { timeout: 4000 });
   // Highlighted when the page is built: coloured tokens in the prerendered HTML, named by the language
@@ -294,6 +295,13 @@ test("BLOG-014 copies a command from a code block with one click", async ({ page
   // The button sits in a band above the code: it never covers a line, on a phone either.
   // The label shares the band, centred with the button, clear of it and of the code.
   for (const block of await page.locator(".blog-code").all()) {
+    // A small visible button, a 44px touch target around it.
+    const hit = await block.getByRole("button").evaluate((el) => {
+      const after = getComputedStyle(el, "::after"); const box = el.getBoundingClientRect();
+      return { visible: box.height, target: box.height - parseFloat(after.top) - parseFloat(after.bottom) };
+    });
+    expect(hit.visible).toBeLessThanOrEqual(30);
+    expect(hit.target).toBeGreaterThanOrEqual(44);
     const buttonBox = (await block.getByRole("button").boundingBox())!;
     const labelBox = (await block.locator(".blog-code-lang").boundingBox())!;
     const codeTop = await block.locator("pre code").evaluate((code) => code.getBoundingClientRect().top);
