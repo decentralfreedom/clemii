@@ -43,7 +43,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.cursor?.hide()
-                if (event.type == .keyDown && event.keyCode == 53) || self.session?.isBusy == true { self.session?.stop() }
+                if (event.type == .keyDown && event.keyCode == ClemiiShortcuts.chord(.closePanel).keyCode) || self.session?.isBusy == true { self.session?.stop() }
             }
         }
         cursor = AssistantCursorController()

@@ -253,7 +253,7 @@ struct AssistantChordState {
             if release { return .release }
             return .consume
         }
-        if relevant == [.function, .control] {
+        if relevant == ClemiiShortcuts.assistantModifiers {
             latched = true
             released = false
             return .activate

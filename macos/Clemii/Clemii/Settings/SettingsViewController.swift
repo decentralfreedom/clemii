@@ -174,11 +174,10 @@ final class SettingsViewController: NSViewController {
 
         // Hotkey section
         outer.addArrangedSubview(sectionTitle("Hotkey"))
-        outer.addArrangedSubview(makeRow(title: "Push-to-talk hotkey", control: hotkeyControl))
-        outer.addArrangedSubview(makeRow(title: "Mode", control: modeButton))
+        outer.addArrangedSubview(makeRow(title: "Dictation shortcut", control: hotkeyControl))
+        outer.addArrangedSubview(makeRow(title: "Recording mode", control: modeButton))
         let modeHelp = NSTextField(wrappingLabelWithString:
-            "Hold — record while the hotkey is pressed, release to transcribe. " +
-            "Toggle — press once to start, again to stop.")
+            Settings.HotkeyMode.allCases.map { "\($0.title): \($0.explanation)" }.joined(separator: " "))
         modeHelp.font = NSFont.systemFont(ofSize: 11)
         modeHelp.textColor = DesignTokens.inkMute
         modeHelp.preferredMaxLayoutWidth = 540
@@ -744,12 +743,11 @@ final class SettingsViewController: NSViewController {
 
     private func configureControls() {
         modeButton.removeAllItems()
-        modeButton.addItems(withTitles: ["Hold (push-to-talk)", "Toggle"])
+        // Same order as `Settings.HotkeyMode.allCases`, which `modeChanged` relies on.
+        modeButton.addItems(withTitles: Settings.HotkeyMode.allCases.map(\.title))
         modeButton.target = self
         modeButton.action = #selector(modeChanged(_:))
-        modeButton.toolTip =
-            "Hold — press and hold the hotkey to record, release to stop and transcribe.\n" +
-            "Toggle — press once to start recording, press again to stop and transcribe."
+        modeButton.toolTip = Settings.HotkeyMode.allCases.map { "\($0.title): \($0.explanation)" }.joined(separator: "\n")
 
         languageButton.removeAllItems()
         for opt in LanguageOption.popular {

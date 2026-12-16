@@ -33,16 +33,11 @@ final class HotkeyRecorderControl: NSView {
     private var lastFlags: NSEvent.ModifierFlags = []
     private var recording = false
 
-    /// Modifier-only commits are deferred briefly so a follow-up keyDown can
-    /// override them. macOS sets the `.function` flag immediately when an
-    /// F-row key (or the dedicated 🎤 dictation key) is pressed, *before*
-    /// the matching `keyDown` event arrives. Without the delay, the recorder
-    /// commits "Fn" the instant that flagsChanged fires and the F-key
-    /// keycode is never seen. The window is short enough that a deliberate
-    /// solo Fn tap still feels instant.
+    /// A modifier on its own is committed when it is released, so a key pressed while it
+    /// is held wins: fn then Space records fn-Space, and an F-row key (which sets the
+    /// `.function` flag before its keyDown) records that key, never "fn".
     private var pendingSoloCombo: KeyCombo?
     private var pendingSoloTimer: Timer?
-    private static let modifierCommitDelay: TimeInterval = 0.2
 
     init(combo: KeyCombo) {
         self.combo = combo
@@ -146,17 +141,17 @@ final class HotkeyRecorderControl: NSView {
 
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self, self.recording else { return event }
-            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            // Allow Esc to cancel.
-            if event.keyCode == 53 && mods.isEmpty {
+            // Escape cancels recording, like any other cancel in a sheet.
+            if ClemiiShortcuts.chord(.cancelDialog).matches(event) {
                 self.cancel()
                 return nil
             }
             // A keyDown wins over a pending modifier-only commit: F-row keys
             // and the dictation key emit `.function` via flagsChanged just
-            // before their keyDown lands. Discarding the pending Fn lets the
-            // F-key keycode become the actual binding.
+            // before their keyDown lands. fn counts only for keys that do not
+            // set it by themselves, so fn then Space records fn-Space.
             self.cancelPendingSolo()
+            let mods = KeyCombo.recordedModifiers(of: event.modifierFlags, keyCode: event.keyCode)
             self.commit(.combo(keyCode: event.keyCode, modifiers: mods))
             return nil
         }
@@ -169,17 +164,14 @@ final class HotkeyRecorderControl: NSView {
             self.lastFlags = now
 
             if let solo {
-                // Don't commit yet — a keyDown may follow within
-                // `modifierCommitDelay` and supersede this. The timer fires
-                // the commit if no keyDown arrives in time.
+                // Don't commit yet: a key pressed while it is held supersedes it.
                 self.armPendingSolo(KeyCombo(kind: .modifierOnly, solo: solo, keyCode: nil, modifierFlags: 0))
                 return nil
             }
 
-            // No new modifier added — typically a release. If a solo is
-            // pending and the modifier-set just shrank, the user tapped the
-            // modifier on its own; commit immediately so the binding feels
-            // snappy rather than waiting out the timer.
+            // No new modifier added, typically a release. If a solo is pending
+            // and the modifier set just shrank, the user pressed the modifier
+            // on its own: commit it.
             if self.pendingSoloCombo != nil && now.rawValue < previous.rawValue {
                 self.firePendingSoloNow()
                 return nil
@@ -196,10 +188,7 @@ final class HotkeyRecorderControl: NSView {
     private func armPendingSolo(_ combo: KeyCombo) {
         pendingSoloCombo = combo
         pendingSoloTimer?.invalidate()
-        pendingSoloTimer = Timer.scheduledTimer(withTimeInterval: Self.modifierCommitDelay,
-                                                 repeats: false) { [weak self] _ in
-            self?.firePendingSoloNow()
-        }
+        pendingSoloTimer = nil
     }
 
     private func firePendingSoloNow() {

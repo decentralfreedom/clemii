@@ -15,6 +15,7 @@ enum ClemiiDestination: Hashable {
     case verifiedMessages
     case permissions(focusFirstMissing: Bool = false)
     case about
+    case shortcuts
 
     var title: String {
         switch self {
@@ -32,6 +33,7 @@ enum ClemiiDestination: Hashable {
         case .verifiedMessages: return "Verified Messages"
         case .permissions: return "Permissions"
         case .about: return "About"
+        case .shortcuts: return "Keyboard Shortcuts"
         }
     }
 
@@ -41,6 +43,7 @@ enum ClemiiDestination: Hashable {
         case .liveWrite, .assistant: return .ai
         case .timeSaved: return .dashboard
         case .transcriptionEngine: return .transcription
+        case .shortcuts: return .general
         default: return nil
         }
     }
@@ -61,6 +64,7 @@ enum ClemiiDestination: Hashable {
         case .verifiedMessages: return "verified-messages"
         case .permissions: return "permissions"
         case .about: return "about"
+        case .shortcuts: return "shortcuts"
         }
     }
 }
@@ -249,8 +253,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         backButton.isBordered = false
         backButton.target = self
         backButton.action = #selector(navigateBack(_:))
-        backButton.keyEquivalent = "["
-        backButton.keyEquivalentModifierMask = [.command]
+        ClemiiShortcuts.bind(backButton, to: .back)
         backButton.toolTip = "Back to Dashboard"
         backButton.isHidden = true
         backButton.setAccessibilityIdentifier("control-center-back")
@@ -335,7 +338,12 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .history:
             return HistoryViewController(previewMode: previewMode)
         case .general:
-            return GeneralSettingsPageViewController(coordinator: coordinator)
+            return GeneralSettingsPageViewController(
+                coordinator: coordinator,
+                onShowShortcuts: { [weak self] in self?.navigate(to: .shortcuts) }
+            )
+        case .shortcuts:
+            return KeyboardShortcutsPageViewController()
         case .transcription:
             return TranscriptionSettingsPageViewController(
                 coordinator: coordinator,

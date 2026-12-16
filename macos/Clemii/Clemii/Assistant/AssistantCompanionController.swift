@@ -796,14 +796,14 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != MailAssistantDestination.pasteEventMarker else { return }
             MainActor.assumeIsolated {
-                if event.type == .keyDown && event.keyCode == 53 { self?.stop() }
+                if event.type == .keyDown && event.keyCode == ClemiiShortcuts.chord(.closePanel).keyCode { self?.stop() }
                 else if self?.phase == .acting || (self?.phase == .thinking && self?.progress?.checkpoints.isEmpty == false) {
                     self?.stop(endingConversation: false)
                 }
             }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 { self?.stop(); return nil }
+            if event.keyCode == ClemiiShortcuts.chord(.closePanel).keyCode { self?.stop(); return nil }
             return event
         }
     }

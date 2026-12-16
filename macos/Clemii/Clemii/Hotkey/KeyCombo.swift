@@ -174,7 +174,7 @@ struct KeyCombo: Codable, Equatable, Sendable {
     nonisolated static func keyName(for keyCode: UInt16) -> String {
         switch Int(keyCode) {
         case kVK_Space: return "Space"
-        case kVK_Return: return "Return"
+        case kVK_Return: return "↩"
         case kVK_Escape: return "⎋"
         case kVK_Tab: return "Tab"
         case kVK_Delete: return "⌫"

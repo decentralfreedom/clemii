@@ -128,7 +128,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.arguments.contains("--open-transcription-settings") {
             DispatchQueue.main.async { [weak self] in self?.showClemii(destination: .transcription) }
         }
+        if ProcessInfo.processInfo.arguments.contains("--open-general-settings") {
+            DispatchQueue.main.async { [weak self] in self?.showClemii(destination: .general) }
+        }
         #endif
+    }
+
+    // MARK: Menu actions (ClemiiMenuActions), reached through the responder chain
+
+    @objc func showSettingsFromMenu(_ sender: Any?) {
+        showClemii(destination: .general)
+    }
+
+    @objc func showKeyboardShortcutsFromMenu(_ sender: Any?) {
+        showClemii(destination: .shortcuts)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -392,6 +405,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .history()
         } else if arguments.contains("--preview-general") {
             destination = .general
+        } else if arguments.contains("--preview-shortcuts") {
+            destination = .shortcuts
         } else if arguments.contains("--preview-hud") {
             destination = .interface
         } else if arguments.contains("--preview-verified-messages") {
