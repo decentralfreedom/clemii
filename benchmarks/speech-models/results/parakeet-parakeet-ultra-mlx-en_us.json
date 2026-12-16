@@ -1,0 +1,25 @@
+{
+ "kind": "parakeet",
+ "model": "selcukkubur/parakeet-ultra-mlx",
+ "revision": "843a86eec74231585f784ae75c610b1884c47d9a",
+ "lang": "en_us",
+ "clips": 100,
+ "audio_min": 15.9,
+ "wer_pct": 4.63,
+ "rtf": 0.0182,
+ "speed_x": 55.0,
+ "median_ms": 170,
+ "p90_ms": 221,
+ "peak_mem_gb": 2.13,
+ "load_s": 0.1,
+ "samples": [
+  {
+   "ref": "however due to the slow communication channels styles in the west could lag behind by 25 to 30 year",
+   "hyp": "however due to the slow communication channels styles in the west could lag behind by 25 to 30 years"
+  },
+  {
+   "ref": "all nouns alongside the word sie for you always begin with a capital letter even in the middle of a sentence",
+   "hyp": "all nouns alongside the word say for you always begin with a capital letter even in the middle of a sentence"
+  }
+ ]
+}
