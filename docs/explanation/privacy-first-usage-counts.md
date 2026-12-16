@@ -27,7 +27,7 @@ download it, and from where.**
 - **Nothing about content.** Never anything about what someone dictates,
   which apps they use or what Live Write writes.
 - **Honest and visible.** The privacy policy states exactly what is sent. The
-  app has a clearly labelled setting to switch it off, and it is open source,
+  app asks before sending anything and has a clearly labelled setting to change it, and it is open source,
   so anyone can check.
 - **Standard methods** that privacy-focused analytics already use (Plausible,
   Umami, TelemetryDeck), and no invented ones.
@@ -135,19 +135,37 @@ example: a Mac that is offline sends nothing that day.
 - **Privacy policy (EN and DE):** a section "Usage counts in the app" listing
   the exact fields of 3.1, that no identifier exists, that IP addresses are not
   stored, how to switch it off, and the same for 3.2 and 3.3.
-- **Open question for legal review,** recorded in
-  `webapp/apps/web/docs/legal-review.md` and not blocking: under GDPR, whether the
-  in-app signal needs consent or can rest on legitimate interest when it carries
-  no identifier and the IP is discarded. It may also fall under the ePrivacy
-  rules on accessing information on a device. Default until reviewed: **the
-  setting is on, explained at first launch with a one-tap switch-off.**
+- **Default: ask first (opt-in).** German law has no exemption for usage counting.
+  § 25 TDDDG (Art. 5(3) ePrivacy) covers any access to information on the device,
+  personal or not; the EDPB reads an app calling an API endpoint, values computed
+  on the device and the IP address itself as such an access (Guidelines 2/2023 v2.0,
+  paras 33, 53, 55), and the DSK declines to treat reach measurement as exempt
+  (OH Digitale Dienste v1.2, paras 87 to 95). So the app asks once at first launch,
+  with two equal choices ("Share anonymous counts" / "Don't share"), no
+  preselection and no repeated nagging, and the answer can be changed in
+  settings at any time. This matches the strictest EU open-source practice: KDE
+  (KUserFeedback, always opt-in, no unique ID), Nextcloud's usage survey, GNOME and
+  Element. Firefox and Proton count by default, but they rely on readings German
+  regulators have not accepted.
+- **Counts stay honest despite opt-in:** every report says it counts only Macs that
+  agreed, so it is a lower bound. A Mac that declines sends nothing at all, not even
+  its answer, so the share that agreed is not measured; the reports set actives
+  against real downloads (3.2) as the only comparison.
+- **Update checks stay separate:** Sparkle's update check is minimal (system
+  profiling stays off, `SUEnableSystemProfiling` unset), it is not used for
+  counting, and it keeps its own switch.
+- **Open questions for professional legal review,** recorded in
+  `webapp/apps/web/docs/legal-review.md`, not blocking the opt-in design:
+  § 25(2) Nr. 2 for the update check; whether a free download counts as a digital
+  service; the Art. 6(1)(f) balance for the transient IP; and the Cyber Resilience
+  Act's future rules on default-on security updates.
 - Nothing is shared with third parties. Cloudflare already delivers the files;
   the counts stay on our servers.
 
 ## 6. Requirements
 
-- **R1** The app's daily signal (3.1): local date guard, fixed fields, a settings
-  switch, first-launch notice; unit tests for once-a-day, the week and month
+- **R1** The app's daily signal (3.1): local date guard, fixed fields, an opt-in
+  first-launch choice with two equal buttons and a settings switch; unit tests for once-a-day, the week and month
   flags across boundaries, and the off switch.
 - **R2** The server endpoint: validation against fixed lists, counters only, no IP
   in logs (tested), rate limit, and an OpenAPI contract with tests.
