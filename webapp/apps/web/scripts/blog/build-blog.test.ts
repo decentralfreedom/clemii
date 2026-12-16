@@ -81,6 +81,7 @@ describe("blog content pipeline", () => {
       "/blog/fixture-dictation-commands",
       "/de/blog/fixture-diktieren-ohne-cloud",
       "/blog/fixture-dictation-without-cloud",
+      "/blog/fixture-speech-model-charts",
     ]);
     const first = posts.find((post) => post.slug === "fixture-dictation-without-cloud")!;
     expect(first.heading).toBe("Fixture article body heading");
@@ -92,6 +93,23 @@ describe("blog content pipeline", () => {
     expect(first.html).toContain("<table>");
     expect(first.html).toContain('<div class="blog-code"><pre><code>killall corespeechd\n</code></pre><button type="button" class="blog-code-copy" aria-label="Copy code" data-copied-label="Copied">Copy</button></div>');
     expect(posts.some((post) => post.slug === "fixture-draft")).toBe(false);
+  });
+
+  test("renders chart blocks as figures with inline SVG and a data table", async () => {
+    const { posts } = await buildBlog(fixtures, staticPaths);
+    const charts = posts.find((post) => post.slug === "fixture-speech-model-charts")!;
+    expect(charts.html.match(/<figure class="blog-chart"/g)).toHaveLength(2);
+    expect(charts.html).toContain('<div class="blog-chart-plot" role="img" aria-labelledby="blog-chart-1-title" aria-describedby="blog-chart-1-subtitle">');
+    expect(charts.html).toContain('<text class="blog-chart-label is-highlight" x="0" y="70">Parakeet Ultra</text>');
+    expect(charts.html).toContain('<tr><th scope="row">Parakeet v2</th><td>5.94</td><td></td></tr>');
+    expect(charts.html).not.toContain("language-chart");
+    expect(charts.html).not.toContain("blog-code");
+  });
+
+  test("reports a chart that breaks the chart contract", async () => {
+    const chart = '```chart\n{"kind": "bar", "title": "Local dictation is faster.", "metric": "Seconds", "panels": [{"rows": [{"label": "A", "value": 1}]}], "source": "Test"}\n```';
+    expect(await errorsFor({ "en/dictate-without-cloud.md": article({}, validBody.replace("Text.", chart)) }))
+      .toContain('chart 1 ("Local dictation is faster."): panels[0].rows needs 2 to 12 rows');
   });
 
   test("accepts a valid article", async () => {
