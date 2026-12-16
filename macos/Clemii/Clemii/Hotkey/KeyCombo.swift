@@ -6,9 +6,9 @@ import Carbon.HIToolbox
 /// Two flavors are supported:
 /// - `.modifierOnly`: a single modifier key held alone (Fn, right Option, etc.). This is
 ///   how Wispr-style "hold-to-talk" works without colliding with system shortcuts.
-/// - `.keyCombo`: a regular keyDown combination (`⌘⇧Space` etc.). Note that under sandbox
-///   we cannot intercept these, only observe — so they will still trigger any system action
-///   bound to the same combo. This is a hard macOS constraint outside Accessibility-tap mode.
+/// - `.keyCombo`: a regular keyDown combination (`⌥⇧Space`, `fn Space`), registered as a
+///   Carbon hot key by `HotkeyManager`. The hot key consumes the keystroke, so the focused
+///   app never receives it.
 struct KeyCombo: Codable, Equatable, Sendable {
 
     enum Kind: String, Codable, Sendable {

@@ -953,7 +953,7 @@ final class DictationCoordinator {
             } else if editorTarget != nil {
                 showComposerVoiceError("Keep speaking a little longer")
             } else {
-                hud.show(state: .error("Hold the hotkey while you speak"))
+                hud.show(state: .error(Settings.shared.hotkeyMode == .pushToTalk ? "Hold the shortcut while you speak" : "Speak a little longer"))
                 hud.hideAfter(seconds: 1.9)
             }
             phase.send(.idle)
