@@ -90,6 +90,8 @@ export function BlogArticlePage({ lang, slug, html }: { lang: BlogLanguage; slug
   // Images open at full size over the article, so the reader stays where they were.
   const viewer = useRef<HTMLDialogElement>(null);
   const viewerImage = useRef<HTMLImageElement>(null);
+  // Screen readers hear "Copied" here; the button's own text change is not announced.
+  const copyStatus = useRef<HTMLParagraphElement>(null);
   const openImage = (event: React.MouseEvent<HTMLDivElement>) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>("a.blog-image-full");
     // A modified click keeps its usual meaning (a new tab or window).
@@ -112,7 +114,11 @@ export function BlogArticlePage({ lang, slug, html }: { lang: BlogLanguage; slug
       const label = button.textContent;
       button.dataset.copied = "true";
       button.textContent = button.dataset.copiedLabel ?? label;
-      setTimeout(() => { delete button.dataset.copied; button.textContent = label; }, 1800);
+      if (copyStatus.current) copyStatus.current.textContent = button.dataset.copiedLabel ?? "";
+      setTimeout(() => {
+        delete button.dataset.copied; button.textContent = label;
+        if (copyStatus.current) copyStatus.current.textContent = "";
+      }, 1800);
     }, () => {});
   };
 
@@ -149,6 +155,7 @@ export function BlogArticlePage({ lang, slug, html }: { lang: BlogLanguage; slug
               </figure>
             )}
             <div className="article-prose" data-blog-body="" onClick={copyCode} dangerouslySetInnerHTML={articleHTML} />
+            <p ref={copyStatus} className="sr-only" role="status" />
             <BlogShare lang={lang} path={post.path} title={post.title} className="blog-share-end" />
             <BlogAuthorCard lang={lang} author={post.author} />
           </div>
