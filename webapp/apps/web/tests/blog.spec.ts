@@ -273,11 +273,34 @@ test("BLOG-014 copies a command from a code block with one click", async ({ page
   await expect(button).toHaveText("Copied");
   if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("killall corespeechd");
   await expect(button).toHaveText("Copy", { timeout: 4000 });
+  // Highlighted when the page is built: coloured tokens in the prerendered HTML, named by the language
+  // on the left of the band; the copy above stayed the plain command, without the label.
+  const [terminal, swift] = await page.locator(".blog-code").all();
+  await expect(terminal!.locator(".blog-code-lang")).toHaveText("Terminal");
+  await expect(swift!.locator(".blog-code-lang")).toHaveText("Swift");
+  await expect(swift!.locator("pre code span[style*='color']").filter({ hasText: /^import$/ })).toHaveCount(1);
+  expect(await swift!.locator("pre code span[style*='color']").count()).toBeGreaterThan(5);
+  expect(await swift!.locator(".blog-code-lang").evaluate((label) => {
+    const style = getComputedStyle(label);
+    return style.userSelect || style.webkitUserSelect;
+  })).toBe("none");
+  if (browserName === "chromium") {
+    await swift!.getByRole("button", { name: "Copy code" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe([
+      "import AVFoundation", "", "// Ask once; macOS remembers the answer.",
+      "let granted = await AVCaptureDevice.requestAccess(for: .audio)", 'print("Microphone access: \\(granted)")',
+    ].join("\n"));
+  }
   // The button sits in a band above the code: it never covers a line, on a phone either.
+  // The label shares the band, centred with the button, clear of it and of the code.
   for (const block of await page.locator(".blog-code").all()) {
     const buttonBox = (await block.getByRole("button").boundingBox())!;
+    const labelBox = (await block.locator(".blog-code-lang").boundingBox())!;
     const codeTop = await block.locator("pre code").evaluate((code) => code.getBoundingClientRect().top);
     expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(codeTop);
+    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(codeTop);
+    expect(Math.abs(labelBox.y + labelBox.height / 2 - (buttonBox.y + buttonBox.height / 2))).toBeLessThanOrEqual(1);
+    expect(labelBox.x + labelBox.width).toBeLessThan(buttonBox.x);
   }
 });
 
