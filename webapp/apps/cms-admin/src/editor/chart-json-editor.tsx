@@ -11,7 +11,7 @@ import { json } from "@codemirror/lang-json";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter, type Diagnostic } from "@codemirror/lint";
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, tooltips } from "@codemirror/view";
+import { Decoration, EditorView, keymap, tooltips, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { checkChart, type ChartProblem } from "./chart-data";
 
@@ -20,9 +20,31 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "2px solid var(--green)", outlineOffset: "1px" },
   ".cm-scroller": { fontFamily: "Consolas, \"Liberation Mono\", Menlo, Courier, monospace", lineHeight: "1.6", maxHeight: "60vh" },
   ".cm-content": { padding: "12px 0", caretColor: "var(--editor-chart-code-text)", color: "var(--editor-chart-code-text)" },
-  ".cm-line": { padding: "0 14px" },
+  // A wrapped line continues under its own content, not at the left edge (hangingIndent below).
+  ".cm-line": { paddingLeft: "calc(14px + var(--indent, 0ch))", paddingRight: "14px", textIndent: "calc(-1 * var(--indent, 0ch))" },
+  ".cm-tooltip": { maxWidth: "min(44rem, calc(100vw - 24px))" },
+  ".cm-diagnostic": { whiteSpace: "normal" },
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--editor-chart-code-selection)" },
 });
+
+/** Each visible line's leading spaces as --indent, which the theme turns into a hanging indent for its wrapped part. */
+const hangingIndent = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(update: ViewUpdate) { if (update.docChanged || update.viewportChanged) this.decorations = this.build(update.view); }
+  build(view: EditorView) {
+    const lines = [];
+    for (const { from, to } of view.visibleRanges) {
+      for (let at = from; at <= to;) {
+        const line = view.state.doc.lineAt(at);
+        const indent = /^ */.exec(line.text)![0].length;
+        if (indent) lines.push(Decoration.line({ attributes: { style: `--indent: ${indent}ch` } }).range(line.from));
+        at = line.to + 1;
+      }
+    }
+    return Decoration.set(lines);
+  }
+}, { decorations: (plugin) => plugin.decorations });
 
 /** Where each problem the contract finds sits in the text; problems without a place are listed under the editor only. */
 export const diagnosticsOf = (source: string): Diagnostic[] => checkChart(source).problems.flatMap((problem) => (problem.from === undefined
@@ -62,6 +84,7 @@ export default function ChartJsonEditor({ value, problems, onChange, onDone }: {
           syntaxHighlighting(defaultHighlightStyle),
           linter((current) => diagnosticsOf(current.state.doc.toString()), { delay: 250 }),
           EditorView.lineWrapping,
+          hangingIndent,
           EditorView.contentAttributes.of({ "aria-label": "Chart data (JSON)", "aria-multiline": "true", "aria-describedby": listId.current }),
           EditorView.updateListener.of((update) => { if (update.docChanged) callbacks.current.onChange(update.state.doc.toString()); }),
           // A problem's tooltip lives outside the article editor: inside it, WebKit drew it over the
