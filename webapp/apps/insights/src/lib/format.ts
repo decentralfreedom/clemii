@@ -15,6 +15,8 @@ export const formatShown = (value: Shown | undefined) => (value === null || valu
 export const toPlot = (value: Shown | undefined) => (typeof value === "number" ? value : null);
 
 export const formatNumber = (value: number) => integer.format(value);
+/** A rate with at most one decimal: 5.2 per 100. */
+export const formatRate = (value: number) => decimal.format(value);
 
 export function formatChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
   if (!change) return null;
@@ -25,6 +27,20 @@ export function formatChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
 }
 
 export const formatShare = (share: number | null) => (share === null ? "–" : `${decimal.format(share * 100)}%`);
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+/** An axis tick: 0, 800, 1.2K, 3M. */
+export const formatCompact = (value: number) => (Math.abs(value) < 1000 ? integer.format(value) : compact.format(value));
+
+/** The change in words for a sentence: "up 279% (+184)", "down 12", "the same". */
+export function describeChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
+  const formatted = formatChange(change);
+  if (!formatted || !change) return null;
+  if (formatted.direction === "same") return "the same";
+  const word = formatted.direction === "up" ? "up" : "down";
+  const delta = integer.format(Math.abs(change.delta));
+  return formatted.percent ? `${word} ${decimal.format(Math.abs(change.percent!))}% (${formatted.delta})` : `${word} ${delta}`;
+}
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** 13 Dec; with the year when asked. */

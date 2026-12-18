@@ -59,7 +59,7 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     counter: counter.status,
     kpis: {
       pageviews: k.pageviews, downloadClicks: k.downloadClicks, filesDelivered: k.filesDelivered, installs: k.installs,
-      uniqueDownloads: noKpi("Not counted yet: unique downloads at clemii.com/download come with the website's next counting step (PRD R3)."),
+      uniqueDownloads: noKpi("Not counted yet: unique downloads at clemii.com/download come with the website's next counting step."),
     },
     funnel: funnel(k.pageviews.value, k.downloadClicks.value, k.filesDelivered.value, k.installs.value, website.status, counter.status),
     sources: { ...website.sources, campaigns },
@@ -190,16 +190,16 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
 }
 
 function funnel(pageviews: Dashboard["kpis"]["pageviews"]["value"], clicks: typeof pageviews, files: typeof pageviews, installs: typeof pageviews, website: Dashboard["website"], counter: Dashboard["counter"]): Dashboard["funnel"] {
-  const perHundred = (top: typeof pageviews, bottom: typeof pageviews) =>
+  const rate = (top: typeof pageviews, bottom: typeof pageviews) =>
     typeof top === "number" && typeof bottom === "number" && top >= percentBase ? Math.round((bottom / top) * 1000) / 10 : null;
   return [
     { id: "pageviews", label: "Page views", value: pageviews, source: "website", window: website.window, basis: "Every page view on clemii.com (Umami)", fromPrevious: null },
     { id: "downloadClicks", label: "Download clicks", value: clicks, source: "website", window: website.window, basis: "Clicks on Download, repeats included",
-      fromPrevious: { perHundred: perHundred(pageviews, clicks), note: "per 100 page views" } },
-    { id: "filesDelivered", label: "Files delivered", value: files, source: "counter", window: counter.window, basis: "Disk images (DMG) delivered from updates.clemii.com",
-      fromPrevious: { perHundred: perHundred(clicks, files), note: "per 100 clicks; other day boundaries, and direct links to the file count too" } },
-    { id: "installs", label: "Installs checking in", value: installs, source: "counter", window: counter.window, basis: "Macs that checked for updates, average per day",
-      fromPrevious: { perHundred: null, note: "No rate: installs that check in are every Mac running clemii, not only new ones" } },
+      fromPrevious: { perHundred: rate(pageviews, clicks), note: "per 100 page views" } },
+    { id: "filesDelivered", label: "Files downloaded", value: files, source: "counter", window: counter.window, basis: "The app's disk image from updates.clemii.com",
+      fromPrevious: { perHundred: rate(clicks, files), note: "per 100 clicks (direct links to the file count too)" } },
+    { id: "installs", label: "Active installs", value: installs, source: "counter", window: counter.window, basis: "Macs that checked for updates, average per day",
+      fromPrevious: { perHundred: null, note: "No rate: active installs are every Mac running clemii, not only new ones" } },
   ];
 }
 

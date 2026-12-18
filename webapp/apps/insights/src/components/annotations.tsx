@@ -13,8 +13,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api, ApiError, type Annotation } from "@/lib/api";
-import { formatDay } from "@/lib/format";
+import { TrendBadge } from "@/components/ui/trend-badge";
+import { api, ApiError, type Annotation, type Dashboard } from "@/lib/api";
+import { formatChange, formatDay, formatShown } from "@/lib/format";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -49,7 +50,21 @@ function AnnotationForm({ initial, submitLabel, onSubmit, onCancel, busy }: {
   );
 }
 
-export function Annotations({ annotations }: { annotations: Annotation[] }) {
+/** Download clicks before and after an annotation: the same days on each side, from its day on. */
+function ImpactLine({ impact }: { impact: Dashboard["impacts"][number]["downloadClicks"] }) {
+  if (!impact) return null;
+  const change = formatChange(impact.change);
+  const after = impact.days === 1 ? "on the day" : `in the ${impact.days} days from it`;
+  const before = impact.days === 1 ? "the day before" : `in the ${impact.days} days before`;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-impact>
+      <span>Download clicks: <span className="tabular font-medium text-foreground">{formatShown(impact.after.value)}</span> {after}, against <span className="tabular font-medium text-foreground">{formatShown(impact.before.value)}</span> {before}</span>
+      {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
+    </p>
+  );
+}
+
+export function Annotations({ annotations, impacts = [] }: { annotations: Annotation[]; impacts?: Dashboard["impacts"] }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -68,11 +83,14 @@ export function Annotations({ annotations }: { annotations: Annotation[] }) {
               {editing === annotation.id ? (
                 <AnnotationForm initial={annotation} submitLabel="Save" busy={edit.isPending} onCancel={() => setEditing(null)} onSubmit={(value) => edit.mutate({ id: annotation.id, ...value })} />
               ) : (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 text-sm">
-                    <span className="tabular mr-2 text-muted-foreground">{formatDay(annotation.date, true)}</span>
-                    <span className="font-medium">{annotation.title}</span>
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm">
+                      <span className="tabular mr-2 text-muted-foreground">{formatDay(annotation.date, true)}</span>
+                      <span className="font-medium">{annotation.title}</span>
+                    </p>
+                    <ImpactLine impact={impacts.find((impact) => impact.annotationId === annotation.id)?.downloadClicks ?? null} />
+                  </div>
                   <span className="flex shrink-0 gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit "${annotation.title}"`} onClick={() => setEditing(annotation.id)}><Pencil /></Button>
                     <AlertDialog>

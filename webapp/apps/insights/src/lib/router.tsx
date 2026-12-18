@@ -39,11 +39,11 @@ export function AppLink({ href, onClick, ...props }: AnchorHTMLAttributes<HTMLAn
 
 const presets = ["7d", "30d", "90d"] as const;
 
-/** The range in the address: ?range=30d, or ?range=custom&from=…&to=…; 7 days by default. */
+/** The range in the address: ?range=7d, or ?range=custom&from=…&to=…; 30 days by default (a marketer's month). */
 export function rangeFrom(search: URLSearchParams): Range {
   const range = search.get("range");
   if (range === "custom" && search.get("from") && search.get("to")) return { range, from: search.get("from")!, to: search.get("to")! };
-  return { range: presets.find((preset) => preset === range) ?? "7d" };
+  return { range: presets.find((preset) => preset === range) ?? "30d" };
 }
 
 /** Whether charts overlay the previous period (on unless turned off). */
@@ -52,7 +52,7 @@ export const compareFrom = (search: URLSearchParams) => search.get("compare") !=
 /** The query that keeps the range and the comparison across pages. */
 export function rangeQuery(range: Range, compare: boolean) {
   const query = new URLSearchParams();
-  if (range.range !== "7d") query.set("range", range.range);
+  if (range.range !== "30d") query.set("range", range.range);
   if (range.range === "custom") { query.set("from", range.from!); query.set("to", range.to!); }
   if (!compare) query.set("compare", "off");
   const text = query.toString();

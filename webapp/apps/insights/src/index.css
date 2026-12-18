@@ -14,7 +14,9 @@
    lightness band and contrast; dark mode has its own steps of the same hues,
    checked against the dark surface, not a flipped copy. Series take the
    slots in the order they are stacked, so neighbours are always a checked
-   pair. Seven at most on one chart; more are grouped as Other. */
+   pair. Seven at most on one chart; more are grouped as Other. The neutral
+   (Source unknown, Other versions) is deliberately grey: it carries no
+   identity, and sits at the bottom of a stack, beside slot 1, a checked pair. */
 :root {
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -23,7 +25,7 @@
   --series-5: #e87ba4;
   --series-6: #008300;
   --series-7: #6250d6;
-  --series-other: #c4cbd2;
+  --series-other: #9aa4ae;
   --series-previous: #a3adb7;
   --series-hidden: color-mix(in oklab, var(--series-other) 40%, transparent);
   /* Chart chrome: recessive gridlines and the hover crosshair. */
@@ -40,7 +42,7 @@
   --series-5: #d55181;
   --series-6: #008300;
   --series-7: #9085e9;
-  --series-other: #4a525b;
+  --series-other: #6b7580;
   --series-previous: #6f7a86;
   --chart-grid: color-mix(in oklab, var(--foreground) 9%, transparent);
   --funnel-track: color-mix(in oklab, var(--series-1) 16%, transparent);

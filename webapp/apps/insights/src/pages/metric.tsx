@@ -20,16 +20,16 @@ export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{metric.title}</h1>
-        <p className="text-muted-foreground">{metric.counts}</p>
+        <h1 className="text-[22px] leading-8 font-semibold tracking-tight">{metric.title}</h1>
+        <p className="text-sm text-muted-foreground">{metric.counts}</p>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-2">
-          <span className="tabular text-4xl font-semibold tracking-tight">{formatShown(kpi.value)}</span>
+          <span className="tabular text-[40px] leading-none font-semibold tracking-tight">{formatShown(kpi.value)}</span>
           {metric.unit && kpi.value !== null && <span className="text-muted-foreground">{metric.unit}</span>}
           {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
           {kpi.previous !== null && <span className="text-sm text-muted-foreground">vs {formatShown(kpi.previous)} {kpi.previousWindow ? `from ${formatWindow(kpi.previousWindow)}` : "before"}</span>}
         </div>
       </header>
-      <Block id="metric" title="Per day" description={kpi.window ? `${formatWindow(kpi.window)}, ${basis}` : basis} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits}>
+      <Block id="metric" title="Per day" description={kpi.window ? `${formatWindow(kpi.window)}, ${basis}` : basis} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
         <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
           series={[{ key: "value", label: metric.title, color: "var(--series-1)", kind: "area", dashed: true }]} />
       </Block>

@@ -28,7 +28,7 @@ export const validationHook: Hook<any, any, any, any> = (result, context) => {
 };
 
 const rangeQuery = z.object({
-  range: z.enum(["7d", "30d", "90d", "custom"]).default("7d")
+  range: z.enum(["7d", "30d", "90d", "custom"]).default("30d")
     .describe("The last 7, 30 or 90 complete UTC days, or custom with from and to"),
   from: z.iso.date().optional(), to: z.iso.date().optional(),
 });
