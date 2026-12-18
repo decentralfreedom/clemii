@@ -333,14 +333,14 @@ export function PrivacyPolicyPage({
         </p>
         <p>
           {english
-            ? "To turn off automatic update checks, quit clemii and run this command in Terminal:"
-            : "Um die automatische Update-Prüfung auszuschalten, beende clemii und führe diesen Befehl im Terminal aus:"}
+            ? "To turn off automatic update checks, click the clemii icon in the menu bar, choose Settings…, then About, and turn off “Check for updates automatically”. In versions before clemii 0.1.0-alpha.16, quit clemii and run this command in Terminal instead:"
+            : "Um die automatische Update-Prüfung auszuschalten, klicke in der Menüleiste auf das clemii-Symbol, wähle Settings…, dann About, und schalte „Check for updates automatically“ aus. In Versionen vor clemii 0.1.0-alpha.16 beende clemii stattdessen und führe diesen Befehl im Terminal aus:"}
         </p>
         <pre className="whitespace-pre-wrap rounded-lg bg-ink/5 px-4 py-3 font-mono text-sm [overflow-wrap:anywhere] [font-variant-ligatures:none]"><code>defaults write com.decentralfreedom.clemii SUEnableAutomaticChecks -bool false</code></pre>
         <p>
           {english
-            ? "clemii then checks for updates only when you choose “Check for Updates…” in its menu, and you need to look for security updates yourself. To turn automatic checks on again, run the same command with “true” instead of “false”."
-            : "clemii sucht dann nur noch nach Updates, wenn du im Menü „Check for Updates…“ wählst, und du musst selbst nach Sicherheitsupdates schauen. Um die automatische Prüfung wieder einzuschalten, führe denselben Befehl mit „true“ statt „false“ aus."}
+            ? "clemii then checks for updates only when you choose “Check for Updates…” in its menu, and you need to look for security updates yourself. To turn automatic checks on again, turn the switch back on, or run the same command with “true” instead of “false”."
+            : "clemii sucht dann nur noch nach Updates, wenn du im Menü „Check for Updates…“ wählst, und du musst selbst nach Sicherheitsupdates schauen. Um die automatische Prüfung wieder einzuschalten, schalte den Schalter wieder ein oder führe denselben Befehl mit „true“ statt „false“ aus."}
         </p>
       </Section>
 
