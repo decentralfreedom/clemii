@@ -24,16 +24,25 @@ enum MainMenu {
         NSApp.mainMenu = nil
     }
 
-    private static let windowsMenu = windowMenu()
-    private static let helpMenu = makeHelpMenu()
-    static let menu: NSMenu = {
+    private static let built = build()
+    private static var windowsMenu: NSMenu { built.windows }
+    private static var helpMenu: NSMenu { built.help }
+    static var menu: NSMenu { built.menu }
+
+    /// A fresh set of clemii's menus. `install()` uses one; tests walk a new one that is
+    /// never installed, so it holds exactly what clemii builds and none of the items AppKit
+    /// adds to the installed Window menu (window tiling: Fill, Center, Return to Previous
+    /// Size, on macOS 26).
+    static func build() -> (menu: NSMenu, windows: NSMenu, help: NSMenu) {
+        let windows = windowMenu()
+        let help = makeHelpMenu()
         let menu = NSMenu()
         menu.addItem(submenu(appMenu()))
         menu.addItem(submenu(editMenu()))
-        menu.addItem(submenu(windowsMenu))
-        menu.addItem(submenu(helpMenu))
-        return menu
-    }()
+        menu.addItem(submenu(windows))
+        menu.addItem(submenu(help))
+        return (menu, windows, help)
+    }
 
     /// The menu item built for a registered shortcut, if the menus have one.
     static func item(for id: ShortcutID) -> NSMenuItem? {
