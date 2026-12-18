@@ -64,7 +64,7 @@ export async function blogWindow(db: Database, span: number, since?: string) {
 
 export function blogRoutes(db: Database) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
-  app.use("/v1/blog", requireScope(db, "posts:read"));
+  app.use("/v1/blog", requireScope(db, "posts:read", "analytics:read"));
 
   app.openapi(createRoute({
     method: "get", path: "/v1/blog", operationId: "getBlogAnalytics", tags: ["Posts"], security: [{ bearer: [] }],
@@ -72,7 +72,7 @@ export function blogRoutes(db: Database) {
     request: { query: z.object({ days: z.coerce.number().int().min(1).max(3650).default(90), since: z.iso.date().optional() }) },
     responses: {
       200: json(blogSchema, "The blog's analytics"),
-      401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks posts:read"), 400: json(errorSchema, "Invalid query"),
+      401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks posts:read or analytics:read"), 400: json(errorSchema, "Invalid query"),
     },
   }), async (context) => {
     const { days: span, since } = context.req.valid("query");

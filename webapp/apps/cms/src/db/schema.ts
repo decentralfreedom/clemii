@@ -13,7 +13,7 @@ import { relations, sql } from "drizzle-orm";
 import { bigint, boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const postStatus = pgEnum("post_status", ["draft", "scheduled", "published"]);
-export const tokenScope = pgEnum("token_scope", ["posts:read", "posts:write", "posts:publish"]);
+export const tokenScope = pgEnum("token_scope", ["posts:read", "posts:write", "posts:publish", "analytics:read", "links:write", "annotations:write"]);
 
 export const posts = pgTable("posts", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -275,6 +275,7 @@ export const auditAction = pgEnum("audit_action", [
   "goal.proposed", "goal.created", "goal.approved", "goal.archived", "goal.checked_in",
   "set.created", "set.member_added", "set.member_removed", "set.approved", "set.approval_lapsed", "set.applied", "set.withdrawn",
   "set.approval_refused",
+  "annotation.created", "annotation.edited", "annotation.deleted",
 ]);
 
 /**
@@ -531,3 +532,17 @@ export const mediaRelations = relations(media, ({ one }) => ({
 export const postSecondaryKeywordRelations = relations(postSecondaryKeywords, ({ one }) => ({
   post: one(posts, { fields: [postSecondaryKeywords.postId], references: [posts.id] }),
 }));
+
+/**
+ * Events marked on the Insights dashboard's time axis, such as a launch: one
+ * UTC day and a short title. The owner adds, edits and deletes them in
+ * Insights (its token holds annotations:write); each change is in the audit log.
+ */
+export const annotations = pgTable("annotations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  date: date("date", { mode: "string" }).notNull(),
+  title: text("title").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("annotations_date").on(table.date)]);

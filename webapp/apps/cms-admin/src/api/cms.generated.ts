@@ -31,6 +31,9 @@ export const CallerScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface Caller {
@@ -78,6 +81,9 @@ export const PendingDeviceSignInScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface PendingDeviceSignIn {
@@ -107,6 +113,9 @@ export const TokenScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface Token {
@@ -161,6 +170,9 @@ export const AuditEntryAction = {
   setapplied: 'set.applied',
   setwithdrawn: 'set.withdrawn',
   setapproval_refused: 'set.approval_refused',
+  annotationcreated: 'annotation.created',
+  annotationedited: 'annotation.edited',
+  annotationdeleted: 'annotation.deleted',
 } as const;
 
 export interface AuditEntry {
@@ -694,6 +706,130 @@ export interface TrafficFlow {
   to: string | null;
   links: TrafficFlowLinksItem[];
   pageTypes: TrafficFlowPageTypesItem[];
+}
+
+/**
+ * Days of the range outside coverage have no numbers: unknown, not zero
+ */
+export type AnalyticsDailyCoverage = {
+  /**
+     * The first day the CMS has numbers for; null until the first import
+     * @nullable
+     */
+  from: string | null;
+  /**
+     * The last complete day imported
+     * @nullable
+     */
+  to: string | null;
+  /** @nullable */
+  importedAt: string | null;
+};
+
+export type AnalyticsDailyDaysItem = {
+  date: string;
+  pageviews: number;
+  downloads: number;
+};
+
+export type AnalyticsDailyPageTypesItemPageType = typeof AnalyticsDailyPageTypesItemPageType[keyof typeof AnalyticsDailyPageTypesItemPageType];
+
+
+export const AnalyticsDailyPageTypesItemPageType = {
+  home: 'home',
+  post: 'post',
+  release: 'release',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyPageTypesItem = {
+  date: string;
+  pageType: AnalyticsDailyPageTypesItemPageType;
+  pageviews: number;
+  downloads: number;
+};
+
+export type AnalyticsDailyTaggedDownloadsItemPageType = typeof AnalyticsDailyTaggedDownloadsItemPageType[keyof typeof AnalyticsDailyTaggedDownloadsItemPageType];
+
+
+export const AnalyticsDailyTaggedDownloadsItemPageType = {
+  home: 'home',
+  post: 'post',
+  release: 'release',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyTaggedDownloadsItemChannel = typeof AnalyticsDailyTaggedDownloadsItemChannel[keyof typeof AnalyticsDailyTaggedDownloadsItemChannel];
+
+
+export const AnalyticsDailyTaggedDownloadsItemChannel = {
+  direct: 'direct',
+  ai: 'ai',
+  organicSearch: 'organicSearch',
+  paidSearch: 'paidSearch',
+  organicSocial: 'organicSocial',
+  paidSocial: 'paidSocial',
+  email: 'email',
+  video: 'video',
+  referral: 'referral',
+  paid: 'paid',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyTaggedDownloadsItem = {
+  date: string;
+  pageType: AnalyticsDailyTaggedDownloadsItemPageType;
+  channel: AnalyticsDailyTaggedDownloadsItemChannel;
+  source: string;
+  medium: string;
+  campaign: string;
+  content: string;
+  downloads: number;
+};
+
+export interface AnalyticsDaily {
+  from: string;
+  to: string;
+  /** Days of the range outside coverage have no numbers: unknown, not zero */
+  coverage: AnalyticsDailyCoverage;
+  /** The whole site per US Pacific day; only days with a row */
+  days: AnalyticsDailyDaysItem[];
+  /** Page views and every download started on each type of page, per day */
+  pageTypes: AnalyticsDailyPageTypesItem[];
+  /** Downloads through links with campaign tags, per day, page type and tags; an untagged download's source is unknown */
+  taggedDownloads: AnalyticsDailyTaggedDownloadsItem[];
+}
+
+export interface Annotation {
+  id: string;
+  /** The UTC day it marks */
+  date: string;
+  title: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Annotations {
+  annotations: Annotation[];
+}
+
+export interface NewAnnotation {
+  date: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+}
+
+export interface AnnotationChange {
+  date?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title?: string;
 }
 
 export type TrackedLinkSharedOn = typeof TrackedLinkSharedOn[keyof typeof TrackedLinkSharedOn];
@@ -1927,6 +2063,11 @@ export type GetTrafficFlowParams = {
    */
   days?: number;
   since?: string;
+};
+
+export type GetAnalyticsDailyParams = {
+  from: string;
+  to: string;
 };
 
 export type ListLinksParams = {
@@ -4635,6 +4776,587 @@ export function useGetTrafficFlow<TData = Awaited<ReturnType<typeof getTrafficFl
 
 
 
+
+export type getAnalyticsDailyResponse200 = {
+  data: AnalyticsDaily
+  status: 200
+}
+
+export type getAnalyticsDailyResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type getAnalyticsDailyResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type getAnalyticsDailyResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type getAnalyticsDailyResponseSuccess = (getAnalyticsDailyResponse200) & {
+  headers: Headers;
+};
+export type getAnalyticsDailyResponseError = (getAnalyticsDailyResponse400 | getAnalyticsDailyResponse401 | getAnalyticsDailyResponse403) & {
+  headers: Headers;
+};
+
+export type getAnalyticsDailyResponse = (getAnalyticsDailyResponseSuccess | getAnalyticsDailyResponseError)
+
+export const getGetAnalyticsDailyUrl = (params: GetAnalyticsDailyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/analytics/daily?${stringifiedParams}` : `/v1/analytics/daily`
+}
+
+/**
+ * The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only.
+ */
+export const getAnalyticsDaily = async (params: GetAnalyticsDailyParams, options?: Parameters<typeof cmsFetch>[1]): Promise<getAnalyticsDailyResponse> => {
+
+  return cmsFetch<getAnalyticsDailyResponse>(getGetAnalyticsDailyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAnalyticsDailyQueryKey = (params?: GetAnalyticsDailyParams,) => {
+    return [
+    `/v1/analytics/daily`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAnalyticsDailyQueryOptions = <TData = Awaited<ReturnType<typeof getAnalyticsDaily>>, TError = Error>(params: GetAnalyticsDailyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAnalyticsDailyQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnalyticsDaily>>> = ({ signal }) => getAnalyticsDaily(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAnalyticsDailyQueryResult = NonNullable<Awaited<ReturnType<typeof getAnalyticsDaily>>>
+export type GetAnalyticsDailyQueryError = Error
+
+
+/** The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only. */
+export function useGetAnalyticsDaily<TData = Awaited<ReturnType<typeof getAnalyticsDaily>>, TError = Error>(
+ params: GetAnalyticsDailyParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAnalyticsDaily>>,
+          TError,
+          Awaited<ReturnType<typeof getAnalyticsDaily>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only. */
+export function useGetAnalyticsDaily<TData = Awaited<ReturnType<typeof getAnalyticsDaily>>, TError = Error>(
+ params: GetAnalyticsDailyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAnalyticsDaily>>,
+          TError,
+          Awaited<ReturnType<typeof getAnalyticsDaily>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only. */
+export function useGetAnalyticsDaily<TData = Awaited<ReturnType<typeof getAnalyticsDaily>>, TError = Error>(
+ params: GetAnalyticsDailyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only. */
+export function useGetAnalyticsDaily<TData = Awaited<ReturnType<typeof getAnalyticsDaily>>, TError = Error>(
+ params: GetAnalyticsDailyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalyticsDaily>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAnalyticsDailyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listAnnotationsResponse200 = {
+  data: Annotations
+  status: 200
+}
+
+export type listAnnotationsResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type listAnnotationsResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type listAnnotationsResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type listAnnotationsResponseSuccess = (listAnnotationsResponse200) & {
+  headers: Headers;
+};
+export type listAnnotationsResponseError = (listAnnotationsResponse400 | listAnnotationsResponse401 | listAnnotationsResponse403) & {
+  headers: Headers;
+};
+
+export type listAnnotationsResponse = (listAnnotationsResponseSuccess | listAnnotationsResponseError)
+
+export const getListAnnotationsUrl = () => {
+
+
+
+
+  return `/v1/annotations`
+}
+
+/**
+ * Every annotation, oldest day first.
+ */
+export const listAnnotations = async ( options?: Parameters<typeof cmsFetch>[1]): Promise<listAnnotationsResponse> => {
+
+  return cmsFetch<listAnnotationsResponse>(getListAnnotationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAnnotationsQueryKey = () => {
+    return [
+    `/v1/annotations`
+    ] as const;
+    }
+
+
+export const getListAnnotationsQueryOptions = <TData = Awaited<ReturnType<typeof listAnnotations>>, TError = Error>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAnnotationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAnnotations>>> = ({ signal }) => listAnnotations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAnnotationsQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnotations>>>
+export type ListAnnotationsQueryError = Error
+
+
+/** Every annotation, oldest day first. */
+export function useListAnnotations<TData = Awaited<ReturnType<typeof listAnnotations>>, TError = Error>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnotations>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnotations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Every annotation, oldest day first. */
+export function useListAnnotations<TData = Awaited<ReturnType<typeof listAnnotations>>, TError = Error>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnotations>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnotations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Every annotation, oldest day first. */
+export function useListAnnotations<TData = Awaited<ReturnType<typeof listAnnotations>>, TError = Error>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Every annotation, oldest day first. */
+export function useListAnnotations<TData = Awaited<ReturnType<typeof listAnnotations>>, TError = Error>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnotations>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAnnotationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createAnnotationResponse201 = {
+  data: Annotation
+  status: 201
+}
+
+export type createAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type createAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type createAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type createAnnotationResponseSuccess = (createAnnotationResponse201) & {
+  headers: Headers;
+};
+export type createAnnotationResponseError = (createAnnotationResponse400 | createAnnotationResponse401 | createAnnotationResponse403) & {
+  headers: Headers;
+};
+
+export type createAnnotationResponse = (createAnnotationResponseSuccess | createAnnotationResponseError)
+
+export const getCreateAnnotationUrl = () => {
+
+
+
+
+  return `/v1/annotations`
+}
+
+/**
+ * Marks a UTC day with a short title, such as "Product Hunt launch".
+ */
+export const createAnnotation = async (newAnnotation: NewAnnotation, options?: Parameters<typeof cmsFetch>[1]): Promise<createAnnotationResponse> => {
+
+  return cmsFetch<createAnnotationResponse>(getCreateAnnotationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(newAnnotation)
+  }
+);}
+
+
+
+
+
+export const getCreateAnnotationMutationKey = () => ['createAnnotation'] as const;
+
+export const getCreateAnnotationMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotation>>, TError,CreateAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAnnotation>>, TError,CreateAnnotationMutationVariables, TContext> => {
+
+const mutationKey = getCreateAnnotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAnnotation>>, CreateAnnotationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAnnotation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAnnotationMutationResult = NonNullable<Awaited<ReturnType<typeof createAnnotation>>>
+    export type CreateAnnotationMutationBody = NewAnnotation
+    export type CreateAnnotationMutationError = Error
+    export type CreateAnnotationMutationVariables = {data: NewAnnotation}
+
+    /** Marks a UTC day with a short title, such as "Product Hunt launch". */
+export const useCreateAnnotation = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotation>>, TError,CreateAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAnnotation>>,
+        TError,
+        CreateAnnotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAnnotationMutationOptions(options), queryClient);
+    }
+
+export type editAnnotationResponse200 = {
+  data: Annotation
+  status: 200
+}
+
+export type editAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type editAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type editAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type editAnnotationResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type editAnnotationResponseSuccess = (editAnnotationResponse200) & {
+  headers: Headers;
+};
+export type editAnnotationResponseError = (editAnnotationResponse400 | editAnnotationResponse401 | editAnnotationResponse403 | editAnnotationResponse404) & {
+  headers: Headers;
+};
+
+export type editAnnotationResponse = (editAnnotationResponseSuccess | editAnnotationResponseError)
+
+export const getEditAnnotationUrl = (id: string,) => {
+
+
+
+
+  return `/v1/annotations/${id}`
+}
+
+/**
+ * Changes an annotation's day or title.
+ */
+export const editAnnotation = async (id: string,
+    annotationChange: AnnotationChange, options?: Parameters<typeof cmsFetch>[1]): Promise<editAnnotationResponse> => {
+
+  return cmsFetch<editAnnotationResponse>(getEditAnnotationUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(annotationChange)
+  }
+);}
+
+
+
+
+
+export const getEditAnnotationMutationKey = () => ['editAnnotation'] as const;
+
+export const getEditAnnotationMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editAnnotation>>, TError,EditAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof editAnnotation>>, TError,EditAnnotationMutationVariables, TContext> => {
+
+const mutationKey = getEditAnnotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editAnnotation>>, EditAnnotationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editAnnotation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditAnnotationMutationResult = NonNullable<Awaited<ReturnType<typeof editAnnotation>>>
+    export type EditAnnotationMutationBody = AnnotationChange
+    export type EditAnnotationMutationError = Error
+    export type EditAnnotationMutationVariables = {id: string;data: AnnotationChange}
+
+    /** Changes an annotation's day or title. */
+export const useEditAnnotation = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editAnnotation>>, TError,EditAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editAnnotation>>,
+        TError,
+        EditAnnotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditAnnotationMutationOptions(options), queryClient);
+    }
+
+export type deleteAnnotationResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type deleteAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type deleteAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type deleteAnnotationResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type deleteAnnotationResponseSuccess = (deleteAnnotationResponse204) & {
+  headers: Headers;
+};
+export type deleteAnnotationResponseError = (deleteAnnotationResponse400 | deleteAnnotationResponse401 | deleteAnnotationResponse403 | deleteAnnotationResponse404) & {
+  headers: Headers;
+};
+
+export type deleteAnnotationResponse = (deleteAnnotationResponseSuccess | deleteAnnotationResponseError)
+
+export const getDeleteAnnotationUrl = (id: string,) => {
+
+
+
+
+  return `/v1/annotations/${id}`
+}
+
+/**
+ * Deletes an annotation; the audit log keeps its day and title.
+ */
+export const deleteAnnotation = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<deleteAnnotationResponse> => {
+
+  return cmsFetch<deleteAnnotationResponse>(getDeleteAnnotationUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAnnotationMutationKey = () => ['deleteAnnotation'] as const;
+
+export const getDeleteAnnotationMutationOptions = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,DeleteAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,DeleteAnnotationMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAnnotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAnnotation>>, DeleteAnnotationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAnnotation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAnnotationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnotation>>>
+
+    export type DeleteAnnotationMutationError = Error
+    export type DeleteAnnotationMutationVariables = {id: string}
+
+    /** Deletes an annotation; the audit log keeps its day and title. */
+export const useDeleteAnnotation = <TError = Error,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,DeleteAnnotationMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAnnotation>>,
+        TError,
+        DeleteAnnotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAnnotationMutationOptions(options), queryClient);
+    }
 
 export type listLinksResponse200 = {
   data: TrackedLinks

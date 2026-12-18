@@ -86,7 +86,10 @@ function Account() {
   );
 }
 
-const scopeNames: Record<string, string> = { "posts:read": "read", "posts:write": "write", "posts:publish": "publish" };
+const scopeNames: Record<string, string> = {
+  "posts:read": "read", "posts:write": "write", "posts:publish": "publish",
+  "analytics:read": "read numbers", "links:write": "tracked links", "annotations:write": "annotations",
+};
 
 function tokenDetail(token: Token) {
   const scopes = token.scopes.map((scope) => scopeNames[scope] ?? scope).join(", ");

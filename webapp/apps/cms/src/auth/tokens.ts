@@ -13,7 +13,14 @@ import { sessionUser } from "./sessions";
 import { apiTokenScopes, apiTokens } from "../db/schema";
 import { recordAudit } from "../audit/log";
 
-export const tokenScopes = ["posts:read", "posts:write", "posts:publish"] as const;
+/**
+ * What a token may do. posts:* are the agents' and the website build's.
+ * analytics:read reads numbers only (traffic, search, the blog's funnel,
+ * links and annotations), never a post's text or a draft; links:write makes,
+ * shortens and archives tracked links and annotations:write changes the
+ * dashboard's annotations, nothing else. The Insights app holds those three.
+ */
+export const tokenScopes = ["posts:read", "posts:write", "posts:publish", "analytics:read", "links:write", "annotations:write"] as const;
 export type TokenScope = (typeof tokenScopes)[number];
 
 export { hashToken };
@@ -97,15 +104,16 @@ async function authenticate(db: Database, context: Context): Promise<Caller | { 
 }
 
 /**
- * Accepts a valid, unexpired, unrevoked bearer token that carries `scope`, or
- * the signed-in admin, who holds every scope. Without a scope, any caller.
+ * Accepts a valid, unexpired, unrevoked bearer token that carries one of
+ * `scopes`, or the signed-in admin, who holds every scope. Without a scope,
+ * any caller.
  */
-export function requireScope(db: Database, scope?: TokenScope) {
+export function requireScope(db: Database, ...scopes: TokenScope[]) {
   return createMiddleware<{ Variables: AuthVariables }>(async (context, next) => {
     const caller = await authenticate(db, context);
     if (!("actor" in caller)) return context.json({ error: caller }, 401);
-    if (scope && !caller.scopes.includes(scope)) {
-      return context.json({ error: { code: "forbidden", message: `The token lacks the ${scope} scope.` } }, 403);
+    if (scopes.length && !scopes.some((scope) => caller.scopes.includes(scope))) {
+      return context.json({ error: { code: "forbidden", message: `The token lacks the ${scopes.join(" or ")} scope.` } }, 403);
     }
     context.set("actor", caller.actor);
     context.set("caller", caller);

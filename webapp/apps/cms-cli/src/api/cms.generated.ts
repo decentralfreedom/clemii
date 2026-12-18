@@ -12,6 +12,9 @@ export const CallerScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface Caller {
@@ -59,6 +62,9 @@ export const PendingDeviceSignInScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface PendingDeviceSignIn {
@@ -88,6 +94,9 @@ export const TokenScopesItem = {
   'posts:read': 'posts:read',
   'posts:write': 'posts:write',
   'posts:publish': 'posts:publish',
+  'analytics:read': 'analytics:read',
+  'links:write': 'links:write',
+  'annotations:write': 'annotations:write',
 } as const;
 
 export interface Token {
@@ -142,6 +151,9 @@ export const AuditEntryAction = {
   setapplied: 'set.applied',
   setwithdrawn: 'set.withdrawn',
   setapproval_refused: 'set.approval_refused',
+  annotationcreated: 'annotation.created',
+  annotationedited: 'annotation.edited',
+  annotationdeleted: 'annotation.deleted',
 } as const;
 
 export interface AuditEntry {
@@ -675,6 +687,130 @@ export interface TrafficFlow {
   to: string | null;
   links: TrafficFlowLinksItem[];
   pageTypes: TrafficFlowPageTypesItem[];
+}
+
+/**
+ * Days of the range outside coverage have no numbers: unknown, not zero
+ */
+export type AnalyticsDailyCoverage = {
+  /**
+     * The first day the CMS has numbers for; null until the first import
+     * @nullable
+     */
+  from: string | null;
+  /**
+     * The last complete day imported
+     * @nullable
+     */
+  to: string | null;
+  /** @nullable */
+  importedAt: string | null;
+};
+
+export type AnalyticsDailyDaysItem = {
+  date: string;
+  pageviews: number;
+  downloads: number;
+};
+
+export type AnalyticsDailyPageTypesItemPageType = typeof AnalyticsDailyPageTypesItemPageType[keyof typeof AnalyticsDailyPageTypesItemPageType];
+
+
+export const AnalyticsDailyPageTypesItemPageType = {
+  home: 'home',
+  post: 'post',
+  release: 'release',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyPageTypesItem = {
+  date: string;
+  pageType: AnalyticsDailyPageTypesItemPageType;
+  pageviews: number;
+  downloads: number;
+};
+
+export type AnalyticsDailyTaggedDownloadsItemPageType = typeof AnalyticsDailyTaggedDownloadsItemPageType[keyof typeof AnalyticsDailyTaggedDownloadsItemPageType];
+
+
+export const AnalyticsDailyTaggedDownloadsItemPageType = {
+  home: 'home',
+  post: 'post',
+  release: 'release',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyTaggedDownloadsItemChannel = typeof AnalyticsDailyTaggedDownloadsItemChannel[keyof typeof AnalyticsDailyTaggedDownloadsItemChannel];
+
+
+export const AnalyticsDailyTaggedDownloadsItemChannel = {
+  direct: 'direct',
+  ai: 'ai',
+  organicSearch: 'organicSearch',
+  paidSearch: 'paidSearch',
+  organicSocial: 'organicSocial',
+  paidSocial: 'paidSocial',
+  email: 'email',
+  video: 'video',
+  referral: 'referral',
+  paid: 'paid',
+  other: 'other',
+} as const;
+
+export type AnalyticsDailyTaggedDownloadsItem = {
+  date: string;
+  pageType: AnalyticsDailyTaggedDownloadsItemPageType;
+  channel: AnalyticsDailyTaggedDownloadsItemChannel;
+  source: string;
+  medium: string;
+  campaign: string;
+  content: string;
+  downloads: number;
+};
+
+export interface AnalyticsDaily {
+  from: string;
+  to: string;
+  /** Days of the range outside coverage have no numbers: unknown, not zero */
+  coverage: AnalyticsDailyCoverage;
+  /** The whole site per US Pacific day; only days with a row */
+  days: AnalyticsDailyDaysItem[];
+  /** Page views and every download started on each type of page, per day */
+  pageTypes: AnalyticsDailyPageTypesItem[];
+  /** Downloads through links with campaign tags, per day, page type and tags; an untagged download's source is unknown */
+  taggedDownloads: AnalyticsDailyTaggedDownloadsItem[];
+}
+
+export interface Annotation {
+  id: string;
+  /** The UTC day it marks */
+  date: string;
+  title: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Annotations {
+  annotations: Annotation[];
+}
+
+export interface NewAnnotation {
+  date: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+}
+
+export interface AnnotationChange {
+  date?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title?: string;
 }
 
 export type TrackedLinkSharedOn = typeof TrackedLinkSharedOn[keyof typeof TrackedLinkSharedOn];
@@ -1908,6 +2044,11 @@ export type GetTrafficFlowParams = {
    */
   days?: number;
   since?: string;
+};
+
+export type GetAnalyticsDailyParams = {
+  from: string;
+  to: string;
 };
 
 export type ListLinksParams = {
@@ -3336,6 +3477,289 @@ export const getTrafficFlow = async (params?: GetTrafficFlowParams, options?: Pa
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getAnalyticsDailyResponse200 = {
+  data: AnalyticsDaily
+  status: 200
+}
+
+export type getAnalyticsDailyResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type getAnalyticsDailyResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type getAnalyticsDailyResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type getAnalyticsDailyResponseSuccess = (getAnalyticsDailyResponse200) & {
+  headers: Headers;
+};
+export type getAnalyticsDailyResponseError = (getAnalyticsDailyResponse400 | getAnalyticsDailyResponse401 | getAnalyticsDailyResponse403) & {
+  headers: Headers;
+};
+
+export type getAnalyticsDailyResponse = (getAnalyticsDailyResponseSuccess | getAnalyticsDailyResponseError)
+
+export const getGetAnalyticsDailyUrl = (params: GetAnalyticsDailyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/analytics/daily?${stringifiedParams}` : `/v1/analytics/daily`
+}
+
+/**
+ * The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only.
+ */
+export const getAnalyticsDaily = async (params: GetAnalyticsDailyParams, options?: Parameters<typeof cmsFetch>[1]): Promise<getAnalyticsDailyResponse> => {
+
+  return cmsFetch<getAnalyticsDailyResponse>(getGetAnalyticsDailyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type listAnnotationsResponse200 = {
+  data: Annotations
+  status: 200
+}
+
+export type listAnnotationsResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type listAnnotationsResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type listAnnotationsResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type listAnnotationsResponseSuccess = (listAnnotationsResponse200) & {
+  headers: Headers;
+};
+export type listAnnotationsResponseError = (listAnnotationsResponse400 | listAnnotationsResponse401 | listAnnotationsResponse403) & {
+  headers: Headers;
+};
+
+export type listAnnotationsResponse = (listAnnotationsResponseSuccess | listAnnotationsResponseError)
+
+export const getListAnnotationsUrl = () => {
+
+
+
+
+  return `/v1/annotations`
+}
+
+/**
+ * Every annotation, oldest day first.
+ */
+export const listAnnotations = async ( options?: Parameters<typeof cmsFetch>[1]): Promise<listAnnotationsResponse> => {
+
+  return cmsFetch<listAnnotationsResponse>(getListAnnotationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type createAnnotationResponse201 = {
+  data: Annotation
+  status: 201
+}
+
+export type createAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type createAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type createAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type createAnnotationResponseSuccess = (createAnnotationResponse201) & {
+  headers: Headers;
+};
+export type createAnnotationResponseError = (createAnnotationResponse400 | createAnnotationResponse401 | createAnnotationResponse403) & {
+  headers: Headers;
+};
+
+export type createAnnotationResponse = (createAnnotationResponseSuccess | createAnnotationResponseError)
+
+export const getCreateAnnotationUrl = () => {
+
+
+
+
+  return `/v1/annotations`
+}
+
+/**
+ * Marks a UTC day with a short title, such as "Product Hunt launch".
+ */
+export const createAnnotation = async (newAnnotation: NewAnnotation, options?: Parameters<typeof cmsFetch>[1]): Promise<createAnnotationResponse> => {
+
+  return cmsFetch<createAnnotationResponse>(getCreateAnnotationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(newAnnotation)
+  }
+);}
+
+
+
+export type editAnnotationResponse200 = {
+  data: Annotation
+  status: 200
+}
+
+export type editAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type editAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type editAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type editAnnotationResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type editAnnotationResponseSuccess = (editAnnotationResponse200) & {
+  headers: Headers;
+};
+export type editAnnotationResponseError = (editAnnotationResponse400 | editAnnotationResponse401 | editAnnotationResponse403 | editAnnotationResponse404) & {
+  headers: Headers;
+};
+
+export type editAnnotationResponse = (editAnnotationResponseSuccess | editAnnotationResponseError)
+
+export const getEditAnnotationUrl = (id: string,) => {
+
+
+
+
+  return `/v1/annotations/${id}`
+}
+
+/**
+ * Changes an annotation's day or title.
+ */
+export const editAnnotation = async (id: string,
+    annotationChange: AnnotationChange, options?: Parameters<typeof cmsFetch>[1]): Promise<editAnnotationResponse> => {
+
+  return cmsFetch<editAnnotationResponse>(getEditAnnotationUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(annotationChange)
+  }
+);}
+
+
+
+export type deleteAnnotationResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteAnnotationResponse400 = {
+  data: Error
+  status: 400
+}
+
+export type deleteAnnotationResponse401 = {
+  data: Error
+  status: 401
+}
+
+export type deleteAnnotationResponse403 = {
+  data: Error
+  status: 403
+}
+
+export type deleteAnnotationResponse404 = {
+  data: Error
+  status: 404
+}
+
+export type deleteAnnotationResponseSuccess = (deleteAnnotationResponse204) & {
+  headers: Headers;
+};
+export type deleteAnnotationResponseError = (deleteAnnotationResponse400 | deleteAnnotationResponse401 | deleteAnnotationResponse403 | deleteAnnotationResponse404) & {
+  headers: Headers;
+};
+
+export type deleteAnnotationResponse = (deleteAnnotationResponseSuccess | deleteAnnotationResponseError)
+
+export const getDeleteAnnotationUrl = (id: string,) => {
+
+
+
+
+  return `/v1/annotations/${id}`
+}
+
+/**
+ * Deletes an annotation; the audit log keeps its day and title.
+ */
+export const deleteAnnotation = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<deleteAnnotationResponse> => {
+
+  return cmsFetch<deleteAnnotationResponse>(getDeleteAnnotationUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }

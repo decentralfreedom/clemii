@@ -83,14 +83,14 @@ const totalsOf = (days: Array<{ pageviews: number; downloads: number }>) =>
 
 export function trafficRoutes(db: Database) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
-  app.use("/v1/traffic", requireScope(db, "posts:read"));
-  app.use("/v1/traffic/sources", requireScope(db, "posts:read"));
-  app.use("/v1/traffic/pages", requireScope(db, "posts:read"));
-  app.use("/v1/traffic/flow", requireScope(db, "posts:read"));
+  app.use("/v1/traffic", requireScope(db, "posts:read", "analytics:read"));
+  app.use("/v1/traffic/sources", requireScope(db, "posts:read", "analytics:read"));
+  app.use("/v1/traffic/pages", requireScope(db, "posts:read", "analytics:read"));
+  app.use("/v1/traffic/flow", requireScope(db, "posts:read", "analytics:read"));
   app.use("/v1/posts/:id/traffic", requireScope(db, "posts:read"));
   const errors = {
     401: json(errorSchema, "Missing or invalid token"),
-    403: json(errorSchema, "The token lacks posts:read"),
+    403: json(errorSchema, "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers"),
     400: json(errorSchema, "Invalid query"),
   };
 

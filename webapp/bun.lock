@@ -10,6 +10,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@clemii/article": "workspace:*",
+        "@clemii/links": "workspace:*",
         "@hono/zod-openapi": "1.1.5",
         "arctic": "3.7.0",
         "drizzle-orm": "0.45.2",
@@ -170,6 +171,17 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/links": {
+      "name": "@clemii/links",
+      "version": "1.0.0",
+      "dependencies": {
+        "zod": "4.6.6",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.4",
+        "typescript": "7.0.2",
+      },
+    },
     "packages/release-notes": {
       "name": "@clemii/release-notes",
       "version": "1.0.0",
@@ -300,6 +312,8 @@
     "@clemii/cms-admin": ["@clemii/cms-admin@workspace:apps/cms-admin"],
 
     "@clemii/cms-cli": ["@clemii/cms-cli@workspace:apps/cms-cli"],
+
+    "@clemii/links": ["@clemii/links@workspace:packages/links"],
 
     "@clemii/release-notes": ["@clemii/release-notes@workspace:packages/release-notes"],
 

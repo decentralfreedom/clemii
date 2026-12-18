@@ -20,6 +20,8 @@ import { searchRoutes } from "./routes/search";
 import { siteSearchRoutes } from "./routes/site-search";
 import { blogRoutes } from "./routes/blog";
 import { trafficRoutes } from "./routes/traffic";
+import { analyticsRoutes } from "./routes/analytics";
+import { annotationRoutes } from "./routes/annotations";
 import { linksRoutes } from "./routes/links";
 import { shortLinkHost } from "./routes/short-links";
 import { goalsRoutes } from "./routes/goals";
@@ -97,6 +99,8 @@ export function createApp(cms: Cms, options: AppOptions = {}) {
   app.route("/", siteSearchRoutes(cms.db));
   app.route("/", blogRoutes(cms.db));
   app.route("/", trafficRoutes(cms.db));
+  app.route("/", analyticsRoutes(cms.db));
+  app.route("/", annotationRoutes(cms.db));
   app.route("/", linksRoutes(cms.db, options.siteUrl, options.shortLinkUrl));
   app.route("/", goalsRoutes(cms.db));
   app.route("/", postRoutes(cms, options.siteUrl));

@@ -24,8 +24,9 @@
     "admin:server": "bun tests/admin/server.ts"
   },
   "dependencies": {
-    "@hono/zod-openapi": "1.1.5",
     "@clemii/article": "workspace:*",
+    "@clemii/links": "workspace:*",
+    "@hono/zod-openapi": "1.1.5",
     "arctic": "3.7.0",
     "drizzle-orm": "0.45.2",
     "hono": "4.13.18",

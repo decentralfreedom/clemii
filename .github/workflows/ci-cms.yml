@@ -73,6 +73,10 @@ jobs:
       - name: Check the article package
         working-directory: webapp/packages/article
         run: bun run lint && bun run test
+      # The tracked link rules (packages/links) the CMS checks every link with.
+      - name: Check the links package
+        working-directory: webapp/packages/links
+        run: bun run lint && bun run test
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Layers come from and go to the GitHub Actions cache, so unchanged layers are
       # not rebuilt (https://docs.docker.com/build/cache/backends/gha/).

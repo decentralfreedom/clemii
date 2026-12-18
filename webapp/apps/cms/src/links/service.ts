@@ -13,33 +13,9 @@ import type { Database } from "../db/client";
 import { trackedLinks } from "../db/schema";
 import { PostError } from "../posts/errors";
 import { pagePathOf, postPathIndex } from "../posts/paths";
+import { checkLink, linkQuery, shortCodePattern, type SharedOn } from "@clemii/links";
 
-/** Where a link can be shared, and the tags that follow from it. */
-export const sharedOn = {
-  reddit: { source: "reddit", medium: "social" },
-  linkedin: { source: "linkedin", medium: "social" },
-  x: { source: "x", medium: "social" },
-  hackernews: { source: "hackernews", medium: "social" },
-  producthunt: { source: "producthunt", medium: "social" },
-  bluesky: { source: "bluesky", medium: "social" },
-  youtube: { source: "youtube", medium: "social" },
-  newsletter: { source: "newsletter", medium: "email" },
-  email: { source: "email", medium: "email" },
-  // A creator's or partner's own name becomes the source.
-  creator: { source: undefined, medium: "social" },
-  partner: { source: undefined, medium: "referral" },
-  ad: { source: undefined, medium: "cpc" },
-} as const;
-export type SharedOn = keyof typeof sharedOn;
-
-/** Lowercase words joined by hyphens, as tags are compared: "Launch" and "launch" would split one campaign in two. */
-export const tagPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/**
- * A short link's code (PRD: short links): lowercase letters, digits and hyphens,
- * 2 to 48 characters, no hyphen at either end. Checked before any query.
- */
-export const shortCodePattern = /^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$/;
+export { linkQuery, sharedOn, shortCodePattern, tagPattern, type SharedOn } from "@clemii/links";
 
 /** Letters and digits that cannot be misread for one another (no 0/o, 1/l/i). */
 const codeAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -81,30 +57,18 @@ async function freeCode(tx: Pick<Database, "select">, wanted: string | undefined
 
 export type NewLink = { name: string; path: string; sharedOn: SharedOn; who?: string; campaign: string; content?: string; shortCode?: string };
 
-/** The query a link carries, in the order the builder shows them. */
-export function linkQuery(link: { source: string; medium: string; campaign: string; content: string }) {
-  const query = new URLSearchParams({ utm_source: link.source, utm_medium: link.medium, utm_campaign: link.campaign });
-  if (link.content) query.set("utm_content", link.content);
-  return `?${query}`;
-}
-
 export async function createLink(db: Database, input: NewLink, actor: Actor) {
-  // A path on our website only: an address elsewhere would lose its host here and point somewhere else.
-  const path = /^\/(?!\/)/.test(input.path.trim()) ? pagePathOf(input.path.trim()) : undefined;
+  // The shared rules (packages/links), the same the Insights form checks.
+  const checked = checkLink(input);
+  if (checked.problem) {
+    throw new PostError(422, checked.problem.field === "shortCode" ? "invalid_short_code" : "invalid_link", checked.problem.message);
+  }
+  const path = pagePathOf(checked.link.path);
   if (!path) throw new PostError(422, "invalid_link", "The destination must be a path on the website, e.g. /blog/<slug>.");
-  const preset = sharedOn[input.sharedOn];
-  const who = input.who?.trim().toLowerCase();
-  if (preset.source === undefined && !(who && tagPattern.test(who))) {
-    throw new PostError(422, "invalid_link", `A link for ${input.sharedOn} names who shares it: lowercase words joined by hyphens, e.g. creator-anna.`);
-  }
-  const campaign = input.campaign.trim().toLowerCase();
-  const content = input.content?.trim().toLowerCase() ?? "";
-  for (const [label, value] of [["campaign", campaign], ["content", content]] as const) {
-    if (value && !tagPattern.test(value)) throw new PostError(422, "invalid_link", `The ${label} must be lowercase words joined by hyphens, e.g. launch-2026-12.`);
-  }
-  const wanted = requestedCode(input.shortCode);
+  const { campaign, content } = checked.link;
+  const wanted = checked.link.shortCode;
   const postId = (await postPathIndex(db)).get(path) ?? null;
-  const row = { name: input.name.trim(), path, postId, sharedOn: input.sharedOn, source: preset.source ?? who!, medium: preset.medium, campaign, content, createdBy: actor.name };
+  const row = { name: checked.link.name, path, postId, sharedOn: input.sharedOn, source: checked.link.source, medium: checked.link.medium, campaign, content, createdBy: actor.name };
   const duplicate = () => new PostError(409, "link_exists", "A link with these tags to this page exists already: share that one, or set a different content tag.");
   return db.transaction(async (tx) => {
     const [existing] = await tx.select({ id: trackedLinks.id }).from(trackedLinks).where(and(
