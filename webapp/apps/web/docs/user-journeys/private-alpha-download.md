@@ -9,8 +9,10 @@ Visitors see only builds that are ready for distribution. Earlier unnotarized bu
 ## State flow
 
 ```text
+Page served
+  -> the server reduces the page's Referer to a source and puts it on the page's download links
 Download selected
-  -> /download?from=<page> counts the download and redirects (302, no-store)
+  -> /download?from=<page>&via=<source> counts the download and redirects (302, no-store)
   -> release metadata selects the immutable notarized build
   -> browser downloads that exact DMG; the visitor stays on the page
   -> tester moves clemii to Applications and opens it normally
@@ -27,6 +29,7 @@ Download selected
 - Publish immutable update archives before the appcast and publish the stable DMG alias last.
 - Download buttons point to `/download?from=<page path>`, which counts the download (PRD R10: "downloads" means a download started) and answers `302` with `Cache-Control: no-store` to the exact immutable DMG. The redirect target never carries a query string, and `/download` never redirects anywhere else: an empty catalog leads to `/releases`.
 - Counting never delays or blocks the download. It is off unless Umami is configured, honours Do Not Track and Global Privacy Control, counts one client at most five times a minute, and sends Umami only the page path, the browser's User-Agent and the IP address shortened on the server to its network (IPv4 /24, IPv6 /48), from which Umami derives country, region and at most city. The full address never leaves the server. With Umami configured, the server also counts page views of real browser navigations (`Sec-Fetch-Dest: document`, no `Sec-Purpose` prefetch or prerender, HTML 200 only, 60 a minute per client), with the same address handling and the referrer's origin. There is no browser tracker, so nothing is counted twice and no script runs in the browser.
+- Where a download comes from (`via`) is worked out on the server when it sends a page, never stored: from the page's Referer, only a fixed name for known search engines, assistants and social sites (`google.com` for every Google domain, `x.com` for `t.co`) or else the registrable domain under a public suffix, never a path, query or subdomain. No Referer is `direct`; a visit from clemii's own pages (`Sec-Fetch-Site: same-origin` or `same-site`, as this site sends no Referer) or from clemii.com or behu.sh has no source; anything that is not a web address with a public domain (an app's `android-app://`, an IP address, localhost) is dropped. The served page carries it in its download links and in a `clemii-download-source` meta tag for buttons its script renders, so it lives only in that page: no cookie, no browser storage, and the next page of the site, opened as a new document, does not know it. Do Not Track or Global Privacy Control means no source at all. Campaign tags take precedence: a page opened through a tagged link passes its tags and no `via`, and `/download` ignores `via` next to tags. `/download` records only a `via` that its own normalisation would produce, as `?via=<source>` on the event's page.
 - The immutable DMG must use `Content-Disposition: attachment` and one-year immutable caching.
 - Serve the mutable appcast and stable DMG alias with `Cache-Control: no-store` and a Cloudflare cache bypass rule.
 - Future updates must be accepted only after Sparkle verifies their EdDSA signature.
@@ -66,6 +69,10 @@ Given a release has been published, the stable DMG URL, signed archive, and appc
 
 Given a visitor selects a download action on any page, the button leads through `/download?from=<that page>`; the website records a `download` event for that page in Umami (when configured) and redirects to the exact immutable DMG. An invalid `from` is recorded as `/download`, and a failing Umami changes nothing for the visitor.
 
+### DOWNLOAD-005 - Know where downloads come from
+
+Given a visitor arrives on a page from another site, for example `https://www.producthunt.com/posts/clemii`, every download button on that page leads through `/download?from=<page>&via=producthunt.com`, already in the prerendered page, and the download event records that source. A visitor with no referrer gets `via=direct`. A page opened through a tagged link (`utm_source`, ...) passes its tags instead, and the tags win. Moving on to another page of the site, the source is not carried along; nothing is stored in the browser. A browser that asks not to be tracked gets no source.
+
 ## Test mapping
 
 | Journey | Automated evidence |
@@ -74,6 +81,7 @@ Given a visitor selects a download action on any page, the button leads through 
 | RELEASES-001 to RELEASES-004 | `tests/releases.spec.ts` on desktop, mobile and WebKit. `scripts/releases/releases.test.ts` checks the catalogue matches `macos/release-notes`, every picture exists at 1200x630, download addresses and that unpublished releases stay unlisted (RELEASES-004 in `tests/releases.spec.ts` checks their pages return 404). `webapp/packages/release-notes` tests the file format. |
 | DOWNLOAD-002 | `tests/landing.spec.ts` verifies removed release URLs return 404, retain no-index/no-store headers, contain no bypass command or download link, and allow returning to the release index. |
 | DOWNLOAD-004 | `server/analytics.test.ts` checks the redirect, its headers, that a phone goes back to its page uncounted, the recorded event and its fields, the shortened address, Do Not Track and Global Privacy Control (also in the page-view proxy), page views off by default, the per-client limit, an unreachable Umami and the empty catalog. `tests/landing.spec.ts`, `tests/blog.spec.ts`, `tests/proof.spec.ts` and `tests/verified-story.spec.ts` check that buttons lead through `/download?from=<page>`. |
+| DOWNLOAD-005 | `server/download-source.test.ts` checks the normalisation (registrable domains, subdomains, fixed names and that each maps to itself, direct, this site and its former domain, junk), the links of a served page and `downloadPath`. `server/analytics.test.ts` checks that `/download` records a valid `via`, drops every other value, lets campaign tags win and honours Global Privacy Control. `tests/landing.spec.ts` (DOWNLOAD-005) checks a visitor from Product Hunt in the prerendered HTML and the hydrated button, no cookie or storage, no source on the next page and none with Global Privacy Control; `tests/blog.spec.ts` (BLOG-003) checks an article's source and that tags win, and the other journeys check `via=direct` without a referrer. `apps/cms/scripts/funnel-e2e.sh` (FUNNEL-001) checks with a real Umami that a download after a Google visit is counted for Google in the CMS. |
 | DOWNLOAD-003 | `macos/scripts/verify-update-feed.sh` checks public feed metadata and archive availability. The release's public-download verification report records byte equality, Gatekeeper, layout and Sparkle EdDSA signature checks. `macos/Clemii/ClemiiUITests/AppUpdateJourneyTests.swift` verifies the in-app update entry point. |
 
 ## Change rule

@@ -42,19 +42,19 @@ test.skipIf(!url || !websiteId || !apiKey || !serverUrl)("FUNNEL-001 the CMS imp
 
     const sum = (rows: Array<{ pageviews: number; downloads: number }>) =>
       rows.reduce((total, row) => ({ pageviews: total.pageviews + row.pageviews, downloads: total.downloads + row.downloads }), { pageviews: 0, downloads: 0 });
-    expect(sum(await cms.db.select().from(trafficDaily))).toEqual({ pageviews: 5, downloads: 1 });
-    expect(sum(await cms.db.select().from(trafficSiteDaily))).toEqual({ pageviews: 8, downloads: 2 });
+    expect(sum(await cms.db.select().from(trafficDaily))).toEqual({ pageviews: 5, downloads: 2 });
+    expect(sum(await cms.db.select().from(trafficSiteDaily))).toEqual({ pageviews: 8, downloads: 3 });
 
     // Each visit in its channel; the tagged Reddit link without a referrer is social, not direct;
-    // only the tagged download is attributed to a source.
+    // each download counts for the source its link carried: its tags, else the page's referrer (via).
     const channels: Record<string, { pageviews: number; downloads: number }> = {};
     for (const row of await cms.db.select().from(trafficSourceDaily)) {
       const total = channels[row.channel] ?? { pageviews: 0, downloads: 0 };
       channels[row.channel] = { pageviews: total.pageviews + row.pageviews, downloads: total.downloads + row.downloads };
     }
     expect(channels).toEqual({
-      direct: { pageviews: 3, downloads: 0 },
-      organicSearch: { pageviews: 1, downloads: 0 },
+      direct: { pageviews: 3, downloads: 1 },
+      organicSearch: { pageviews: 1, downloads: 1 },
       organicSocial: { pageviews: 2, downloads: 0 },
       ai: { pageviews: 1, downloads: 0 },
       email: { pageviews: 1, downloads: 1 },
@@ -64,7 +64,7 @@ test.skipIf(!url || !websiteId || !apiKey || !serverUrl)("FUNNEL-001 the CMS imp
     const app = createApp(cms);
     const reader = await createToken(cms.db, { name: "funnel-reader", scopes: ["posts:read"] }, systemActor("e2e"));
     const response = await app.request(`/v1/posts/${post.id}/traffic?days=7`, { headers: credentials(reader) });
-    expect(await response.json()).toMatchObject({ totals: { pageviews: 5, downloads: 1 } });
+    expect(await response.json()).toMatchObject({ totals: { pageviews: 5, downloads: 2 } });
   } finally {
     await database.drop();
   }

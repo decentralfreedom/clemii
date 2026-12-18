@@ -8,6 +8,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { siApple } from "simple-icons";
 import {
   downloadPath,
+  downloadSourceMeta,
   latestRelease,
 } from "../../shared/releases";
 import { ButtonLink, buttonClassName } from "./ButtonLink";
@@ -31,6 +32,9 @@ export function DownloadLink({ mobileLabel = m.download_mobile(), ...props }: Do
   const page = useRouterState({ select: (state) => state.location.pathname });
   // The page's campaign tags travel with the download, so a newsletter's downloads count for it.
   const campaign = useBrowserValue(() => campaignOf(window.location.href), "");
+  // Where the visitor came from, as the server worked it out when it sent the first page
+  // (server/download-source.ts). It lives only in this page's links: no cookie, no storage.
+  const via = useBrowserValue(() => document.querySelector<HTMLMetaElement>(`meta[name="${downloadSourceMeta}"]`)?.content ?? "", "");
   const [handoffOpen, setHandoffOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const release = latestRelease;
@@ -53,7 +57,7 @@ export function DownloadLink({ mobileLabel = m.download_mobile(), ...props }: Do
   return (
     <ButtonLink
       {...props}
-      href={downloadPath(page, campaign)}
+      href={downloadPath(page, campaign, via)}
     />
   );
 }

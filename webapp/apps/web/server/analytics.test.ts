@@ -179,6 +179,39 @@ describe("campaign tags", () => {
   });
 });
 
+describe("where a download comes from (via)", () => {
+  const download = async (query: string, address: string) => {
+    const { app, sent } = setup();
+    const response = await app.request(`/download?${query}`, { headers: { "user-agent": "Mozilla/5.0", "cf-connecting-ip": address } });
+    expect(response.headers.get("location")).toBe(dmg);
+    await Bun.sleep(0);
+    return events(sent)[0]?.payload.url;
+  };
+
+  test("records the page's source with the download", async () => {
+    expect(await download("from=/blog/dictate-on-mac&via=producthunt.com", "203.0.113.20")).toBe("/blog/dictate-on-mac?via=producthunt.com");
+    expect(await download("from=/&via=google.com", "203.0.113.21")).toBe("/?via=google.com");
+    expect(await download("from=/&via=direct", "203.0.113.22")).toBe("/?via=direct");
+  });
+
+  test("keeps only a source the page could have produced, and the download always works", async () => {
+    for (const via of ["https://www.producthunt.com/posts/clemii", "www.producthunt.com", "Google.com", "google.de", "t.co", "<script>", "a b.com", "127.0.0.1", "localhost", "clemii.com", "x".repeat(120) + ".com", "producthunt.com&utm_source=x"]) {
+      expect(await download(`from=/&via=${encodeURIComponent(via)}`, "203.0.113.30")).toBe("/");
+    }
+  });
+
+  test("campaign tags take precedence over via", async () => {
+    expect(await download("from=/&utm_source=newsletter&utm_medium=email&via=google.com", "203.0.113.40")).toBe("/?utm_source=newsletter&utm_medium=email");
+  });
+
+  test("records no source for a visitor who declines tracking", async () => {
+    const { app, sent } = setup();
+    await app.request("/download?from=/&via=google.com", { headers: { "sec-gpc": "1" } });
+    await Bun.sleep(0);
+    expect(events(sent)).toEqual([]);
+  });
+});
+
 describe("the visitor's address, shortened to its network", () => {
   test("keeps the network of an IPv4 or IPv6 address, never the device", () => {
     expect(coarseAddress("203.0.113.7")).toBe("203.0.113.0");

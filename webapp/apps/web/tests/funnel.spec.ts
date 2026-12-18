@@ -41,7 +41,7 @@ test("FUNNEL-001 counts real visits and downloads per page, and nothing that is 
   const page = await reader.newPage();
   await page.goto(article);
   const download = page.locator(".blog-download-band").getByRole("link", { name: "Download for Mac" });
-  await expect(download).toHaveAttribute("href", `/download?from=${encodeURIComponent(article)}`);
+  await expect(download).toHaveAttribute("href", `/download?from=${encodeURIComponent(article)}&via=direct`);
   await Promise.all([page.waitForRequest(/\.dmg($|\?)/), download.click()]);
   await page.goto("/");
   await reader.close();
@@ -51,7 +51,8 @@ test("FUNNEL-001 counts real visits and downloads per page, and nothing that is 
 
   // Counted, each through its channel: a search engine, a social site, an AI assistant (their
   // referrers), a tagged Reddit link opened in an app (no referrer), and a tagged newsletter link
-  // to the home page whose download keeps the newsletter's tags.
+  // to the home page whose download keeps the newsletter's tags. The reader from the search
+  // engine downloads too, and the download carries that source (DOWNLOAD-005).
   const arrivals: Array<[string, string, string | undefined]> = [
     ["198.51.100.31", article, "https://www.google.com/"],
     ["198.51.100.32", "/", "https://www.linkedin.com/"],
@@ -60,7 +61,13 @@ test("FUNNEL-001 counts real visits and downloads per page, and nothing that is 
   ];
   for (const [address, path, referer] of arrivals) {
     const context = await visitor(browser, address);
-    await (await context.newPage()).goto(path, referer ? { referer } : {});
+    const arrival = await context.newPage();
+    await arrival.goto(path, referer ? { referer } : {});
+    if (referer === "https://www.google.com/") {
+      const searchDownload = arrival.locator(".blog-download-band").getByRole("link", { name: "Download for Mac" });
+      await expect(searchDownload).toHaveAttribute("href", `/download?from=${encodeURIComponent(article)}&via=google.com`);
+      await Promise.all([arrival.waitForRequest(/\.dmg($|\?)/), searchDownload.click()]);
+    }
     await context.close();
   }
   const subscriber = await visitor(browser, "198.51.100.35");
@@ -94,6 +101,8 @@ test("FUNNEL-001 counts real visits and downloads per page, and nothing that is 
   const pages = await umami(`/metrics/expanded?type=path&${range}`) as Array<{ name: string; pageviews: string }>;
   const views = Object.fromEntries(pages.map((row) => [row.name, Number(row.pageviews)]));
   expect(views).toEqual({ [article]: 5, "/": 3 });
-  const { data: downloads } = await umami(`/events?event=download&pageSize=100&${range}`) as { data: Array<{ urlPath: string }> };
-  expect(downloads.map((event) => event.urlPath).sort()).toEqual(["/", article]);
+  const { data: downloads } = await umami(`/events?event=download&pageSize=100&${range}`) as { data: Array<{ urlPath: string; urlQuery: string | null }> };
+  expect(downloads.map((event) => `${event.urlPath}?${event.urlQuery ?? ""}`).sort()).toEqual([
+    "/?utm_source=newsletter&utm_medium=email&utm_campaign=december", `${article}?via=direct`, `${article}?via=google.com`,
+  ]);
 });
