@@ -157,10 +157,14 @@ struct KeyboardShortcutRegistryTests {
                 if !known { unregistered.append("\(item.title) [\(item.keyEquivalent)]") }
             }
         }
-        walk(MainMenu.menu)
+        // A menu that was never installed: AppKit adds window tiling items (Fill, Center,
+        // Return to Previous Size) with keys to the installed Window menu on macOS 26, and
+        // those are not clemii's.
+        let menu = MainMenu.build().menu
+        walk(menu)
         #expect(found >= 12, "The app, Edit and Window menus carry their standard shortcuts")
         #expect(unregistered.isEmpty, "Menu items with keys missing from ClemiiShortcuts: \(unregistered)")
-        let titles = MainMenu.menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
+        let titles = menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
         #expect(titles.contains("Settings…"))
         #expect(titles.contains("Keyboard Shortcuts"))
     }
