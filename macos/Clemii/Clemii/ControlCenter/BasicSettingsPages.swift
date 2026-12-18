@@ -680,7 +680,7 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         rows.spacing = 0
         rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Audio processing", trailing: local))
         rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Account", trailing: account))
-        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Telemetry", trailing: telemetry, showsSeparator: false))
+        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Usage tracking", trailing: telemetry, showsSeparator: false))
         for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
         addFullWidth(sectionTitle("Privacy"))
         addFullWidth(makeCard(content: rows))
