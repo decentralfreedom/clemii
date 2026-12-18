@@ -19,43 +19,56 @@ class ScopeTests(unittest.TestCase):
                      "webapp/apps/web/shared/legal.ts", "webapp/apps/web/shared/releases.ts",
                      "webapp/apps/web/tests/landing.spec.ts", "webapp/apps/web/vite.config.ts"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=True, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=True, cms=False, insights=False, native=False, integration=False))
 
     def test_contract_and_service_changes_keep_native_integration(self):
         for path in ["webapp/apps/web/server/app.ts", "webapp/apps/web/shared/contracts/proof.ts",
                      "webapp/apps/web/shared/provenance/canonical.ts", "webapp/apps/web/openapi/hush-provenance.json",
                      "webapp/apps/web/package.json", "webapp/apps/web/tsconfig.json"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=True, cms=False, native=False, integration=True))
+                self.assertEqual(classify([path]), dict(web=True, cms=False, insights=False, native=False, integration=True))
 
     def test_native_changes_build_and_test_without_browser_jobs(self):
         for path in ["macos/Clemii/Clemii/App.swift", "macos/Packages/ClemiiProvenance/Package.resolved",
                      "macos/scripts/build-dmg.sh", "macos/Clemii/Clemii.xcodeproj/project.pbxproj"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=False, cms=False, native=True, integration=True))
+                self.assertEqual(classify([path]), dict(web=False, cms=False, insights=False, native=True, integration=True))
 
     def test_release_notes_run_the_website_checks(self):
-        # The website lists them and its job validates their format.
+        # The website lists them and Insights matches update checks to them; both jobs check them.
         for path in ["macos/release-notes/0.1.0-alpha.11.md", "macos/release-notes/README.md"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=True, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=True, cms=False, insights=True, native=False, integration=False))
 
     def test_github_release_configuration_builds_nothing(self):
         for path in [".github/release.yml", ".github/workflows/pull-request-labels.yml", ".github/workflows/release-macos.yml"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_documentation_does_not_start_product_builds(self):
         paths = ["README.md", "LICENSE", "macos/LICENSE", "macos/docs/settings.png",
                  "docs/explanation/ci.md", "webapp/apps/web/docs/user-journeys/legal-information.md",
                  ".github/ISSUE_TEMPLATE/bug.yml"]
-        self.assertEqual(classify(paths), dict(web=False, cms=False, native=False, integration=False))
+        self.assertEqual(classify(paths), dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_cms_changes_run_only_the_cms(self):
         for path in ["webapp/apps/cms/src/app.ts", "webapp/apps/cms/Dockerfile",
                      "webapp/apps/cms/src/db/migrations/0000_initial.sql"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=False, cms=True, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=False, cms=True, insights=False, native=False, integration=False))
+
+    def test_insights_changes_run_only_insights(self):
+        for path in ["webapp/apps/insights/server/kpis.ts", "webapp/apps/insights/Dockerfile",
+                     "webapp/apps/insights/src/app.tsx", ".github/workflows/ci-insights.yml"]:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), dict(web=False, cms=False, insights=True, native=False, integration=False))
+        # Its documentation builds nothing.
+        self.assertEqual(classify(["webapp/apps/insights/docs/operations/coolify.md"]),
+                         dict(web=False, cms=False, insights=False, native=False, integration=False))
+
+    def test_the_shared_link_rules_run_the_cms_and_insights(self):
+        self.assertEqual(workspace_dependents()["links"], {"cms", "insights"})
+        self.assertEqual(classify(["webapp/packages/links/src/links.ts"]), dict(web=False, cms=True, insights=True, native=False, integration=False))
 
     def test_website_counting_also_runs_the_funnel_check(self):
         self.assertTrue(classify(["webapp/apps/web/tests/funnel.spec.ts"])["cms"])
@@ -65,22 +78,22 @@ class ScopeTests(unittest.TestCase):
     def test_shared_packages_run_the_apps_that_depend_on_them(self):
         dependents = {"article": {"web", "cms"}, "ui": {"cms"}}
         self.assertEqual(classify(["webapp/packages/article/src/article.ts"], dependents),
-                         dict(web=True, cms=True, native=False, integration=False))
+                         dict(web=True, cms=True, insights=False, native=False, integration=False))
         self.assertEqual(classify(["webapp/packages/ui/src/button.tsx"], dependents),
-                         dict(web=False, cms=True, native=False, integration=False))
+                         dict(web=False, cms=True, insights=False, native=False, integration=False))
 
     def test_workspace_root_files_run_every_web_app(self):
         for path in ["webapp/package.json", "webapp/bun.lock", "webapp/.dockerignore", "webapp/compose.yaml"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=True, cms=True, native=False, integration=True))
+                self.assertEqual(classify([path]), dict(web=True, cms=True, insights=True, native=False, integration=True))
 
     def test_the_cms_admin_is_checked_by_the_cms_job(self):
         # The admin ships inside the CMS image, so the CMS job checks it.
-        self.assertEqual(classify(["webapp/apps/cms-admin/src/main.tsx"]), dict(web=False, cms=True, native=False, integration=False))
+        self.assertEqual(classify(["webapp/apps/cms-admin/src/main.tsx"]), dict(web=False, cms=True, insights=False, native=False, integration=False))
 
     def test_the_cms_cli_is_checked_by_the_cms_job(self):
         # The CLI calls the CMS API, so the CMS job runs its journeys.
-        self.assertEqual(classify(["webapp/apps/cms-cli/src/cli.ts"]), dict(web=False, cms=True, native=False, integration=False))
+        self.assertEqual(classify(["webapp/apps/cms-cli/src/cli.ts"]), dict(web=False, cms=True, insights=False, native=False, integration=False))
         self.assertIn("cms", workspace_dependents()["article"])
 
     def test_a_package_used_by_the_admin_runs_the_cms_job(self):
@@ -90,7 +103,7 @@ class ScopeTests(unittest.TestCase):
     def test_encrypted_deployment_secrets_run_no_product_checks(self):
         for path in ["webapp/.sops.yaml", "webapp/deploy/production/cms.env", "webapp/deploy/README.md"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_unknown_apps_and_packages_run_everything(self):
         self.assertEqual(classify(["webapp/apps/new-app/src/index.ts"]), full_scope())
@@ -112,20 +125,20 @@ class ScopeTests(unittest.TestCase):
 
     def test_mixed_changes_run_both_components(self):
         self.assertEqual(classify(["macos/Clemii/App.swift", "webapp/apps/web/src/main.tsx"]),
-                         dict(web=True, cms=False, native=True, integration=True))
+                         dict(web=True, cms=False, insights=False, native=True, integration=True))
 
     def test_a_component_workflow_runs_only_its_component(self):
-        self.assertEqual(classify([".github/workflows/ci-cms.yml"]), dict(web=False, cms=True, native=False, integration=False))
-        self.assertEqual(classify([".github/workflows/ci-web.yml"]), dict(web=True, cms=False, native=False, integration=False))
-        self.assertEqual(classify([".github/workflows/ci-macos.yml"]), dict(web=False, cms=False, native=True, integration=True))
+        self.assertEqual(classify([".github/workflows/ci-cms.yml"]), dict(web=False, cms=True, insights=False, native=False, integration=False))
+        self.assertEqual(classify([".github/workflows/ci-web.yml"]), dict(web=True, cms=False, insights=False, native=False, integration=False))
+        self.assertEqual(classify([".github/workflows/ci-macos.yml"]), dict(web=False, cms=False, insights=False, native=True, integration=True))
         self.assertEqual(classify([".github/workflows/ci-cms.yml", "webapp/apps/web/src/main.tsx"]),
-                         dict(web=True, cms=True, native=False, integration=False))
+                         dict(web=True, cms=True, insights=False, native=False, integration=False))
 
     def test_configuration_without_a_component_runs_no_product_checks(self):
         for path in [".github/workflows/pull-request.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml",
                      ".github/workflows/merge-queue-retry.yml", ".github/scripts/queue_retry.py"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), dict(web=False, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_every_workflow_is_classified(self):
         # An unlisted workflow falls back to every check, including the macOS build:
@@ -169,7 +182,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_the_daily_audit_runs_no_product_checks(self):
         self.assertEqual(classify([".github/workflows/dependency-audit.yml"]),
-                         dict(web=False, cms=False, native=False, integration=False))
+                         dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_events_without_a_comparison_have_no_changed_paths(self):
         self.assertIsNone(changed_paths("workflow_dispatch", {})[0])
@@ -228,39 +241,39 @@ class LockfileScopeTests(unittest.TestCase):
 
     def test_the_repository_lockfile_is_understood(self):
         text = (REPOSITORY / "webapp/bun.lock").read_text()
-        self.assertEqual(lockfile_scope(text, text)[0], dict(web=False, cms=False, native=False, integration=False))
+        self.assertEqual(lockfile_scope(text, text)[0], dict(web=False, cms=False, insights=False, native=False, integration=False))
 
     def test_a_package_only_the_article_package_uses_runs_its_apps_without_integration(self):
         changed = {**BASE_PACKAGES, "shiki": ["shiki@1.1.0", "", {"dependencies": {"oniguruma": "^1"}}, "sha512-new"]}
-        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=False))
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, insights=False, native=False, integration=False))
 
     def test_a_transitive_dependency_reaches_the_workspace(self):
         changed = {**BASE_PACKAGES, "oniguruma": ["oniguruma@1.0.1", "", {}, "sha512-new"]}
-        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=False))
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, insights=False, native=False, integration=False))
         changed = {**BASE_PACKAGES, "tslib": ["tslib@2.0.0", "", {}, "sha512-other-integrity"]}
-        self.assertEqual(self.scope(changed), dict(web=True, cms=False, native=False, integration=True))
+        self.assertEqual(self.scope(changed), dict(web=True, cms=False, insights=False, native=False, integration=True))
 
     def test_a_change_to_the_web_apps_own_dependencies_runs_integration(self):
         changed = {**BASE_PACKAGES, "hono": ["hono@4.0.1", "", {"dependencies": {"tslib": "^2"}}, "sha512-new"]}
-        self.assertEqual(self.scope(changed), dict(web=True, cms=False, native=False, integration=True))
+        self.assertEqual(self.scope(changed), dict(web=True, cms=False, insights=False, native=False, integration=True))
         # Shared with the article package: both rules apply.
         changed = {**BASE_PACKAGES, "zod": ["zod@4.0.1", "", {}, "sha512-new"]}
-        self.assertEqual(self.scope(changed), dict(web=True, cms=True, native=False, integration=True))
+        self.assertEqual(self.scope(changed), dict(web=True, cms=True, insights=False, native=False, integration=True))
 
     def test_a_removed_package_counts_for_the_workspaces_that_used_it(self):
         removed = {key: value for key, value in BASE_PACKAGES.items() if key != "oniguruma"}
         removed["shiki"] = ["shiki@1.0.0", "", {}, "sha512-shiki"]
-        self.assertEqual(self.scope(removed), dict(web=True, cms=True, native=False, integration=False))
+        self.assertEqual(self.scope(removed), dict(web=True, cms=True, insights=False, native=False, integration=False))
 
     def test_a_nested_copy_counts_for_its_parent(self):
         nested = {**BASE_PACKAGES, "hono/tslib": ["tslib@1.0.0", "", {}, "sha512-old-tslib"]}
-        self.assertEqual(self.scope(nested), dict(web=True, cms=False, native=False, integration=True))
+        self.assertEqual(self.scope(nested), dict(web=True, cms=False, insights=False, native=False, integration=True))
 
     def test_a_workspace_that_declares_a_new_dependency_is_affected(self):
         workspaces = json.loads(json.dumps(parse_lockfile(lockfile(BASE_PACKAGES))["workspaces"]))
         workspaces["apps/cms"]["dependencies"]["left-pad"] = "1.0.0"
         new = lockfile({**BASE_PACKAGES, "left-pad": ["left-pad@1.0.0", "", {}, "sha512-pad"]}, workspaces)
-        self.assertEqual(self.scope(new=new), dict(web=False, cms=True, native=False, integration=False))
+        self.assertEqual(self.scope(new=new), dict(web=False, cms=True, insights=False, native=False, integration=False))
 
     def test_unreadable_or_restructured_lockfiles_fall_back_to_every_web_app(self):
         old = lockfile(BASE_PACKAGES)
@@ -278,12 +291,12 @@ class LockfileScopeTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(lockfile_scope(old, new, DEPENDENTS)[0])
                 self.assertEqual(classify(["webapp/bun.lock"], DEPENDENTS, lockfile_scope(old, new, DEPENDENTS)[0]),
-                                 dict(web=True, cms=True, native=False, integration=True))
+                                 dict(web=True, cms=True, insights=True, native=False, integration=True))
 
     def test_other_workspace_root_files_keep_every_web_app(self):
-        selection = dict(web=False, cms=True, native=False, integration=False)
+        selection = dict(web=False, cms=True, insights=False, native=False, integration=False)
         self.assertEqual(classify(["webapp/bun.lock", "webapp/package.json"], DEPENDENTS, selection),
-                         dict(web=True, cms=True, native=False, integration=True))
+                         dict(web=True, cms=True, insights=True, native=False, integration=True))
         self.assertEqual(classify(["webapp/bun.lock"], DEPENDENTS, selection), selection)
 
 
@@ -316,7 +329,7 @@ class GitJourneyTests(unittest.TestCase):
         self.commit("macos/Clemii/App.swift", "native")
         head = self.commit("README.md", "docs")
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
-        self.assertEqual(scope, dict(web=False, cms=False, native=True, integration=True))
+        self.assertEqual(scope, dict(web=False, cms=False, insights=False, native=True, integration=True))
 
     def test_merge_group_checks_every_queued_change(self):
         base = self.git("rev-parse", "HEAD")
@@ -324,7 +337,7 @@ class GitJourneyTests(unittest.TestCase):
         head = self.commit("macos/Clemii/App.swift", "second queued pull request")
         event = {"merge_group": {"base_sha": base, "head_sha": head}}
         scope, _ = scope_for_event("merge_group", event, self.repo)
-        self.assertEqual(scope, dict(web=True, cms=False, native=True, integration=True))
+        self.assertEqual(scope, dict(web=True, cms=False, insights=False, native=True, integration=True))
 
     def test_pr_uses_merge_base_not_unrelated_base_branch_changes(self):
         self.git("checkout", "-b", "feature")
@@ -333,7 +346,7 @@ class GitJourneyTests(unittest.TestCase):
         base = self.commit("macos/Clemii/App.swift", "unrelated native change")
         event = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
         scope, _ = scope_for_event("pull_request", event, self.repo)
-        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=False))
+        self.assertEqual(scope, dict(web=True, cms=False, insights=False, native=False, integration=False))
 
     def test_rename_out_of_component_still_checks_deleted_source(self):
         base = self.git("rev-parse", "HEAD")
@@ -341,7 +354,7 @@ class GitJourneyTests(unittest.TestCase):
         self.git("commit", "-m", "rename")
         head = self.git("rev-parse", "HEAD")
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
-        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=False))
+        self.assertEqual(scope, dict(web=True, cms=False, insights=False, native=False, integration=False))
 
     def test_a_release_bump_runs_only_the_release_notes_check(self):
         settings = "\t\t\t\tCURRENT_PROJECT_VERSION = {};\n\t\t\t\tCLEMII_RELEASE_SLUG = alpha.{};\n\t\t\t\tENABLE_APP_SANDBOX = NO;\n"
@@ -350,12 +363,12 @@ class GitJourneyTests(unittest.TestCase):
         self.write(XCODE_PROJECT, settings.format(23, 14))
         head = self.commit("macos/release-notes/0.1.0-alpha.14.md", "notes")
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
-        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=False))
+        self.assertEqual(scope, dict(web=True, cms=False, insights=True, native=False, integration=False))
 
         self.write(XCODE_PROJECT, settings.format(24, 15).replace("NO", "YES"))
         changed = self.commit("README.md", "settings")
         scope, _ = scope_for_event("push", dict(before=head, after=changed), self.repo)
-        self.assertEqual(scope, dict(web=False, cms=False, native=True, integration=True))
+        self.assertEqual(scope, dict(web=False, cms=False, insights=False, native=True, integration=True))
 
     def test_a_pull_request_lockfile_is_compared_from_its_merge_base(self):
         # main took the same package update meanwhile: the PR still changes it.
@@ -368,7 +381,7 @@ class GitJourneyTests(unittest.TestCase):
         base = self.commit("webapp/bun.lock", updated)
         event = {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}
         scope, reason = scope_for_event("pull_request", event, self.repo, DEPENDENTS)
-        self.assertEqual(scope, dict(web=True, cms=True, native=False, integration=False))
+        self.assertEqual(scope, dict(web=True, cms=True, insights=False, native=False, integration=False))
         self.assertIn("shiki", reason)
 
     def test_a_merge_group_scopes_its_lockfile_change(self):
@@ -376,13 +389,13 @@ class GitJourneyTests(unittest.TestCase):
         head = self.commit("webapp/bun.lock", lockfile({**BASE_PACKAGES, "hono": ["hono@4.0.1", "", {}, "sha512-new"]}))
         event = {"merge_group": {"base_sha": base, "head_sha": head}}
         scope, _ = scope_for_event("merge_group", event, self.repo, DEPENDENTS)
-        self.assertEqual(scope, dict(web=True, cms=False, native=False, integration=True))
+        self.assertEqual(scope, dict(web=True, cms=False, insights=False, native=False, integration=True))
 
     def test_a_new_lockfile_runs_every_web_app(self):
         base = self.git("rev-parse", "HEAD")
         head = self.commit("webapp/bun.lock", lockfile(BASE_PACKAGES))
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo, DEPENDENTS)
-        self.assertEqual(scope, dict(web=True, cms=True, native=False, integration=True))
+        self.assertEqual(scope, dict(web=True, cms=True, insights=True, native=False, integration=True))
 
     def test_rewritten_or_missing_base_runs_everything(self):
         scope, _ = scope_for_event("push", dict(before="a" * 40, after=self.git("rev-parse", "HEAD")), self.repo)
