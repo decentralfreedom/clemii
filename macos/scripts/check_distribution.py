@@ -52,18 +52,36 @@ def check_provisioning(app, entitlements):
         raise ValueError("keychain-access-groups needs an embedded provisioning profile")
 
 
-def expected_missing_ticket(result):
-    """Fail closed on unknown diagnostics, malformed JSON and tool failures."""
+MISSING_TICKET = "Notary Ticket Missing"
+XPROTECT_UNAVAILABLE = "Internal Xprotect Error"
+
+
+def xprotect_launch_scans_disabled(status):
+    """True only when `xprotect status` says so; unreadable output counts as enabled."""
+    return status.returncode == 0 and re.search(
+        r"^XProtect launch scans: disabled$", status.stdout, re.M) is not None
+
+
+def expected_preflight_findings(result, launch_scans_disabled):
+    """The findings an unnotarized app may have before submission, or None.
+
+    Fail closed on unknown diagnostics, malformed JSON and tool failures. The ticket is
+    always missing before notarization. GitHub's hosted macOS runners run with XProtect
+    launch scans disabled, and there syspolicy_check reports "Internal Xprotect Error"
+    for every unnotarized app, even an empty one built on the runner, so the error says
+    nothing about the app. It is tolerated only on such a Mac and only alongside the
+    missing ticket; postflight never tolerates either.
+    """
     if result.returncode != 70:
-        return False
+        return None
+    allowed = {MISSING_TICKET} | ({XPROTECT_UNAVAILABLE} if launch_scans_disabled else set())
     try:
-        findings = json.loads(result.stdout)["output"]
-        return bool(findings) and all(
-            finding.get("SyspolicyCheckShortError") == "Notary Ticket Missing"
-            for finding in findings
-        )
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return False
+        names = [finding["SyspolicyCheckShortError"] for finding in json.loads(result.stdout)["output"]]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if MISSING_TICKET not in names or not set(names) <= allowed:
+        return None
+    return names
 
 
 def inspect_code(path, team, architecture=None, executable=False):
@@ -118,8 +136,23 @@ def check(artifact, team, phase):
         policy = run("/usr/bin/syspolicy_check", "distribution", str(artifact),
                      "--verbose", "--json", required=False)
         report["policy"] = {"exit": policy.returncode, "stdout": policy.stdout, "stderr": policy.stderr}
-        if policy.returncode and not (phase == "preflight" and expected_missing_ticket(policy)):
-            raise RuntimeError(f"Distribution assessment failed:\n{policy.stdout}{policy.stderr}")
+        if policy.returncode:
+            expected = None
+            if phase == "preflight":
+                try:
+                    xprotect = run("/usr/bin/xprotect", "status", required=False)
+                except OSError:
+                    # Without the tool (before macOS 15) nothing proves the scans are off.
+                    xprotect = subprocess.CompletedProcess((), 1, "", "")
+                report["xprotect_status"] = xprotect.stdout.strip()
+                expected = expected_preflight_findings(policy, xprotect_launch_scans_disabled(xprotect))
+            if expected is None:
+                raise RuntimeError(f"Distribution assessment failed:\n{policy.stdout}{policy.stderr}")
+            report["policy"]["expected_before_notarization"] = expected
+            if XPROTECT_UNAVAILABLE in expected:
+                print("preflight: XProtect launch scans are disabled on this Mac, so syspolicy_check "
+                      "could not scan the app (Internal Xprotect Error). Apple's notary service scans "
+                      "it, and postflight assesses the stapled app in full.")
         if phase == "postflight":
             run("/usr/sbin/spctl", "--assess", "--type", "execute", "--verbose=4", str(artifact))
     else:

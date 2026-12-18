@@ -12,7 +12,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check_distribution import check_provisioning, check_signature, expected_missing_ticket
+from check_distribution import (check, check_provisioning, check_signature, expected_preflight_findings,
+                                xprotect_launch_scans_disabled)
 from check_dmg_layout import check_volume
 from check_sparkle_key import check as check_sparkle_key, default_openssl
 from notarize_artifact import fingerprint, notarize, notary_credentials, save
@@ -113,12 +114,83 @@ class SignatureChecks(unittest.TestCase):
         missing = {"SyspolicyCheckShortError": "Notary Ticket Missing"}
         def result(findings, code=70):
             return subprocess.CompletedProcess([], code, json.dumps({"output": findings}), "")
-        self.assertTrue(expected_missing_ticket(result([missing])))
-        for value in (result([]), result([missing], 1), result([missing, {}]),
-                      result([{"SyspolicyCheckShortError": "Invalid Signature"}]),
-                      subprocess.CompletedProcess([], 70, "invalid JSON", "")):
+        for launch_scans_disabled in (False, True):
+            self.assertEqual(expected_preflight_findings(result([missing]), launch_scans_disabled),
+                             ["Notary Ticket Missing"])
+            for value in (result([]), result([missing], 1), result([missing, {}]),
+                          result([{"SyspolicyCheckShortError": "Invalid Signature"}]),
+                          result([missing, {"SyspolicyCheckShortError": "Invalid Signature"}]),
+                          result({"SyspolicyCheckShortError": "Notary Ticket Missing"}),
+                          subprocess.CompletedProcess([], 70, "invalid JSON", "")):
+                with self.subTest(value=value, launch_scans_disabled=launch_scans_disabled):
+                    self.assertIsNone(expected_preflight_findings(value, launch_scans_disabled))
+
+    def test_xprotect_error_is_expected_only_where_launch_scans_are_off(self):
+        # syspolicy_check's output for alpha.16 on GitHub's macos-26 runner (run 50396263684).
+        release_runner = subprocess.CompletedProcess([], 70, json.dumps({"output": [
+            {"SyspolicyCheckErrorLevel": "Fatal", "SyspolicyCheckShortError": "Notary Ticket Missing",
+             "SyspolicyCheckErrorFile": "/Users/runner/work/clemii/clemii/macos/artifacts/release/export/clemii.app"},
+            {"SyspolicyCheckErrorLevel": "Fatal", "SyspolicyCheckShortError": "Internal Xprotect Error",
+             "SyspolicyCheckLongError": "One or more files in your application triggered an Xprotect error."},
+        ]}), "")
+        self.assertEqual(expected_preflight_findings(release_runner, True),
+                         ["Notary Ticket Missing", "Internal Xprotect Error"])
+        # Where XProtect scans apps at launch, the same error is a real finding.
+        self.assertIsNone(expected_preflight_findings(release_runner, False))
+        # It never stands in for the missing ticket: a notarized app must assess cleanly.
+        xprotect_only = subprocess.CompletedProcess([], 70, json.dumps({"output": [
+            {"SyspolicyCheckShortError": "Internal Xprotect Error"}]}), "")
+        self.assertIsNone(expected_preflight_findings(xprotect_only, True))
+
+    def test_reads_launch_scans_from_xprotect_status(self):
+        def status(stdout, code=0):
+            return subprocess.CompletedProcess([], code, stdout, "")
+        # `xprotect status` on GitHub's macos-26 runner and on a developer Mac.
+        self.assertTrue(xprotect_launch_scans_disabled(status(
+            "XProtect launch scans: disabled\nXProtect background scans: enabled\n")))
+        for value in (status("XProtect launch scans: enabled\nXProtect background scans: enabled\n"),
+                      status("XProtect launch scans: disabled\n", 1), status(""),
+                      status("XProtect launch scans: disabled for now\n")):
             with self.subTest(value=value):
-                self.assertFalse(expected_missing_ticket(value))
+                self.assertFalse(xprotect_launch_scans_disabled(value))
+
+    def test_postflight_never_tolerates_policy_findings(self):
+        # Drive check() itself so the phase rule cannot drift from the helpers above.
+        findings = json.dumps({"output": [{"SyspolicyCheckShortError": "Notary Ticket Missing"},
+                                          {"SyspolicyCheckShortError": "Internal Xprotect Error"}]})
+        for phase, passes in (("preflight", True), ("postflight", False)):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as temporary:
+                app = Path(temporary, "clemii.app")
+                (app / "Contents/MacOS").mkdir(parents=True)
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                    "CFBundleIdentifier": "com.decentralfreedom.clemii", "CFBundleExecutable": "clemii"}))
+                (app / "Contents/MacOS/clemii").write_bytes(b"\xcf\xfa\xed\xfe fixture")
+                (app / "Contents/embedded.provisionprofile").write_bytes(b"profile")
+                entitlements = plistlib.dumps({"keychain-access-groups": ["TEAM.com.decentralfreedom.clemii"]})
+                def fake_run(*args, required=True):
+                    tool = Path(args[0]).name
+                    stdout, stderr, code = "", "", 0
+                    if tool == "lipo":
+                        stdout = "arm64\n"
+                    elif tool == "otool":
+                        stdout = "MH_MAGIC_64 ARM64 EXECUTE\n"
+                    elif tool == "codesign" and "--entitlements" in args:
+                        stdout = entitlements.decode()
+                    elif tool == "codesign" and "-d" in args:
+                        stderr = METADATA
+                    elif tool == "syspolicy_check":
+                        stdout, code = findings, 70
+                    elif tool == "xprotect":
+                        stdout = "XProtect launch scans: disabled\nXProtect background scans: enabled\n"
+                    return subprocess.CompletedProcess(args, code, stdout, stderr)
+                with patch("check_distribution.run", fake_run), patch("sys.stdout", new_callable=io.StringIO):
+                    if passes:
+                        report = check(app, "TEAM", phase)
+                        self.assertEqual(report["policy"]["expected_before_notarization"],
+                                         ["Notary Ticket Missing", "Internal Xprotect Error"])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "Distribution assessment failed"):
+                            check(app, "TEAM", phase)
 
 
 class NotaryChecks(unittest.TestCase):

@@ -16,7 +16,7 @@ Sparkle's EdDSA verification before it can replace the installed app.
    automatically, once a day while it runs (builds released as hush check
    `updates.behu.sh`). A check identifies the app only by
    `User-Agent: clemii/<version> (<build>) Sparkle/<version>`, for example
-   `clemii/0.1.0-alpha.16 (25) Sparkle/2.9.5`.
+   `clemii/0.1.0-alpha.17 (26) Sparkle/2.9.5`.
 3. Sparkle downloads the matching update in the background.
 4. Sparkle verifies its EdDSA signature before extraction.
 5. The tester controls when clemii relaunches into the update.

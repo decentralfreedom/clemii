@@ -542,6 +542,13 @@ Only the window's stored vertical position differs (Finder stores it relative to
 the runner's smaller screen), so the window opens at a different height. Open the first CI-built DMG in
 Finder to review it, as every release needs.
 
+The hosted runners run with XProtect launch scans disabled. There
+`syspolicy_check` cannot scan an unnotarized app and reports "Internal Xprotect
+Error" next to the missing ticket, which stopped alpha.16's first two runs in the
+app preflight. Preflight now tolerates that pair on such a Mac only; postflight
+still assesses the stapled app in full
+([notarization](notarization.md#acceptance-and-remaining-checks)).
+
 ## Local update development
 
 Packaging a notarized app and generating an appcast do not require R2:
