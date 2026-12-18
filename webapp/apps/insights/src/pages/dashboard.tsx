@@ -184,13 +184,17 @@ function Sources({ dashboard, compare }: { dashboard: Dashboard; compare: boolea
 
 function Installs({ dashboard }: { dashboard: Dashboard }) {
   const { versions, days } = dashboard.installs;
-  const series: SeriesDef[] = versions.map((version, index) => ({ key: version, label: versionLabel(version), color: versionColor(index, version), kind: "area", stack: "versions" }));
+  // Versions as stacked bars under the day's total as a line: a hidden count leaves the bars short of the line instead of breaking a shape.
+  const series: SeriesDef[] = [
+    ...versions.map((version, index): SeriesDef => ({ key: version, label: versionLabel(version), color: versionColor(index, version), kind: "bar", stack: "versions" })),
+    { key: "total", label: "All versions", color: "var(--foreground)", kind: "line" },
+  ];
   return (
     <Block id="installs" title="Installs over time" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
       limits="Macs that checked for updates each UTC day, by the version they ran; versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5 and is left out of the drawing; when it is the only one, the next smallest is hidden too, so the day's total cannot give it back.">
       <TrendChart label="Installs checking in per day, by version" annotations={dashboard.annotations} dayBasis="UTC"
-        rows={days.map((day) => ({ date: day.date, ...day.byVersion }))} series={series}
+        rows={days.map((day) => ({ date: day.date, ...day.byVersion, total: day.total }))} series={series}
         table={{
           columns: ["Day", "All versions", ...versions.map(versionLabel)],
           rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [formatShown(day.total), ...versions.map((version) => formatShown(day.byVersion[version]))] })),
@@ -207,7 +211,10 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
   const { shares, releases } = dashboard.versions;
   const versions = [...new Set(shares.flatMap((day) => Object.keys(day.shares)))]
     .sort((a, b) => (a === "other" ? 1 : b === "other" ? -1 : b.localeCompare(a, "en", { numeric: true })));
-  const series: SeriesDef[] = versions.map((version, index) => ({ key: version, label: versionLabel(version), color: versionColor(index, version), kind: "area", stack: "shares" }));
+  // A version keeps its colour from Installs over time, so the two charts read together.
+  const order = dashboard.installs.versions;
+  const colorOf = (version: string) => versionColor(order.includes(version) ? order.indexOf(version) : order.length + versions.indexOf(version), version);
+  const series: SeriesDef[] = versions.map((version) => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "shares" }));
   return (
     <Block id="versions" title="Versions and update speed" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
@@ -231,11 +238,11 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
               {releases.map((release) => (
                 <TableRow key={release.version} data-release={release.version}>
                   <TableHead scope="row" className="h-10 font-normal whitespace-nowrap text-foreground">
-                    {versionLabel(release.version)} <span className="text-xs text-muted-foreground">{formatDay(release.date)}</span>
+                    {versionLabel(release.version)} <span className="block text-xs text-muted-foreground sm:inline">{formatDay(release.date)}</span>
                   </TableHead>
                   {(["d1", "d3", "d7"] as const).map((key) => <TableCell key={key} className="tabular hidden py-2 text-right sm:table-cell">{formatShare(release.shares[key])}</TableCell>)}
-                  <TableCell className="tabular py-2 text-right whitespace-nowrap">{milestoneText(release.to50)}</TableCell>
-                  <TableCell className="tabular py-2 text-right whitespace-nowrap">{milestoneText(release.to90)}</TableCell>
+                  <TableCell className="tabular py-2 text-right sm:whitespace-nowrap">{milestoneText(release.to50)}</TableCell>
+                  <TableCell className="tabular py-2 text-right sm:whitespace-nowrap">{milestoneText(release.to90)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -48,6 +48,16 @@ const formatValue = (value: Shown | string | undefined, percent?: boolean) =>
 const plotRows = (rows: ChartRow[]) => rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>
   [key, key === "date" || key === "previousDate" || typeof value !== "string" ? value : null])));
 
+/** An annotation on the time axis: a numbered marker above its day; the list under the chart names it, so labels never collide. */
+function AnnotationMarker({ x, y, number }: { x: number; y: number; number: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y - 10} r={8} fill="var(--background)" stroke="var(--muted-foreground)" strokeWidth={1} />
+      <text x={x} y={y - 10} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={500} fill="var(--muted-foreground)">{number}</text>
+    </g>
+  );
+}
+
 /** The legend: one button per series, pressed while it is shown. */
 function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidden: Set<string>; toggle: (key: string) => void; compare?: boolean }) {
   return (
@@ -122,7 +132,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
     return next;
   });
   const visible = series.filter((item) => !hidden.has(item.key));
-  const inRange = annotations.filter((annotation) => rows.some((row) => row.date === annotation.date));
+  const inRange = annotations.filter((annotation) => rows.some((row) => row.date === annotation.date)).sort((a, b) => a.date.localeCompare(b.date));
   const ticks = tickDays(rows);
   return (
     <figure className="flex flex-col gap-3">
@@ -137,7 +147,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
             <Tooltip cursor={{ fill: "var(--muted)", opacity: 0.5, stroke: "var(--border)" }} content={<ChartTooltip percent={percent} dayBasis={dayBasis} />} isAnimationActive={false} />
             {inRange.map((annotation) => (
               <ReferenceLine key={annotation.id} x={annotation.date} stroke="var(--muted-foreground)" strokeDasharray="2 3" ifOverflow="extendDomain"
-                label={{ value: annotation.title, position: "top", fill: "var(--muted-foreground)", fontSize: 11, offset: 6 }} />
+                label={(props: { viewBox?: { x?: number; y?: number } }) => <AnnotationMarker x={props.viewBox?.x ?? 0} y={props.viewBox?.y ?? 0} number={inRange.indexOf(annotation) + 1} />} />
             ))}
             {compare && visible.filter((item) => item.dashed).map((item) => (
               <Line key={`previous:${item.key}`} dataKey={`previous:${item.key}`} name={item.label} type="monotone" stroke="var(--series-previous)" strokeWidth={1.5}
@@ -154,7 +164,12 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
       {inRange.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <Flag aria-hidden className="size-3.5" />
-          {inRange.map((annotation) => <span key={annotation.id}><span className="tabular">{formatDay(annotation.date)}</span>: {annotation.title}</span>)}
+          {inRange.map((annotation, index) => (
+            <span key={annotation.id} className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="tabular inline-flex size-4 items-center justify-center rounded-full border border-muted-foreground text-[10px] leading-none font-medium">{index + 1}</span>
+              <span><span className="tabular">{formatDay(annotation.date)}</span>: {annotation.title}</span>
+            </span>
+          ))}
         </p>
       )}
       <DataTable
