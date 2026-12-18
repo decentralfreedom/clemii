@@ -16,4 +16,25 @@ final class AppUpdateJourneyTests: XCTestCase {
         )
         XCTAssertTrue(app.buttons["OK"].exists)
     }
+
+    /// UPDATE-04. The preview keeps the setting in memory, so the journey never turns
+    /// off the automatic checks of a clemii installed on this Mac.
+    func testTesterCanTurnOffAutomaticUpdateChecks() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--preview-about"]
+        app.launch()
+
+        let toggle = app.switches["automatic-update-checks"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Settings > About shows no automatic update check switch")
+        XCTAssertTrue(app.staticTexts["Check for updates automatically"].exists)
+        XCTAssertTrue(app.staticTexts[
+            "Updates are checked once a day; we count these checks only as anonymous daily totals."
+        ].exists)
+        XCTAssertEqual(toggle.value as? Int, 1, "Automatic update checks should start on")
+
+        toggle.click()
+        XCTAssertEqual(toggle.value as? Int, 0, "The switch did not turn automatic update checks off")
+        toggle.click()
+        XCTAssertEqual(toggle.value as? Int, 1, "The switch did not turn automatic update checks back on")
+    }
 }

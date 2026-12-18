@@ -69,6 +69,7 @@ enum ClemiiDestination: Hashable {
 final class ClemiiControlCenterViewController: NSViewController {
     private weak var coordinator: DictationCoordinator?
     private let previewMode: Bool
+    private let updateCheckPreference: UpdateCheckPreference?
     private let sidebar = NSVisualEffectView()
     private let searchField = NSSearchField()
     private let navigationStack = NSStackView()
@@ -83,9 +84,14 @@ final class ClemiiControlCenterViewController: NSViewController {
 
     var onDestinationChanged: ((ClemiiDestination) -> Void)?
 
-    init(coordinator: DictationCoordinator?, previewMode: Bool = false) {
+    init(
+        coordinator: DictationCoordinator?,
+        previewMode: Bool = false,
+        updateCheckPreference: UpdateCheckPreference? = nil
+    ) {
         self.coordinator = coordinator
         self.previewMode = previewMode
+        self.updateCheckPreference = updateCheckPreference
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -380,7 +386,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .permissions(let focusFirstMissing):
             return PermissionsSettingsPageViewController(focusFirstMissing: focusFirstMissing)
         case .about:
-            return AboutSettingsPageViewController()
+            return AboutSettingsPageViewController(updateCheckPreference: updateCheckPreference)
         }
     }
 

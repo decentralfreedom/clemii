@@ -1,0 +1,5 @@
+# cf and the Vite plugin write builds and generated types here.
+.cloudflare/
+# Local secrets for cf dev.
+.dev.vars
+.dev.vars.*

@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
     private var onboardingWindowController: OnboardingWindowController?
     private var lastExternalApplication: NSRunningApplication?
-    private lazy var updateManager = ClemiiUpdateManager()
+    private var updateManager: ClemiiUpdateManager?
     private let assistantWindowController = AssistantCompanionController()
     private var aiSwitches: Set<AnyCancellable> = []
     #if DEBUG
@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if showControlCenterPreviewIfRequested() { return }
         #endif
 
+        // Create the updater at launch, so Release builds check for updates in the
+        // background without waiting for Check for Updates... in the menu bar.
+        updateManager = ClemiiUpdateManager()
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
@@ -92,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
         menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
-        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager.checkForUpdates() }
+        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
         menuBar.onQuit = { NSApp.terminate(nil) }
         menuBar.install()
         self.menuBarController = menuBar
@@ -257,7 +260,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showClemii(destination: ClemiiDestination) {
         if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController(coordinator: dictationCoordinator!)
+            settingsWindowController = SettingsWindowController(
+                coordinator: dictationCoordinator!,
+                updateCheckPreference: updateManager?.updateCheckPreference
+            )
         }
         guard let win = settingsWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
@@ -420,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .history()
         } else if arguments.contains("--preview-general") {
             destination = .general
+        } else if arguments.contains("--preview-about") {
+            destination = .about
         } else if arguments.contains("--preview-hud") {
             destination = .interface
         } else if arguments.contains("--preview-verified-messages") {
@@ -440,7 +448,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CoworkerVoice.shared.setupState.send(.preparing)
             CoworkerVoice.shared.setupProgress.send(.file(3, 62))
         }
-        let controller = ClemiiControlCenterViewController(coordinator: nil, previewMode: true)
+        let controller = ClemiiControlCenterViewController(
+            coordinator: nil,
+            previewMode: true,
+            updateCheckPreference: InMemoryUpdateCheckPreference()
+        )
         let window = NSWindow(contentViewController: controller)
         window.title = "clemii Preview"
         window.isRestorable = false

@@ -151,22 +151,33 @@ struct KeyboardShortcutRegistryTests {
                 guard !item.keyEquivalent.isEmpty else { continue }
                 // macOS adds these to every app's menus; clemii binds none of them.
                 if item.isAlternate || Self.systemMenuActions.contains(item.action.map(NSStringFromSelector) ?? "") { continue }
+                // Window tiling items macOS 26 adds to the Window menu (seen in the merge-queue
+                // runner's log); clemii builds none of them. The source scan below still catches
+                // any key equivalent written in clemii's own code.
+                if item.identifier == nil, Self.systemWindowTilingTitles.contains(item.title) { continue }
                 found += 1
                 // Built by `ClemiiShortcuts.menuItem`, so its keys came from the registry.
                 let known = ShortcutID.allCases.contains { item.identifier == ClemiiShortcuts.menuItemIdentifier($0) }
                 if !known { unregistered.append("\(item.title) [\(item.keyEquivalent)]") }
             }
         }
-        walk(MainMenu.menu)
+        // A menu that was never installed: AppKit adds window tiling items (Fill, Center,
+        // Return to Previous Size) with keys to the installed Window menu on macOS 26, and
+        // those are not clemii's.
+        let menu = MainMenu.build().menu
+        walk(menu)
         #expect(found >= 12, "The app, Edit and Window menus carry their standard shortcuts")
         #expect(unregistered.isEmpty, "Menu items with keys missing from ClemiiShortcuts: \(unregistered)")
-        let titles = MainMenu.menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
+        let titles = menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
         #expect(titles.contains("Settings…"))
         #expect(titles.contains("Keyboard Shortcuts"))
     }
 
     /// Items AppKit inserts into the Edit menu of every app (Start Dictation, Emoji & Symbols).
     private static let systemMenuActions: Set<String> = ["startDictation:", "orderFrontCharacterPalette:"]
+
+    /// Titles of the window tiling items macOS 26 inserts into an app's Window menu.
+    private static let systemWindowTilingTitles: Set<String> = ["Fill", "Center", "Return to Previous Size"]
 
     /// Files that touch keys without binding a clemii shortcut, and why.
     private static let exclusions: [String: String] = [

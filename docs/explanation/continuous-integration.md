@@ -22,6 +22,12 @@ Manual workflow runs always check both components.
 | Documentation, licenses or issue forms only | No | No | No | No | No |
 | CI configuration, an unknown app, package or root component, or an unavailable comparison | Yes | Yes | Yes | Yes | Yes |
 
+The update counter (`webapp/apps/updates-counter`, the Worker in front of
+`updates.clemii.com`) has its own job, **Update counter**: type checks, unit tests
+and the built Worker in workerd (`ci-updates-counter.yml`). It runs for a change to
+that app or its workflow, and like the other web apps for a workspace root change
+or a lockfile change that reaches its dependencies. It needs no Mac and no browser.
+
 A release bump skips the Mac checks because the release build compiles that exact
 commit from `main` and verifies the embedded version and build number before anything
 is published; a native CI run would repeat it and keep the release waiting about 25
@@ -39,7 +45,7 @@ runs on every push to `main`, weekly and by hand, not on pull requests; CodeQL i
 not a required check.
 
 Each component's checks live in its own reusable workflow
-(`ci-web.yml`, `ci-cms.yml`, `ci-insights.yml`, `ci-macos.yml`), which `ci.yml` calls when the
+(`ci-web.yml`, `ci-cms.yml`, `ci-insights.yml`, `ci-updates-counter.yml`, `ci-macos.yml`), which `ci.yml` calls when the
 selection finds the component affected; "CI result" in `ci.yml` stays the one
 required check. This is GitHub's recommended layout for required checks with
 path selection: one workflow that always starts, jobs skipped by conditions

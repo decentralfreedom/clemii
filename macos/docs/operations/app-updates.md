@@ -41,7 +41,7 @@ on the release Mac when the workflow cannot.
 
 1. Open **Cloudflare Dashboard > Storage & databases > R2**.
 2. Create the dedicated public update bucket. The current production bucket is
-   named `clemii`.
+   named `hush` (it predates the rename; the `CLEMII_R2_BUCKET` variable says so).
 3. Open the bucket, then **Settings > Public access > Custom Domains**.
 4. Select **Connect Domain** and enter `updates.clemii.com`. `updates.behu.sh`
    stays connected as well: builds released before clemii read their feed there.
@@ -63,7 +63,7 @@ https://updates.clemii.com/downloads/hush-latest.dmg
 
 1. In R2, select **Manage R2 API Tokens**.
 2. Create a token with **Object Read & Write**.
-3. Scope it only to the `clemii` update bucket.
+3. Scope it only to the `hush` update bucket.
 4. Save its Access Key ID, Secret Access Key, and S3 endpoint in a password
    manager. The secret is shown only once.
 
@@ -73,8 +73,104 @@ the update bucket.
 
 Cloudflare's custom domain makes the complete bucket public. Do not connect
 `updates.clemii.com` to a bucket used for encrypted proof objects or any other
-application data. Keep the `clemii` bucket dedicated to public release artifacts
+application data. Keep the `hush` bucket dedicated to public release artifacts
 even when other application objects are encrypted.
+
+### 3. Count update checks and downloads
+
+The Worker `clemii-updates-counter` (`webapp/apps/updates-counter`) counts update
+checks, update ZIPs, deltas and DMGs as daily totals, privacy first (PRD
+`docs/explanation/privacy-first-usage-counts.md`, journey
+`webapp/apps/updates-counter/docs/user-journeys/update-counting.md`). It runs on
+Worker routes in front of the custom domains above and passes every request to
+R2 unchanged; it has no R2 binding. Until its routes are attached, it only
+serves its read endpoint on workers.dev.
+
+Deploy it without routes first. The account needs a workers.dev subdomain once
+(**Workers & Pages** > onboarding). The read token comes from the login Keychain
+and goes to the Worker secret `READ_TOKEN` without being printed:
+
+```sh
+cd webapp/apps/updates-counter
+export CLOUDFLARE_ACCOUNT_ID=387428374dceb38775370c978247c61a
+umask 077; secrets="$(mktemp)"
+printf 'READ_TOKEN=%s\n' "$(security find-generic-password -s clemii-updates-counter -a READ_TOKEN -w)" > "$secrets"
+./node_modules/.bin/cf deploy --secrets-file "$secrets"; rm -f "$secrets"
+```
+
+In this mode workers.dev passes requests to `https://updates.clemii.com` and counts
+them, so the passthrough and the read endpoint can be checked before any route
+exists. Use a test User-Agent such as `clemii/0.0.1 Sparkle/2.9.0`, so test counts
+stay apart from real ones.
+
+Attach the routes only once the privacy policy's section 7 "What clemii counts"
+is live on clemii.com (EN and DE):
+
+```sh
+curl -s https://clemii.com/datenschutz | grep -c "What clemii counts"   # must be 1 or more
+cd webapp/apps/updates-counter
+export CLOUDFLARE_ACCOUNT_ID=387428374dceb38775370c978247c61a
+./node_modules/.bin/cf deploy --mode live --dry-run   # lists the six routes
+./node_modules/.bin/cf deploy --mode live
+```
+
+`--mode live` attaches `updates.clemii.com/alpha/appcast.xml`,
+`updates.clemii.com/alpha/clemii*` (update ZIPs, deltas and release notes),
+`updates.clemii.com/downloads/*`, `updates.behu.sh/alpha/appcast.xml`,
+`updates.behu.sh/alpha/clemii*` and `updates.behu.sh/downloads/*`, and stops
+passing workers.dev requests to the origin. Then, for each of the six routes, set
+the request limit failure mode to **fail open** (**clemii.com** or **behu.sh** zone >
+**Workers Routes** > edit the route). On the Workers Free plan, once the account's
+100,000 requests of a day are used up, a fail-open route bypasses the Worker and
+the update keeps working; a fail-closed route returns error 1027 to every Mac
+([Workers limits: daily requests](https://developers.cloudflare.com/workers/platform/limits/#daily-requests)).
+The documentation names no default, so check every route.
+
+Right before and right after attaching, record what the origin answers to
+Sparkle-style requests (status, headers including `cache-control`, `etag` and
+`cf-cache-status`, and the body hash) and compare; the direct results recorded
+on 2026-12-18 are in pull request #283. Then confirm a test count with the read
+endpoint and compare the latency:
+
+```sh
+cd webapp/apps/updates-counter
+scripts/compare-origin.sh https://updates.clemii.com before   # before attaching
+scripts/compare-origin.sh https://updates.clemii.com after    # after attaching
+diff -r --exclude='*.head' --exclude='*.body' before after     # the 404 page's body differs per request
+scripts/latency.sh 50 appcast=https://updates.clemii.com/alpha/appcast.xml
+curl -sS -H @"$HOME/.config/clemii/updates-counter.header" \
+  "https://clemii-updates-counter.<workers.dev subdomain>.workers.dev/v1/totals"
+```
+
+The read token is the Worker secret `READ_TOKEN`; a copy lives in the login
+Keychain (service `clemii-updates-counter`, account `READ_TOKEN`). Write the header
+file without printing the token:
+
+```sh
+umask 077; mkdir -p ~/.config/clemii
+printf 'Authorization: Bearer %s\n' "$(security find-generic-password -s clemii-updates-counter -a READ_TOKEN -w)" \
+  > ~/.config/clemii/updates-counter.header
+```
+
+**Rollback: detach the routes.** Requests then go straight to R2 again, as before;
+the Worker and its totals stay. In the dashboard: **Workers & Pages** >
+`clemii-updates-counter` > **Settings** > **Domains & Routes**, remove the six
+routes. Or with an API token that has **Workers Routes: Edit** for both zones
+([List](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/list/)
+and [Delete Route](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/delete/)):
+
+```sh
+for zone in e2595c29fd5de02b8e31f8ff708b89c0 bc802e202ef5f31968eed9414e247d85; do  # clemii.com, behu.sh
+  curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    "https://api.cloudflare.com/client/v4/zones/$zone/workers/routes" |
+    jq -r '.result[] | select(.script == "clemii-updates-counter") | .id' |
+    xargs -I{} curl -s -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+      "https://api.cloudflare.com/client/v4/zones/$zone/workers/routes/{}"
+done
+```
+
+A plain `cf deploy` (without `--mode live`) does not remove attached routes: `cf`
+only sends the route list when it is not empty.
 
 ## Build-machine setup
 
@@ -102,7 +198,7 @@ name:
 
 ```dotenv
 CLEMII_R2_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
-CLEMII_R2_BUCKET=clemii
+CLEMII_R2_BUCKET=hush
 AWS_ACCESS_KEY_ID=YOUR_R2_ACCESS_KEY_ID
 AWS_SECRET_ACCESS_KEY=YOUR_R2_SECRET_ACCESS_KEY
 AWS_DEFAULT_REGION=auto
@@ -152,7 +248,12 @@ The project file keeps development placeholders: build `1`, slug `dev`, channel
 the publisher refuses its `dev` slug and its build. Nobody edits the project file
 to release, so there is no version-bump pull request.
 
-Together these identify the release as `0.1.0-alpha.1 (10)`. Artifacts use the
+Together these identify the release as `0.1.0-alpha.1 (10)`. Every update check
+names it the same way in its User-Agent, `clemii/0.1.0-alpha.1 (10) Sparkle/2.9.5`,
+so update checks can be counted per release
+([privacy-first usage counts](../../../docs/explanation/privacy-first-usage-counts.md)).
+A stable release has no slug and sends `clemii/0.1.0 (15) Sparkle/2.9.5`; a build
+without a tag leaves out the `dev` slug. Nothing else is added to the request. Artifacts use the
 same identity, for example
 `hush-0.1.0-alpha.2-build.11.dmg`. A matching source tag is
 `v0.1.0-alpha.1`.
@@ -388,7 +489,7 @@ Never paste a secret into a chat, an issue or a command line.
 | `CLEMII_DEVELOPER_ID_PROFILE_BASE64` (`release`) | A Developer ID provisioning profile for `com.decentralfreedom.clemii` (the keychain access group needs one). developer.apple.com > Certificates, Identifiers & Profiles > Profiles > + > Developer ID, App ID `com.decentralfreedom.clemii`, that certificate, name it "clemii Developer ID", download. Xcode's own "Mac Team Direct Provisioning Profile" cannot be used with manual signing. `--profile <file>` | With the certificate, or when the App ID's capabilities change. Profiles made since 2017 are valid for 18 years. |
 | `CLEMII_NOTARY_API_KEY`, `CLEMII_NOTARY_API_KEY_ID`, `CLEMII_NOTARY_API_ISSUER_ID` (`release`) | An App Store Connect **team** API key for `notarytool`. App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys > +, name "clemii notarization", access **Developer**. Download the `.p8` (only once), note the Key ID and the Issuer ID shown above the list. `--api-key <file> --api-key-id <id> --api-issuer <uuid>` | Create a new key, load it, run a release, revoke the old key. If Apple answers 401 with Developer access, use App Manager. |
 | `CLEMII_SPARKLE_PRIVATE_KEY` (`release`) | Sparkle's EdDSA private key, exported from the login Keychain (account `behu.sh`) by `generate_keys -x` into a private temporary file that is deleted again. `--sparkle` | Do not rotate casually: every installed app trusts its public key. A suspected leak needs Sparkle's key rotation (a release signed with both keys) before the old key is dropped. |
-| `CLEMII_R2_ENDPOINT`, `CLEMII_R2_ACCESS_KEY_ID`, `CLEMII_R2_SECRET_ACCESS_KEY`, variable `CLEMII_R2_BUCKET` (`release`) | The R2 publishing token, read from `.env.update.local` (see [Create a publishing token](#2-create-a-publishing-token)). A separate token for CI, scoped to the `clemii` bucket, keeps the local one independent. `--r2` | Create a new token, put it in `.env.update.local`, load it, delete the old token. |
+| `CLEMII_R2_ENDPOINT`, `CLEMII_R2_ACCESS_KEY_ID`, `CLEMII_R2_SECRET_ACCESS_KEY`, variable `CLEMII_R2_BUCKET` (`release`) | The R2 publishing token, read from `.env.update.local` (see [Create a publishing token](#2-create-a-publishing-token)). A separate token for CI, scoped to the `hush` bucket, keeps the local one independent. `--r2` | Create a new token, put it in `.env.update.local`, load it, delete the old token. |
 | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, variable `CLEMII_DISCORD_CHANGELOG_CHANNEL` (`release-announce`) | The clemii bot, read from `~/.config/clemii/discord.env`. `--discord` | Reset the token in the Discord developer portal, update the file, load it. |
 | `CLEMII_RELEASE_APP_PRIVATE_KEY`, variable `CLEMII_RELEASE_APP_CLIENT_ID` (`release-announce`) | The release GitHub App that opens the website pull request. Pull requests opened with `GITHUB_TOKEN` start no workflows, so the queue's required checks would never run; an App installation token does ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)). Create it under the organisation's Developer settings > GitHub Apps: no webhook, repository permissions Contents and Pull requests read and write, installed only on `decentralfreedom/clemii`. Generate a private key; the client ID is on the App's page. `--app-key <file.pem> --app-client-id <id>`. Setting the client ID switches the website job on. | Generate a new private key on the App's page, load it, delete the old key. |
 
@@ -508,7 +609,8 @@ providing an independent update-chain guarantee.
 
 ## Tester experience
 
-- clemii checks for alpha updates automatically.
+- clemii checks for alpha updates automatically, once a day while it runs. The
+  tester can turn this off in Settings > About > **Check for updates automatically**.
 - Updates download in the background after the tester opts into automatic
   updates.
 - Sparkle presents native macOS update UI and lets the tester choose the
