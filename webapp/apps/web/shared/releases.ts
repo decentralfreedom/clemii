@@ -73,8 +73,14 @@ export function findRelease(slug: string) {
  * Where download buttons point: the website counts the download (PRD R10,
  * "downloads" means a download started) and redirects to the latest release's
  * exact immutable DMG. `from` is the path of the page the button is on;
- * `campaign`, that page's campaign tags (shared/campaign.ts), if any.
+ * `campaign`, that page's campaign tags (shared/campaign.ts), if any; `via`,
+ * where the visitor came from (server/download-source.ts), used only when the
+ * page has no campaign tags, which take precedence.
  */
-export function downloadPath(from: string, campaign = "") {
-  return `/download?from=${encodeURIComponent(from)}${campaign.replace(/^\?/, "&")}`;
+export function downloadPath(from: string, campaign = "", via = "") {
+  const source = campaign ? campaign.replace(/^\?/, "&") : via ? `&via=${encodeURIComponent(via)}` : "";
+  return `/download?from=${encodeURIComponent(from)}${source}`;
 }
+
+/** The meta tag through which the server tells a page's download buttons where the visitor came from. */
+export const downloadSourceMeta = "clemii-download-source";

@@ -39,7 +39,8 @@ test("verifies and decrypts a complete signed message proof", async ({ page, isM
     await expect(page.locator(".site-header-download")).toBeHidden();
     await expect(page.locator(".proof-download")).toBeVisible();
   } else {
-    const counted = downloadPath(new URL(page.url()).pathname);
+    // Opened without a referrer: the visit is direct (DOWNLOAD-005).
+    const counted = downloadPath(new URL(page.url()).pathname, "", "direct");
     await expect(page.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", counted);
     await expect(page.getByRole("link", { name: "Download for Mac", exact: true })).toHaveAttribute("href", counted);
   }

@@ -105,7 +105,7 @@ test("LANDING-DOWNLOAD-002 a phone that taps before the page's script loads gets
   try {
     await page.goto("/", { waitUntil: "commit" });
     const link = page.locator(".landing-download").first();
-    await expect(link).toHaveAttribute("href", "/download?from=%2F");
+    await expect(link).toHaveAttribute("href", "/download?from=%2F&via=direct");
     await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === "/download"), link.click()]);
     // Back on the page it tapped from, with nothing downloaded.
     await expect(page).toHaveURL(/\/$/);

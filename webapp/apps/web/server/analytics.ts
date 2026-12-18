@@ -15,6 +15,7 @@ import type { ServerConfig } from "./config";
 import { campaignOf } from "../shared/campaign";
 import { mobileUserAgent } from "../shared/devices";
 import { RateLimitStore, clientKey } from "./http/rate-limiter";
+import { validSource } from "./download-source";
 
 export type Analytics = NonNullable<ServerConfig["analytics"]>;
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -23,7 +24,7 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 const pagePath = /^\/[A-Za-z0-9._~/-]{0,200}$/;
 
 /** Whether the browser asks not to be tracked (Do Not Track or Global Privacy Control). */
-const declinesTracking = (headers: Headers) => headers.get("dnt") === "1" || headers.get("sec-gpc") === "1";
+export const declinesTracking = (headers: Headers) => headers.get("dnt") === "1" || headers.get("sec-gpc") === "1";
 
 /**
  * An IP address without its host part: the last octet of an IPv4 address, all
@@ -94,11 +95,14 @@ export function registerAnalytics<E extends Env>(app: Hono<E>, input: {
     if (mobileUserAgent.test(context.req.header("user-agent") ?? "")) return context.redirect(from && pagePath.test(from) ? from : "/", 302);
     const { analytics } = input;
     if (analytics && !declinesTracking(context.req.raw.headers) && counted.consume(clientKey(context)).allowed) {
+      // Where the visitor came from (server/download-source.ts), unless the link's campaign tags say it.
+      const campaign = campaignOf(context.req.url);
+      const via = campaign ? undefined : validSource(context.req.query("via"));
       // Never delays the download: the event is sent after the redirect, and a failure is only logged.
       void send(fetcher, analytics, {
         type: "event",
         payload: {
-          website: analytics.websiteId, hostname, url: `${from && pagePath.test(from) ? from : "/download"}${campaignOf(context.req.url)}`, name: "download",
+          website: analytics.websiteId, hostname, url: `${from && pagePath.test(from) ? from : "/download"}${campaign || (via ? `?via=${via}` : "")}`, name: "download",
           // Set by Cloudflare in front of this server; a client cannot choose it.
           ip: coarseAddress(context.req.header("cf-connecting-ip")),
         },

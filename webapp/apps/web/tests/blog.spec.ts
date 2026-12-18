@@ -66,9 +66,19 @@ test("BLOG-003 offers the right download action for the device", async ({ page, 
     await expect(cta.getByRole("button", { name: "Get clemii for Mac" })).toBeVisible();
     await expect(cta.locator('a[href$=".dmg"]')).toHaveCount(0);
   } else {
-    // Each article's downloads are counted for it (PRD R10).
-    await expect(cta.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", `/download?from=${encodeURIComponent(new URL(page.url()).pathname)}`);
+    // Each article's downloads are counted for it (PRD R10), with where the reader came from:
+    // opened without a referrer, that is "direct" (DOWNLOAD-005).
+    await expect(cta.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", `/download?from=${encodeURIComponent(new URL(page.url()).pathname)}&via=direct`);
   }
+});
+
+test("BLOG-003 the download carries where the reader came from, and a campaign link's tags win", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Phones get the handoff, not a download link");
+  const cta = page.locator(".blog-download-band").getByRole("link", { name: "Download for Mac" });
+  await page.goto(article, { referer: "https://news.ycombinator.com/item?id=4242" });
+  await expect(cta).toHaveAttribute("href", `/download?from=${encodeURIComponent(article)}&via=news.ycombinator.com`);
+  await page.goto(`${article}?utm_source=newsletter&utm_medium=email`, { referer: "https://www.google.com/" });
+  await expect(cta).toHaveAttribute("href", `/download?from=${encodeURIComponent(article)}&utm_source=newsletter&utm_medium=email`);
 });
 
 test("BLOG-004 links section headings and continues to related articles", async ({ page }) => {
