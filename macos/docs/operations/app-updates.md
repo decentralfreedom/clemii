@@ -152,7 +152,12 @@ The project file keeps development placeholders: build `1`, slug `dev`, channel
 the publisher refuses its `dev` slug and its build. Nobody edits the project file
 to release, so there is no version-bump pull request.
 
-Together these identify the release as `0.1.0-alpha.1 (10)`. Artifacts use the
+Together these identify the release as `0.1.0-alpha.1 (10)`. Every update check
+names it the same way in its User-Agent, `clemii/0.1.0-alpha.1 (10) Sparkle/2.9.5`,
+so update checks can be counted per release
+([privacy-first usage counts](../../../docs/explanation/privacy-first-usage-counts.md)).
+A stable release has no slug and sends `clemii/0.1.0 (15) Sparkle/2.9.5`; a build
+without a tag leaves out the `dev` slug. Nothing else is added to the request. Artifacts use the
 same identity, for example
 `hush-0.1.0-alpha.2-build.11.dmg`. A matching source tag is
 `v0.1.0-alpha.1`.
@@ -508,7 +513,8 @@ providing an independent update-chain guarantee.
 
 ## Tester experience
 
-- clemii checks for alpha updates automatically.
+- clemii checks for alpha updates automatically, once a day while it runs. The
+  tester can turn this off in Settings > About > **Check for updates automatically**.
 - Updates download in the background after the tester opts into automatic
   updates.
 - Sparkle presents native macOS update UI and lets the tester choose the

@@ -232,7 +232,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showClemii(destination: ClemiiDestination) {
         if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController(coordinator: dictationCoordinator!)
+            settingsWindowController = SettingsWindowController(
+                coordinator: dictationCoordinator!,
+                updateCheckPreference: updateManager?.updateCheckPreference
+            )
         }
         guard let win = settingsWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
@@ -395,6 +398,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .history()
         } else if arguments.contains("--preview-general") {
             destination = .general
+        } else if arguments.contains("--preview-about") {
+            destination = .about
         } else if arguments.contains("--preview-hud") {
             destination = .interface
         } else if arguments.contains("--preview-verified-messages") {
@@ -415,7 +420,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CoworkerVoice.shared.setupState.send(.preparing)
             CoworkerVoice.shared.setupProgress.send(.file(3, 62))
         }
-        let controller = ClemiiControlCenterViewController(coordinator: nil, previewMode: true)
+        let controller = ClemiiControlCenterViewController(
+            coordinator: nil,
+            previewMode: true,
+            updateCheckPreference: InMemoryUpdateCheckPreference()
+        )
         let window = NSWindow(contentViewController: controller)
         window.title = "clemii Preview"
         window.isRestorable = false
