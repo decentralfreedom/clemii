@@ -51,16 +51,16 @@ export const dashboardSchema = z.object({
       id: z.enum(sourceBuckets), label: z.string(), value: shownSchema, previous: shownSchema, change,
       counted: z.boolean().describe("false while the data to tell this source apart is missing"),
     })),
-    days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema) })),
+    days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks") })),
     campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema })),
   }).openapi("Sources"),
   deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
   installs: z.object({
     versions: z.array(z.string()).describe("The versions drawn, most installs first; the rest are Other"),
-    days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema) })),
+    days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
   }),
   versions: z.object({
-    shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()) })).describe("Per day with at least 5 installs: the share of each version whose count is shown; hidden counts have no share"),
+    shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()), hidden: z.number().describe("The share of the day's hidden versions together") })).describe("Per day with at least 5 installs: the share of each version whose count is shown, and of the hidden ones together"),
     releases: z.array(z.object({
       version: z.string(), date: day,
       shares: z.object({ d1: z.number().nullable(), d3: z.number().nullable(), d7: z.number().nullable(), d14: z.number().nullable() }),

@@ -16,13 +16,19 @@ const wobble = (seed: number) => {
   return x - Math.floor(x);
 };
 
+/**
+ * The launch, 4 days before yesterday: on 18 December 2026 that is 13 December,
+ * the day the CMS seeds as the Product Hunt launch (migration 0027).
+ */
+const launchOffset = -4;
+
 export function fixtureTimeline(now: Date) {
   const yesterday = lastCompleteUtcDay(now);
   const day = (offset: number) => addDays(yesterday, offset);
   return {
     yesterday,
-    /** The launch, 5 days ago: the spike in every chart. */
-    launch: day(-5),
+    /** The launch: the spike in every chart. */
+    launch: day(launchOffset),
     websiteFrom: day(-120),
     /** The CMS imports US Pacific days: one day behind UTC's yesterday. */
     websiteTo: day(-1),
@@ -45,7 +51,7 @@ export function fakeCmsState(now: Date) {
   const tagged: Array<{ date: Day; pageType: "home" | "post" | "release" | "other"; channel: string; source: string; medium: string; campaign: string; content: string; downloads: number }> = [];
   for (let offset = -120; offset <= -1; offset++) {
     const date = time.day(offset);
-    const sinceLaunch = offset - -5;
+    const sinceLaunch = offset - launchOffset;
     const boost = sinceLaunch === 0 ? 14 : sinceLaunch > 0 ? 1 + 3 / (sinceLaunch + 0.5) : 1;
     const pageviews = Math.round((140 + offset * 0.5 + 60 * wobble(offset)) * boost);
     const downloads = Math.max(0, Math.round(pageviews * (0.045 + 0.03 * wobble(offset + 7))));
@@ -209,7 +215,7 @@ export function fakeCounter(now: Date, token = "counter-token") {
   const rows: Array<{ day: Day; kind: string; version: string; count: number }> = [];
   for (let offset = -40; offset <= 0; offset++) {
     const day = time.day(offset);
-    const installs = Math.round(24 + (40 + offset) * 0.6 + (offset >= -5 ? (offset + 6) * 9 : 0) + 4 * wobble(offset));
+    const installs = Math.round(24 + (40 + offset) * 0.6 + (offset >= launchOffset ? (offset - launchOffset + 1) * 9 : 0) + 4 * wobble(offset));
     // The share on each release, rising over about a week after it ships.
     const adoption = (release: Release) => {
       const age = offset - daysBetween(time.yesterday, release.date);
@@ -222,7 +228,7 @@ export function fakeCounter(now: Date, token = "counter-token") {
     for (const [version, count] of Object.entries({ ...counts, "0.1.0-alpha.12": Math.max(0, rest - 2), "0.1.0-alpha.9": Math.min(2, Math.max(0, rest)) })) {
       if (count > 0) rows.push({ day, kind: "appcast_check", version, count });
     }
-    const dmg = Math.round((offset === -5 ? 120 : offset > -5 ? 22 : 7) + 4 * wobble(offset + 3));
+    const dmg = Math.round((offset === launchOffset ? 120 : offset > launchOffset ? 22 : 7) + 4 * wobble(offset + 3));
     rows.push({ day, kind: "dmg", version: "0.1.0-alpha.14", count: dmg });
     rows.push({ day, kind: "zip", version: "0.1.0-alpha.14", count: Math.round(installs * 0.1) });
   }

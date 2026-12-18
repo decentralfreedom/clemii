@@ -8,7 +8,7 @@
     "dev": "concurrently --kill-others --names spa,server --prefix-colors blue,magenta \"vite\" \"bun tests/e2e-server.ts\"",
     "start": "bun server/index.ts",
     "build": "tsc -b && vite build",
-    "lint": "tsc -b --pretty false && tsc -p tsconfig.server.json",
+    "lint": "tsc -b --pretty false && tsc -p tsconfig.server.json && tsc -p tsconfig.src-tests.json",
     "test": "bun test server scripts src/lib",
     "test:e2e": "bun run build && playwright test",
     "api:openapi": "bun server/export-openapi.ts",

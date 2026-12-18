@@ -34,20 +34,22 @@ export function shown(value: number | null | undefined): Shown {
 /**
  * Counts that add up to a total the dashboard shows (the days of a period,
  * the sources of the downloads, the versions of a day's installs). 1 to 4
- * become "<5"; when that hides exactly one of them, the smallest other
- * non-zero count is hidden too, so the total minus the rest never gives a
- * small count back. This is complementary suppression, as statistics offices
- * publish tables.
+ * become "<5". The hidden ones together must not be worked out either (the
+ * total minus the rest): so more counts are hidden, smallest first, until
+ * at least two are hidden and they add up to 5 or more. This is
+ * complementary suppression, as statistics offices publish tables.
  */
 export function suppressRow(values: Array<number | null>): Shown[] {
   const row = values.map(shown);
-  const small = row.filter((value) => value === "<5").length;
-  if (small === 1) {
+  const hiddenSum = () => values.reduce<number>((sum, value, index) => sum + (row[index] === "<5" || row[index] === "hidden" ? value ?? 0 : 0), 0);
+  const hiddenCount = () => row.filter((value) => value === "<5" || value === "hidden").length;
+  while (hiddenCount() > 0 && (hiddenCount() < 2 || hiddenSum() < kAnonymity)) {
     let smallest = -1;
     row.forEach((value, index) => {
       if (typeof value === "number" && value > 0 && (smallest < 0 || value < (row[smallest] as number))) smallest = index;
     });
-    if (smallest >= 0) row[smallest] = "hidden";
+    if (smallest < 0) break;
+    row[smallest] = "hidden";
   }
   return row;
 }

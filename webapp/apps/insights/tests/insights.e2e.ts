@@ -175,3 +175,38 @@ test("INSIGHTS-006 the owner adds, edits and deletes an annotation, and it marks
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(block.getByRole("list", { name: "Annotations" })).not.toContainText(title);
 });
+
+for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckland"]) {
+  test.describe(`in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+
+    test(`INSIGHTS-007 an annotation on 13 December reads and sits on 13 December (${timezoneId})`, async ({ page }) => {
+      const title = `Day check ${unique()} ${timezoneId.split("/")[1]}`.slice(0, 70);
+      await signIn(page);
+      const block = page.locator('[data-block="annotations"]');
+      await block.getByLabel("Day (UTC)").first().fill("2026-12-13");
+      await block.getByLabel("What happened").first().fill(title);
+      await block.getByRole("button", { name: "Add annotation" }).click();
+      await expect(block.getByRole("listitem").filter({ hasText: title })).toContainText("13 Dec 2026");
+
+      // A chart of 10 to 16 December: the range header, the axis, the marker and the list all say 13 December.
+      await page.goto("/metrics/pageviews?range=custom&from=2026-12-10&to=2026-12-16");
+      await expect(page.getByText("10 Dec to 16 Dec 2026 (UTC)", { exact: false })).toBeVisible();
+      const chart = page.locator('[data-block="metric"]');
+      await expect(chart.getByText(`13 Dec: ${title}`)).toBeVisible();
+      const tick = chart.locator(".recharts-cartesian-axis-tick text").filter({ hasText: /^13 Dec$/ });
+      await expect(tick).toHaveCount(1);
+      const markers = chart.locator(".recharts-reference-line-line");
+      const tickX = Number(await tick.getAttribute("x"));
+      const markerXs = await markers.evaluateAll((lines) => lines.map((line) => Number(line.getAttribute("x1"))));
+      expect(markerXs.some((x) => Math.abs(x - tickX) < 1)).toBe(true);
+      await chart.getByText("Show the data").click();
+      await expect(chart.getByRole("rowheader", { name: "13 Dec 2026" })).toBeVisible();
+
+      await page.goto("/");
+      await block.getByRole("button", { name: `Delete "${title}"` }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+      await expect(block.getByRole("list", { name: "Annotations" })).not.toContainText(title);
+    });
+  });
+}

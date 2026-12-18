@@ -19,6 +19,7 @@
   --series-6: var(--chart-amber);
   --series-other: var(--chart-gray);
   --series-previous: var(--chart-darkgray);
+  --series-hidden: color-mix(in oklab, var(--chart-gray) 45%, transparent);
 }
 
 /* Numbers line up in tables and tiles. */

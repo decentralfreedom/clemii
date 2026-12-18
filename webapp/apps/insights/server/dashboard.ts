@@ -9,7 +9,7 @@ import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
   align, change, installsByVersion, kAnonymity, kpi, maxLagDays, noKpi, percentBase, series, shown, sourceBuckets, suppressRow,
-  sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type SourceBucket,
+  sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
 
@@ -24,6 +24,17 @@ function status(dayBasis: "US Pacific" | "UTC", state: Dashboard["website"]["sta
 }
 
 const minDay = (a: Day, b: Day) => (a < b ? a : b);
+
+/**
+ * What a row's hidden cells add up to, when its total is shown: the total
+ * minus the shown cells, which anyone can work out from the table anyway.
+ * Drawn as one "hidden" part, so bars reach the total; suppressRow makes it
+ * two or more counts adding up to 5 or more, so it gives no small count away.
+ */
+function hiddenRest(total: Shown | number | null, row: Shown[]) {
+  if (typeof total !== "number" || !row.some((value) => value === "<5" || value === "hidden")) return 0;
+  return Math.max(0, total - row.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0));
+}
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Unknown error");
 
 export async function buildDashboard(sources: Sources, range: Window, now: Date): Promise<Dashboard> {
@@ -75,6 +86,8 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
     }
   }
   const bucketSeries = (bucket: SourceBucket) => series([...perDay].map(([date, counts]) => ({ date, value: counts[bucket] })), coverage);
+  const clicksKpi = kpi(downloads, aligned, "sum", empty);
+  const dayClicks = new Map(clicksKpi.days.map((day) => [day.date, day.value]));
   // The sources add up to the downloads, which are shown: each period and each day is suppressed as a row.
   const counted: SourceBucket[] = sourceBuckets.filter((id) => id !== "direct");
   const sums = (window: Window | undefined, complete: boolean | undefined) => counted.map((id) => (window && complete ? bucketSeries(id).sum(window) : null));
@@ -90,12 +103,12 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
   });
   const days = aligned ? daysOf(aligned.current).map((date) => {
     const values = suppressRow(counted.map((id) => bucketSeries(id).on(date)));
-    return { date, values: Object.fromEntries(counted.map((id, index) => [id, values[index]!])) };
+    return { date, values: Object.fromEntries(counted.map((id, index) => [id, values[index]!])), hidden: hiddenRest(dayClicks.get(date) ?? null, values) };
   }) : [];
   return {
     aligned,
     status: status("US Pacific", failure ? "error" : aligned ? "ok" : "no_data", message, aligned, coverage),
-    kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: kpi(downloads, aligned, "sum", empty) },
+    kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: clicksKpi },
     sources: { buckets, days },
   };
 }
@@ -133,7 +146,8 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
   const dayTotals = new Map(installsKpi.days.map((day) => [day.date, day.value]));
   const installDays = window ? daysOf(window).map((date) => {
     const row = suppressRow(dayRow(date));
-    return { date, total: dayTotals.get(date) ?? null, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])) };
+    const total = dayTotals.get(date) ?? null;
+    return { date, total, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])), hidden: hiddenRest(total, row) };
   }) : [];
   // Shares only of the counts that are shown: a hidden count's share would give it back.
   const shares = window ? daysOf(window).flatMap((date) => {
@@ -141,7 +155,8 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
     const total = counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
     if (total < kAnonymity) return [];
     const row = suppressRow(counts);
-    return [{ date, shares: Object.fromEntries(columns.flatMap((version, index) => (typeof row[index] === "number" && row[index] ? [[version, (row[index] as number) / total]] : []))) }];
+    const rest = hiddenRest(total, row);
+    return [{ date, shares: Object.fromEntries(columns.flatMap((version, index) => (typeof row[index] === "number" && row[index] ? [[version, (row[index] as number) / total]] : []))), hidden: rest ? rest / total : 0 }];
   }) : [];
   const lastCounted = coverage.to ?? last;
   // Releases the counter could have seen, newest first.

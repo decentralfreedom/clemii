@@ -20,8 +20,7 @@
   "include": [
     "server",
     "scripts",
-    "tests",
-    "src/lib/*.test.ts"
+    "tests"
   ],
   "exclude": [
     "tests/*.e2e.ts"

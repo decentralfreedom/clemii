@@ -42,7 +42,7 @@ type Props = {
 };
 
 const formatValue = (value: Shown | string | undefined, percent?: boolean) =>
-  value === null || value === undefined ? "–" : typeof value === "string" ? value : percent ? formatShare(value) : formatNumber(value);
+  value === null || value === undefined ? "no data" : typeof value === "string" ? value : percent ? formatShare(value) : formatNumber(value);
 
 /** The chart's own copy of the rows: "<5" and "hidden" are gaps in a line and no bar. */
 const plotRows = (rows: ChartRow[]) => rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>
@@ -134,6 +134,8 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
   const visible = series.filter((item) => !hidden.has(item.key));
   const inRange = annotations.filter((annotation) => rows.some((row) => row.date === annotation.date)).sort((a, b) => a.date.localeCompare(b.date));
   const ticks = tickDays(rows);
+  // Straight segments between the days that were counted, with a dot on each: nothing is drawn between days or below 0.
+  const dot = (color: string) => ({ r: rows.length > 45 ? 1.5 : 2.5, strokeWidth: 0, fill: color });
   return (
     <figure className="flex flex-col gap-3">
       <Legend series={series} hidden={hidden} toggle={toggle} compare={compare && series.some((item) => item.dashed)} />
@@ -142,7 +144,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
           <ComposedChart data={plotRows(rows)} margin={{ top: inRange.length ? 22 : 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%">
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="0" />
             <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={{ stroke: "var(--border)" }} tickMargin={8} minTickGap={8} />
-            <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={percent} domain={percent ? [0, 1] : [0, "auto"]}
+            <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={percent} domain={percent ? [0, 1] : [0, "auto"]} allowDataOverflow={false}
               tickFormatter={(value: number) => (percent ? `${Math.round(value * 100)}%` : formatNumber(value))} />
             <Tooltip cursor={{ fill: "var(--muted)", opacity: 0.5, stroke: "var(--border)" }} content={<ChartTooltip percent={percent} dayBasis={dayBasis} />} isAnimationActive={false} />
             {inRange.map((annotation) => (
@@ -150,14 +152,14 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
                 label={(props: { viewBox?: { x?: number; y?: number } }) => <AnnotationMarker x={props.viewBox?.x ?? 0} y={props.viewBox?.y ?? 0} number={inRange.indexOf(annotation) + 1} />} />
             ))}
             {compare && visible.filter((item) => item.dashed).map((item) => (
-              <Line key={`previous:${item.key}`} dataKey={`previous:${item.key}`} name={item.label} type="monotone" stroke="var(--series-previous)" strokeWidth={1.5}
+              <Line key={`previous:${item.key}`} dataKey={`previous:${item.key}`} name={item.label} type="linear" stroke="var(--series-previous)" strokeWidth={1.5}
                 strokeDasharray="4 3" dot={false} activeDot={false} connectNulls={false} isAnimationActive={false} />
             ))}
             {visible.map((item) => item.kind === "bar"
               ? <Bar key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} fill={item.color} isAnimationActive={false} maxBarSize={28} />
               : item.kind === "area"
-                ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="monotone" stroke={item.color} fill={item.color} fillOpacity={item.stack ? 0.55 : 0.12} strokeWidth={item.stack ? 1 : 2} dot={false} connectNulls={false} isAnimationActive={false} />
-                : <Line key={item.key} dataKey={item.key} name={item.label} type="monotone" stroke={item.color} strokeWidth={2} dot={rows.length <= 14 ? { r: 2.5, strokeWidth: 0, fill: item.color } : false} connectNulls={false} isAnimationActive={false} />)}
+                ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="linear" stroke={item.color} fill={item.color} fillOpacity={item.stack ? 0.55 : 0.12} strokeWidth={item.stack ? 1 : 2} dot={dot(item.color)} connectNulls={false} isAnimationActive={false} />
+                : <Line key={item.key} dataKey={item.key} name={item.label} type="linear" stroke={item.color} strokeWidth={2} dot={dot(item.color)} connectNulls={false} isAnimationActive={false} />)}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

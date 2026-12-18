@@ -20,6 +20,8 @@ import { dayBasisOf, metrics } from "@/lib/metrics";
 export const sourceColors: Record<string, string> = {
   producthunt: "var(--series-3)", articles: "var(--series-1)", search: "var(--series-5)", campaigns: "var(--series-4)", unknown: "var(--series-other)",
 };
+/** The part of a stacked bar whose counts are hidden (two or more, together 5 or more), so a bar still reaches its day's total. */
+const hiddenSeries = (stack: string): SeriesDef => ({ key: "hidden", label: "Hidden together", color: "var(--series-hidden)", kind: "bar", stack });
 const versionColor = (index: number, version: string) => (version === "other" ? "var(--series-other)" : `var(--series-${(index % 6) + 1})`);
 const versionLabel = (version: string) => (version === "other" ? "Other versions" : version.replace(/^0\.1\.0-alpha\./, "alpha "));
 
@@ -122,12 +124,15 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
 
 function Sources({ dashboard, compare }: { dashboard: Dashboard; compare: boolean }) {
   const { buckets, days, campaigns } = dashboard.sources;
-  const series: SeriesDef[] = buckets.filter((bucket) => bucket.counted).map((bucket) => ({ key: bucket.id, label: bucket.label, color: sourceColors[bucket.id]!, kind: "bar", stack: "sources" }));
-  const rows: ChartRow[] = days.map((day) => ({ date: day.date, ...day.values }));
+  const series: SeriesDef[] = [
+    ...buckets.filter((bucket) => bucket.counted).map((bucket): SeriesDef => ({ key: bucket.id, label: bucket.label, color: sourceColors[bucket.id]!, kind: "bar", stack: "sources" })),
+    ...(days.some((day) => day.hidden) ? [hiddenSeries("sources")] : []),
+  ];
+  const rows: ChartRow[] = days.map((day) => ({ date: day.date, ...day.values, hidden: day.hidden || null }));
   return (
     <Block id="sources" title="Downloads by source" description={windowText(dashboard.website) ?? undefined}
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
-      limits="Only links with campaign tags carry their source to the download; an untagged download that started on an article counts as Articles, any other as Source unknown. Direct and untagged search need the referring site on each download (PRD R4), which is not imported yet. The sources add up to the download clicks; when only one would show as <5, the next smallest is hidden too, so the total cannot give it back.">
+      limits="Only links with campaign tags carry their source to the download; an untagged download that started on an article counts as Articles, any other as Source unknown. Direct and untagged search need the referring site on each download (PRD R4), which is not imported yet. The sources add up to the download clicks. A source with 1 to 4 shows as <5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away.">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" />
         <div className="flex flex-col gap-4">
@@ -187,14 +192,15 @@ function Installs({ dashboard }: { dashboard: Dashboard }) {
   // Versions as stacked bars under the day's total as a line: a hidden count leaves the bars short of the line instead of breaking a shape.
   const series: SeriesDef[] = [
     ...versions.map((version, index): SeriesDef => ({ key: version, label: versionLabel(version), color: versionColor(index, version), kind: "bar", stack: "versions" })),
+    ...(days.some((day) => day.hidden) ? [hiddenSeries("versions")] : []),
     { key: "total", label: "All versions", color: "var(--foreground)", kind: "line" },
   ];
   return (
     <Block id="installs" title="Installs over time" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
-      limits="Macs that checked for updates each UTC day, by the version they ran; versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5 and is left out of the drawing; when it is the only one, the next smallest is hidden too, so the day's total cannot give it back.">
+      limits="Macs that checked for updates each UTC day, by the version they ran; versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5, and more are hidden until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the day's total. A day without numbers is a gap, never drawn across.">
       <TrendChart label="Installs checking in per day, by version" annotations={dashboard.annotations} dayBasis="UTC"
-        rows={days.map((day) => ({ date: day.date, ...day.byVersion, total: day.total }))} series={series}
+        rows={days.map((day) => ({ date: day.date, ...day.byVersion, hidden: day.hidden || null, total: day.total }))} series={series}
         table={{
           columns: ["Day", "All versions", ...versions.map(versionLabel)],
           rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [formatShown(day.total), ...versions.map((version) => formatShown(day.byVersion[version]))] })),
@@ -214,14 +220,17 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
   // A version keeps its colour from Installs over time, so the two charts read together.
   const order = dashboard.installs.versions;
   const colorOf = (version: string) => versionColor(order.includes(version) ? order.indexOf(version) : order.length + versions.indexOf(version), version);
-  const series: SeriesDef[] = versions.map((version) => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "shares" }));
+  const series: SeriesDef[] = [
+    ...versions.map((version): SeriesDef => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "shares" })),
+    ...(shares.some((day) => day.hidden) ? [hiddenSeries("shares")] : []),
+  ];
   return (
     <Block id="versions" title="Versions and update speed" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
       limits="Shares of the installs that checked in each UTC day; days with fewer than 5 installs are left out, and a count hidden in Installs over time has no share. A newer version counts as on a release; a share at day 1, 3 or 7 is left out when the installs on it or on older versions are 1 to 4. Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day. Nobody is followed from one version to the next.">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <TrendChart label="Share of installs per version, per day" percent annotations={dashboard.annotations} dayBasis="UTC"
-          rows={shares.map((day) => ({ date: day.date, ...Object.fromEntries(versions.map((version) => [version, day.shares[version] ?? 0])) }))} series={series} />
+          rows={shares.map((day) => ({ date: day.date, ...Object.fromEntries(versions.map((version) => [version, day.shares[version] ?? 0])), hidden: day.hidden || null }))} series={series} />
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>

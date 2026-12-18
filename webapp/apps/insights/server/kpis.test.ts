@@ -58,8 +58,10 @@ describe("the <5 rule", () => {
 describe("rows that add up to a shown total", () => {
   test("a single small count hides the smallest other count too, so the total cannot give it back", () => {
     expect(suppressRow([50, 3, 20, 0])).toEqual([50, "<5", "hidden", 0]);
-    // Two small counts already hide each other.
+    // Two small counts hide each other when together they are 5 or more.
     expect(suppressRow([50, 3, 2, 20])).toEqual([50, "<5", "<5", 20]);
+    // Together under 5, they would be the total minus the rest: one more is hidden.
+    expect(suppressRow([50, 2, 1, 20])).toEqual([50, "<5", "<5", "hidden"]);
     expect(suppressRow([50, 20, 0])).toEqual([50, 20, 0]);
     // Nothing else to hide: the total is the small count itself, which is hidden where it is shown.
     expect(suppressRow([3, 0, null])).toEqual(["<5", 0, null]);

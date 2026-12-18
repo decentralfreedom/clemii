@@ -183,12 +183,17 @@
                       "additionalProperties": {
                         "$ref": "#/components/schemas/Shown"
                       }
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "description": "What the day's hidden versions add up to (two or more of them, together 5 or more)"
                     }
                   },
                   "required": [
                     "date",
                     "total",
-                    "byVersion"
+                    "byVersion",
+                    "hidden"
                   ]
                 }
               }
@@ -215,14 +220,19 @@
                       "additionalProperties": {
                         "type": "number"
                       }
+                    },
+                    "hidden": {
+                      "type": "number",
+                      "description": "The share of the day's hidden versions together"
                     }
                   },
                   "required": [
                     "date",
-                    "shares"
+                    "shares",
+                    "hidden"
                   ]
                 },
-                "description": "Per day with at least 5 installs: the share of each version whose count is shown; hidden counts have no share"
+                "description": "Per day with at least 5 installs: the share of each version whose count is shown, and of the hidden ones together"
               },
               "releases": {
                 "type": "array",
@@ -797,11 +807,16 @@
                   "additionalProperties": {
                     "$ref": "#/components/schemas/Shown"
                   }
+                },
+                "hidden": {
+                  "type": "integer",
+                  "description": "What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks"
                 }
               },
               "required": [
                 "date",
-                "values"
+                "values",
+                "hidden"
               ]
             }
           },

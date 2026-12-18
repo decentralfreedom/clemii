@@ -31,9 +31,12 @@ first, change second; a percentage only from a base of 20; no change when
 either side is hidden. Any count from 1 to 4 shows as `<5` and leaves the
 server only as `<5`; 0 stays 0, as it describes nobody. Counts that add up to
 a total that is shown (the days of a KPI, the sources of a period or a day,
-the versions of a day) are a row: when only one of them would be `<5`, the
-smallest other one shows as `hidden`, so the total minus the rest never gives
-a small count back (complementary suppression). Email links reach one reader
+the versions of a day) are a row: beside each `<5`, more counts show as
+`hidden`, smallest first, until the hidden ones are two or more and add up to
+5 or more, so the total minus the rest never gives a small count back
+(complementary suppression). Stacked bars draw the hidden ones together, so
+a bar reaches its day's total. Lines are straight between counted days, with
+a dot on each; a day without numbers is a gap. Email links reach one reader
 each, so their clicks and downloads follow the `<5` rule; other links are
 public placements and show exact campaign totals.
 
@@ -47,6 +50,7 @@ public placements and show exact campaign totals.
 | INSIGHTS-004 | Before the update counter is configured, its KPIs and blocks say "No data yet: counting starts when the update counter is live." while the website's numbers still show; a source that fails says so and the rest of the dashboard stays. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-003) |
 | INSIGHTS-005 | Links lists every tracked link (archived ones behind "Show archived") with its copyable short link, place, path, campaign, content, day made, clicks and downloads over the range, sortable. New link checks the CMS's own rules (`@clemii/links`) field by field before sending, shows the CMS's refusal (a reused short code, a duplicate), and ends with the short link and a copy button. A link made before short links gets its code; archiving asks first and keeps the short link working. | `tests/insights.e2e.ts`, `src/lib/link-form.test.ts`, `server/api.test.ts` (INSIGHTS-API-004) |
 | INSIGHTS-006 | The owner adds an annotation (a UTC day and one line), sees it on every chart's time axis and under it as text, edits and deletes it (after a confirmation); the CMS keeps each change in its History. The Product Hunt launch (13 December 2026) is there from the start. | `tests/insights.e2e.ts`, `apps/cms/tests/insights.test.ts` (CMS-INSIGHTS-003) |
+| INSIGHTS-007 | Days are calendar days end to end, never read as local time: in Los Angeles, Berlin and Auckland an annotation on 13 December reads "13 Dec 2026", its marker sits on the 13 Dec tick, the range header reads "10 Dec to 16 Dec 2026 (UTC)", and the data table has its row. | `tests/insights.e2e.ts`, `src/lib/format.test.ts` |
 
 ## Invariants
 
