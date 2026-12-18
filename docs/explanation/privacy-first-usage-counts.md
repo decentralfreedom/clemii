@@ -1,6 +1,8 @@
 # Privacy-first usage counts
 
-**Status:** approved by the owner, 2026-12-18. The in-app signal (R1) is opt-in.
+**Status:** approved by the owner, 2026-12-18; revised the same day: active installs and
+versions are counted from the update checks the app already makes, with no in-app
+signal. In-app telemetry is deferred.
 **Components:** macOS app, website server (`webapp/apps/web/server`), CMS analytics, privacy policy.
 
 ## 1. Why
@@ -26,48 +28,48 @@ download it, and from where.**
   No row describes one person.
 - **Nothing about content.** Never anything about what someone dictates,
   which apps they use or what Live Write writes.
-- **Honest and visible.** The privacy policy states exactly what is sent. The
-  app asks before sending anything and has a clearly labelled setting to change it, and it is open source,
-  so anyone can check.
+- **Honest and visible.** The privacy policy states exactly what is counted and how
+  to turn automatic update checks off, and clemii is open source, so anyone can check.
 - **Standard methods** that privacy-focused analytics already use (Plausible,
   Umami, TelemetryDeck), and no invented ones.
 
 ## 3. What is counted
 
-### 3.1 Active users: a once-a-day signal without an identifier
+### 3.1 Active installs and versions, from the update checks
 
-The app sends at most **one request per day** to `clemii.com`. It decides that
-itself: it keeps only the date of its last signal locally. The server counts
-requests per day, so the count is the number of Macs that used clemii that day.
-That is precise and needs no ID.
+Every installed clemii already asks `updates.clemii.com/alpha/appcast.xml` whether a
+new version exists. Automatic checks are on by default (`SUEnableAutomaticChecks`,
+`SUAutomaticallyUpdate` in `Info.plist`), Sparkle checks once a day by default
+(`defaultUpdateCheckInterval` in `SPUUpdaterSettings.m`, "1 day") while the app runs,
+and every check sends `User-Agent: clemii/<version> Sparkle/<version>`
+(`SPUUserAgent+Private.m`). System profiling stays off.
 
-Weekly and monthly actives without IDs: the request carries two booleans the app
-computes locally, `firstThisWeek` and `firstThisMonth`. The sum of each gives
-weekly and monthly actives exactly. Mozilla and Apple use this
-"client-side deduplication" pattern for ID-free active counts.
+A small Cloudflare Worker in front of the appcast counts these requests and passes
+the file through unchanged. Nothing is added to the request and nothing new is read
+on the Mac; the app does not change.
 
-The request body, and nothing else:
+Stored per UTC day, as totals only:
 
-| Field | Example | Why |
-|---|---|---|
-| `day` | `2026-12-16` | which day it counts for (UTC) |
-| `firstThisWeek`, `firstThisMonth` | `true`, `false` | weekly and monthly actives |
-| `version` | `0.1.0-alpha.14` | which builds are in use, when an old one can be dropped |
-| `macOS` | `27` | major version only, for support decisions |
-| `engine` | `parakeet-ultra` | which speech model is used, as a category from a fixed list |
+| Count | From |
+|---|---|
+| Installs that checked in | requests, deduplicated per day (below) |
+| Per app version | the version in the User-Agent, matched to the release catalog |
+| Update ZIPs delivered per version | requests for `clemii-<version>-...zip` |
 
-No language, no hardware model, no time of day, no usage amounts.
+Deduplication within a day uses the standard method of privacy-focused analytics
+(Plausible): a hash of IP address and User-Agent with a salt that changes every day
+and is never stored, kept only in the Worker's memory or a store that expires the
+same day. Nobody can be recognised from one day to the next. Weekly and monthly
+installs are reported as sums of daily counts with their known overlap, or as
+the peak day, never by linking days.
 
-The server endpoint:
-- validates every field against fixed lists, so free text can never arrive;
-- adds 1 to the matching daily counters;
-- discards the request, including its IP address, which is never logged or
-  stored.
+Known limits, stated on every chart: it counts Macs where clemii ran and could reach
+the server, not whether someone dictated; installs with automatic checks turned off
+are not seen; several Macs behind one network address on the same day can count as
+one; a reinstall looks like a new install.
 
-A rate limit per network rejects abuse without storing addresses.
-
-Sent only when the app is actually used that day (a dictation or the assistant),
-not merely because it is running.
+In-app telemetry (usage depth, feature use) is deferred. If it is added later, it is
+its own decision with consent, as section 5 explains.
 
 ### 3.2 Real downloads
 
@@ -94,11 +96,11 @@ working and take precedence.
 
 ### 3.4 Version adoption and update speed
 
-No new data is needed: the daily signal already carries the version, and every
+No new data is needed: every update check already carries the version (3.1), and every
 release has a publish time (`macos/release-notes`, the Sparkle appcast).
 
-- **Version share:** the share of daily actives on each version per day.
-- **Update speed per release:** the share of daily actives on the new version
+- **Version share:** the share of installs that checked in on each version per day.
+- **Update speed per release:** the share of installs that checked in on the new version
   1, 3, 7 and 14 days after it shipped, and the days until 50% and 90% are on
   it.
 - **Stragglers:** actives still on a version more than two releases old, by
@@ -125,64 +127,59 @@ check:
 
 ## 4. What the owner sees
 
-The CMS analytics show daily, weekly and monthly active users; the versions
-and macOS versions in use; real downloads next to download clicks; and downloads
-per source. Every chart states what it counts and its known limits. For
-example: a Mac that is offline sends nothing that day.
+These numbers live in a separate executive dashboard, not in the CMS (which stays a
+content tool): a small app in the monorepo behind the same owner sign-in, reading
+only aggregates through an API, with journey tests. It shows, in funnel order:
+visitors, downloads by source, files delivered, installs that checked in, versions in
+use, update speed per release and stragglers. Any value below 5 is shown as "<5"
+(Apple uses this threshold in App Store Connect's privacy rules). Every chart states
+what it counts and its limits.
 
 ## 5. Legal and policy
 
-- **Privacy policy (EN and DE):** a section "Usage counts in the app" listing
-  the exact fields of 3.1, that no identifier exists, that IP addresses are not
-  stored, how to switch it off, and the same for 3.2 and 3.3.
-- **Default: ask first (opt-in).** German law has no exemption for usage counting.
-  § 25 TDDDG (Art. 5(3) ePrivacy) covers any access to information on the device,
-  personal or not; the EDPB reads an app calling an API endpoint, values computed
-  on the device and the IP address itself as such an access (Guidelines 2/2023 v2.0,
-  paras 33, 53, 55), and the DSK declines to treat reach measurement as exempt
-  (OH Digitale Dienste v1.2, paras 87 to 95). So the app asks once at first launch,
-  with two equal choices ("Share anonymous counts" / "Don't share"), no
-  preselection and no repeated nagging, and the answer can be changed in
-  settings at any time. This matches the strictest EU open-source practice: KDE
-  (KUserFeedback, always opt-in, no unique ID), Nextcloud's usage survey, GNOME and
-  Element. Firefox and Proton count by default, but they rely on readings German
-  regulators have not accepted.
-- **Counts stay honest despite opt-in:** every report says it counts only Macs that
-  agreed, so it is a lower bound. A Mac that declines sends nothing at all, not even
-  its answer, so the share that agreed is not measured; the reports set actives
-  against real downloads (3.2) as the only comparison.
-- **Update checks stay separate:** Sparkle's update check is minimal (system
-  profiling stays off, `SUEnableSystemProfiling` unset), it is not used for
-  counting, and it keeps its own switch.
+- **Privacy policy (EN and DE):** a section "What clemii counts" stating that the
+  update check sends the app version, that we count update checks and downloads as
+  daily totals, how duplicates are removed without storing IP addresses, and how to
+  turn automatic update checks off.
+- **Why no consent is asked for counting:** the update check exists for security
+  updates and happens anyway; counting adds nothing to the request and accesses
+  nothing new on the device (§ 25 TDDDG, Art. 5(3) ePrivacy, concern access to the
+  device). What remains is our server's brief processing of the IP address to remove
+  duplicates, which the daily salt keeps from identifying anyone: legitimate
+  interest, Art. 6(1)(f) GDPR, with aggregates only.
+- **In-app telemetry stays deferred.** Research for this PRD found that German law has
+  no exemption for usage counting by the app itself (§ 25 TDDDG; EDPB Guidelines
+  2/2023 v2.0 paras 33, 53, 55; DSK OH Digitale Dienste v1.2 paras 87 to 95), and the
+  strictest EU open-source practice is opt-in (KDE KUserFeedback, Nextcloud, GNOME,
+  Element). If it is ever added, it is opt-in.
 - **Open questions for professional legal review,** recorded in
-  `webapp/apps/web/docs/legal-review.md`, not blocking the opt-in design:
-  § 25(2) Nr. 2 for the update check; whether a free download counts as a digital
-  service; the Art. 6(1)(f) balance for the transient IP; and the Cyber Resilience
-  Act's future rules on default-on security updates.
-- Nothing is shared with third parties. Cloudflare already delivers the files;
-  the counts stay on our servers.
+  `webapp/apps/web/docs/legal-review.md` and not blocking: whether the update check
+  itself falls under § 25(2) Nr. 2 (the DSK says update functions can need consent,
+  OH para 22, and treats security components as part of the basic service, para 74);
+  the Art. 6(1)(f) balance for the transient IP; whether a free download counts as a
+  digital service; and the Cyber Resilience Act's rules on security updates.
+- Nothing is shared with third parties beyond Cloudflare, which already delivers the
+  files.
 
 ## 6. Requirements
 
-- **R1** The app's daily signal (3.1): local date guard, fixed fields, an opt-in
-  first-launch choice with two equal buttons and a settings switch; unit tests for once-a-day, the week and month
-  flags across boundaries, and the off switch.
-- **R2** The server endpoint: validation against fixed lists, counters only, no IP
-  in logs (tested), rate limit, and an OpenAPI contract with tests.
-- **R3** Real downloads (3.2): a daily Cloudflare import into the CMS and
-  daily-salted unique downloads at `/download`; tests prove the salt is never
-  persisted.
+- **R1** Update-check counting (3.1): the Cloudflare Worker in front of the appcast and
+  the update ZIPs, daily-salted deduplication, totals per day and version, no IP or
+  User-Agent stored; tests prove the salt and addresses are never persisted and the
+  appcast passes through byte for byte.
+- **R2** Dropped: no in-app signal endpoint while in-app telemetry is deferred.
+- **R3** Real downloads (3.2): DMG deliveries counted by the same Worker, plus
+  daily-salted unique downloads at `/download`.
 - **R4** The download source (3.3): `via` on download links, normalized to a
   domain or a fixed name, with UTM precedence; journey tests.
-- **R5** The CMS views (section 4), with stated limits.
-- **R6** Privacy policy updates and the legal-review entry.
-- **R7** Version adoption and update speed (3.4) in the CMS, and the release
-  routine (3.5) as a CLI report (`hush-cms usage release <version>`), so an agent
-  or the owner gets the same numbers after each release.
+- **R5** The executive dashboard (section 4).
+- **R6** Privacy policy updates and the legal-review entry, published before R1 counts.
+- **R7** Version adoption and update speed (3.4), and the release routine (3.5) as a
+  CLI report, so an agent or the owner gets the same numbers after each release.
 
 ## 7. Rollout
 
-1. R2 and R4, website and server only: source attribution starts right away.
-2. R3: needs read access to Cloudflare analytics for `updates.clemii.com`.
-3. R1 in the next app release, with R6 published before that release.
-4. R5 and R7 as the data arrives.
+1. R4, website only: download sources start right away.
+2. R6, then R1 and R3: needs Cloudflare access for `updates.clemii.com`. Works for
+   every installed version, including releases before this PRD.
+3. R5 and R7 as the data arrives.
