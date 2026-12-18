@@ -253,7 +253,8 @@ struct HandsFreeHints: View {
     var handsFree: HUDHandsFree
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        // A grid, so both key caps share one width and the words line up.
+        Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 5) {
             hint(keys: handsFree.finishKeys, action: "insert")
             hint(keys: handsFree.cancelKeys, action: "cancel")
         }
@@ -263,12 +264,12 @@ struct HandsFreeHints: View {
     }
 
     private func hint(keys: String, action: String) -> some View {
-        HStack(spacing: 6) {
+        GridRow {
             Text(keys)
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundColor(HUDPalette.primary)
                 .padding(.horizontal, 5)
-                .frame(minWidth: 20, minHeight: 17)
+                .frame(minWidth: 20, maxWidth: .infinity, minHeight: 17)
                 .background(
                     RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                         .fill(HUDPalette.primary.opacity(0.08))
