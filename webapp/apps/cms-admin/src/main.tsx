@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { AppError, reloadForNewBuild } from "@/components/app-error";
+import { AppError, onScriptFailed } from "@/components/app-error";
 import ShadeProvider from "@/providers/shade-provider";
 import { routeTree } from "./routeTree.gen";
 import { applyStoredTheme } from "@/components/theme-mode";
@@ -18,8 +18,8 @@ const router = createRouter({
   routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0, scrollRestoration: true, defaultErrorComponent: AppError,
 });
 
-// A script of an earlier build failed to preload (Vite's event): load the new build.
-window.addEventListener("vite:preloadError", (event) => { if (reloadForNewBuild()) event.preventDefault(); });
+// A screen's script failed to load (Vite's event): load the new build if one is out (AppError).
+window.addEventListener("vite:preloadError", onScriptFailed);
 
 declare module "@tanstack/react-router" {
   interface Register { router: typeof router }
