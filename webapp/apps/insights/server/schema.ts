@@ -9,17 +9,16 @@ import { sourceBuckets } from "./kpis";
 
 const day = z.iso.date();
 const window = z.object({ from: day, to: day }).openapi("Window");
-export const shownSchema = z.union([z.number().int().min(0), z.literal("<5")]).nullable()
-  .describe("A count: the number, \"<5\" for 1 to 4 (k-anonymity), or null when unknown").openapi("Shown");
-const plotted = z.number().nullable().describe("A day's value; null when unknown or 1 to 4");
+export const shownSchema = z.union([z.number().int().min(0), z.literal("<5"), z.literal("hidden")]).nullable()
+  .describe("A count: the number, \"<5\" for 1 to 4 (k-anonymity), \"hidden\" for a larger count hidden so that a \"<5\" cannot be worked out from a total, or null when unknown").openapi("Shown");
 const change = z.object({ delta: z.number(), percent: z.number().nullable().describe("Only from a base of 20") }).nullable().openapi("Change");
 
 export const kpiSchema = z.object({
   value: shownSchema, previous: shownSchema, change,
   window: window.nullable(), previousWindow: window.nullable(),
   missing: z.string().nullable().describe("Why there is no number"),
-  days: z.array(z.object({ date: day, value: plotted })),
-  previousDays: z.array(z.object({ date: day, value: plotted })),
+  days: z.array(z.object({ date: day, value: shownSchema })),
+  previousDays: z.array(z.object({ date: day, value: shownSchema })),
 }).openapi("Kpi");
 
 const sourceStatus = z.object({
@@ -52,16 +51,16 @@ export const dashboardSchema = z.object({
       id: z.enum(sourceBuckets), label: z.string(), value: shownSchema, previous: shownSchema, change,
       counted: z.boolean().describe("false while the data to tell this source apart is missing"),
     })),
-    days: z.array(z.object({ date: day, values: z.record(z.string(), plotted) })),
+    days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema) })),
     campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema })),
   }).openapi("Sources"),
-  deliveries: z.array(z.object({ date: day, dmg: plotted, clicks: plotted, installs: plotted })),
+  deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
   installs: z.object({
     versions: z.array(z.string()).describe("The versions drawn, most installs first; the rest are Other"),
-    days: z.array(z.object({ date: day, total: plotted, byVersion: z.record(z.string(), plotted) })),
+    days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema) })),
   }),
   versions: z.object({
-    shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()) })).describe("Per day with at least 5 installs: each version's share; versions under 5 that day as Other"),
+    shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()) })).describe("Per day with at least 5 installs: the share of each version whose count is shown; hidden counts have no share"),
     releases: z.array(z.object({
       version: z.string(), date: day,
       shares: z.object({ d1: z.number().nullable(), d3: z.number().nullable(), d7: z.number().nullable(), d14: z.number().nullable() }),

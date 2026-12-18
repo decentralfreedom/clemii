@@ -153,7 +153,10 @@ describe("INSIGHTS-API-002 the GitHub sign-in", () => {
 });
 
 describe("INSIGHTS-API-003 the dashboard", () => {
-  test("matches its schema, and no count from 1 to 4 ever reaches the browser", async () => {
+  test("matches its schema; no count from 1 to 4 is in the payload, and no row of a shown total hides a single count", async () => {
+    // A row whose cells add up to a total that is shown: one hidden cell alone would be the total minus the rest.
+    const singleHidden = (row: unknown[]) => row.filter((value) => value === "<5" || value === "hidden").length === 1
+      && row.some((value) => typeof value === "number" && value > 0);
     for (const range of ["7d", "30d", "90d"]) {
       const { status, json } = await call("GET", `/api/v1/dashboard?range=${range}`);
       expect(status).toBe(200);
@@ -161,6 +164,15 @@ describe("INSIGHTS-API-003 the dashboard", () => {
       const leaked = counts({ kpis: json.kpis, funnel: json.funnel, sources: json.sources, deliveries: json.deliveries, installs: json.installs, posts: json.posts })
         .filter(([path, value]) => value > 0 && value < 5 && !/(perHundred|percent|delta|\.days)$/.test(path) && Number.isInteger(value));
       expect(leaked).toEqual([]);
+      const rows = [
+        json.sources.buckets.filter((bucket: { counted: boolean }) => bucket.counted).map((bucket: { value: unknown }) => bucket.value),
+        ...json.sources.days.map((day: { values: Record<string, unknown> }) => Object.values(day.values)),
+        ...json.installs.days.map((day: { byVersion: Record<string, unknown> }) => Object.values(day.byVersion)),
+        ...["pageviews", "downloadClicks", "filesDelivered", "installs"].map((id) => json.kpis[id].days.map((day: { value: unknown }) => day.value)),
+      ];
+      expect(rows.filter(singleHidden)).toEqual([]);
+      // The fixture has small days, so the rule is exercised, not just passed.
+      if (range === "90d") expect(rows.flat()).toContain("<5");
     }
   });
 
@@ -221,12 +233,14 @@ describe("INSIGHTS-API-003 the dashboard", () => {
 describe("INSIGHTS-API-004 links and annotations, through narrow tokens", () => {
   test("lists links with their short links and numbers; archived only when asked", async () => {
     const { json } = await call("GET", "/api/v1/links?range=30d");
-    expect(json.links.map((link: { name: string }) => link.name)).toEqual(["Product Hunt launch page", "r/macapps launch post", "December newsletter"]);
+    expect(json.links.map((link: { name: string }) => link.name)).toEqual(["Product Hunt launch page", "r/macapps launch post", "December newsletter", "Intro email to a reviewer"]);
     for (const link of json.links) expect(linkSchema.safeParse(link).success).toBe(true);
     expect(json.links[0]).toMatchObject({ shortUrl: "https://go.clemii.com/ph", url: "https://clemii.com/?utm_source=producthunt&utm_medium=social&utm_campaign=launch" });
-    // An email link reaches one reader at a time: its small numbers are hidden.
-    expect(json.links[2]).toMatchObject({ sharedOn: "newsletter" });
-    expect((await call("GET", "/api/v1/links?range=30d&archived=true")).json.links).toHaveLength(4);
+    // An email link reaches one reader at a time: its small numbers are hidden; a public placement's are exact.
+    expect(json.links[3]).toMatchObject({ sharedOn: "email", clicks: "<5", downloads: 0 });
+    const week = (await call("GET", "/api/v1/links?range=7d")).json.links;
+    expect(week.find((link: { sharedOn: string }) => link.sharedOn === "reddit")).toMatchObject({ clicks: 4, downloads: 0 });
+    expect((await call("GET", "/api/v1/links?range=30d&archived=true")).json.links).toHaveLength(5);
   });
 
   test("makes a link with the shared rules first, passes the CMS's refusals on, and writes only with the links token", async () => {

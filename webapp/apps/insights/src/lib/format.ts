@@ -8,8 +8,11 @@ import type { Dashboard, Shown } from "./api";
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-/** A count for reading: the number, "<5", or a dash when unknown. */
-export const formatShown = (value: Shown | undefined) => (value === null || value === undefined ? "–" : value === "<5" ? "<5" : integer.format(value));
+/** A count for reading: the number, "<5", "hidden" (so that a "<5" cannot be worked out from a total), or a dash when unknown. */
+export const formatShown = (value: Shown | undefined) => (value === null || value === undefined ? "–" : typeof value === "string" ? value : integer.format(value));
+
+/** A count for a chart: hidden and unknown counts are gaps. */
+export const toPlot = (value: Shown | undefined) => (typeof value === "number" ? value : null);
 
 export const formatNumber = (value: number) => integer.format(value);
 

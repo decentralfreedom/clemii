@@ -8,8 +8,8 @@ import type { CmsClient, CmsDaily, CmsLink } from "./cms";
 import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
-  align, change, installsByVersion, kAnonymity, kpi, maxLagDays, noKpi, percentBase, plotted, series, shown, sourceBuckets,
-  sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Release, type SourceBucket,
+  align, change, installsByVersion, kAnonymity, kpi, maxLagDays, noKpi, percentBase, series, shown, sourceBuckets, suppressRow,
+  sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
 
@@ -23,6 +23,7 @@ function status(dayBasis: "US Pacific" | "UTC", state: Dashboard["website"]["sta
   return { status: state, message, dayBasis, window: aligned?.current ?? null, previousWindow: aligned?.previous ?? null, lagDays: aligned?.lagDays ?? 0, coverage };
 }
 
+const minDay = (a: Day, b: Day) => (a < b ? a : b);
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Unknown error");
 
 export async function buildDashboard(sources: Sources, range: Window, now: Date): Promise<Dashboard> {
@@ -30,7 +31,8 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
   const span = { from: addDays(previousOf(range).from, -maxLagDays), to: range.to };
   const [cmsDaily, counterDaily, annotations] = await Promise.allSettled([
     sources.cms.daily(span.from, span.to),
-    sources.counter ? sources.counter.daily(span.from, span.to) : Promise.resolve(null),
+    // At least a year of the counter, so update speed sees each recent release from its first day.
+    sources.counter ? sources.counter.daily(minDay(span.from, addDays(range.to, -365)), span.to) : Promise.resolve(null),
     sources.cms.annotations(),
   ]);
   const website = websiteBlocks(cmsDaily.status === "fulfilled" ? cmsDaily.value : null, cmsDaily.status === "rejected" ? errorText(cmsDaily.reason) : null, range);
@@ -49,7 +51,7 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     },
     funnel: funnel(k.pageviews.value, k.downloadClicks.value, k.filesDelivered.value, k.installs.value, website.status, counter.status),
     sources: { ...website.sources, campaigns },
-    deliveries: deliveries(website.raw, counter.raw, website.aligned, counter.aligned),
+    deliveries: deliveries(k, website.aligned, counter.aligned),
     installs: counter.installs,
     versions: counter.versions,
     posts,
@@ -73,19 +75,25 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
     }
   }
   const bucketSeries = (bucket: SourceBucket) => series([...perDay].map(([date, counts]) => ({ date, value: counts[bucket] })), coverage);
+  // The sources add up to the downloads, which are shown: each period and each day is suppressed as a row.
+  const counted: SourceBucket[] = sourceBuckets.filter((id) => id !== "direct");
+  const sums = (window: Window | undefined, complete: boolean | undefined) => counted.map((id) => (window && complete ? bucketSeries(id).sum(window) : null));
+  const current = sums(aligned?.current, aligned?.currentComplete);
+  const previous = sums(aligned?.previous, aligned?.previousComplete);
+  const currentShown = suppressRow(current);
+  const previousShown = suppressRow(previous);
   const buckets = sourceBuckets.map((id) => {
-    const data = bucketSeries(id);
-    const counted = id !== "direct";
-    const current = aligned?.currentComplete ? data.sum(aligned.current) : null;
-    const previous = aligned?.previousComplete ? data.sum(aligned.previous) : null;
-    return { id, label: sourceLabels[id], value: counted ? shown(current) : null, previous: counted ? shown(previous) : null, change: counted ? change(current, previous) : null, counted };
+    const index = counted.indexOf(id);
+    if (index < 0) return { id, label: sourceLabels[id], value: null, previous: null, change: null, counted: false };
+    const hidden = currentShown[index] === "hidden" || previousShown[index] === "hidden";
+    return { id, label: sourceLabels[id], value: currentShown[index]!, previous: previousShown[index]!, change: change(current[index]!, previous[index]!, hidden), counted: true };
   });
-  const days = aligned ? daysOf(aligned.current).map((date) => ({
-    date, values: Object.fromEntries(sourceBuckets.filter((id) => id !== "direct").map((id) => [id, plotted(bucketSeries(id).on(date))])),
-  })) : [];
+  const days = aligned ? daysOf(aligned.current).map((date) => {
+    const values = suppressRow(counted.map((id) => bucketSeries(id).on(date)));
+    return { date, values: Object.fromEntries(counted.map((id, index) => [id, values[index]!])) };
+  }) : [];
   return {
     aligned,
-    raw: { downloads },
     status: status("US Pacific", failure ? "error" : aligned ? "ok" : "no_data", message, aligned, coverage),
     kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: kpi(downloads, aligned, "sum", empty) },
     sources: { buckets, days },
@@ -113,30 +121,27 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
     for (const [version, count] of versions) totals.set(version, (totals.get(version) ?? 0) + count);
   }
   const drawn = [...totals].filter(([version]) => version !== "other").sort((a, b) => b[1] - a[1]).slice(0, drawnVersions).map(([version]) => version);
+  const columns = [...drawn, "other"];
+  /** A day's installs per drawn version and Other, suppressed as a row: they add up to the day's total, which is shown. */
+  const dayRow = (date: Day) => {
+    if (installs.on(date) === null) return columns.map(() => null);
+    const versions = byDay.get(date) ?? new Map<string, number>();
+    const other = [...versions].filter(([version]) => !drawn.includes(version)).reduce((sum, [, count]) => sum + count, 0);
+    return columns.map((version) => (version === "other" ? other : versions.get(version) ?? 0));
+  };
+  const installsKpi = kpi(installs, aligned, "average", empty);
+  const dayTotals = new Map(installsKpi.days.map((day) => [day.date, day.value]));
   const installDays = window ? daysOf(window).map((date) => {
-    const versions = byDay.get(date);
-    const byVersion: Record<string, number | null> = {};
-    let other = 0;
-    for (const [version, count] of versions ?? []) {
-      if (drawn.includes(version)) byVersion[version] = plotted(count);
-      else other += count;
-    }
-    for (const version of drawn) byVersion[version] ??= plotted(installs.on(date) === null ? null : 0);
-    byVersion.other = plotted(installs.on(date) === null ? null : other);
-    return { date, total: plotted(installs.on(date)), byVersion };
+    const row = suppressRow(dayRow(date));
+    return { date, total: dayTotals.get(date) ?? null, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])) };
   }) : [];
+  // Shares only of the counts that are shown: a hidden count's share would give it back.
   const shares = window ? daysOf(window).flatMap((date) => {
-    const versions = byDay.get(date);
-    const total = [...(versions ?? [])].reduce((sum, [, count]) => sum + count, 0);
+    const counts = dayRow(date);
+    const total = counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
     if (total < kAnonymity) return [];
-    const day: Record<string, number> = {};
-    let small = 0;
-    for (const [version, count] of versions!) {
-      if (count < kAnonymity || version === "other") small += count;
-      else day[version] = count / total;
-    }
-    if (small) day.other = small / total;
-    return [{ date, shares: day }];
+    const row = suppressRow(counts);
+    return [{ date, shares: Object.fromEntries(columns.flatMap((version, index) => (typeof row[index] === "number" && row[index] ? [[version, (row[index] as number) / total]] : []))) }];
   }) : [];
   const lastCounted = coverage.to ?? last;
   // Releases the counter could have seen, newest first.
@@ -144,10 +149,9 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
     .map((release) => updateSpeed(release, byDay, releases, coverage.from, lastCounted));
   return {
     aligned,
-    raw: { installs, dmg },
     status: status("UTC", state, message, aligned, coverage),
-    kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: kpi(installs, aligned, "average", empty) },
-    installs: { versions: [...drawn, "other"], days: installDays },
+    kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: installsKpi },
+    installs: { versions: columns, days: installDays },
     versions: { shares, releases: speed },
   };
 }
@@ -166,10 +170,13 @@ function funnel(pageviews: Dashboard["kpis"]["pageviews"]["value"], clicks: type
   ];
 }
 
-function deliveries(website: { downloads: ReturnType<typeof series> }, counter: { installs: ReturnType<typeof series>; dmg: ReturnType<typeof series> }, websiteWindow: Aligned | null, counterWindow: Aligned | null) {
+/** Clicks, files and installs per day, as their KPIs show them (already suppressed), so no chart shows a day the KPI hides. */
+function deliveries(kpis: { downloadClicks: Kpi; filesDelivered: Kpi; installs: Kpi }, websiteWindow: Aligned | null, counterWindow: Aligned | null) {
   const window = counterWindow?.current ?? websiteWindow?.current;
   if (!window) return [];
-  return daysOf(window).map((date) => ({ date, dmg: plotted(counter.dmg.on(date)), clicks: plotted(website.downloads.on(date)), installs: plotted(counter.installs.on(date)) }));
+  const byDate = (kpi: Kpi) => new Map(kpi.days.map((day) => [day.date, day.value]));
+  const [clicks, dmg, installs] = [byDate(kpis.downloadClicks), byDate(kpis.filesDelivered), byDate(kpis.installs)];
+  return daysOf(window).map((date) => ({ date, dmg: dmg.get(date) ?? null, clicks: clicks.get(date) ?? null, installs: installs.get(date) ?? null }));
 }
 
 async function postBlock(cms: CmsClient, aligned: Aligned | null): Promise<Dashboard["posts"]> {

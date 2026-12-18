@@ -73,6 +73,7 @@ export function fakeCmsState(now: Date) {
       { id: "1b7e2f30-0000-4000-8000-000000000001", name: "Product Hunt launch page", path: "/", sharedOn: "producthunt", source: "producthunt", medium: "social", campaign: "launch", content: "", shortCode: "ph", createdAt: created(-12), createdBy: "github:owner", archivedAt: null as string | null },
       { id: "1b7e2f30-0000-4000-8000-000000000002", name: "r/macapps launch post", path: "/blog/dictate-on-mac", sharedOn: "reddit", source: "reddit", medium: "social", campaign: "launch", content: "", shortCode: "r-macapps", createdAt: created(-30), createdBy: "token:hush-seo", archivedAt: null as string | null },
       { id: "1b7e2f30-0000-4000-8000-000000000003", name: "December newsletter", path: "/", sharedOn: "newsletter", source: "newsletter", medium: "email", campaign: "december", content: "", shortCode: null as string | null, createdAt: created(-50), createdBy: "github:owner", archivedAt: null as string | null },
+      { id: "1b7e2f30-0000-4000-8000-000000000005", name: "Intro email to a reviewer", path: "/", sharedOn: "email", source: "email", medium: "email", campaign: "reviews", content: "", shortCode: "rev-1", createdAt: created(-70), createdBy: "github:owner", archivedAt: null as string | null },
       { id: "1b7e2f30-0000-4000-8000-000000000004", name: "Old YouTube description", path: "/", sharedOn: "youtube", source: "youtube", medium: "social", campaign: "demo", content: "description", shortCode: "yt-demo", createdAt: created(-90), createdBy: "github:owner", archivedAt: created(-20) as string | null },
     ],
     annotations: [
@@ -80,7 +81,7 @@ export function fakeCmsState(now: Date) {
       { id: "8c3d4e50-0000-4000-8000-000000000002", date: time.releases[2]!.date, title: "Alpha 14 released", createdBy: "token:insights", createdAt: created(-9), updatedAt: created(-9) },
     ],
     /** Short codes ever given, so a code is never reused even after archiving. */
-    codes: new Set(["ph", "r-macapps", "yt-demo"]),
+    codes: new Set(["ph", "r-macapps", "yt-demo", "rev-1"]),
     writes: [] as Array<{ token: string; method: string; path: string }>,
   };
 }
@@ -220,11 +221,14 @@ export function fakeCounter(now: Date, token = "counter-token") {
     rows.push({ day, kind: "zip", version: "0.1.0-alpha.14", count: Math.round(installs * 0.1) });
   }
   const app = new Hono();
-  app.get("/v1/daily", (context) => {
+  // The counter's read API (apps/updates-counter src/read-api.ts): at most 366 days, today marked as partial.
+  app.get("/v1/totals", (context) => {
     if (context.req.header("authorization") !== `Bearer ${token}`) return context.json({ error: "unauthorized" }, 401);
     const from = context.req.query("from")!;
     const to = context.req.query("to")!;
-    return context.json({ countingSince: time.countingSince, days: rows.filter((row) => row.day >= from && row.day <= to) });
+    if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > 366) return context.json({ error: "range_too_long" }, 400);
+    const today = addDays(time.yesterday, 1);
+    return context.json({ from, to, partial_day: from <= today && today <= to ? today : null, totals: rows.filter((row) => row.day >= from && row.day <= to) });
   });
   return app;
 }

@@ -11,7 +11,7 @@ import { useState, type ReactNode } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronRight, Flag } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Annotation } from "@/lib/api";
+import type { Annotation, Shown } from "@/lib/api";
 import { formatDay, formatNumber, formatShare } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,7 @@ export type SeriesDef = {
   dashed?: boolean;
 };
 
-export type ChartRow = { date: string; previousDate?: string } & Record<string, number | null | string | undefined>;
+export type ChartRow = { date: string; previousDate?: string } & Record<string, Shown | string | undefined>;
 
 type Props = {
   label: string;
@@ -41,8 +41,12 @@ type Props = {
   table?: { columns: string[]; rows: Array<{ label: string; cells: string[] }> };
 };
 
-const formatValue = (value: number | null | undefined, percent?: boolean) =>
-  value === null || value === undefined ? "–" : percent ? formatShare(value) : formatNumber(value);
+const formatValue = (value: Shown | string | undefined, percent?: boolean) =>
+  value === null || value === undefined ? "–" : typeof value === "string" ? value : percent ? formatShare(value) : formatNumber(value);
+
+/** The chart's own copy of the rows: "<5" and "hidden" are gaps in a line and no bar. */
+const plotRows = (rows: ChartRow[]) => rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+  [key, key === "date" || key === "previousDate" || typeof value !== "string" ? value : null])));
 
 /** The legend: one button per series, pressed while it is shown. */
 function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidden: Set<string>; toggle: (key: string) => void; compare?: boolean }) {
@@ -125,7 +129,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
       <Legend series={series} hidden={hidden} toggle={toggle} compare={compare && series.some((item) => item.dashed)} />
       <div role="img" aria-label={`${label}. The numbers are in the table below.`} style={{ height }} className="-ml-2 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-surface]:outline-hidden">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: inRange.length ? 22 : 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%">
+          <ComposedChart data={plotRows(rows)} margin={{ top: inRange.length ? 22 : 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%">
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="0" />
             <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={{ stroke: "var(--border)" }} tickMargin={8} minTickGap={8} />
             <YAxis width={44} tickLine={false} axisLine={false} allowDecimals={percent} domain={percent ? [0, 1] : [0, "auto"]}
@@ -157,7 +161,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
         columns={table?.columns ?? ["Day", ...series.map((item) => item.label), ...(compare ? series.filter((item) => item.dashed).map((item) => `${item.label}, previous period`) : [])]}
         rows={table?.rows ?? rows.map((row) => ({
           label: formatDay(row.date, true),
-          cells: [...series.map((item) => formatValue(row[item.key] as number | null, percent)), ...(compare ? series.filter((item) => item.dashed).map((item) => formatValue(row[`previous:${item.key}`] as number | null, percent)) : [])],
+          cells: [...series.map((item) => formatValue(row[item.key], percent)), ...(compare ? series.filter((item) => item.dashed).map((item) => formatValue(row[`previous:${item.key}`], percent)) : [])],
         }))}
       />
     </figure>
@@ -191,8 +195,9 @@ export function DataTable({ columns, rows, summary = "Show the data" }: { column
 }
 
 /** A tile's small trend: the period and, dashed, the one before. Decorative; the tile states the numbers. */
-export function Sparkline({ days, previousDays, compare }: { days: Array<{ value: number | null }>; previousDays: Array<{ value: number | null }>; compare: boolean }) {
-  const rows = days.map((day, index) => ({ index, value: day.value, previous: previousDays[index]?.value ?? null }));
+export function Sparkline({ days, previousDays, compare }: { days: Array<{ value: Shown }>; previousDays: Array<{ value: Shown }>; compare: boolean }) {
+  const plot = (value: Shown | undefined) => (typeof value === "number" ? value : null);
+  const rows = days.map((day, index) => ({ index, value: plot(day.value), previous: plot(previousDays[index]?.value) }));
   if (!rows.some((row) => row.value !== null)) return <div aria-hidden className="h-10" />;
   return (
     <div aria-hidden className="h-10">

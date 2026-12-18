@@ -20,7 +20,6 @@ export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
     <AppLink
       href={href}
       data-kpi={id}
-      aria-label={`${title}: ${hasNumber ? `${formatShown(kpi.value)}${unit ? ` ${unit}` : ""}` : "no number"}. Open its page.`}
       className="group flex min-w-0 flex-col rounded-xl border bg-card p-4 text-left transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden"
     >
       <span className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">

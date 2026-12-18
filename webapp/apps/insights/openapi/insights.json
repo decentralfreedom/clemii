@@ -139,25 +139,13 @@
                   "format": "date"
                 },
                 "dmg": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "description": "A day's value; null when unknown or 1 to 4"
+                  "$ref": "#/components/schemas/Shown"
                 },
                 "clicks": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "description": "A day's value; null when unknown or 1 to 4"
+                  "$ref": "#/components/schemas/Shown"
                 },
                 "installs": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "description": "A day's value; null when unknown or 1 to 4"
+                  "$ref": "#/components/schemas/Shown"
                 }
               },
               "required": [
@@ -188,20 +176,12 @@
                       "format": "date"
                     },
                     "total": {
-                      "type": [
-                        "number",
-                        "null"
-                      ],
-                      "description": "A day's value; null when unknown or 1 to 4"
+                      "$ref": "#/components/schemas/Shown"
                     },
                     "byVersion": {
                       "type": "object",
                       "additionalProperties": {
-                        "type": [
-                          "number",
-                          "null"
-                        ],
-                        "description": "A day's value; null when unknown or 1 to 4"
+                        "$ref": "#/components/schemas/Shown"
                       }
                     }
                   },
@@ -242,7 +222,7 @@
                     "shares"
                   ]
                 },
-                "description": "Per day with at least 5 installs: each version's share; versions under 5 that day as Other"
+                "description": "Per day with at least 5 installs: the share of each version whose count is shown; hidden counts have no share"
               },
               "releases": {
                 "type": "array",
@@ -593,11 +573,7 @@
                   "format": "date"
                 },
                 "value": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "description": "A day's value; null when unknown or 1 to 4"
+                  "$ref": "#/components/schemas/Shown"
                 }
               },
               "required": [
@@ -616,11 +592,7 @@
                   "format": "date"
                 },
                 "value": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "description": "A day's value; null when unknown or 1 to 4"
+                  "$ref": "#/components/schemas/Shown"
                 }
               },
               "required": [
@@ -654,10 +626,16 @@
             ]
           },
           {
+            "type": "string",
+            "enum": [
+              "hidden"
+            ]
+          },
+          {
             "type": "null"
           }
         ],
-        "description": "A count: the number, \"<5\" for 1 to 4 (k-anonymity), or null when unknown"
+        "description": "A count: the number, \"<5\" for 1 to 4 (k-anonymity), \"hidden\" for a larger count hidden so that a \"<5\" cannot be worked out from a total, or null when unknown"
       },
       "Change": {
         "type": [
@@ -817,11 +795,7 @@
                 "values": {
                   "type": "object",
                   "additionalProperties": {
-                    "type": [
-                      "number",
-                      "null"
-                    ],
-                    "description": "A day's value; null when unknown or 1 to 4"
+                    "$ref": "#/components/schemas/Shown"
                   }
                 }
               },

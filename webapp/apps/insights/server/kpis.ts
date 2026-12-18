@@ -19,24 +19,47 @@ export const percentBase = 20;
 /** How far a source may lag behind the range's end before the range moves back with it (import delays). */
 export const maxLagDays = 3;
 
-/** A count as the dashboard may show it: the number, "<5", or null for unknown. */
-export type Shown = number | "<5" | null;
+/**
+ * A count as the dashboard may show it: the number, "<5" for 1 to 4,
+ * "hidden" for a larger count hidden only so that a "<5" beside it cannot be
+ * worked out from their total (suppressRow), or null for unknown.
+ */
+export type Shown = number | "<5" | "hidden" | null;
 
 export function shown(value: number | null | undefined): Shown {
   if (value === null || value === undefined) return null;
   return value > 0 && value < kAnonymity ? "<5" : value;
 }
 
-/** A daily series for a chart: a day's count, or null when it is hidden (1 to 4) or unknown. */
-export const plotted = (value: number | null | undefined) => {
-  const value_ = shown(value);
-  return typeof value_ === "number" ? value_ : null;
-};
+/**
+ * Counts that add up to a total the dashboard shows (the days of a period,
+ * the sources of the downloads, the versions of a day's installs). 1 to 4
+ * become "<5"; when that hides exactly one of them, the smallest other
+ * non-zero count is hidden too, so the total minus the rest never gives a
+ * small count back. This is complementary suppression, as statistics offices
+ * publish tables.
+ */
+export function suppressRow(values: Array<number | null>): Shown[] {
+  const row = values.map(shown);
+  const small = row.filter((value) => value === "<5").length;
+  if (small === 1) {
+    let smallest = -1;
+    row.forEach((value, index) => {
+      if (typeof value === "number" && value > 0 && (smallest < 0 || value < (row[smallest] as number))) smallest = index;
+    });
+    if (smallest >= 0) row[smallest] = "hidden";
+  }
+  return row;
+}
+
+/** A count for a chart: the number, or null when unknown or hidden. */
+export const toPlot = (value: Shown) => (typeof value === "number" ? value : null);
 
 export type Change = { delta: number; percent: number | null };
 
-export function change(current: number | null, previous: number | null): Change | null {
-  if (current === null || previous === null) return null;
+/** The change between two counts; none when either is unknown or hidden (the difference would give it away). */
+export function change(current: number | null, previous: number | null, hidden = false): Change | null {
+  if (current === null || previous === null || hidden) return null;
   if (shown(current) === "<5" || shown(previous) === "<5") return null;
   return { delta: current - previous, percent: previous >= percentBase ? Math.round(((current - previous) / previous) * 1000) / 10 : null };
 }
@@ -92,7 +115,7 @@ export function series(rows: Array<{ date: Day; value: number }>, coverage: Cove
 }
 export type Series = ReturnType<typeof series>;
 
-export type Point = { date: Day; value: number | null };
+export type Point = { date: Day; value: Shown };
 
 /** One KPI over the current period and the one before. */
 export type Kpi = {
@@ -103,12 +126,19 @@ export type Kpi = {
   previousWindow: Window | null;
   /** Why there is no number, in words for the owner; null when there is one. */
   missing: string | null;
-  /** Each day of the period and, aligned by position, of the one before; days of 1 to 4 are null. */
+  /** Each day of the period and, aligned by position, of the one before, suppressed as a row (suppressRow). */
   days: Point[];
   previousDays: Point[];
 };
 
 export const noKpi = (missing: string): Kpi => ({ value: null, previous: null, change: null, window: null, previousWindow: null, missing, days: [], previousDays: [] });
+
+/** The days of a window, suppressed together: their sum is the KPI's number. */
+function suppressedDays(data: Series, window: Window): Point[] {
+  const dates = daysOf(window);
+  const values = suppressRow(dates.map((date) => data.on(date)));
+  return dates.map((date, index) => ({ date, value: values[index]! }));
+}
 
 /** A KPI that sums a daily series over the period, or averages it per day (installs: a day's total, never linked across days). */
 export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "average" = "sum", unavailable = "No numbers for these days yet."): Kpi {
@@ -123,8 +153,8 @@ export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "averag
     value: shown(current), previous: shown(previous), change: change(current, previous),
     window: aligned.current, previousWindow: aligned.previous,
     missing: current === null ? "Not every day of this period has been counted yet." : null,
-    days: daysOf(aligned.current).map((date) => ({ date, value: plotted(data.on(date)) })),
-    previousDays: daysOf(aligned.previous).map((date) => ({ date, value: plotted(data.on(date)) })),
+    days: suppressedDays(data, aligned.current),
+    previousDays: suppressedDays(data, aligned.previous),
   };
 }
 
@@ -190,8 +220,8 @@ export function installsByVersion(rows: VersionDay[], releases: Release[]) {
   return days;
 }
 
-/** The share of a day's installs on a release or a newer one (by build), or null when the day has fewer than 5 installs. */
-export function shareOnOrNewer(day: Map<string, number> | undefined, release: Release, releases: Release[]) {
+/** The share of a day's installs on a release or a newer one (by build); null when the day has fewer than 5 installs, or the part on it or the rest is 1 to 4. */
+export function shareOnOrNewer(day: Map<string, number> | undefined, release: Release, releases: Release[], protect = true) {
   if (!day) return null;
   let total = 0;
   let onIt = 0;
@@ -200,7 +230,9 @@ export function shareOnOrNewer(day: Map<string, number> | undefined, release: Re
     const known = releases.find((candidate) => candidate.version === version);
     if (known && known.build >= release.build) onIt += count;
   }
-  return total < kAnonymity ? null : onIt / total;
+  // A share whose part or rest is 1 to 4 would give that count back with the day's total.
+  if (total < kAnonymity || (protect && (shown(onIt) === "<5" || shown(total - onIt) === "<5"))) return null;
+  return onIt / total;
 }
 
 export type Milestone = { days: number | null; status: "reached" | "not_yet" | "before_counting" | "no_data" };
@@ -222,13 +254,14 @@ export type ReleaseSpeed = {
  * "before_counting": when it got there is unknown.
  */
 export function updateSpeed(release: Release, byDay: Map<Day, Map<string, number>>, releases: Release[], countingSince: Day | null, lastDay: Day): ReleaseSpeed {
-  const shareOn = (day: Day) => (countingSince && day >= countingSince && day <= lastDay ? shareOnOrNewer(byDay.get(day), release, releases) : null);
+  // Shown shares keep their part and rest at 5 or more; the milestones show only a number of days, so they read every day of 5 or more installs.
+  const shareOn = (day: Day, protect = true) => (countingSince && day >= countingSince && day <= lastDay ? shareOnOrNewer(byDay.get(day), release, releases, protect) : null);
   const milestone = (target: number): Milestone => {
     if (!countingSince || countingSince > lastDay) return { days: null, status: "no_data" };
     const start = release.date > countingSince ? release.date : countingSince;
     let seen = false;
     for (let day = start; day <= lastDay; day = addDays(day, 1)) {
-      const share = shareOn(day);
+      const share = shareOn(day, false);
       if (share === null) continue;
       if (share >= target) {
         // Reached on the first counted day after the release shipped before counting began: when is unknown.

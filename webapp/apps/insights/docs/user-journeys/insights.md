@@ -19,8 +19,8 @@ The CMS has imported Umami's days; the update counter may or may not be live.
 | Files delivered | DMG files delivered from updates.clemii.com (counter, `dmg`), summed. | UTC |
 | Installs checking in | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per day of the period. Days are never linked. | UTC |
 | Downloads by source | Each download in one bucket, adding up to the download clicks: Product Hunt (tagged `producthunt`), Search (tagged search channel), Other campaigns (other tagged links), Articles (untagged, started on a post), Source unknown (the rest). Direct waits for the download's referring site (PRD R4). | US Pacific |
-| Version share | Per UTC day with at least 5 installs: each version's share; versions with fewer than 5 that day are Other. | UTC |
-| Update speed | Per release: the share on it or a newer version 1, 3 and 7 days after its release day, and the days until 50% and 90%; "before counting" when reached before the counter's first day, "not yet", or "no data". | UTC |
+| Version share | Per UTC day with at least 5 installs: the share of each version whose count is shown (see the rows rule). | UTC |
+| Update speed | Per release: the share on it or a newer version 1, 3 and 7 days after its release day (left out when the part on it or the rest is 1 to 4), and the days until 50% and 90%; "before counting" when reached before the counter's first day, "not yet", or "no data". | UTC |
 
 Rules for every number: a range is complete days (last 7, 30 or 90 UTC days,
 or custom, at most a year), compared with the same number of days before it.
@@ -29,7 +29,13 @@ days) shows its last complete days, both periods moved back alike, and says
 so. A day outside a source's coverage is unknown, never 0. Absolute number
 first, change second; a percentage only from a base of 20; no change when
 either side is hidden. Any count from 1 to 4 shows as `<5` and leaves the
-server only as `<5`; 0 stays 0, as it describes nobody.
+server only as `<5`; 0 stays 0, as it describes nobody. Counts that add up to
+a total that is shown (the days of a KPI, the sources of a period or a day,
+the versions of a day) are a row: when only one of them would be `<5`, the
+smallest other one shows as `hidden`, so the total minus the rest never gives
+a small count back (complementary suppression). Email links reach one reader
+each, so their clicks and downloads follow the `<5` rule; other links are
+public placements and show exact campaign totals.
 
 ## Scenarios
 
@@ -59,6 +65,12 @@ server only as `<5`; 0 stays 0, as it describes nobody.
   owner's choice.
 
 ## Gaps
+
+- Suppression is per row. Numbers from different blocks (campaign rows
+  against the Product Hunt source, posts against Articles, a source's days
+  against its period total) can still be combined to narrow a small count.
+  Only the owner sees Insights; closing this fully would need suppression
+  across every table at once, which no block needs yet.
 
 - Unique downloads and direct or untagged search sources wait for PRD R3 and R4.
 - The update counter's contract (`server/counter.ts`) is checked against a fake;

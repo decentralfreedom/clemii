@@ -4,7 +4,7 @@
 // INSIGHTS-KPI: each rule behind the dashboard's numbers.
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
-import { align, change, installsByVersion, kpi, series, shown, sourcesOfDay, updateSpeed, type Release } from "./kpis";
+import { align, change, installsByVersion, kpi, series, shown, sourcesOfDay, suppressRow, updateSpeed, type Release } from "./kpis";
 import { presetRange } from "./ranges";
 
 describe("week windows in UTC", () => {
@@ -48,10 +48,28 @@ describe("the <5 rule", () => {
     const data = series([{ date: "2026-12-10", value: 3 }, { date: "2026-12-11", value: 40 }], { from: "2026-12-01", to: "2026-12-17" });
     const result = kpi(data, align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
     expect(result).toMatchObject({ value: 40, previous: "<5", change: null });
-    expect(result.previousDays.find((point) => point.date === "2026-12-10")?.value).toBeNull();
+    expect(result.previousDays.find((point) => point.date === "2026-12-10")?.value).toBe("<5");
     expect(result.days[0]).toEqual({ date: "2026-12-11", value: 40 });
     // A counted day without numbers had none: 0, not unknown.
     expect(result.days[1]).toEqual({ date: "2026-12-12", value: 0 });
+  });
+});
+
+describe("rows that add up to a shown total", () => {
+  test("a single small count hides the smallest other count too, so the total cannot give it back", () => {
+    expect(suppressRow([50, 3, 20, 0])).toEqual([50, "<5", "hidden", 0]);
+    // Two small counts already hide each other.
+    expect(suppressRow([50, 3, 2, 20])).toEqual([50, "<5", "<5", 20]);
+    expect(suppressRow([50, 20, 0])).toEqual([50, 20, 0]);
+    // Nothing else to hide: the total is the small count itself, which is hidden where it is shown.
+    expect(suppressRow([3, 0, null])).toEqual(["<5", 0, null]);
+  });
+
+  test("a KPI's days are such a row: one small day hides another", () => {
+    const rows = [{ date: "2026-12-11", value: 40 }, { date: "2026-12-12", value: 2 }, { date: "2026-12-13", value: 9 }];
+    const result = kpi(series(rows, { from: "2026-12-01", to: "2026-12-17" }), align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
+    expect(result.value).toBe(51);
+    expect(result.days.slice(0, 3).map((day) => day.value)).toEqual([40, "<5", "hidden"]);
   });
 });
 
@@ -65,6 +83,7 @@ describe("the change to the previous period", () => {
   });
 
   test("none when either side is unknown or hidden", () => {
+    expect(change(30, 25, true)).toBeNull();
     expect(change(30, null)).toBeNull();
     expect(change(null, 30)).toBeNull();
     expect(change(30, 4)).toBeNull();
@@ -112,7 +131,8 @@ describe("update speed (fixture)", () => {
     // Day 4: 10 of 20 = 50%. Day 8: 18 of 20 = 90%.
     expect(speed.to50).toEqual({ days: 4, status: "reached" });
     expect(speed.to90).toEqual({ days: 8, status: "reached" });
-    expect(speed.shares).toEqual({ d1: 0.2, d3: 0.4, d7: 0.8, d14: null });
+    // Day 1 has 4 on it and day 7 leaves 4 on older versions: those shares would give the 4 back, so they are not shown.
+    expect(speed.shares).toEqual({ d1: null, d3: 0.4, d7: null, d14: null });
   });
 
   test("a newer version counts as on it; not reached is not yet; before counting began is unknown", () => {

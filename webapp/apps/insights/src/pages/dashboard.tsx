@@ -127,7 +127,7 @@ function Sources({ dashboard, compare }: { dashboard: Dashboard; compare: boolea
   return (
     <Block id="sources" title="Downloads by source" description={windowText(dashboard.website) ?? undefined}
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
-      limits="Only links with campaign tags carry their source to the download; an untagged download that started on an article counts as Articles, any other as Source unknown. Direct and untagged search need the referring site on each download (PRD R4), which is not imported yet. The sources add up to the download clicks.">
+      limits="Only links with campaign tags carry their source to the download; an untagged download that started on an article counts as Articles, any other as Source unknown. Direct and untagged search need the referring site on each download (PRD R4), which is not imported yet. The sources add up to the download clicks; when only one would show as <5, the next smallest is hidden too, so the total cannot give it back.">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" />
         <div className="flex flex-col gap-4">
@@ -188,12 +188,12 @@ function Installs({ dashboard }: { dashboard: Dashboard }) {
   return (
     <Block id="installs" title="Installs over time" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
-      limits="Macs that checked for updates each UTC day, by the version they ran. Days with 1 to 4 installs of a version are left out of the drawing and show as <5 in the table; versions outside the release catalog are Other.">
+      limits="Macs that checked for updates each UTC day, by the version they ran; versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5 and is left out of the drawing; when it is the only one, the next smallest is hidden too, so the day's total cannot give it back.">
       <TrendChart label="Installs checking in per day, by version" annotations={dashboard.annotations} dayBasis="UTC"
         rows={days.map((day) => ({ date: day.date, ...day.byVersion }))} series={series}
         table={{
           columns: ["Day", "All versions", ...versions.map(versionLabel)],
-          rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [day.total === null ? "<5 or none" : formatNumber(day.total), ...versions.map((version) => (day.byVersion[version] === null ? "<5" : formatNumber(day.byVersion[version] ?? 0)))] })),
+          rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [formatShown(day.total), ...versions.map((version) => formatShown(day.byVersion[version]))] })),
         }} />
     </Block>
   );
@@ -211,7 +211,7 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
   return (
     <Block id="versions" title="Versions and update speed" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
-      limits="Shares of the installs that checked in each UTC day; days with fewer than 5 installs are left out, and versions with fewer than 5 that day are Other. A newer version counts as on a release. Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day. Nobody is followed from one version to the next.">
+      limits="Shares of the installs that checked in each UTC day; days with fewer than 5 installs are left out, and a count hidden in Installs over time has no share. A newer version counts as on a release; a share at day 1, 3 or 7 is left out when the installs on it or on older versions are 1 to 4. Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day. Nobody is followed from one version to the next.">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <TrendChart label="Share of installs per version, per day" percent annotations={dashboard.annotations} dayBasis="UTC"
           rows={shares.map((day) => ({ date: day.date, ...Object.fromEntries(versions.map((version) => [version, day.shares[version] ?? 0])) }))} series={series} />
