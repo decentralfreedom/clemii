@@ -723,8 +723,7 @@ final class ClemiiSelectionEditorViewController: NSViewController, NSWindowDeleg
         insertButton.bezelStyle = .inline
         insertButton.target = self
         insertButton.action = #selector(acceptCurrentText)
-        insertButton.keyEquivalent = "\r"
-        insertButton.keyEquivalentModifierMask = .command
+        ClemiiShortcuts.bind(insertButton, to: .composerInsert)
         insertButton.setAccessibilityIdentifier("clemii.editor.accept")
 
         let content = NSStackView(views: [signatureLight, insertButton])
@@ -1016,7 +1015,7 @@ final class ClemiiSelectionEditorViewController: NSViewController, NSWindowDeleg
             .font: NSFont.systemFont(ofSize: 14, weight: .medium),
             .foregroundColor: color,
         ])
-        label.append(NSAttributedString(string: "   ⌘↩", attributes: [
+        label.append(NSAttributedString(string: "   " + ClemiiShortcuts.chord(.composerInsert).displayName, attributes: [
             .font: NSFont.systemFont(ofSize: 12),
             .foregroundColor: color.withAlphaComponent(0.5),
         ]))
@@ -1413,19 +1412,16 @@ private final class ClemiiSheetPanel: NSPanel {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
-        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard flags == .command || flags == [.command, .shift],
-              let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
-        let action: Selector? = switch (key, flags.contains(.shift)) {
-        case ("x", false): #selector(NSText.cut(_:))
-        case ("c", false): #selector(NSText.copy(_:))
-        case ("v", false): #selector(NSText.paste(_:))
-        case ("a", false): #selector(NSText.selectAll(_:))
-        case ("z", false): Selector(("undo:"))
-        case ("z", true): Selector(("redo:"))
-        default: nil
-        }
-        guard let action else { return false }
+        // A panel shows no main menu, so it answers the Edit shortcuts itself.
+        let actions: [(ShortcutID, Selector)] = [
+            (.cut, #selector(NSText.cut(_:))),
+            (.copy, #selector(NSText.copy(_:))),
+            (.paste, #selector(NSText.paste(_:))),
+            (.selectAll, #selector(NSText.selectAll(_:))),
+            (.undo, Selector(("undo:"))),
+            (.redo, Selector(("redo:"))),
+        ]
+        guard let action = actions.first(where: { ClemiiShortcuts.chord($0.0).matches(event) })?.1 else { return false }
         return NSApp.sendAction(action, to: nil, from: self)
     }
 }
@@ -1437,8 +1433,7 @@ private final class ClemiiRequestTextView: NSTextView {
     var onCancel: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
-        let modifiers = event.modifierFlags.intersection([.shift, .option, .control, .command])
-        if event.keyCode == 36 || event.keyCode == 76, modifiers.isEmpty {
+        if ClemiiShortcuts.chord(.composerAsk).matches(event) {
             onSubmit?()
             return
         }

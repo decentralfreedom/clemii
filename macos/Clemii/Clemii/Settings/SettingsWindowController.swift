@@ -32,4 +32,10 @@ final class SettingsWindowController: NSWindowController {
         controlCenter.navigate(to: destination)
         showWindow(nil)
     }
+
+    var currentDestination: ClemiiDestination { controlCenter.destination }
+
+    func showKeyboardShortcuts() {
+        controlCenter.showKeyboardShortcuts()
+    }
 }

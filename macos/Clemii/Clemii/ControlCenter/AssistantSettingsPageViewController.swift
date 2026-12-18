@@ -98,7 +98,7 @@ struct AssistantStatus {
             return AssistantStatus(isOn: false, text: "Off. Its shortcut does nothing until you turn it on.", tone: .neutral, action: nil, progress: nil)
         }
         if flow.isReady {
-            return AssistantStatus(isOn: true, text: "Ready. Hold Control + Fn in any app to talk.", tone: .ready, action: nil, progress: nil)
+            return AssistantStatus(isOn: true, text: "Ready. Hold \(ClemiiShortcuts.chord(.assistant).displayName) in any app to talk.", tone: .ready, action: nil, progress: nil)
         }
         switch flow.state {
         case .failed(let message):
@@ -162,7 +162,7 @@ final class AssistantSettingsPageViewController: ControlCenterPageViewController
         }
         feature.onSecondaryAction = { [weak self] in self?.flow.cancel(); self?.refresh() }
         addFullWidth(feature)
-        let usage = subtitle("Hold Control + Fn in the app you want help with and release to send. Press Escape to stop and start a fresh conversation.")
+        let usage = subtitle("Hold \(ClemiiShortcuts.chord(.assistant).displayName) in the app you want help with and release to send. Press Escape to stop and start a fresh conversation.")
         usage.setAccessibilityIdentifier("clemii.assistant.local-processing")
         addFullWidth(usage)
 
@@ -183,7 +183,7 @@ final class AssistantSettingsPageViewController: ControlCenterPageViewController
         let rows = NSStackView()
         rows.orientation = .vertical; rows.alignment = .leading; rows.spacing = 0
         let entries: [(AssistantSetupFlow.Step, String, String)] = [
-            (.microphone, "Microphone", "Hear you while you hold Control + Fn."),
+            (.microphone, "Microphone", "Hear you while you hold \(ClemiiShortcuts.chord(.assistant).displayName)."),
             (.accessibility, "Accessibility", "Read controls and make the edits you ask for."),
             (.screen, "Screen Recording", "Understand the window you\u{2019}re working in.")
         ]

@@ -74,6 +74,42 @@ public struct HUDWriting: Equatable {
     public init(engine: String, isCloud: Bool) { self.engine = engine; self.isCloud = isCloud }
 }
 
+/// A hands-free recording (DR-003): no key is held, so the HUD says how to finish it.
+public struct HUDHandsFree: Equatable {
+    /// The keys that insert the text, such as "fn".
+    public var finishKeys: String
+    /// The keys that throw the recording away: "esc".
+    public var cancelKeys: String
+    public init(finishKeys: String, cancelKeys: String) {
+        self.finishKeys = finishKeys
+        self.cancelKeys = cancelKeys
+    }
+}
+
+/// The recording clock: elapsed time, and the time left once the cap is near.
+enum HUDTimecode {
+    /// The time left is shown from this many seconds before the cap.
+    static let warningSeconds = 30
+
+    /// "0:09", "1:05", "10:00".
+    static func elapsed(_ seconds: Int) -> String {
+        let seconds = max(0, seconds)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// The elapsed time, or "0:25 left" near the cap. Nil when there is no cap.
+    static func label(seconds: Int, limit: Int?) -> String {
+        guard let limit, limit > 0 else { return elapsed(seconds) }
+        let remaining = limit - seconds
+        return remaining <= warningSeconds ? elapsed(remaining) + " left" : elapsed(seconds)
+    }
+
+    static func isNearLimit(seconds: Int, limit: Int?) -> Bool {
+        guard let limit, limit > 0 else { return false }
+        return limit - seconds <= warningSeconds
+    }
+}
+
 // MARK: - Model (driven by RecordingHUDController)
 
 @MainActor
@@ -88,6 +124,9 @@ final class HUDModel: ObservableObject {
     @Published var isError: Bool = false
     @Published var isVerified: Bool = false
     @Published var writing: HUDWriting?
+    @Published var handsFree: HUDHandsFree?
+    /// The recording cap in seconds, for the time left near the end.
+    @Published var limitSeconds: Int?
     /// Bumped each time a new recording starts. Bound to the view's `.id` so
     /// SwiftUI rebuilds the HUD fresh instead of cross-fading from a lingering
     /// notice (e.g. "No speech detected") into "Listening".
@@ -119,7 +158,7 @@ struct ClemiiHUDRoot: View {
         ClemiiHUD(state: model.state, seconds: model.seconds, wordCount: model.wordCount,
                 targetApp: model.targetApp, message: model.message,
                 isError: model.isError, isVerified: model.isVerified, levels: model.levels,
-                writing: model.writing)
+                writing: model.writing, handsFree: model.handsFree, limitSeconds: model.limitSeconds)
             .id(model.session)
     }
 }
@@ -136,14 +175,18 @@ public struct ClemiiHUD: View {
     public var isVerified: Bool
     public var levels: [CGFloat]
     public var writing: HUDWriting?
+    public var handsFree: HUDHandsFree?
+    public var limitSeconds: Int?
 
     @State private var badgeScale: CGFloat = 1
 
     public init(state: ClemiiState, seconds: Int = 0, wordCount: Int = 34,
                 targetApp: String = "Mail", message: String = "",
                 isError: Bool = false, isVerified: Bool = false, levels: [CGFloat] = [],
-                writing: HUDWriting? = nil) {
+                writing: HUDWriting? = nil, handsFree: HUDHandsFree? = nil, limitSeconds: Int? = nil) {
         self.writing = writing
+        self.handsFree = handsFree
+        self.limitSeconds = limitSeconds
         self.state = state; self.seconds = seconds; self.wordCount = wordCount
         self.targetApp = targetApp; self.message = message
         self.isError = isError; self.isVerified = isVerified; self.levels = levels
@@ -162,13 +205,23 @@ public struct ClemiiHUD: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ClemiiLabel(state: state, seconds: seconds,
-                          wordCount: wordCount, targetApp: targetApp, writing: writing)
+                          wordCount: wordCount, targetApp: targetApp, writing: writing,
+                          isHandsFree: handsFree != nil, limitSeconds: limitSeconds)
                     .frame(width: 116, alignment: .leading)
                     .foregroundStyle(HUDPalette.primary)
 
                 ZStack(alignment: .trailing) {
-                    ClemiiWaveform(state: state, levels: levels)
-                        .opacity(state == .listening || state == .processing ? 1 : 0)
+                    if state == .listening, let handsFree {
+                        // No key is held: show how to finish, beside a shorter waveform.
+                        HStack(spacing: 12) {
+                            ClemiiWaveform(state: state, levels: Array(levels.suffix(Self.handsFreeBars)),
+                                           barCount: Self.handsFreeBars)
+                            HandsFreeHints(handsFree: handsFree)
+                        }
+                    } else {
+                        ClemiiWaveform(state: state, levels: levels)
+                            .opacity(state == .listening || state == .processing ? 1 : 0)
+                    }
                     ClemiiProofStatus()
                         .opacity(state == .signing ? 1 : 0)
                         .offset(x: state == .signing ? 0 : 8)
@@ -192,6 +245,44 @@ public struct ClemiiHUD: View {
         }
     }
 
+    static let handsFreeBars = 12
+}
+
+/// How to end a hands-free recording: the keys as caps, each with what it does.
+struct HandsFreeHints: View {
+    var handsFree: HUDHandsFree
+
+    var body: some View {
+        // A grid, so both key caps share one width and the words line up.
+        Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 5) {
+            hint(keys: handsFree.finishKeys, action: "insert")
+            hint(keys: handsFree.cancelKeys, action: "cancel")
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Press \(handsFree.finishKeys) to insert, \(handsFree.cancelKeys) to cancel")
+    }
+
+    private func hint(keys: String, action: String) -> some View {
+        GridRow {
+            Text(keys)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundColor(HUDPalette.primary)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 20, maxWidth: .infinity, minHeight: 17)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(HUDPalette.primary.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .strokeBorder(HUDPalette.primary.opacity(0.16), lineWidth: 0.75)
+                )
+            Text(action)
+                .font(.system(size: 11))
+                .foregroundColor(HUDPalette.secondary)
+        }
+    }
 }
 
 // MARK: - Badge (the globe of the clemii mark, made stateful)
@@ -327,6 +418,8 @@ struct ClemiiLabel: View {
     var wordCount: Int
     var targetApp: String
     var writing: HUDWriting? = nil
+    var isHandsFree = false
+    var limitSeconds: Int? = nil
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -339,10 +432,12 @@ struct ClemiiLabel: View {
 
     private var listening: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Listening").font(.system(size: 14.5, weight: .semibold))
+            Text(isHandsFree ? "Hands-free" : "Listening").font(.system(size: 14.5, weight: .semibold))
             HStack(spacing: 5) {
                 RecDot()
-                Text(timecode).font(.system(size: 11, design: .monospaced)).foregroundColor(HUDPalette.secondary)
+                Text(timecode)
+                    .font(.system(size: 11, weight: nearLimit ? .semibold : .regular, design: .monospaced))
+                    .foregroundColor(nearLimit ? HUDPalette.red : HUDPalette.secondary)
             }
         }
     }
@@ -378,7 +473,8 @@ struct ClemiiLabel: View {
                 .truncationMode(.tail)
         }
     }
-    private var timecode: String { String(format: "0:%02d", seconds) }
+    private var timecode: String { HUDTimecode.label(seconds: seconds, limit: limitSeconds) }
+    private var nearLimit: Bool { HUDTimecode.isNearLimit(seconds: seconds, limit: limitSeconds) }
 
     private struct Slot: ViewModifier {
         var active: Bool
@@ -409,7 +505,8 @@ struct ClemiiWaveform: View {
     /// while listening, and the processing sweep. Geometry and timing stay the HUD's.
     var loudTint: Color? = nil
     var processingTint: Color? = nil
-    private let count = HUDModel.barCount
+    var barCount = HUDModel.barCount
+    private var count: Int { barCount }
 
     var body: some View {
         if state == .processing {

@@ -6,9 +6,9 @@ import Carbon.HIToolbox
 /// Two flavors are supported:
 /// - `.modifierOnly`: a single modifier key held alone (Fn, right Option, etc.). This is
 ///   how Wispr-style "hold-to-talk" works without colliding with system shortcuts.
-/// - `.keyCombo`: a regular keyDown combination (`⌘⇧Space` etc.). Note that under sandbox
-///   we cannot intercept these, only observe — so they will still trigger any system action
-///   bound to the same combo. This is a hard macOS constraint outside Accessibility-tap mode.
+/// - `.keyCombo`: a regular keyDown combination (`⌥⇧Space`, `fn Space`), registered as a
+///   Carbon hot key by `HotkeyManager`. The hot key consumes the keystroke, so the focused
+///   app never receives it.
 struct KeyCombo: Codable, Equatable, Sendable {
 
     enum Kind: String, Codable, Sendable {
@@ -27,7 +27,7 @@ struct KeyCombo: Codable, Equatable, Sendable {
 
         var displayName: String {
             switch self {
-            case .fn: return "Fn"
+            case .fn: return "fn"
             case .rightOption: return "Right ⌥"
             case .leftOption: return "Left ⌥"
             case .rightControl: return "Right ⌃"
@@ -93,6 +93,17 @@ struct KeyCombo: Codable, Equatable, Sendable {
         modifiers: [.option]
     )
 
+    /// Starts a hands-free dictation from any app (DR-003). fn-Space is unused by macOS out
+    /// of the box. It is a Carbon hot key like the others, so it needs no permission, and
+    /// the hot key keeps its Space from reaching the focused app.
+    static let defaultHandsFreeHotkey = KeyCombo.combo(
+        keyCode: UInt16(kVK_Space),
+        modifiers: [.function]
+    )
+
+    /// Cancels a running dictation. Registered only while one records.
+    static let cancelDictation = KeyCombo.combo(keyCode: UInt16(kVK_Escape), modifiers: [])
+
     static func combo(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> KeyCombo {
         KeyCombo(
             kind: .keyCombo,
@@ -105,28 +116,66 @@ struct KeyCombo: Codable, Equatable, Sendable {
     var displayName: String {
         switch kind {
         case .modifierOnly:
-            return solo?.displayName ?? "—"
+            return solo?.displayName ?? "-"
         case .keyCombo:
             return Self.string(forKeyCode: keyCode ?? 0,
                                modifiers: NSEvent.ModifierFlags(rawValue: modifierFlags))
         }
     }
 
-    nonisolated static func string(forKeyCode keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> String {
-        var s = ""
-        if modifiers.contains(.control) { s += "⌃" }
-        if modifiers.contains(.option)  { s += "⌥" }
-        if modifiers.contains(.shift)   { s += "⇧" }
-        if modifiers.contains(.command) { s += "⌘" }
-        s += keyName(for: keyCode)
-        return s
+    /// The keys one by one, in the order Apple writes them: fn, then ⌃ ⌥ ⇧ ⌘, then the key
+    /// ("Fn-Control-F2", "Option-Shift-Command-Q" in Apple's Mac keyboard shortcuts).
+    var keyCaps: [String] {
+        switch kind {
+        case .modifierOnly:
+            return [solo?.displayName ?? "-"]
+        case .keyCombo:
+            return Self.modifierGlyphs(NSEvent.ModifierFlags(rawValue: modifierFlags))
+                + [Self.keyName(for: keyCode ?? 0)]
+        }
     }
 
-    nonisolated private static func keyName(for keyCode: UInt16) -> String {
+    nonisolated static func modifierGlyphs(_ modifiers: NSEvent.ModifierFlags) -> [String] {
+        var glyphs: [String] = []
+        if modifiers.contains(.function) { glyphs.append("fn") }
+        if modifiers.contains(.control) { glyphs.append("⌃") }
+        if modifiers.contains(.option) { glyphs.append("⌥") }
+        if modifiers.contains(.shift) { glyphs.append("⇧") }
+        if modifiers.contains(.command) { glyphs.append("⌘") }
+        return glyphs
+    }
+
+    /// Symbols run together as in a menu ("⌥⇧Space"); fn is a word and keeps its space.
+    nonisolated static func string(forKeyCode keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> String {
+        let symbols = modifierGlyphs(modifiers.subtracting(.function)).joined()
+        let combo = symbols + keyName(for: keyCode)
+        return modifiers.contains(.function) ? "fn " + combo : combo
+    }
+
+    /// Keys that macOS reports with the fn flag although fn is not held: the F-row and the
+    /// navigation keys. Only for other keys does the flag mean that the user holds fn.
+    nonisolated static func reportsFunctionFlagByItself(_ keyCode: UInt16) -> Bool {
+        let keys: Set<Int> = [
+            kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+            kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+            kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
+            kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_ForwardDelete, kVK_Help,
+        ]
+        return keys.contains(Int(keyCode))
+    }
+
+    /// The modifiers of a recorded key press. fn counts only where the user holds it.
+    nonisolated static func recordedModifiers(of flags: NSEvent.ModifierFlags, keyCode: UInt16) -> NSEvent.ModifierFlags {
+        var modifiers = flags.intersection([.command, .option, .control, .shift])
+        if flags.contains(.function), !reportsFunctionFlagByItself(keyCode) { modifiers.insert(.function) }
+        return modifiers
+    }
+
+    nonisolated static func keyName(for keyCode: UInt16) -> String {
         switch Int(keyCode) {
         case kVK_Space: return "Space"
-        case kVK_Return: return "Return"
-        case kVK_Escape: return "Esc"
+        case kVK_Return: return "↩"
+        case kVK_Escape: return "esc"  // as printed on Mac keyboards; SF draws ⎋ like a refresh arrow
         case kVK_Tab: return "Tab"
         case kVK_Delete: return "⌫"
         case kVK_ForwardDelete: return "⌦"
