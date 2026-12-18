@@ -143,7 +143,9 @@ final class SelectionEditorJourneyTests: XCTestCase {
         let app = launchSheet(appearance: nil)
         let message = app.textViews["clemii.editor.compose.text"]
         message.click()
-        message.typeKey(.end, modifierFlags: .command)
+        // Command-Down Arrow is the Mac's move to the end of the text (moveToEndOfDocument: in
+        // the standard key bindings). Command-End is not bound and leaves the caret where it is.
+        message.typeKey(.downArrow, modifierFlags: .command)
         message.typeText(" Typed before clicking away.")
         let draft = message.value as? String
 

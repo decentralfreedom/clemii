@@ -8,7 +8,7 @@ struct ClemiiSelectionContext: Sendable {
         case recentClemiiOutput = "recent_hush_output"
     }
 
-    enum Destination: Sendable {
+    enum Destination: Equatable, Sendable {
         case exactRange(location: Int, length: Int, expectedText: String)
         case insertionPoint
         case clipboard
