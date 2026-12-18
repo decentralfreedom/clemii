@@ -240,6 +240,7 @@
   font-family: var(--font-sans, sans-serif); font-style: normal; line-height: 1.45; color: var(--chart-text);
 }
 .article-prose > .blog-chart { margin-top: 44px; }
+.article-prose > .blog-chart:first-child { margin-top: 0; }
 .article-prose > .blog-chart + :is(p, ul, ol, blockquote) { margin-top: 36px; }
 .article-prose :is(h2, h3, h4) + .blog-chart { margin-top: 24px; }
 .blog-chart .blog-chart-head { margin: 0 0 22px; max-width: none; text-align: left; font-size: inherit; color: inherit; text-wrap: wrap; }

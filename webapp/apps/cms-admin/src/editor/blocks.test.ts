@@ -8,7 +8,7 @@ import { readArticle, writeArticle, type Block } from "@clemii/article/blocks";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createParagraphNode, $createTextNode, $getRoot } from "lexical";
 import { $getBlocks, $setBlocks } from "./blocks";
-import { articleNodes } from "./nodes";
+import { $isChartNode, articleNodes } from "./nodes";
 
 const article = `# How to dictate on a Mac without the cloud
 
@@ -147,4 +147,32 @@ test("what an author types into the nodes comes back as blocks", () => {
   const blocks = lexical.read(() => $getBlocks());
   expect(blocks.at(-1)).toEqual({ type: "paragraph", content: [{ text: "bold", bold: true }, { text: " " }, { text: "start", bold: true }, { text: " and plain." }] });
   expect(writeArticle({ title: "", blocks: [blocks.at(-1)!] })).toBe("**bold start** and plain.\n");
+});
+
+test("a chart is one chart node holding its JSON, whichever view the card shows, and is saved in its canonical spelling", () => {
+  const { blocks } = readArticle(article).article!;
+  const lexical = editor();
+  lexical.update(() => $setBlocks(blocks), { discrete: true });
+  const charts = lexical.read(() => $getRoot().getChildren().filter($isChartNode).map((node) => node.getSource()));
+  // The valid chart and the code block the contract refuses are both chart cards.
+  expect(charts).toHaveLength(2);
+  expect(charts[1]).toBe('{"kind": "bar", "title": "A chart the contract refuses stays code"}');
+  // An author edits the valid chart's data, keys out of order and on one line.
+  const { source: _source, ...rest } = JSON.parse(charts[0]!) as Record<string, unknown>;
+  const edited = JSON.stringify({ source: "clemii test, Dec 2026, rerun", ...rest });
+  lexical.update(() => { $getRoot().getChildren().filter($isChartNode)[0]!.setSource(edited); }, { discrete: true });
+  const saved = writeArticle({ title: "How to dictate on a Mac without the cloud", blocks: lexical.read(() => $getBlocks()) });
+  expect(saved).toContain('```chart\n{\n  "kind": "bar",');
+  expect(saved).toContain('  "source": "clemii test, Dec 2026, rerun"\n}\n```');
+  // The refused one is saved word for word, as typed.
+  expect(saved).toContain('```chart\n{"kind": "bar", "title": "A chart the contract refuses stays code"}\n```');
+  // Read again, it is the same article: nothing was lost or reordered.
+  expect(readArticle(saved).article!.blocks).toEqual(lexical.read(() => $getBlocks()));
+});
+
+test("other code blocks stay code blocks", () => {
+  const lexical = editor();
+  lexical.update(() => $setBlocks(readArticle("```json\n{\"kind\": \"bar\"}\n```").article!.blocks), { discrete: true });
+  expect(lexical.read(() => $getRoot().getChildren().some($isChartNode))).toBe(false);
+  expect(lexical.read(() => $getBlocks())).toEqual([{ type: "code", language: "json", code: '{"kind": "bar"}' }]);
 });

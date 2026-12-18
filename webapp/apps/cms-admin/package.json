@@ -17,8 +17,10 @@
     "@clemii/article": "workspace:*",
     "@clemii/theme": "workspace:*",
     "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@lexical/code": "0.53.0",
@@ -63,6 +65,6 @@
     "orval": "8.48.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.2.4"
+    "vite": "8.2.6"
   }
 }

@@ -60,9 +60,13 @@ and tests together. Read the component's `AGENTS.md` for its required checks.
 The shared CI selects checks for the affected components: web type checking,
 server tests, API drift detection, browser journeys, Swift package tests,
 Swift-to-service integration and the app's unit tests. Ready PRs and
-`main` pushes are checked; manual runs check everything. See the
-[CI guide](docs/explanation/continuous-integration.md) for the selection rules
-and the required `CI result` status. CI does not replace live model, permission,
+`main` pushes are checked; manual runs check everything. A lockfile change runs
+the apps whose dependencies it changes. If the merge queue drops a pull request
+only because no GitHub runner was free, it is re-queued once automatically once the
+merge queue App is set up (until then, re-queue it by hand); any other failure
+needs a fix. See the
+[CI guide](docs/explanation/continuous-integration.md) for the selection rules,
+the queue retry and the required `CI result` status. CI does not replace live model, permission,
 audio-device, Spaces or signed-installation testing on a Mac.
 
 ## Report safely

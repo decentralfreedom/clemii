@@ -23,7 +23,8 @@ export default defineConfig({
         // The editors load only with the editor and change rarely: their own chunks cache apart from the app.
         codeSplitting: {
           groups: [
-            { name: "codemirror", test: /node_modules[\\/].*(@codemirror|@lezer|crelt|style-mod|w3c-keyname)/ },
+            // Not the chart data editor's JSON language and lint, which load with it, only when an author opens a chart's data.
+            { name: "codemirror", test: /node_modules[\\/].*(@codemirror[\\/](?!lang-json|lint)|@lezer[\\/](?!json)|crelt|style-mod|w3c-keyname)/ },
             { name: "lexical", test: /node_modules[\\/].*(lexical|@lexical)[\\/]/ },
             // Parsing and writing Markdown in the browser (@clemii/article/blocks).
             { name: "markdown", test: /node_modules[\\/].*(micromark|mdast|unified|remark|unist|vfile|decode-named-character-reference|character-entities|markdown-table|longest-streak|zwitch|ccount|trough|bail|devlop|is-plain-obj|extend)/ },
