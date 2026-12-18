@@ -59,6 +59,11 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText(/\d/);
   await expect(page.locator('[data-block="versions"] [data-release="0.1.0-alpha.14"]')).toContainText("days");
   await expect(page.locator('[data-block="installs"]')).toContainText("Product Hunt launch");
+  // One version order everywhere, newest first.
+  for (const block of ["installs", "versions"]) {
+    const names = await page.locator(`[data-block="${block}"] [aria-label="Series"] button`).allTextContents();
+    expect(names.slice(0, 3)).toEqual(["alpha 14", "alpha 13", "alpha 12"]);
+  }
   await shot(page, "dashboard");
 
   // A legend entry hides and shows its series; the numbers are a table away.

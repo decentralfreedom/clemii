@@ -151,7 +151,10 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
     if (!window || date < window.from || date > window.to) continue;
     for (const [version, count] of versions) totals.set(version, (totals.get(version) ?? 0) + count);
   }
-  const drawn = [...totals].filter(([version]) => version !== "other").sort((a, b) => b[1] - a[1]).slice(0, drawnVersions).map(([version]) => version);
+  // The versions with the most installs over the period are drawn, newest first, so every chart and table lists them in one order.
+  const buildOf = (version: string) => releases.find((release) => release.version === version)?.build ?? -1;
+  const drawn = [...totals].filter(([version]) => version !== "other").sort((a, b) => b[1] - a[1]).slice(0, drawnVersions)
+    .map(([version]) => version).sort((a, b) => buildOf(b) - buildOf(a));
   const columns = [...drawn, "other"];
   /** A day's installs per drawn version and Other, suppressed as a row: they add up to the day's total, which is shown. */
   const dayRow = (date: Day) => {

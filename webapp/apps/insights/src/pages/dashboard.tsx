@@ -8,7 +8,7 @@
 // and versions and update speed.
 import { ArrowDown, Crown } from "lucide-react";
 import { Block } from "@/components/block";
-import { Sparkline, TrendChart, type ChartRow, type SeriesDef } from "@/components/charts";
+import { TrendChart, type ChartRow, type SeriesDef } from "@/components/charts";
 import { KpiTile } from "@/components/kpi-tile";
 import { Annotations } from "@/components/annotations";
 import { Summary } from "@/components/summary";
@@ -66,7 +66,7 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
       <Funnel dashboard={dashboard} />
       <Sources dashboard={dashboard} />
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Posts dashboard={dashboard} />
         <Block id="annotations" title="Annotations" description="Launches, posts and shares, marked on every chart; the download clicks before and after each."
           limits="Before and after is a comparison, not proof of cause."
@@ -115,6 +115,19 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
       )}
       <ol className="flex flex-col">
         {steps.map((step, index) => {
+          if (step.id === "installs") return (
+            <li key={step.id} data-step={step.id} className="mt-3 border-t border-dashed pt-3">
+              <p className="mb-2 flex items-center gap-2 text-[13px] text-muted-foreground sm:pl-[172px]">
+                {step.fromPrevious?.note ?? "No rate"}
+              </p>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[156px_minmax(0,1fr)_84px]">
+                <span className="text-sm font-medium">{step.label}<span className="block text-xs font-normal text-muted-foreground">Installed base, not a funnel step</span></span>
+                <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">Every Mac running clemii, average per day</span>
+                <span className="tabular text-right text-base font-semibold">{formatShown(step.value)}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {step.window ? `${formatWindow(step.window)}, ${dayBasisOf(step.source)}` : "no days yet"}</p>
+            </li>
+          );
           const width = top && typeof step.value === "number" && index < 3 ? Math.max(1, Math.min(100, (step.value / top) * 100)) : null;
           return (
             <li key={step.id} data-step={step.id}>
@@ -161,17 +174,16 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
       limits={<>Download clicks only: installs carry no source.{!comparable && <> Change per source: shown once both periods start on or after {formatDay(recordedSince, true)}.</>}</>}
       more={<>A download&apos;s source is its link&apos;s campaign tags, or else the site the visitor came from, which clemii.com passes to its download links (from {formatDay(recordedSince, true)}). A download without either that started on an article counts as Articles; the rest (earlier downloads, and visitors who ask not to be tracked) is Source unknown. The sources add up to the download clicks. A source with 1 to 4 shows as &lt;5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away. A share is shown only from 20 clicks.</>}>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
-        <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" totalLabel="Download clicks" />
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
+        <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" totalLabel="Download clicks" height={280} />
+        <div className="flex min-w-0 flex-col gap-2">
           <Table aria-label="Sources, most download clicks first">
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="h-8 pl-0 text-xs">Source</TableHead>
                 <TableHead scope="col" className="h-8 text-right text-xs">Clicks</TableHead>
-                <TableHead scope="col" className="h-8 w-[88px] text-xs">Share</TableHead>
-                {comparable && <TableHead scope="col" className="h-8 text-right text-xs">Change</TableHead>}
-                <TableHead scope="col" className="hidden h-8 w-[72px] pr-0 text-xs sm:table-cell"><span className="sr-only">Per day</span></TableHead>
+                <TableHead scope="col" className={cn("h-8 w-[96px] text-xs", !comparable && "pr-0")}>Share</TableHead>
+                {comparable && <TableHead scope="col" className="h-8 pr-0 text-right text-xs">Change</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -187,27 +199,25 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
                   {bucket.counted ? (
                     <>
                       <TableCell className="tabular py-2 text-right font-semibold">{formatShown(bucket.value)}</TableCell>
-                      <TableCell className="py-2">
+                      <TableCell className={cn("py-2", !comparable && "pr-0")}>
                         <span className="flex items-center gap-2">
                           <span aria-hidden className="h-1.5 w-10 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-foreground/60" style={{ width: `${(bucket.share ?? 0) * 100}%` }} /></span>
                           <span className="tabular text-xs text-muted-foreground">{bucket.share === null ? "–" : formatPercent(bucket.share)}</span>
                         </span>
                       </TableCell>
-                      {comparable && <TableCell className="tabular py-2 text-right"><ChangeCell change={bucket.change} /></TableCell>}
-                      <TableCell className="hidden w-[72px] py-1 pr-0 sm:table-cell">
-                        <Sparkline days={days.map((day) => ({ value: day.values[bucket.id] ?? null }))} compare={false} color={sourceColors[bucket.id]} height={22} />
-                      </TableCell>
+                      {comparable && <TableCell className="tabular py-2 pr-0 text-right"><ChangeCell change={bucket.change} /></TableCell>}
                     </>
-                  ) : <TableCell colSpan={comparable ? 4 : 3} className="py-2 pr-0 text-right text-[13px] text-muted-foreground">Not counted yet</TableCell>}
+                  ) : <TableCell colSpan={comparable ? 3 : 2} className="py-2 pr-0 text-right text-[13px] text-muted-foreground">Not counted yet</TableCell>}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <div>
+        </div>
+        <div className="lg:col-span-2">
             <h3 className="mb-1.5 text-[13px] font-semibold">Campaigns, links and sites</h3>
             {campaigns.length ? (
-              <ul className="flex flex-col divide-y text-sm" aria-label="Campaigns, links and sites, most download clicks first">
-                {campaigns.slice(0, 6).map((row, index) => (
+              <ul className="grid text-sm md:grid-cols-2 md:gap-x-8 [&>li]:border-b" aria-label="Campaigns, links and sites, most download clicks first">
+                {campaigns.slice(0, 8).map((row, index) => (
                   <li key={[row.source, row.medium, row.campaign, row.content].join("/")} className="flex items-center justify-between gap-3 py-2">
                     <span className="flex min-w-0 items-center gap-2.5">
                       <span className="tabular w-4 shrink-0 text-right text-xs text-muted-foreground">{index + 1}</span>
@@ -224,7 +234,6 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
                 ))}
               </ul>
             ) : <p className="text-[13px] text-muted-foreground">No download came through a tagged link or a referring site in these days.</p>}
-          </div>
         </div>
       </div>
     </Block>
@@ -254,16 +263,19 @@ function Installs({ dashboard }: { dashboard: Dashboard }) {
   );
 }
 
+/** Why a share at day 1, 3 or 7 is a dash: the rule in server/kpis.ts (shareOnOrNewer). */
+const shareLeftOut = "Left out: that day the installs on it, or on older versions, were 1 to 4 (the share would give them away), or fewer than 5 installs checked in, or the day is not counted yet.";
+
 const milestoneText = (milestone: Dashboard["versions"]["releases"][number]["to50"]) =>
   milestone.status === "reached" ? `${milestone.days} ${milestone.days === 1 ? "day" : "days"}`
     : milestone.status === "not_yet" ? "not yet" : milestone.status === "before_counting" ? "before counting" : "no data";
 
 function Versions({ dashboard }: { dashboard: Dashboard }) {
   const { shares, releases } = dashboard.versions;
-  const versions = [...new Set(shares.flatMap((day) => Object.keys(day.shares)))]
-    .sort((a, b) => (a === "other" ? 1 : b === "other" ? -1 : b.localeCompare(a, "en", { numeric: true })));
-  // A version keeps its colour from Installs over time, so the two charts read together.
+  // The order and colours of Installs over time (newest first, then Other), so the two charts read together.
   const order = dashboard.installs.versions;
+  const seen = new Set(shares.flatMap((day) => Object.keys(day.shares)));
+  const versions = [...order.filter((version) => seen.has(version)), ...[...seen].filter((version) => !order.includes(version))];
   const colorOf = (version: string) => versionColor(order.includes(version) ? order.indexOf(version) : order.length + versions.indexOf(version), version);
   const series: SeriesDef[] = [
     ...versions.map((version): SeriesDef => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "shares" })),
@@ -277,14 +289,19 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <TrendChart label="Share of installs per version, per day" percent annotations={dashboard.annotations} dayBasis="UTC"
           rows={shares.map((day) => ({ date: day.date, ...Object.fromEntries(versions.map((version) => [version, day.shares[version] ?? 0])), hidden: day.hidden || null }))} series={series} />
-        <div className="overflow-x-auto">
-          <Table>
+        <div className="flex min-w-0 flex-col gap-2">
+          <Table className="table-fixed">
+            <colgroup>
+              <col />
+              <col className="hidden w-[12%] sm:table-column" /><col className="hidden w-[12%] sm:table-column" /><col className="hidden w-[12%] sm:table-column" />
+              <col className="w-[30%] sm:w-[22%]" /><col className="w-[30%] sm:w-[22%]" />
+            </colgroup>
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="h-8 pl-0 text-xs">Release</TableHead>
-                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell">Day 1</TableHead>
-                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell">Day 3</TableHead>
-                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell">Day 7</TableHead>
+                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell" title="Share on it or a newer version, 1 day after release">Day 1</TableHead>
+                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell" title="Share on it or a newer version, 3 days after release">Day 3</TableHead>
+                <TableHead scope="col" className="hidden h-8 text-right text-xs sm:table-cell" title="Share on it or a newer version, 7 days after release">Day 7</TableHead>
                 <TableHead scope="col" className="h-8 text-right text-xs">To 50%</TableHead>
                 <TableHead scope="col" className="h-8 pr-0 text-right text-xs">To 90%</TableHead>
               </TableRow>
@@ -293,15 +310,20 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
               {releases.map((release) => (
                 <TableRow key={release.version} data-release={release.version}>
                   <TableHead scope="row" className="h-10 pl-0 font-normal whitespace-nowrap text-foreground">
-                    {versionLabel(release.version)} <span className="block text-xs text-muted-foreground sm:ml-1 sm:inline">{formatDay(release.date)}</span>
+                    {versionLabel(release.version)} <span className="block text-xs text-muted-foreground">{formatDay(release.date)}</span>
                   </TableHead>
-                  {(["d1", "d3", "d7"] as const).map((key) => <TableCell key={key} className="tabular hidden py-2 text-right sm:table-cell">{formatShare(release.shares[key])}</TableCell>)}
+                  {(["d1", "d3", "d7"] as const).map((key) => (
+                    <TableCell key={key} className="tabular hidden py-2 text-right sm:table-cell">
+                      {release.shares[key] === null ? <span title={shareLeftOut} className="cursor-help text-muted-foreground underline decoration-dotted underline-offset-4">–</span> : formatShare(release.shares[key])}
+                    </TableCell>
+                  ))}
                   <TableCell className="tabular py-2 text-right sm:whitespace-nowrap">{milestoneText(release.to50)}</TableCell>
                   <TableCell className="tabular py-2 pr-0 text-right sm:whitespace-nowrap">{milestoneText(release.to90)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          <p className="hidden text-xs text-muted-foreground sm:block">– {shareLeftOut}</p>
         </div>
       </div>
     </Block>
@@ -314,7 +336,17 @@ function Posts({ dashboard }: { dashboard: Dashboard }) {
     <Block id="posts" title="Posts that bring downloads" description={window ? `${formatWindow(window)}, US Pacific days` : undefined} empty={rows.length ? null : message}
       limits="Downloads that started on a post's pages, tagged or not."
       more="Page views from every source. A download from another page after reading a post counts for that page. Per 100 views is shown only from 20 page views.">
-      <Table aria-label="Posts, most downloads first">
+      <ol className="flex flex-col divide-y sm:hidden" aria-label="Posts, most downloads first">
+        {rows.map((post, index) => (
+          <li key={post.postId} className="py-2.5">
+            <p className="flex gap-2 text-sm"><span className="tabular w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground">{index + 1}</span><span>{post.title}</span></p>
+            <p className="tabular mt-1 pl-6 text-[13px] text-muted-foreground">
+              <span className="font-semibold text-foreground">{formatShown(post.downloads)}</span> downloads · {formatShown(post.pageviews)} views{post.perHundred !== null && <> · {post.perHundred.toFixed(1)} per 100</>}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <div className="hidden sm:block"><Table aria-label="Posts, most downloads first">
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="h-8 pl-0 text-xs">Post</TableHead>
@@ -335,7 +367,7 @@ function Posts({ dashboard }: { dashboard: Dashboard }) {
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
     </Block>
   );
 }

@@ -218,6 +218,8 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     expect(alpha14.to50.days).toBeGreaterThanOrEqual(2);
     expect(json.installs.versions).toContain("0.1.0-alpha.14");
     expect(json.installs.versions.at(-1)).toBe("other");
+    // Newest first, as in every chart and table.
+    expect(json.installs.versions.slice(0, 3)).toEqual(["0.1.0-alpha.14", "0.1.0-alpha.13", "0.1.0-alpha.12"]);
     expect(json.annotations.map((row: { title: string }) => row.title)).toContain("Product Hunt launch");
   });
 
