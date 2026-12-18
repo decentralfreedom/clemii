@@ -333,8 +333,8 @@ export function PrivacyPolicyPage({
         </p>
         <p>
           {english
-            ? "To turn off automatic update checks, click the clemii icon in the menu bar, choose Settings…, then About, and turn off “Check for updates automatically”. In versions before clemii 0.1.0-alpha.16, quit clemii and run this command in Terminal instead:"
-            : "Um die automatische Update-Prüfung auszuschalten, klicke in der Menüleiste auf das clemii-Symbol, wähle Settings…, dann About, und schalte „Check for updates automatically“ aus. In Versionen vor clemii 0.1.0-alpha.16 beende clemii stattdessen und führe diesen Befehl im Terminal aus:"}
+            ? "To turn off automatic update checks, click the clemii icon in the menu bar, choose Settings…, then About, and turn off “Check for updates automatically”. In versions before clemii 0.1.0-alpha.17, quit clemii and run this command in Terminal instead:"
+            : "Um die automatische Update-Prüfung auszuschalten, klicke in der Menüleiste auf das clemii-Symbol, wähle Settings…, dann About, und schalte „Check for updates automatically“ aus. In Versionen vor clemii 0.1.0-alpha.17 beende clemii stattdessen und führe diesen Befehl im Terminal aus:"}
         </p>
         <pre className="whitespace-pre-wrap rounded-lg bg-ink/5 px-4 py-3 font-mono text-sm [overflow-wrap:anywhere] [font-variant-ligatures:none]"><code>defaults write com.decentralfreedom.clemii SUEnableAutomaticChecks -bool false</code></pre>
         <p>

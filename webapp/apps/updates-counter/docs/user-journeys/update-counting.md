@@ -15,7 +15,7 @@ same bytes, headers, status and speed as without counting.
 - clemii (and builds released as hush) checks
   `https://updates.clemii.com/alpha/appcast.xml` (or `updates.behu.sh`) about once
   a day while it runs, with `User-Agent: clemii/<version> Sparkle/<version>`
-  (from alpha 16: `clemii/<version>-<slug> (<build>) Sparkle/<version>`).
+  (from alpha 17: `clemii/<version>-<slug> (<build>) Sparkle/<version>`).
 - Sparkle downloads a delta (`alpha/clemii23-22.delta`) or the full
   `alpha/clemii-<version>-build.<build>.zip` for an update; a visitor downloads
   `downloads/*.dmg` from clemii.com.
@@ -97,8 +97,8 @@ checked by hand after the routes are attached (`app-updates.md`).
   again. At today's traffic the totals are close to raw request counts: read
   them as an upper bound. Better deduplication would need the salt in a store,
   which brings back the 30-day recovery history; that is an owner decision.
-- Every alpha up to 15 reports `0.1.0` in its User-Agent (`CFBundleShortVersionString`
-  is `MARKETING_VERSION`), so its update checks share one version. From alpha 16
+- Every release before alpha 17 reports `0.1.0` in its User-Agent (`CFBundleShortVersionString`
+  is `MARKETING_VERSION`), so its update checks share one version. From alpha 17
   the app sends its release and build, and update checks become per release.
 - Installs with automatic checks turned off are not seen; several Macs behind one
   address count as one; a reinstall looks like a new install.
