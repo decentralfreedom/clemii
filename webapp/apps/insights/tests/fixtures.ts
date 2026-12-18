@@ -47,7 +47,7 @@ export function fakeCmsState(now: Date) {
     const date = time.day(offset);
     const sinceLaunch = offset - -5;
     const boost = sinceLaunch === 0 ? 14 : sinceLaunch > 0 ? 1 + 3 / (sinceLaunch + 0.5) : 1;
-    const pageviews = Math.round((28 + offset * 0.12 + 18 * wobble(offset)) * boost + 30);
+    const pageviews = Math.round((140 + offset * 0.5 + 60 * wobble(offset)) * boost);
     const downloads = Math.max(0, Math.round(pageviews * (0.045 + 0.03 * wobble(offset + 7))));
     days.push({ date, pageviews, downloads });
     const onPosts = Math.round(downloads * 0.3);
@@ -200,7 +200,7 @@ export function fakeCms(state: FakeCmsState, tokens = { read: "read-token", link
 export function fakeCounter(now: Date, token = "counter-token") {
   const time = fixtureTimeline(now);
   const rows: Array<{ day: Day; kind: string; version: string; count: number }> = [];
-  for (let offset = -40; offset <= -1; offset++) {
+  for (let offset = -40; offset <= 0; offset++) {
     const day = time.day(offset);
     const installs = Math.round(24 + (40 + offset) * 0.6 + (offset >= -5 ? (offset + 6) * 9 : 0) + 4 * wobble(offset));
     // The share on each release, rising over about a week after it ships.
@@ -215,7 +215,7 @@ export function fakeCounter(now: Date, token = "counter-token") {
     for (const [version, count] of Object.entries({ ...counts, "0.1.0-alpha.12": Math.max(0, rest - 2), "0.1.0-alpha.9": Math.min(2, Math.max(0, rest)) })) {
       if (count > 0) rows.push({ day, kind: "appcast_check", version, count });
     }
-    const dmg = Math.round((offset === -5 ? 58 : offset > -5 ? 14 : 3) + 3 * wobble(offset + 3));
+    const dmg = Math.round((offset === -5 ? 120 : offset > -5 ? 22 : 7) + 4 * wobble(offset + 3));
     rows.push({ day, kind: "dmg", version: "0.1.0-alpha.14", count: dmg });
     rows.push({ day, kind: "zip", version: "0.1.0-alpha.14", count: Math.round(installs * 0.1) });
   }

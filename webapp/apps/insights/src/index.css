@@ -1,0 +1,34 @@
+/* Insights' styles, layered as the CMS admin's (apps/cms-admin/src/index.css):
+   Tailwind's theme, Shade's preflight, utilities, then the Shade tokens from @clemii/theme. */
+@import "@clemii/theme/element-styles.css";
+@import "tailwindcss/theme.css";
+@import "@clemii/theme/preflight.css";
+@import "tailwindcss/utilities.css";
+@import "@clemii/theme/theme.css";
+
+@source "./";
+
+/* Series colours from the theme's chart tokens, which have light and dark values.
+   Seven at most on one chart; more are grouped as Other. */
+:root {
+  --series-1: var(--chart-blue);
+  --series-2: var(--chart-teal);
+  --series-3: var(--chart-orange);
+  --series-4: var(--chart-purple);
+  --series-5: var(--chart-green);
+  --series-6: var(--chart-amber);
+  --series-other: var(--chart-gray);
+  --series-previous: var(--chart-darkgray);
+}
+
+/* Numbers line up in tables and tiles. */
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* The data tables under each chart: closed by default, as the blog's "Show the data". */
+details.data > summary { list-style: none; cursor: pointer; }
+details.data > summary::-webkit-details-marker { display: none; }
+details.data[open] > summary .chevron { transform: rotate(90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

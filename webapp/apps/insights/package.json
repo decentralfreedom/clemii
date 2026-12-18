@@ -9,7 +9,7 @@
     "start": "bun server/index.ts",
     "build": "tsc -b && vite build",
     "lint": "tsc -b --pretty false && tsc -p tsconfig.server.json",
-    "test": "bun test server scripts",
+    "test": "bun test server scripts src/lib",
     "test:e2e": "bun run build && playwright test",
     "api:openapi": "bun server/export-openapi.ts",
     "api:check": "bun run api:openapi && git diff --exit-code -- openapi/insights.json",
@@ -29,6 +29,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "recharts": "2.15.4",
+    "sonner": "2.0.8",
     "tailwind-merge": "3.6.0",
     "zod": "4.6.6"
   },

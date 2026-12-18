@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// How numbers and days read on the dashboard: the absolute number first, the
+// change second; "<5" as the server sends it; days in UTC words.
+import type { Dashboard, Shown } from "./api";
+
+const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+/** A count for reading: the number, "<5", or a dash when unknown. */
+export const formatShown = (value: Shown | undefined) => (value === null || value === undefined ? "–" : value === "<5" ? "<5" : integer.format(value));
+
+export const formatNumber = (value: number) => integer.format(value);
+
+export function formatChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
+  if (!change) return null;
+  const sign = change.delta > 0 ? "+" : change.delta < 0 ? "−" : "±";
+  const delta = `${sign}${integer.format(Math.abs(change.delta))}`;
+  const percent = change.percent === null ? null : `${change.percent > 0 ? "+" : change.percent < 0 ? "−" : "±"}${decimal.format(Math.abs(change.percent))}%`;
+  return { delta, percent, direction: change.delta > 0 ? "up" as const : change.delta < 0 ? "down" as const : "same" as const };
+}
+
+export const formatShare = (share: number | null) => (share === null ? "–" : `${decimal.format(share * 100)}%`);
+
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 13 Dec; with the year when asked. */
+export const formatDay = (day: string, withYear = false) => {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  return `${date} ${months[month - 1]}${withYear ? ` ${year}` : ""}`;
+};
+
+/** 7 Dec to 13 Dec 2026 (or across years, both with theirs). */
+export const formatWindow = (window: { from: string; to: string } | null) => {
+  if (!window) return "no days yet";
+  const sameYear = window.from.slice(0, 4) === window.to.slice(0, 4);
+  return `${formatDay(window.from, !sameYear)} to ${formatDay(window.to, true)}`;
+};

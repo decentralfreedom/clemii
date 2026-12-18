@@ -43,7 +43,8 @@ export const dashboardSchema = z.object({
   kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema }),
   funnel: z.array(z.object({
     id: z.enum(["pageviews", "downloadClicks", "filesDelivered", "installs"]), label: z.string(), value: shownSchema,
-    basis: z.string().describe("What the step counts and over which days"),
+    source: z.enum(["website", "counter"]), window: window.nullable().describe("The step's own complete days"),
+    basis: z.string().describe("What the step counts"),
     fromPrevious: z.object({ perHundred: z.number().nullable(), note: z.string() }).nullable(),
   })).openapi("Funnel"),
   sources: z.object({

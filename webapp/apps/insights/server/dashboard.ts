@@ -155,14 +155,13 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
 function funnel(pageviews: Dashboard["kpis"]["pageviews"]["value"], clicks: typeof pageviews, files: typeof pageviews, installs: typeof pageviews, website: Dashboard["website"], counter: Dashboard["counter"]): Dashboard["funnel"] {
   const perHundred = (top: typeof pageviews, bottom: typeof pageviews) =>
     typeof top === "number" && typeof bottom === "number" && top >= percentBase ? Math.round((bottom / top) * 1000) / 10 : null;
-  const days = (status: Dashboard["website"]) => (status.window ? `${status.window.from} to ${status.window.to}, ${status.dayBasis} days` : "no days yet");
   return [
-    { id: "pageviews", label: "Page views", value: pageviews, basis: `Every page view on clemii.com (Umami), ${days(website)}`, fromPrevious: null },
-    { id: "downloadClicks", label: "Download clicks", value: clicks, basis: `Clicks on Download, repeats included, ${days(website)}`,
+    { id: "pageviews", label: "Page views", value: pageviews, source: "website", window: website.window, basis: "Every page view on clemii.com (Umami)", fromPrevious: null },
+    { id: "downloadClicks", label: "Download clicks", value: clicks, source: "website", window: website.window, basis: "Clicks on Download, repeats included",
       fromPrevious: { perHundred: perHundred(pageviews, clicks), note: "per 100 page views" } },
-    { id: "filesDelivered", label: "Files delivered", value: files, basis: `Disk images (DMG) delivered, ${days(counter)}`,
+    { id: "filesDelivered", label: "Files delivered", value: files, source: "counter", window: counter.window, basis: "Disk images (DMG) delivered from updates.clemii.com",
       fromPrevious: { perHundred: perHundred(clicks, files), note: "per 100 clicks; other day boundaries, and direct links to the file count too" } },
-    { id: "installs", label: "Installs checking in", value: installs, basis: `Macs that checked for updates, average per day, ${days(counter)}`,
+    { id: "installs", label: "Installs checking in", value: installs, source: "counter", window: counter.window, basis: "Macs that checked for updates, average per day",
       fromPrevious: { perHundred: null, note: "No rate: installs that check in are every Mac running clemii, not only new ones" } },
   ];
 }

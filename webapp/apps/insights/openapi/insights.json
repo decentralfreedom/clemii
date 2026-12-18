@@ -701,9 +701,30 @@
             "value": {
               "$ref": "#/components/schemas/Shown"
             },
+            "source": {
+              "type": "string",
+              "enum": [
+                "website",
+                "counter"
+              ]
+            },
+            "window": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Window"
+                },
+                {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The step's own complete days"
+                }
+              ]
+            },
             "basis": {
               "type": "string",
-              "description": "What the step counts and over which days"
+              "description": "What the step counts"
             },
             "fromPrevious": {
               "type": [
@@ -731,6 +752,8 @@
             "id",
             "label",
             "value",
+            "source",
+            "window",
             "basis",
             "fromPrevious"
           ]
