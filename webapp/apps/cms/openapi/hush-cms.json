@@ -4457,7 +4457,7 @@
             "bearer": []
           }
         ],
-        "description": "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have.",
+        "description": "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have.",
         "parameters": [
           {
             "schema": {
@@ -4477,6 +4477,17 @@
             },
             "required": false,
             "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The last day of the window, when it should end before the last day the sources have"
+            },
+            "required": false,
+            "description": "The last day of the window, when it should end before the last day the sources have",
+            "name": "until",
             "in": "query"
           }
         ],
@@ -5400,7 +5411,7 @@
             "bearer": []
           }
         ],
-        "description": "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day.",
+        "description": "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day).",
         "parameters": [
           {
             "schema": {
@@ -5420,6 +5431,17 @@
             },
             "required": false,
             "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The last day counted, when it should end before the last imported day"
+            },
+            "required": false,
+            "description": "The last day counted, when it should end before the last imported day",
+            "name": "until",
             "in": "query"
           },
           {

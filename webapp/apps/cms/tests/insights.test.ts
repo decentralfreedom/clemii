@@ -122,6 +122,12 @@ describe.skipIf(!serverUrl)("the Insights dashboard's access", () => {
       taggedDownloads: [{ date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", medium: "social", campaign: "launch", content: "", downloads: 60 }],
     } });
     expect((await call("GET", "/v1/analytics/daily?from=2026-12-15&to=2026-12-01", analytics)).status).toBe(400);
+    // The blog's funnel and the links end on a chosen day too, so a dashboard compares periods.
+    const blog = await call("GET", "/v1/blog?since=2026-12-01&until=2026-12-10", analytics);
+    expect(blog.status).toBe(200);
+    const links = await call("GET", "/v1/links?since=2026-12-02&until=2026-12-10&days=3650", analytics);
+    expect(links.body).toMatchObject({ from: "2026-12-02", to: "2026-12-10" });
+    expect((await call("GET", "/v1/links?since=2026-11-01&until=2026-11-20&days=3650", analytics)).body).toMatchObject({ from: null, to: null });
     expect((await call("GET", "/v1/analytics/daily?from=2024-01-01&to=2026-12-01", analytics)).status).toBe(400);
     expect((await call("GET", "/v1/analytics/daily?from=2026-12-01", analytics)).status).toBe(400);
     expect((await call("GET", "/v1/analytics/daily?from=2026-12-01&to=2026-12-15", "")).status).toBe(401);

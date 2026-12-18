@@ -65,18 +65,20 @@ export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: strin
 
   app.openapi(createRoute({
     method: "get", path: "/v1/links", operationId: "listLinks", tags: ["Links"], security: [{ bearer: [] }],
-    description: "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day.",
+    description: "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day).",
     request: { query: z.object({
       days: z.coerce.number().int().min(1).max(3650).default(28), since: z.iso.date().optional(),
+      until: z.iso.date().optional().describe("The last day counted, when it should end before the last imported day"),
       archived: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
     }) },
     responses: { 200: json(z.object({ from: z.iso.date().nullable(), to: z.iso.date().nullable(), links: z.array(linkSchema) }).openapi("TrackedLinks"), "The links"), ...errors },
   }), async (context) => {
-    const { days: span, since, archived } = context.req.valid("query");
+    const { days: span, since, until, archived } = context.req.valid("query");
     const links = await db.select().from(trackedLinks).where(archived ? undefined : isNull(trackedLinks.archivedAt)).orderBy(desc(trackedLinks.createdAt), asc(trackedLinks.name));
     const state = await readTrafficState(db);
-    const to = state?.importedThrough ?? null;
-    const from = to && state?.importedFrom ? clampedStart(state.importedFrom, to, span, since) : null;
+    const last = state?.importedThrough ?? null;
+    const to = last && until && until < last ? until : last;
+    const from = to && state?.importedFrom && to >= state.importedFrom ? clampedStart(state.importedFrom, to, span, since) : null;
     const t = trafficSourceDaily;
     const stats = from && to ? await db.select({
       path: t.path, source: t.source, medium: t.medium, campaign: t.campaign, content: t.content,
@@ -84,7 +86,7 @@ export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: strin
     }).from(t).where(and(gte(t.date, from), lte(t.date, to))).groupBy(t.path, t.source, t.medium, t.campaign, t.content) : [];
     const key = (row: { path: string; source: string; medium: string; campaign: string; content: string }) => [row.path, row.source, row.medium, row.campaign, row.content].join("\n");
     const byKey = new Map(stats.map((row) => [key(row), row]));
-    return context.json({ from, to, links: links.map((link) => {
+    return context.json({ from, to: from ? to : null, links: links.map((link) => {
       const row = byKey.get(key(link));
       return present(link, { pageviews: row?.pageviews ?? 0, downloads: row?.downloads ?? 0 });
     }) }, 200);

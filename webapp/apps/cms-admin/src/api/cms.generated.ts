@@ -1953,6 +1953,8 @@ export type GetBlogAnalyticsParams = {
    */
   days?: number;
   since?: string;
+  /** The last day of the window, when it should end before the last day the sources have */
+  until?: string;
 };
 
 export type GetPostTrafficParams = {
@@ -2077,6 +2079,8 @@ export type ListLinksParams = {
    */
   days?: number;
   since?: string;
+  /** The last day counted, when it should end before the last imported day */
+  until?: string;
   archived?: ListLinksArchived;
 };
 
@@ -3987,7 +3991,7 @@ export const getGetBlogAnalyticsUrl = (params?: GetBlogAnalyticsParams,) => {
 }
 
 /**
- * The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have.
+ * The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have.
  */
 export const getBlogAnalytics = async (params?: GetBlogAnalyticsParams, options?: Parameters<typeof cmsFetch>[1]): Promise<getBlogAnalyticsResponse> => {
 
@@ -4033,7 +4037,7 @@ export type GetBlogAnalyticsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type GetBlogAnalyticsQueryError = Error
 
 
-/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have. */
+/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have. */
 export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAnalytics>>, TError = Error>(
  params: undefined |  GetBlogAnalyticsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBlogAnalytics>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -4044,7 +4048,7 @@ export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAna
       >, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have. */
+/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have. */
 export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAnalytics>>, TError = Error>(
  params?: GetBlogAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBlogAnalytics>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -4055,12 +4059,12 @@ export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAna
       >, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have. */
+/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have. */
 export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAnalytics>>, TError = Error>(
  params?: GetBlogAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBlogAnalytics>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have. */
+/** The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have. */
 export function useGetBlogAnalytics<TData = Awaited<ReturnType<typeof getBlogAnalytics>>, TError = Error>(
  params?: GetBlogAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBlogAnalytics>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
@@ -5403,7 +5407,7 @@ export const getListLinksUrl = (params?: ListLinksParams,) => {
 }
 
 /**
- * Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day.
+ * Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day).
  */
 export const listLinks = async (params?: ListLinksParams, options?: Parameters<typeof cmsFetch>[1]): Promise<listLinksResponse> => {
 
@@ -5449,7 +5453,7 @@ export type ListLinksQueryResult = NonNullable<Awaited<ReturnType<typeof listLin
 export type ListLinksQueryError = Error
 
 
-/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day. */
+/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day). */
 export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TError = Error>(
  params: undefined |  ListLinksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLinks>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -5460,7 +5464,7 @@ export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TErr
       >, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day. */
+/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day). */
 export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TError = Error>(
  params?: ListLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLinks>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -5471,12 +5475,12 @@ export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TErr
       >, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day. */
+/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day). */
 export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TError = Error>(
  params?: ListLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLinks>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day. */
+/** Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day). */
 export function useListLinks<TData = Awaited<ReturnType<typeof listLinks>>, TError = Error>(
  params?: ListLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLinks>>, TError, TData>>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient
