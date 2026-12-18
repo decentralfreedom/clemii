@@ -43,7 +43,7 @@ function dayCounter(exports: unknown, day: string): DurableObjectStub<DayCounter
   return DayCounter.get(DayCounter.idFromName(day));
 }
 
-/** One Durable Object per UTC day: its salt, its visitor hashes and its running totals. */
+/** One Durable Object per UTC day: the salt and visitor hashes (in memory only) and the running totals. */
 export class DayCounter extends DurableObject<Env> {
   private readonly ledger: DayLedger;
 
@@ -54,7 +54,7 @@ export class DayCounter extends DurableObject<Env> {
   }
 
   async record(day: string, countable: Countable, ip: string, userAgent: string): Promise<void> {
-    // The deletion is scheduled before the first salt exists.
+    // The day end is scheduled before anything is counted.
     if (this.ledger.needsOpening()) await this.ctx.storage.setAlarm(dayEnd(day) + DAY_END_GRACE_MS);
     await this.ledger.record(day, countable, ip, userAgent);
   }
@@ -74,7 +74,7 @@ export class DayCounter extends DurableObject<Env> {
    */
   async endDay(): Promise<void> {
     const day = this.ledger.day();
-    // The salt and the hashes go first, whatever happens to the archive.
+    // The salt and the hashes are forgotten first, whatever happens to the archive.
     this.ledger.forgetVisitors();
     if (day === null) return;
     try {

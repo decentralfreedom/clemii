@@ -379,6 +379,7 @@ test("discloses the confirmed host and processing limits in both languages", asy
     await expect(article.getByText(german ? /Wir speichern nur Tagessummen/ : /We store only daily totals/)).toBeVisible();
     await expect(article.getByText(german ? /IP-Adressen und User-Agents werden nicht gespeichert/ : /IP addresses and User-Agents are not stored/)).toBeVisible();
     await expect(article.getByText(german ? /am Tagesende \(UTC\) gelöscht/ : /deleted when the day ends \(UTC\)/)).toBeVisible();
+    await expect(article.getByText(german ? /werden nie dauerhaft gespeichert/ : /are never written to storage/)).toBeVisible();
     await expect(article.getByText("defaults write com.decentralfreedom.clemii SUEnableAutomaticChecks -bool false")).toBeVisible();
     await expect(article.getByText(/\[Add|\[Hosting|must be documented before publication|vor Veröffentlichung die tatsächlich/)).toHaveCount(0);
     await page.goto(german ? "/de/impressum" : "/impressum");

@@ -25,7 +25,7 @@ export interface DailyTotal extends Total {
   day: string;
 }
 
-export type RecordResult = "counted" | "duplicate" | "closed";
+export type RecordResult = "counted" | "duplicate" | "closed" | "full";
 
 const SALT_BYTES = 32;
 
@@ -38,13 +38,26 @@ async function sha256(text: string): Promise<string> {
 }
 
 /**
+ * Most visitor hashes kept in memory for one day. At about 100 bytes each this
+ * stays near 25 MB, well inside a Durable Object's 128 MB. Beyond it, counting
+ * pauses for the rest of the day rather than counting a Mac twice.
+ */
+export const MAX_VISITORS_PER_DAY = 250_000;
+
+/**
  * One UTC day of counting, kept in that day's Durable Object.
  *
- * The salt and the visitor hashes exist only here and only until the day ends:
- * `forgetVisitors` deletes both. What survives the day is `totals()`, which
- * holds day, kind, version and count and nothing else.
+ * The salt and the visitor hashes live only in this object's memory: they are
+ * never written to storage, so no backup or point-in-time recovery of the
+ * storage contains them. They are gone at day end (`forgetVisitors`), or earlier
+ * if the object restarts; a restart only means a Mac that comes back later that
+ * day can count twice. Storage holds the day, a closed flag and the totals
+ * (kind, version, count), nothing else.
  */
 export class DayLedger {
+  private salt: string | null = null;
+  private readonly seen = new Set<string>();
+
   constructor(
     private readonly sql: Sql,
     private readonly randomBytes: (length: number) => Uint8Array = (length) =>
@@ -53,7 +66,6 @@ export class DayLedger {
 
   migrate(): void {
     this.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");
-    this.sql.exec("CREATE TABLE IF NOT EXISTS seen (hash TEXT PRIMARY KEY) WITHOUT ROWID");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS totals (kind TEXT NOT NULL, version TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (kind, version)) WITHOUT ROWID",
     );
@@ -75,32 +87,28 @@ export class DayLedger {
 
   /** True until the first request of the day has been recorded. */
   needsOpening(): boolean {
-    return !this.isClosed() && this.meta("salt") === null;
+    return !this.isClosed() && this.day() === null;
   }
 
   /**
    * Counts one delivery unless the same address and User-Agent already counted
    * for this kind and version today. The address and User-Agent are only hashed
-   * with the day's salt; neither is written anywhere.
+   * with the day's salt, in memory; neither is written anywhere.
    */
   async record(day: string, countable: Countable, ip: string, userAgent: string): Promise<RecordResult> {
     if (this.isClosed()) return "closed";
     const known = this.day();
     if (known !== null && known !== day) return "closed";
-    let salt = this.meta("salt");
-    if (salt === null) {
-      this.sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('day', ?)", day);
-      this.sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('salt', ?)", hex(this.randomBytes(SALT_BYTES)));
-      salt = this.meta("salt");
-      if (salt === null) return "closed";
-    }
+    if (known === null) this.sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('day', ?)", day);
+    this.salt ??= hex(this.randomBytes(SALT_BYTES));
+    const salt = this.salt;
 
     const hash = await sha256([salt, countable.kind, countable.version, ip, userAgent].join("\n"));
-    // The day may have closed while the hash was computed.
-    if (this.isClosed()) return "closed";
-    if (this.sql.exec("INSERT OR IGNORE INTO seen (hash) VALUES (?)", hash).rowsWritten === 0) {
-      return "duplicate";
-    }
+    // The day may have closed (and the salt gone) while the hash was computed.
+    if (this.isClosed() || this.salt !== salt) return "closed";
+    if (this.seen.has(hash)) return "duplicate";
+    if (this.seen.size >= MAX_VISITORS_PER_DAY) return "full";
+    this.seen.add(hash);
     this.sql.exec(
       "INSERT INTO totals (kind, version, count) VALUES (?, ?, 1) ON CONFLICT (kind, version) DO UPDATE SET count = count + 1",
       countable.kind,
@@ -116,10 +124,10 @@ export class DayLedger {
       .map((row) => ({ kind: row.kind as Kind, version: String(row.version), count: Number(row.count) }));
   }
 
-  /** Day end, first step: delete the salt and every hash, and stop counting. */
+  /** Day end, first step: forget the salt and every hash, and stop counting. */
   forgetVisitors(): void {
-    this.sql.exec("DELETE FROM seen");
-    this.sql.exec("DELETE FROM meta WHERE key = 'salt'");
+    this.salt = null;
+    this.seen.clear();
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('closed', '1')");
   }
 
@@ -128,11 +136,9 @@ export class DayLedger {
     this.sql.exec("DELETE FROM totals");
   }
 
-  /** How many visitor hashes and salts are stored; tests use it to prove deletion. */
-  storedSecrets(): { hashes: number; salts: number } {
-    const hashes = Number(this.sql.exec("SELECT count(*) AS n FROM seen").toArray()[0]?.n ?? 0);
-    const salts = Number(this.sql.exec("SELECT count(*) AS n FROM meta WHERE key = 'salt'").toArray()[0]?.n ?? 0);
-    return { hashes, salts };
+  /** How many visitor hashes and salts this ledger holds in memory; tests use it. */
+  heldInMemory(): { hashes: number; salts: number } {
+    return { hashes: this.seen.size, salts: this.salt === null ? 0 : 1 };
   }
 }
 

@@ -182,10 +182,15 @@ pending those confirmations. A merged PR is not legal clearance.
    `updates.clemii.com` and `updates.behu.sh` (`webapp/apps/updates-counter`)
    passes the appcast, update ZIPs and DMGs through unchanged and stores only
    daily totals (day, kind, version, count). It removes duplicates within a UTC
-   day with SHA-256 over a random daily salt, the IP address and the User-Agent;
-   the salt and the hashes live in one Durable Object per day and are deleted at
-   the end of that day. No IP address, User-Agent or hash is stored beyond the
-   day, and the Worker writes no request log. The policy is published before
+   day with SHA-256 over a random daily salt, the IP address and the User-Agent.
+   The salt and the hashes live only in the memory of one Durable Object per day
+   and are never written to its storage, because SQLite-backed Durable Object
+   storage keeps a 30-day point-in-time recovery history
+   ([Cloudflare docs](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)):
+   anything written there, even if deleted at day end, could be restored for 30
+   days. They are gone at day end or when the object restarts (a restart can
+   count a returning Mac twice that day). No IP address, User-Agent, salt or hash
+   is stored, and the Worker writes no request log. The policy is published before
    the Worker's routes are attached. Open for professional review, not blocking:
    - Whether the automatic update check itself falls under the exemption of
      section 25(2) Nr. 2 TDDDG. The DSK says update functions can need consent

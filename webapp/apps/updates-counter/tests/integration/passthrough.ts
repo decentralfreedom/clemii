@@ -227,9 +227,23 @@ describe("counting in workerd", () => {
     assert.equal(response.status, 401);
   });
 
-  test("no address or User-Agent reaches Durable Object storage on disk", async () => {
+  test("no address, User-Agent, salt or hash reaches Durable Object storage on disk", async () => {
     await viaWorker("/alpha/appcast.xml", { "cf-connecting-ip": "192.0.2.77", "user-agent": "clemii/9.9.9 Sparkle/2.9.0" });
     await eventually(totals, (data) => data.totals.some((total) => total.version === "9.9.9"));
+    // The day's database holds its day and totals only: no table for hashes, no salt.
+    const folder = join(persist, "do/clemii-updates-counter-DayCounter");
+    const [dayFile] = readdirSync(folder).filter((name) => /^[0-9a-f]{64}\.sqlite$/.test(name));
+    const db = new DatabaseSync(join(folder, dayFile!), { readOnly: true });
+    try {
+      const names = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' ORDER BY name")
+        .all()
+        .map((row) => row.name);
+      assert.deepEqual(names, ["meta", "totals"]);
+      assert.deepEqual(db.prepare("SELECT key FROM meta").all().map((row) => row.key), ["day"]);
+    } finally {
+      db.close();
+    }
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
@@ -249,7 +263,7 @@ describe("counting in workerd", () => {
     }
   });
 
-  test("at day end the salt and every hash are deleted in storage and the totals archived", async () => {
+  test("at day end counting stops and the totals move to the archive", async () => {
     const today = new Date().toISOString().slice(0, 10);
     const checksOf = (data: Awaited<ReturnType<typeof totals>>) =>
       data.totals.find((total) => total.kind === "appcast_check" && total.version === "0.1.0")?.count;
@@ -268,7 +282,6 @@ describe("counting in workerd", () => {
     assert.equal(dayFiles.length, 1);
     const db = new DatabaseSync(join(folder, dayFiles[0]!), { readOnly: true });
     try {
-      assert.deepEqual({ ...db.prepare("SELECT count(*) AS n FROM seen").get() }, { n: 0 });
       assert.deepEqual(db.prepare("SELECT key FROM meta ORDER BY key").all().map((row) => row.key), ["closed", "day"]);
       assert.deepEqual({ ...db.prepare("SELECT count(*) AS n FROM totals").get() }, { n: 0 });
     } finally {
