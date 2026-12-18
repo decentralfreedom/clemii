@@ -618,6 +618,18 @@ final class PermissionsSettingsPageViewController: ControlCenterPageViewControll
 
 @MainActor
 final class AboutSettingsPageViewController: ControlCenterPageViewController {
+    static let automaticUpdateChecksIdentifier = NSUserInterfaceItemIdentifier("automatic-update-checks")
+
+    private let updateCheckPreference: UpdateCheckPreference?
+    let automaticUpdateChecksSwitch = NSSwitch()
+
+    init(updateCheckPreference: UpdateCheckPreference?) {
+        self.updateCheckPreference = updateCheckPreference
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
     override func loadView() {
         super.loadView()
         addFullWidth(pageIntroduction(
@@ -651,6 +663,7 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         identity.alignment = .centerY
         identity.spacing = 18
         addFullWidth(makeCard(content: identity, insets: .init(top: 22, left: 22, bottom: 22, right: 22)))
+        buildUpdatesCard()
 
         let local = NSTextField(labelWithString: "On this Mac")
         local.font = .systemFont(ofSize: 12, weight: .medium)
@@ -667,7 +680,7 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         rows.spacing = 0
         rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Audio processing", trailing: local))
         rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Account", trailing: account))
-        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Telemetry", trailing: telemetry, showsSeparator: false))
+        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Usage tracking", trailing: telemetry, showsSeparator: false))
         for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
         addFullWidth(sectionTitle("Privacy"))
         addFullWidth(makeCard(content: rows))
@@ -699,6 +712,43 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         for row in credits.arrangedSubviews { row.widthAnchor.constraint(equalTo: credits.widthAnchor).isActive = true }
         addFullWidth(sectionTitle("Speech recognition"))
         addFullWidth(makeCard(content: credits))
+    }
+
+    /// UPDATE-04: Sparkle's own automatic check setting. Turning it off stops the daily
+    /// check, so this Mac is no longer counted in the daily totals of update checks.
+    private func buildUpdatesCard() {
+        guard updateCheckPreference != nil else { return }
+        automaticUpdateChecksSwitch.identifier = Self.automaticUpdateChecksIdentifier
+        automaticUpdateChecksSwitch.setAccessibilityLabel("Check for updates automatically")
+        automaticUpdateChecksSwitch.target = self
+        automaticUpdateChecksSwitch.action = #selector(automaticUpdateChecksChanged(_:))
+        let row = ControlCenterKeyValueRow(
+            title: "Check for updates automatically",
+            subtitle: "Updates are checked once a day; we count these checks only as anonymous daily totals.",
+            trailing: automaticUpdateChecksSwitch,
+            showsSeparator: false
+        )
+        let rows = NSStackView(views: [row])
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        addFullWidth(sectionTitle("Updates"))
+        addFullWidth(makeCard(content: rows))
+        refreshUpdateChecks()
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        refreshUpdateChecks()
+    }
+
+    private func refreshUpdateChecks() {
+        guard let updateCheckPreference else { return }
+        automaticUpdateChecksSwitch.state = updateCheckPreference.automaticallyChecksForUpdates ? .on : .off
+    }
+
+    @objc func automaticUpdateChecksChanged(_ sender: NSSwitch) {
+        updateCheckPreference?.automaticallyChecksForUpdates = sender.state == .on
     }
 
     @objc private func openCredit(_ sender: NSButton) {
