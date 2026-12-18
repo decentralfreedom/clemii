@@ -4,7 +4,9 @@
 // INSIGHTS-KPI: each rule behind the dashboard's numbers.
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
-import { align, change, installsByVersion, kpi, series, shown, sourcesOfDay, suppressRow, updateSpeed, type Release } from "./kpis";
+import {
+  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, series, shareOf, shown, sourcesComparable, sourcesOfDay, suppressRow, updateSpeed, type Release,
+} from "./kpis";
 import { presetRange } from "./ranges";
 
 describe("week windows in UTC", () => {
@@ -155,5 +157,57 @@ describe("update speed (fixture)", () => {
     const small = installsByVersion([{ day: "2026-12-11", version: "0.1.0-alpha.14", count: 3 }, { day: "2026-12-11", version: "9.9.9", count: 1 }], releases);
     expect([...small.get("2026-12-11")!]).toEqual([["0.1.0-alpha.14", 3], ["other", 1]]);
     expect(updateSpeed(releases[2]!, small, releases, "2026-12-11", "2026-12-11").to50.status).toBe("no_data");
+  });
+});
+
+describe("what a marketer reads first", () => {
+  test("a share only from a base of 20 and a shown count; per 100 rounds to one decimal", () => {
+    expect(shareOf(5, 20)).toBe(0.25);
+    expect(shareOf(5, 19)).toBeNull();
+    expect(shareOf("<5", 100)).toBeNull();
+    expect(shareOf("hidden", 100)).toBeNull();
+    expect(shareOf(0, 40)).toBe(0);
+    expect(perHundred(38, 729)).toBe(5.2);
+    expect(perHundred(3, 10)).toBeNull();
+  });
+
+  test("per-source changes compare like with like only from the day sources were recorded", () => {
+    expect(sourcesComparable({ from: "2026-12-17", to: "2026-12-23" })).toBe(false);
+    expect(sourcesComparable({ from: "2026-12-18", to: "2026-12-24" })).toBe(true);
+    expect(sourcesComparable(null)).toBe(false);
+  });
+
+  test("the leading source is never Source unknown or a small count, and a rise needs a change", () => {
+    const buckets = [
+      { id: "producthunt" as const, label: "Product Hunt", value: 93, change: null },
+      { id: "search" as const, label: "Search", value: 19, change: { delta: 12, percent: null } },
+      { id: "direct" as const, label: "Direct", value: "<5" as const, change: null },
+      { id: "unknown" as const, label: "Source unknown", value: 400, change: { delta: 300, percent: 300 } },
+    ];
+    const { top, rise } = leadingSources(buckets, 250);
+    expect(top).toMatchObject({ id: "producthunt", share: 0.372 });
+    expect(rise).toMatchObject({ id: "search", change: { delta: 12 } });
+    expect(leadingSources(buckets.map((bucket) => ({ ...bucket, change: null })), 250).rise).toBeNull();
+    expect(leadingSources([{ id: "search", label: "Search", value: 4, change: null }], 4)).toEqual({ top: null, rise: null });
+  });
+
+  test("before and after an annotation: equal days on each side, only when both were counted in full", () => {
+    const data = series([
+      { date: "2026-12-10", value: 10 }, { date: "2026-12-11", value: 10 }, { date: "2026-12-12", value: 10 },
+      { date: "2026-12-13", value: 50 }, { date: "2026-12-14", value: 30 },
+    ], { from: "2026-12-01", to: "2026-12-14" });
+    // Two days after the 13th were counted, so two against two.
+    expect(impactAround(data, "2026-12-13", "2026-12-01", "2026-12-14")).toEqual({
+      days: 2, before: { window: { from: "2026-12-11", to: "2026-12-12" }, value: 20 }, after: { window: { from: "2026-12-13", to: "2026-12-14" }, value: 80 },
+      change: { delta: 60, percent: 300 },
+    });
+    // At most 7 a side; nothing before the first counted day.
+    expect(impactAround(data, "2026-12-03", "2026-12-01", "2026-12-14")?.days).toBe(2);
+    expect(impactAround(data, "2026-12-01", "2026-12-01", "2026-12-14")).toBeNull();
+    // A day not counted on either side gives no comparison.
+    expect(impactAround(series([], { from: "2026-12-12", to: "2026-12-14" }), "2026-12-13", "2026-12-01", "2026-12-14")).toBeNull();
+    // Small sums are "<5" and give no change.
+    expect(impactAround(series([{ date: "2026-12-12", value: 2 }, { date: "2026-12-13", value: 9 }], { from: "2026-12-01", to: "2026-12-14" }), "2026-12-13", "2026-12-12", "2026-12-13"))
+      .toMatchObject({ days: 1, before: { value: "<5" }, after: { value: 9 }, change: null });
   });
 });

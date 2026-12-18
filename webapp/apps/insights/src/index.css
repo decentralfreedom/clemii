@@ -8,19 +8,50 @@
 
 @source "./";
 
-/* Series colours from the theme's chart tokens, which have light and dark values.
-   Seven at most on one chart; more are grouped as Other. */
+/* Series colours: Insights' own tokens (the theme README: clemii-specific
+   tokens go in the app). A categorical set in a fixed order, checked with the
+   dataviz palette validator for colour-blind separation of neighbours, the
+   lightness band and contrast; dark mode has its own steps of the same hues,
+   checked against the dark surface, not a flipped copy. Series take the
+   slots in the order they are stacked, so neighbours are always a checked
+   pair. Seven at most on one chart; more are grouped as Other. */
 :root {
-  --series-1: var(--chart-blue);
-  --series-2: var(--chart-teal);
-  --series-3: var(--chart-orange);
-  --series-4: var(--chart-purple);
-  --series-5: var(--chart-green);
-  --series-6: var(--chart-amber);
-  --series-7: var(--chart-darkblue);
-  --series-other: var(--chart-gray);
-  --series-previous: var(--chart-darkgray);
-  --series-hidden: color-mix(in oklab, var(--chart-gray) 45%, transparent);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-other: #c4cbd2;
+  --series-previous: #a3adb7;
+  --series-hidden: color-mix(in oklab, var(--series-other) 40%, transparent);
+  /* Chart chrome: recessive gridlines and the hover crosshair. */
+  --chart-grid: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --chart-axis: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --chart-crosshair: color-mix(in oklab, var(--foreground) 30%, transparent);
+  --funnel-track: color-mix(in oklab, var(--series-1) 10%, transparent);
+}
+.dark {
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #008300;
+  --series-7: #9085e9;
+  --series-other: #4a525b;
+  --series-previous: #6f7a86;
+  --chart-grid: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --funnel-track: color-mix(in oklab, var(--series-1) 16%, transparent);
+}
+
+/* Skeletons shimmer, unless motion is reduced (below). */
+@keyframes insights-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 25%, color-mix(in oklab, var(--muted) 55%, var(--background)) 45%, var(--muted) 65%);
+  background-size: 400% 100%;
+  animation: insights-shimmer 1.6s ease infinite;
 }
 
 /* Numbers line up in tables and tiles. */

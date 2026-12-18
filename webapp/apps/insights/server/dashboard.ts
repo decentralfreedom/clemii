@@ -8,8 +8,8 @@ import type { CmsClient, CmsDaily, CmsLink } from "./cms";
 import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
-  align, change, installsByVersion, kAnonymity, kpi, maxLagDays, noKpi, percentBase, series, shown, sourceBuckets, suppressRow,
-  sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
+  align, change, impactAround, installsByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, percentBase, perHundred, series, shareOf, shown,
+  sourceBuckets, sourcesComparable, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
 
@@ -46,10 +46,11 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     sources.counter ? sources.counter.daily(minDay(span.from, addDays(range.to, -365)), span.to) : Promise.resolve(null),
     sources.cms.annotations(),
   ]);
-  const website = websiteBlocks(cmsDaily.status === "fulfilled" ? cmsDaily.value : null, cmsDaily.status === "rejected" ? errorText(cmsDaily.reason) : null, range);
+  const website = websiteBlocks(cmsDaily.status === "fulfilled" ? cmsDaily.value : null, cmsDaily.status === "rejected" ? errorText(cmsDaily.reason) : null, range, span);
   const counter = counterBlocks(sources, counterDaily.status === "fulfilled" ? counterDaily.value : null, counterDaily.status === "rejected" ? errorText(counterDaily.reason) : null, range, now);
   const posts = await postBlock(sources.cms, website.aligned);
-  const campaigns = await campaignBlock(sources.cms, cmsDaily.status === "fulfilled" ? cmsDaily.value : null, website.aligned);
+  const campaigns = await campaignBlock(sources.cms, cmsDaily.status === "fulfilled" ? cmsDaily.value : null, website.aligned, website.sources.comparable);
+  const shownAnnotations = annotations.status === "fulfilled" ? annotations.value.map(({ id, date, title, createdBy }) => ({ id, date, title, createdBy })) : [];
   const k = { ...website.kpis, ...counter.kpis };
   return {
     range: { from: range.from, to: range.to, days: lengthOf(range), previous: previousOf(range) },
@@ -66,11 +67,12 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     installs: counter.installs,
     versions: counter.versions,
     posts,
-    annotations: annotations.status === "fulfilled" ? annotations.value.map(({ id, date, title, createdBy }) => ({ id, date, title, createdBy })) : [],
+    annotations: shownAnnotations,
+    impacts: website.impacts(shownAnnotations),
   };
 }
 
-function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Window) {
+function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Window, span: Window) {
   const coverage: Coverage = { from: daily?.coverage.from ?? null, to: daily?.coverage.to ?? null };
   const aligned = daily ? align(range, coverage) : null;
   const message = failure ? `The CMS did not answer: ${failure}` : aligned ? null : "No numbers from the website yet: the CMS has not imported a day.";
@@ -95,11 +97,16 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
   const previous = sums(aligned?.previous, aligned?.previousComplete);
   const currentShown = suppressRow(current);
   const previousShown = suppressRow(previous);
+  // Per-source changes only when both periods were recorded with the page's source (sourcesComparable).
+  const comparable = sourcesComparable(aligned?.previous);
   const buckets = sourceBuckets.map((id) => {
     const index = counted.indexOf(id);
-    if (index < 0) return { id, label: sourceLabels[id], value: null, previous: null, change: null, counted: false };
+    if (index < 0) return { id, label: sourceLabels[id], value: null, previous: null, change: null, counted: false, share: null };
     const hidden = currentShown[index] === "hidden" || previousShown[index] === "hidden";
-    return { id, label: sourceLabels[id], value: currentShown[index]!, previous: previousShown[index]!, change: change(current[index]!, previous[index]!, hidden), counted: true };
+    return {
+      id, label: sourceLabels[id], value: currentShown[index]!, previous: previousShown[index]!,
+      change: comparable ? change(current[index]!, previous[index]!, hidden) : null, counted: true, share: shareOf(currentShown[index]!, clicksKpi.value),
+    };
   });
   const days = aligned ? daysOf(aligned.current).map((date) => {
     const values = suppressRow(counted.map((id) => bucketSeries(id).on(date)));
@@ -109,7 +116,18 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
     aligned,
     status: status("US Pacific", failure ? "error" : aligned ? "ok" : "no_data", message, aligned, coverage),
     kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: clicksKpi },
-    sources: { buckets, days },
+    sources: { buckets, days, comparable, recordedSince: sourcesRecordedSince, ...leadingSources(buckets, clicksKpi.value) },
+    /** Before and after each annotation in the period, within the days fetched and counted. */
+    impacts: (annotations: Array<{ id: string; date: Day }>) => {
+      if (!aligned || !coverage.from || !coverage.to) return [];
+      const first = coverage.from > span.from ? coverage.from : span.from;
+      const last = coverage.to < span.to ? coverage.to : span.to;
+      return annotations.filter((annotation) => annotation.date >= aligned.current.from && annotation.date <= aligned.current.to).map((annotation) => ({
+        annotationId: annotation.id,
+        downloadClicks: impactAround(downloads, annotation.date, first, last),
+        pageviews: impactAround(pageviews, annotation.date, first, last),
+      }));
+    },
   };
 }
 
@@ -201,28 +219,34 @@ async function postBlock(cms: CmsClient, aligned: Aligned | null): Promise<Dashb
     if (!blog.trafficCounted || !blog.from || !blog.to) return { window: null, rows: [], message: "The blog's page views and downloads are not counted for these days yet." };
     const rows = blog.posts.filter((post) => (post.downloads ?? 0) > 0 || (post.pageviews ?? 0) > 0)
       .sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0) || (b.pageviews ?? 0) - (a.pageviews ?? 0)).slice(0, 10)
-      .map((post) => ({ postId: post.postId, title: post.title, pageviews: shown(post.pageviews), downloads: shown(post.downloads) }));
+      .map((post) => ({ postId: post.postId, title: post.title, pageviews: shown(post.pageviews), downloads: shown(post.downloads), perHundred: perHundred(shown(post.downloads), shown(post.pageviews)) }));
     return { window: { from: blog.from, to: blog.to }, rows, message: rows.length ? null : "No post had a visit in these days." };
   } catch (error) {
     return { window: null, rows: [], message: `The CMS did not answer: ${errorText(error)}` };
   }
 }
 
-async function campaignBlock(cms: CmsClient, daily: CmsDaily | null, aligned: Aligned | null): Promise<Dashboard["sources"]["campaigns"]> {
+async function campaignBlock(cms: CmsClient, daily: CmsDaily | null, aligned: Aligned | null, comparable: boolean): Promise<Dashboard["sources"]["campaigns"]> {
   if (!daily || !aligned) return [];
-  const sums = new Map<string, { source: string; medium: string; campaign: string; content: string; downloads: number }>();
+  const sums = new Map<string, { source: string; medium: string; campaign: string; content: string; downloads: number; before: number }>();
   // Tagged links and referring sites; direct downloads are their own source above.
   for (const row of daily.attributedDownloads) {
-    if (row.date < aligned.current.from || row.date > aligned.current.to || row.channel === "direct") continue;
+    const now = row.date >= aligned.current.from && row.date <= aligned.current.to;
+    const before = row.date >= aligned.previous.from && row.date <= aligned.previous.to;
+    if ((!now && !before) || row.channel === "direct") continue;
     const key = [row.source, row.medium, row.campaign, row.content].join("\n");
-    const sum = sums.get(key) ?? { source: row.source, medium: row.medium, campaign: row.campaign, content: row.content, downloads: 0 };
-    sum.downloads += row.downloads;
+    const sum = sums.get(key) ?? { source: row.source, medium: row.medium, campaign: row.campaign, content: row.content, downloads: 0, before: 0 };
+    if (now) sum.downloads += row.downloads;
+    else sum.before += row.downloads;
     sums.set(key, sum);
   }
   let links: CmsLink[] = [];
   try { links = (await cms.links(aligned.current.from, 3650, true, aligned.current.to)).links; } catch { /* named without links */ }
-  return [...sums.values()].sort((a, b) => b.downloads - a.downloads).slice(0, 20).map((row) => ({
+  const previousComplete = aligned.previousComplete;
+  return [...sums.values()].filter((row) => row.downloads > 0).sort((a, b) => b.downloads - a.downloads).slice(0, 20).map(({ before, ...row }) => ({
     ...row, downloads: shown(row.downloads),
+    previous: previousComplete ? shown(before) : null,
+    change: comparable && previousComplete ? change(row.downloads, before) : null,
     link: links.find((link) => link.source === row.source && link.medium === row.medium && link.campaign === row.campaign && link.content === row.content)?.name ?? null,
   }));
 }

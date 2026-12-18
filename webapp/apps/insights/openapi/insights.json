@@ -377,13 +377,21 @@
                     },
                     "downloads": {
                       "$ref": "#/components/schemas/Shown"
+                    },
+                    "perHundred": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Downloads per 100 page views, from 20 page views"
                     }
                   },
                   "required": [
                     "postId",
                     "title",
                     "pageviews",
-                    "downloads"
+                    "downloads",
+                    "perHundred"
                   ]
                 }
               },
@@ -405,6 +413,29 @@
             "items": {
               "$ref": "#/components/schemas/Annotation"
             }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "annotationId": {
+                  "type": "string"
+                },
+                "downloadClicks": {
+                  "$ref": "#/components/schemas/Impact"
+                },
+                "pageviews": {
+                  "$ref": "#/components/schemas/Impact"
+                }
+              },
+              "required": [
+                "annotationId",
+                "downloadClicks",
+                "pageviews"
+              ]
+            },
+            "description": "For each annotation in the website's period: the days from it on against as many days before it (US Pacific days)"
           }
         },
         "required": [
@@ -419,7 +450,8 @@
           "installs",
           "versions",
           "posts",
-          "annotations"
+          "annotations",
+          "impacts"
         ]
       },
       "Window": {
@@ -781,6 +813,13 @@
                 "counted": {
                   "type": "boolean",
                   "description": "false while the data to tell this source apart is missing"
+                },
+                "share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Its share of the download clicks: only from 20 clicks and a shown count"
                 }
               },
               "required": [
@@ -789,9 +828,103 @@
                 "value",
                 "previous",
                 "change",
-                "counted"
+                "counted",
+                "share"
               ]
             }
+          },
+          "comparable": {
+            "type": "boolean",
+            "description": "Whether per-source changes compare like with like: both periods on or after recordedSince"
+          },
+          "recordedSince": {
+            "type": "string",
+            "format": "date",
+            "description": "The day downloads began to carry their page's source"
+          },
+          "top": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "The source with the most downloads (never Source unknown, never a hidden count)"
+          },
+          "rise": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "The source that rose the most, only when comparable"
           },
           "days": {
             "type": "array",
@@ -845,6 +978,12 @@
                 },
                 "downloads": {
                   "$ref": "#/components/schemas/Shown"
+                },
+                "previous": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "change": {
+                  "$ref": "#/components/schemas/Change"
                 }
               },
               "required": [
@@ -853,7 +992,9 @@
                 "campaign",
                 "content",
                 "link",
-                "downloads"
+                "downloads",
+                "previous",
+                "change"
               ]
             },
             "description": "Tagged links (with medium or campaign) and referring sites (source only), most downloads first"
@@ -861,6 +1002,10 @@
         },
         "required": [
           "buckets",
+          "comparable",
+          "recordedSince",
+          "top",
+          "rise",
           "days",
           "campaigns"
         ]
@@ -888,6 +1033,58 @@
           "title",
           "createdBy"
         ]
+      },
+      "Impact": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "description": "Days on each side: the day itself and after it, against as many before it"
+          },
+          "before": {
+            "type": "object",
+            "properties": {
+              "window": {
+                "$ref": "#/components/schemas/Window"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              }
+            },
+            "required": [
+              "window",
+              "value"
+            ]
+          },
+          "after": {
+            "type": "object",
+            "properties": {
+              "window": {
+                "$ref": "#/components/schemas/Window"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              }
+            },
+            "required": [
+              "window",
+              "value"
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/Change"
+          }
+        },
+        "required": [
+          "days",
+          "before",
+          "after",
+          "change"
+        ],
+        "description": "Null unless both sides were counted in full"
       },
       "Links": {
         "type": "object",

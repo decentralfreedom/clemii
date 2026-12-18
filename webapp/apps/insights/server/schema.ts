@@ -32,6 +32,12 @@ const sourceStatus = z.object({
 
 const annotationSchema = z.object({ id: z.string(), date: day, title: z.string(), createdBy: z.string() }).openapi("Annotation");
 
+const impact = z.object({
+  days: z.number().int().describe("Days on each side: the day itself and after it, against as many before it"),
+  before: z.object({ window, value: shownSchema }), after: z.object({ window, value: shownSchema }), change,
+}).nullable().describe("Null unless both sides were counted in full").openapi("Impact");
+const leading = z.object({ id: z.enum(sourceBuckets), label: z.string(), value: shownSchema, share: z.number().nullable(), change }).nullable();
+
 const milestone = z.object({ days: z.number().int().nullable(), status: z.enum(["reached", "not_yet", "before_counting", "no_data"]) });
 
 export const dashboardSchema = z.object({
@@ -50,9 +56,14 @@ export const dashboardSchema = z.object({
     buckets: z.array(z.object({
       id: z.enum(sourceBuckets), label: z.string(), value: shownSchema, previous: shownSchema, change,
       counted: z.boolean().describe("false while the data to tell this source apart is missing"),
+      share: z.number().nullable().describe("Its share of the download clicks: only from 20 clicks and a shown count"),
     })),
+    comparable: z.boolean().describe("Whether per-source changes compare like with like: both periods on or after recordedSince"),
+    recordedSince: day.describe("The day downloads began to carry their page's source"),
+    top: leading.describe("The source with the most downloads (never Source unknown, never a hidden count)"),
+    rise: leading.describe("The source that rose the most, only when comparable"),
     days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks") })),
-    campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema }))
+    campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema, previous: shownSchema, change }))
       .describe("Tagged links (with medium or campaign) and referring sites (source only), most downloads first"),
   }).openapi("Sources"),
   deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
@@ -70,10 +81,12 @@ export const dashboardSchema = z.object({
   }),
   posts: z.object({
     window: window.nullable(),
-    rows: z.array(z.object({ postId: z.string(), title: z.string(), pageviews: shownSchema, downloads: shownSchema })),
+    rows: z.array(z.object({ postId: z.string(), title: z.string(), pageviews: shownSchema, downloads: shownSchema, perHundred: z.number().nullable().describe("Downloads per 100 page views, from 20 page views") })),
     message: z.string().nullable(),
   }),
   annotations: z.array(annotationSchema),
+  impacts: z.array(z.object({ annotationId: z.string(), downloadClicks: impact, pageviews: impact }))
+    .describe("For each annotation in the website's period: the days from it on against as many days before it (US Pacific days)"),
 }).openapi("Dashboard");
 export type Dashboard = z.infer<typeof dashboardSchema>;
 

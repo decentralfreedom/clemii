@@ -163,7 +163,7 @@ describe("INSIGHTS-API-003 the dashboard", () => {
       const { status, json } = await call("GET", `/api/v1/dashboard?range=${range}`);
       expect(status).toBe(200);
       expect(dashboardSchema.safeParse(json).success).toBe(true);
-      const leaked = counts({ kpis: json.kpis, funnel: json.funnel, sources: json.sources, deliveries: json.deliveries, installs: json.installs, posts: json.posts })
+      const leaked = counts({ kpis: json.kpis, funnel: json.funnel, sources: json.sources, deliveries: json.deliveries, installs: json.installs, posts: json.posts, impacts: json.impacts })
         .filter(([path, value]) => value > 0 && value < 5 && !/(perHundred|percent|delta|\.days)$/.test(path) && Number.isInteger(value));
       expect(leaked).toEqual([]);
       const rows = [

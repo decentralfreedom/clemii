@@ -282,3 +282,62 @@ export function updateSpeed(release: Release, byDay: Map<Day, Map<string, number
     to50: milestone(0.5), to90: milestone(0.9),
   };
 }
+
+// What a marketer reads first: shares, the leading source, before and after an annotation
+
+/**
+ * The day downloads began to carry their page's source (`via`, PRD R4, #282).
+ * Before it only tagged links had a source and the rest was Source unknown,
+ * so a source's change across that day would show when recording began, not
+ * a change in traffic: per-source changes need both periods on or after it.
+ */
+export const sourcesRecordedSince: Day = "2026-12-18";
+
+/** Whether per-source changes compare like with like: the period before starts on or after sourcesRecordedSince. */
+export const sourcesComparable = (previous: Window | null | undefined) => Boolean(previous && previous.from >= sourcesRecordedSince);
+
+/** A part's share of a shown total, as a fraction: only when both are numbers and the total is at least 20, so a share never gives a small count back. */
+export function shareOf(part: Shown, total: Shown): number | null {
+  if (typeof part !== "number" || typeof total !== "number" || total < percentBase) return null;
+  return part / total;
+}
+
+/** Per 100 of a base (downloads per 100 page views): only from a base of 20 and a shown part. */
+export function perHundred(part: Shown, base: Shown): number | null {
+  const share = shareOf(part, base);
+  return share === null ? null : Math.round(share * 1000) / 10;
+}
+
+type Ranked = { id: SourceBucket; label: string; value: Shown; change: Change | null };
+
+/**
+ * The source that brought the most downloads, and the one that rose the most:
+ * never Source unknown, never a hidden or "<5" count, and a rise only where
+ * the periods compare like with like (a bucket's change is null otherwise).
+ */
+export function leadingSources(buckets: Ranked[], total: Shown) {
+  const known = buckets.filter((bucket) => bucket.id !== "unknown" && typeof bucket.value === "number" && bucket.value >= kAnonymity);
+  const top = [...known].sort((a, b) => (b.value as number) - (a.value as number))[0];
+  const rise = known.filter((bucket) => bucket.change && bucket.change.delta > 0).sort((a, b) => b.change!.delta - a.change!.delta)[0];
+  const pick = (bucket: Ranked | undefined) => (bucket ? { id: bucket.id, label: bucket.label, value: bucket.value, share: shareOf(bucket.value, total), change: bucket.change } : null);
+  return { top: pick(top), rise: pick(rise) };
+}
+
+export type Impact = { days: number; before: { window: Window; value: Shown }; after: { window: Window; value: Shown }; change: Change | null };
+
+/**
+ * Before and after a day (an annotation): the same number of days on each
+ * side, from the day itself on, at most `span` and only as many as were
+ * fetched and counted on both sides (`first` to `last`). Null unless both
+ * sides were counted in full.
+ */
+export function impactAround(data: Series, date: Day, first: Day, last: Day, span = 7): Impact | null {
+  const days = Math.min(span, daysBetween(date, last) + 1, daysBetween(first, date));
+  if (days < 1) return null;
+  const before = { from: addDays(date, -days), to: addDays(date, -1) };
+  const after = { from: date, to: addDays(date, days - 1) };
+  const valueBefore = data.sum(before);
+  const valueAfter = data.sum(after);
+  if (valueBefore === null || valueAfter === null) return null;
+  return { days, before: { window: before, value: shown(valueBefore) }, after: { window: after, value: shown(valueAfter) }, change: change(valueAfter, valueBefore) };
+}
