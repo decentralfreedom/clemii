@@ -99,7 +99,9 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
                   <ArrowRight aria-hidden className="size-3.5 rotate-90" />
                   {step.fromPrevious.perHundred !== null
                     ? <span><span className="tabular font-medium text-foreground">{formatNumber(step.fromPrevious.perHundred)}</span> {step.fromPrevious.note}</span>
-                    : <span>{step.fromPrevious.note.startsWith("No rate") ? step.fromPrevious.note : `No rate yet (${step.fromPrevious.note.split(";")[0]} needs a base of 20)`}</span>}
+                    : <span>{step.fromPrevious.note.startsWith("No rate") ? step.fromPrevious.note
+                      : step.value === null || steps[index - 1]?.value === null ? "No rate: one of the two steps is not counted yet"
+                        : "No rate: the step before is under 20"}</span>}
                 </p>
               )}
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)_96px]">
