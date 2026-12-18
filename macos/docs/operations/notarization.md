@@ -114,6 +114,16 @@ team `3A22UK7C9L`, and signing fails if the matching private key is unavailable.
 - Release pipeline rejects Debug/ad-hoc signatures, a wrong team, missing secure
   timestamps, `get-task-allow`, broken seals and unexpected policy failures.
 - A preflight success explicitly says the app is not yet approved by Apple.
+- Before notarization `syspolicy_check distribution` always reports the missing
+  ticket. On a Mac where `xprotect status` says `XProtect launch scans: disabled`,
+  as on GitHub's hosted `macos-26` and `macos-15` runners, it also reports
+  "Internal Xprotect Error" for every unnotarized app, even an empty one built on
+  the runner; running it as root or after `xprotect update` changes nothing.
+  Preflight tolerates that error only on such a Mac and only next to the missing
+  ticket, and records both in its report (`expected_before_notarization`). Apple's
+  notary service scans the upload for malware, and postflight runs the full
+  assessment on the stapled app, which passes on the same runners (alpha.14:
+  no findings, `spctl` "Notarized Developer ID"), so it tolerates nothing.
 - Submission IDs and logs remain available when Apple is slow or rejects a file.
 - The final DMG has a validated staple and passes Gatekeeper. The separately
   exported app is also stapled and assessed before creating the Sparkle ZIP.
