@@ -37,6 +37,7 @@ final class MenuBarPanelView: NSView {
     static let panelWidth: CGFloat = 260
 
     private let onSettings: () -> Void
+    private let onShortcuts: () -> Void
     private let onPermissions: () -> Void
     private let onPersona: () -> Void
     private let onCheckForUpdates: () -> Void
@@ -62,12 +63,17 @@ final class MenuBarPanelView: NSView {
     )
     private lazy var settingsRow = MenuActionRow(
         title: "Settings...",
-        trailing: "⌘,",
+        trailing: ClemiiShortcuts.chord(.settings).displayName,
         action: { [weak self] in self?.onSettings() }
+    )
+    private lazy var shortcutsRow = MenuActionRow(
+        title: "Keyboard Shortcuts...",
+        trailing: "",
+        action: { [weak self] in self?.onShortcuts() }
     )
     private lazy var quitRow = MenuActionRow(
         title: "Quit clemii",
-        trailing: "⌘Q",
+        trailing: ClemiiShortcuts.chord(.quit).displayName,
         action: { [weak self] in self?.onQuit() }
     )
     private lazy var updateRow = MenuActionRow(
@@ -84,6 +90,7 @@ final class MenuBarPanelView: NSView {
 
     init(
         onSettings: @escaping () -> Void,
+        onShortcuts: @escaping () -> Void,
         onPermissions: @escaping () -> Void,
         onPersona: @escaping () -> Void,
         onCheckForUpdates: @escaping () -> Void,
@@ -91,6 +98,7 @@ final class MenuBarPanelView: NSView {
         onRecent: @escaping (RecentInsert) -> Void
     ) {
         self.onSettings = onSettings
+        self.onShortcuts = onShortcuts
         self.onPermissions = onPermissions
         self.onPersona = onPersona
         self.onCheckForUpdates = onCheckForUpdates
@@ -135,6 +143,8 @@ final class MenuBarPanelView: NSView {
         configureSeparator(actionSeparator)
         addSubview(actionSeparator)
         addSubview(settingsRow)
+        addSubview(shortcutsRow)
+        shortcutsRow.setAccessibilityIdentifier("clemii.menu.shortcuts")
         addSubview(updateRow)
         addSubview(quitRow)
 
@@ -189,7 +199,7 @@ final class MenuBarPanelView: NSView {
         }
 
         let visibleRowCount = max(recentRows.count, 1)
-        frame.size.height = 275 + CGFloat(visibleRowCount * 34)
+        frame.size.height = 309 + CGFloat(visibleRowCount * 34)
         needsLayout = true
     }
 
@@ -225,8 +235,9 @@ final class MenuBarPanelView: NSView {
         permissionsRow.frame = NSRect(x: 8, y: separatorY + 42, width: bounds.width - 16, height: 34)
         actionSeparator.frame = NSRect(x: 14, y: separatorY + 83, width: bounds.width - 28, height: 1)
         settingsRow.frame = NSRect(x: 8, y: separatorY + 91, width: bounds.width - 16, height: 34)
-        updateRow.frame = NSRect(x: 8, y: separatorY + 125, width: bounds.width - 16, height: 34)
-        quitRow.frame = NSRect(x: 8, y: separatorY + 159, width: bounds.width - 16, height: 34)
+        shortcutsRow.frame = NSRect(x: 8, y: separatorY + 125, width: bounds.width - 16, height: 34)
+        updateRow.frame = NSRect(x: 8, y: separatorY + 159, width: bounds.width - 16, height: 34)
+        quitRow.frame = NSRect(x: 8, y: separatorY + 193, width: bounds.width - 16, height: 34)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -243,15 +254,9 @@ final class MenuBarPanelView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-              let key = event.charactersIgnoringModifiers?.lowercased() else {
-            return super.performKeyEquivalent(with: event)
-        }
-        switch key {
-        case ",": onSettings(); return true
-        case "q": onQuit(); return true
-        default: return super.performKeyEquivalent(with: event)
-        }
+        if ClemiiShortcuts.chord(.settings).matches(event) { onSettings(); return true }
+        if ClemiiShortcuts.chord(.quit).matches(event) { onQuit(); return true }
+        return super.performKeyEquivalent(with: event)
     }
 
     private func configureSeparator(_ separator: NSBox) {

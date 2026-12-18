@@ -14,6 +14,9 @@ final class MenuBarController: NSObject {
         onSettings: { [weak self] in
             self?.performAfterClosing { self?.onShowSettings?(.general) }
         },
+        onShortcuts: { [weak self] in
+            self?.performAfterClosing { self?.onShowKeyboardShortcuts?() }
+        },
         onPermissions: { [weak self] in
             self?.performAfterClosing { self?.onShowSettings?(.permissions(focusFirstMissing: true)) }
         },
@@ -32,6 +35,7 @@ final class MenuBarController: NSObject {
     )
 
     var onShowSettings: ((ClemiiDestination) -> Void)?
+    var onShowKeyboardShortcuts: (() -> Void)?
     var onShowOnboarding: (() -> Void)?
     var onCheckForUpdates: (() -> Void)?
     var onQuit: (() -> Void)?
@@ -173,10 +177,7 @@ final class MenuBarController: NSObject {
     #endif
 
     private func refreshPanelMetadata() {
-        let hotkey = Settings.shared.hotkey.displayName
-        let normalizedHotkey = hotkey == "Fn" ? "fn" : hotkey.lowercased()
-        let verb = Settings.shared.hotkeyMode == .pushToTalk ? "hold" : "press"
-        panelView.setHotkeyHint("\(verb) \(normalizedHotkey) anywhere")
+        panelView.setHotkeyHint(Self.hotkeyHint(settings: .shared))
 
         if Settings.shared.activeDictationProfile == nil {
             panelView.setPersona("No persona")
@@ -201,6 +202,12 @@ final class MenuBarController: NSObject {
                 needsAttention: true
             )
         }
+    }
+
+    /// "hold fn anywhere" or "press ⌥Space anywhere", from the recording mode.
+    static func hotkeyHint(settings: Settings) -> String {
+        let verb = settings.hotkeyMode == .pushToTalk ? "hold" : "press"
+        return "\(verb) \(settings.hotkey.displayName) anywhere"
     }
 
     private func handlePersonaAction() {

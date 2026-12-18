@@ -22,7 +22,7 @@ struct VoicePreparationProgressTests {
     }
 
     @Test func nativeMenuNoLongerContainsAssistantEntry() {
-        let panel = MenuBarPanelView(onSettings: {}, onPermissions: {}, onPersona: {}, onCheckForUpdates: {}, onQuit: {}, onRecent: { _ in })
+        let panel = MenuBarPanelView(onSettings: {}, onShortcuts: {}, onPermissions: {}, onPersona: {}, onCheckForUpdates: {}, onQuit: {}, onRecent: { _ in })
         panel.setRecentItems([])
         panel.layoutSubtreeIfNeeded()
         func labels(_ view: NSView) -> [String] {

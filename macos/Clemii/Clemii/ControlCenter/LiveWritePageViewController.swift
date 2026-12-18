@@ -538,10 +538,10 @@ final class PersonaEditorSheetController: NSViewController, NSTextViewDelegate {
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelTapped(_:)))
         cancel.bezelStyle = .rounded
-        cancel.keyEquivalent = "\u{1b}"
+        ClemiiShortcuts.bind(cancel, to: .cancelDialog)
         let save = NSButton(title: isNew ? "Create Persona" : "Save Changes", target: self, action: #selector(saveTapped(_:)))
         save.bezelStyle = .rounded
-        save.keyEquivalent = "\r"
+        ClemiiShortcuts.bind(save, to: .confirmDialog)
         let footer = NSStackView(views: [NSView(), cancel, save])
         footer.orientation = .horizontal
         footer.alignment = .centerY

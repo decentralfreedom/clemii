@@ -9,7 +9,12 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     private let hotkeyControl = HotkeyRecorderControl(combo: Settings.shared.hotkey)
     private let personaHotkeyControl = HotkeyRecorderControl(combo: Settings.shared.personaHotkey)
     private let composeHotkeyControl = HotkeyRecorderControl(combo: Settings.shared.composeHotkey)
-    private let modeControl = NSSegmentedControl(labels: ["Hold", "Toggle"], trackingMode: .selectOne, target: nil, action: nil)
+    private let handsFreeHotkeyControl = HotkeyRecorderControl(combo: Settings.shared.handsFreeHotkey)
+    /// HIG: a pop-up button for a choice whose options need descriptive labels.
+    private let modeButton = NSPopUpButton()
+    private var modeRow: ControlCenterKeyValueRow?
+    private var handsFreeRow: ControlCenterKeyValueRow?
+    private let shortcutsButton = NSButton(title: "Show All…", target: nil, action: nil)
     private let languageButton = NSPopUpButton()
     private let switchToWhisperButton = NSButton()
     private let qualityButton = NSPopUpButton()
@@ -18,10 +23,17 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     private var subscriptions = Set<AnyCancellable>()
     private let autoPasteSwitch = NSSwitch()
     private let restoreClipboardSwitch = NSSwitch()
+    private let onShowShortcuts: () -> Void
 
-    init(coordinator: DictationCoordinator?) {
+    init(coordinator: DictationCoordinator?, onShowShortcuts: @escaping () -> Void = {}) {
         self.coordinator = coordinator
+        self.onShowShortcuts = onShowShortcuts
         super.init(nibName: nil, bundle: nil)
+    }
+
+    static func handsFreeSubtitle(settings: Settings = .shared) -> String {
+        let limit = AudioRecorder.describe(limit: AudioRecorder.handsFreeMaxDuration)
+        return "Talk for up to \(limit) without holding a key. Press \(settings.hotkey.displayName) to insert, \(ShortcutChord(KeyCombo.cancelDictation).displayName) to cancel."
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -50,9 +62,23 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         rows.spacing = 0
         rows.addArrangedSubview(ControlCenterKeyValueRow(
             title: "Dictation shortcut",
-            subtitle: "Press anywhere to start clemii.",
+            subtitle: "Starts dictation in any app.",
             trailing: hotkeyControl
         ))
+        let modeRow = ControlCenterKeyValueRow(
+            title: "Recording mode",
+            subtitle: Settings.shared.hotkeyMode.explanation,
+            trailing: modeButton
+        )
+        self.modeRow = modeRow
+        rows.addArrangedSubview(modeRow)
+        let handsFreeRow = ControlCenterKeyValueRow(
+            title: "Hands-free shortcut",
+            subtitle: Self.handsFreeSubtitle(),
+            trailing: handsFreeHotkeyControl
+        )
+        self.handsFreeRow = handsFreeRow
+        rows.addArrangedSubview(handsFreeRow)
         rows.addArrangedSubview(ControlCenterKeyValueRow(
             title: "Persona selector",
             subtitle: "Open the persona wheel without starting a recording.",
@@ -64,9 +90,9 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
             trailing: composeHotkeyControl
         ))
         rows.addArrangedSubview(ControlCenterKeyValueRow(
-            title: "Recording mode",
-            subtitle: "Hold to speak or press once to start and stop.",
-            trailing: modeControl
+            title: "Keyboard shortcuts",
+            subtitle: "Every shortcut clemii responds to, with the keys you chose.",
+            trailing: shortcutsButton
         ))
         let languageControls = NSStackView(views: [switchToWhisperButton, languageButton])
         languageControls.orientation = .horizontal
@@ -152,38 +178,23 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     }
 
     private func configureControls() {
-        hotkeyControl.onChange = { [weak self] combo in
-            guard combo != Settings.shared.composeHotkey,
-                  combo != Settings.shared.personaHotkey else {
-                NSSound.beep()
-                self?.hotkeyControl.combo = Settings.shared.hotkey
-                return
-            }
-            Settings.shared.hotkey = combo
-            self?.coordinator?.hotkey.update(combo: combo)
+        bind(hotkeyControl, to: .dictation) { Settings.shared.hotkey = $0 }
+        bind(handsFreeHotkeyControl, to: .handsFree) { Settings.shared.handsFreeHotkey = $0 }
+        bind(personaHotkeyControl, to: .persona) { Settings.shared.personaHotkey = $0 }
+        bind(composeHotkeyControl, to: .compose) { Settings.shared.composeHotkey = $0 }
+
+        for mode in Settings.HotkeyMode.allCases {
+            modeButton.addItem(withTitle: mode.title)
+            modeButton.lastItem?.representedObject = mode.rawValue
         }
-        personaHotkeyControl.onChange = { [weak self] combo in
-            guard combo != Settings.shared.hotkey,
-                  combo != Settings.shared.composeHotkey else {
-                NSSound.beep()
-                self?.personaHotkeyControl.combo = Settings.shared.personaHotkey
-                return
-            }
-            Settings.shared.personaHotkey = combo
-            self?.coordinator?.personaHotkey.update(combo: combo)
-        }
-        composeHotkeyControl.onChange = { [weak self] combo in
-            guard combo != Settings.shared.hotkey,
-                  combo != Settings.shared.personaHotkey else {
-                NSSound.beep()
-                self?.composeHotkeyControl.combo = Settings.shared.composeHotkey
-                return
-            }
-            Settings.shared.composeHotkey = combo
-            self?.coordinator?.composeHotkey.update(combo: combo)
-        }
-        modeControl.target = self
-        modeControl.action = #selector(modeChanged(_:))
+        modeButton.setAccessibilityIdentifier("clemii.general.recordingMode")
+        modeButton.target = self
+        modeButton.action = #selector(modeChanged(_:))
+
+        shortcutsButton.bezelStyle = .rounded
+        shortcutsButton.setAccessibilityIdentifier("clemii.general.showShortcuts")
+        shortcutsButton.target = self
+        shortcutsButton.action = #selector(showShortcuts(_:))
 
         for option in LanguageOption.popular {
             languageButton.addItem(withTitle: option.displayName)
@@ -211,8 +222,27 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         restoreClipboardSwitch.action = #selector(restoreClipboardChanged(_:))
     }
 
+    /// A recorded shortcut that another global shortcut already uses is refused with a beep.
+    /// The coordinator applies the new keys through `Settings.didChange`.
+    private func bind(_ control: HotkeyRecorderControl, to shortcut: Settings.GlobalShortcut,
+                      store: @escaping (KeyCombo) -> Void) {
+        control.onChange = { [weak control] combo in
+            guard !Settings.shared.isTaken(combo, byAnotherThan: shortcut) else {
+                NSSound.beep()
+                control?.combo = Settings.shared.combo(for: shortcut)
+                return
+            }
+            store(combo)
+        }
+    }
+
+    @objc private func showShortcuts(_ sender: Any?) { onShowShortcuts() }
+
     private func refresh() {
-        modeControl.selectedSegment = Settings.shared.hotkeyMode == .pushToTalk ? 0 : 1
+        let mode = Settings.shared.hotkeyMode
+        modeButton.selectItem(at: Settings.HotkeyMode.allCases.firstIndex(of: mode) ?? 0)
+        modeRow?.subtitle = mode.explanation
+        handsFreeRow?.subtitle = Self.handsFreeSubtitle()
         languageButton.selectItem(at: LanguageOption.popular.firstIndex { $0.code == Settings.shared.language } ?? 0)
         qualityButton.selectItem(at: Settings.TranscriptionQuality.allCases.firstIndex(of: Settings.shared.transcriptionQuality) ?? 1)
         let engine = SpeechEngine.engine(for: Settings.shared.modelID)
@@ -231,8 +261,10 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         #endif
     }
 
-    @objc private func modeChanged(_ sender: NSSegmentedControl) {
-        Settings.shared.hotkeyMode = sender.selectedSegment == 0 ? .pushToTalk : .toggle
+    @objc private func modeChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let mode = Settings.HotkeyMode(rawValue: raw) else { return }
+        Settings.shared.hotkeyMode = mode
     }
     @objc private func languageChanged(_ sender: NSPopUpButton) {
         guard let code = sender.selectedItem?.representedObject as? String else { return }

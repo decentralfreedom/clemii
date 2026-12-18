@@ -48,6 +48,19 @@ final class HUDGlassDebugJourneyController {
         window.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
         movingBackground.start()
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--preview-light-appearance") { NSApp.appearance = NSAppearance(named: .aqua) }
+        if arguments.contains("--preview-dark-appearance") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if arguments.contains("--hud-hands-free") {
+            // DR-003: the hands-free HUD, with the keys of the current settings.
+            hud.show(state: .recording)
+            hud.showHandsFree(
+                HUDHandsFree(finishKeys: Settings.shared.hotkey.displayName,
+                             cancelKeys: ShortcutChord(KeyCombo.cancelDictation).displayName),
+                limit: AudioRecorder.handsFreeMaxDuration
+            )
+            return
+        }
         hud.show(state: spacesJourney ? .recording : .inserted(words: 34, app: "Motion Test", verified: false))
     }
     deinit { statusTimer?.invalidate() }

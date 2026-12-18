@@ -43,6 +43,14 @@ final class DictationCoordinator {
     let hotkey = HotkeyManager()
     let composeHotkey = HotkeyManager()
     let personaHotkey = HotkeyManager()
+    /// Starts or finishes a hands-free dictation (DR-003).
+    let handsFreeHotkey = HotkeyManager()
+    /// Escape, registered only while a dictation records (DR-004), so it reaches other
+    /// apps at any other time. Also with fn held, for hold to talk on the fn key.
+    let cancelHotkey = HotkeyManager(combo: .cancelDictation)
+    private var gesture = DictationGesture()
+    /// The running dictation is hands-free: its cap is longer and the HUD shows the keys.
+    private(set) var recordingIsHandsFree = false
     let recorder = AudioRecorder()
     /// Recognition while the user speaks, for the dictation being recorded.
     private var speechRounds: SpeechRoundRunner?
@@ -125,8 +133,16 @@ final class DictationCoordinator {
             .sink { [weak self] _ in Task { @MainActor in self?.refreshVocabulary(force: true) } }
             .store(in: &subscriptions)
 
-        hotkey.onPress = { [weak self] in self?.hotkeyPressed() }
-        hotkey.onRelease = { [weak self] in self?.hotkeyReleased() }
+        NotificationCenter.default.publisher(for: HotkeyRecorderControl.isRecordingDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.pauseGlobalShortcuts(HotkeyRecorderControl.isAnyRecording) }
+            .store(in: &subscriptions)
+
+        hotkey.onPress = { [weak self] in self?.handleDictationKey(.dictationKeyDown) }
+        hotkey.onRelease = { [weak self] in self?.handleDictationKey(.dictationKeyUp) }
+        handsFreeHotkey.onPress = { [weak self] in self?.handleDictationKey(.handsFreeKeyDown) }
+        cancelHotkey.alsoWhileFnHeld = true
+        cancelHotkey.onPress = { [weak self] in self?.handleDictationKey(.cancelKey) }
         hotkey.onAssistantChord = { [weak self] in self?.openAssistantFromChord() }
         hotkey.onAssistantRelease = { [weak self] in self?.releaseAssistantChord() }
         composeHotkey.onPress = { [weak self] in self?.composeWithClemii() }
@@ -165,7 +181,20 @@ final class DictationCoordinator {
         hotkey.start()
         composeHotkey.start()
         personaHotkey.start()
+        handsFreeHotkey.start()
         Task { await prepareModelInBackground() }
+    }
+
+    /// While the user records a shortcut in Settings, clemii's own global shortcuts step
+    /// aside: a registered hot key is consumed by macOS before the recorder could see it.
+    private func pauseGlobalShortcuts(_ paused: Bool) {
+        guard isStarted else { return }
+        let managers = [hotkey, composeHotkey, personaHotkey, handsFreeHotkey]
+        if paused {
+            managers.forEach { $0.stop() }
+        } else {
+            managers.forEach { $0.start() }
+        }
     }
 
     func stop() {
@@ -173,6 +202,10 @@ final class DictationCoordinator {
         hotkey.stop()
         composeHotkey.stop()
         personaHotkey.stop()
+        handsFreeHotkey.stop()
+        cancelHotkey.stop()
+        gesture = DictationGesture()
+        recordingIsHandsFree = false
         personaWheel.hide()
         if onboardingPracticeActive {
             discardSpeechRounds()
@@ -432,6 +465,7 @@ final class DictationCoordinator {
         hotkey.update(combo: Settings.shared.hotkey)
         composeHotkey.update(combo: Settings.shared.composeHotkey)
         personaHotkey.update(combo: Settings.shared.personaHotkey)
+        handsFreeHotkey.update(combo: Settings.shared.handsFreeHotkey)
         // Rebuild the post-processor whenever settings change - covers the
         // user switching profiles from the menu bar or editing a profile's
         // prompt in Settings. Cheap: `LLMPostProcessor.make` is a value-type
@@ -590,17 +624,69 @@ final class DictationCoordinator {
         }
     }
 
-    private func hotkeyPressed() {
-        switch Settings.shared.hotkeyMode {
-        case .pushToTalk:
-            beginRecording()
-        case .toggle:
-            if recorder.state == .recording {
-                endRecordingAndTranscribe()
-            } else {
-                beginRecording()
-            }
+    /// Whether a dictation records now. The assistant's recording belongs to its chord.
+    private var isDictationRecording: Bool {
+        recorder.state == .recording && recordingAssistantSessionID == nil
+            && !onboardingPracticeActive && !vocabularySampleActive
+    }
+
+    /// Every dictation key goes through `DictationGesture` (DR-003, DR-004).
+    private func handleDictationKey(_ input: DictationGesture.Input) {
+        let command = gesture.handle(input, mode: Settings.shared.hotkeyMode.gestureMode,
+                                     isRecording: isDictationRecording)
+        switch command {
+        case .none:
+            break
+        case .start(let handsFree):
+            beginRecording(handsFree: handsFree)
+            prefetchWritingModel()
+        case .makeHandsFree:
+            makeRecordingHandsFree()
+        case .finish:
+            if recorder.state == .recording { endRecordingAndTranscribe() }
+        case .cancel:
+            cancelDictation()
         }
+    }
+
+    /// The hands-free keys arrived while the dictation key was held: the recording that
+    /// key started keeps going, with the longer cap, and no key needs to stay down.
+    private func makeRecordingHandsFree() {
+        guard recorder.state == .recording, recordingEditorTarget == nil else { return }
+        recordingIsHandsFree = true
+        recorder.raiseLimit(to: AudioRecorder.handsFreeMaxDuration)
+        if Settings.shared.showHUD {
+            hud.showHandsFree(Self.handsFreeHUD(), limit: recorder.limit)
+        }
+    }
+
+    static func handsFreeHUD(settings: Settings = .shared) -> HUDHandsFree {
+        HUDHandsFree(finishKeys: settings.hotkey.displayName,
+                     cancelKeys: ShortcutChord(KeyCombo.cancelDictation).displayName)
+    }
+
+    /// DR-004: Escape throws the recording away. Nothing is inserted or kept.
+    private func cancelDictation() {
+        guard recorder.state == .recording, recordingAssistantSessionID == nil else { return }
+        Self.log.info("Dictation cancelled")
+        discardSpeechRounds()
+        discardRecording()
+        dictationRecordingEnded()
+        if recordingEditorTarget != nil { selectionEditor.updateVoiceInputState(.idle) }
+        recordingEditorTarget = nil
+        recordingStartedAt = nil
+        recordingPersona = nil
+        phase.send(.idle)
+        hud.flash(message: "Dictation cancelled")
+    }
+
+    /// Escape belongs to clemii only while a dictation records.
+    private func dictationRecordingEnded() {
+        cancelHotkey.stop()
+        recordingIsHandsFree = false
+    }
+
+    private func prefetchWritingModel() {
         // PRD §8.2 — the hotkey press IS the LLM prefetch signal. Kick off
         // Qwen weight-loading in the background while the user starts
         // speaking, so for any dictation longer than ~3 s the cold-load
@@ -620,9 +706,11 @@ final class DictationCoordinator {
         }
         // Fn can arrive before Control. Discard that partial dictation before
         // opening the assistant; releasing the chord must never paste it.
+        _ = gesture.handle(.assistantChord, mode: Settings.shared.hotkeyMode.gestureMode, isRecording: isDictationRecording)
         if recorder.state == .recording {
             discardSpeechRounds()
             discardRecording()
+            dictationRecordingEnded()
             recordingStartedAt = nil
             recordingPersona = nil
             recordingAssistantSessionID = nil
@@ -637,7 +725,7 @@ final class DictationCoordinator {
     private func releaseAssistantChord() {
         if recordingAssistantSessionID != nil, recorder.state == .recording { endRecordingAndTranscribe() }
         else if let id = pendingAssistantSessionID {
-            onAssistantCaptureState?(id, "Hold ⌃ Fn when the microphone is ready.")
+            onAssistantCaptureState?(id, "Hold \(ClemiiShortcuts.chord(.assistant).displayName) when the microphone is ready.")
         }
         pendingAssistantSessionID = nil
     }
@@ -658,13 +746,6 @@ final class DictationCoordinator {
         recordingPersona = nil
         hud.hide()
         phase.send(.idle)
-    }
-
-    private func hotkeyReleased() {
-        guard Settings.shared.hotkeyMode == .pushToTalk else { return }
-        // Read the recorder's own state — the phase may not have caught up yet on a very
-        // quick tap (the engine takes a few ms to deliver the first level update).
-        if recorder.state == .recording { endRecordingAndTranscribe() }
     }
 
     // MARK: Recording
@@ -691,7 +772,7 @@ final class DictationCoordinator {
         }
     }
 
-    private func beginRecording(assistantID: UUID? = nil) {
+    private func beginRecording(assistantID: UUID? = nil, handsFree: Bool = false) {
         guard !AIModelLibrary.shared.isRemoving else { return }
         let editorTarget = assistantID == nil ? selectionEditor.focusedRecordingTarget : nil
         let assistantTarget = assistantID
@@ -719,7 +800,7 @@ final class DictationCoordinator {
         guard PermissionsChecker.microphoneStatus == .authorized else {
             Task {
                 let ok = await PermissionsChecker.requestMicrophone()
-                if ok { self.beginRecording(assistantID: assistantID) }
+                if ok { self.beginRecording(assistantID: assistantID, handsFree: handsFree) }
                 else if let assistantTarget { self.onAssistantCaptureState?(assistantTarget, "Allow microphone access in System Settings to talk to clemii.") }
                 else if editorTarget != nil { self.showComposerVoiceError("Microphone access is required") }
                 else { self.hud.flash(message: "Microphone access denied") }
@@ -765,8 +846,11 @@ final class DictationCoordinator {
             } else if editorTarget != nil {
                 hud.hide()
                 selectionEditor.updateVoiceInputState(.listening)
-            } else if Settings.shared.showHUD {
-                hud.show(state: .recording)
+            } else {
+                // DR-004: Escape cancels while this dictation records, and only then.
+                cancelHotkey.start()
+                if Settings.shared.showHUD { hud.show(state: .recording) }
+                if handsFree { makeRecordingHandsFree() }
             }
         } catch {
             recordingEditorTarget = nil
@@ -859,7 +943,9 @@ final class DictationCoordinator {
         let captureStartedAt = recordingStartedAt ?? Date()
         recordingStartedAt = nil
         let reachedLimit = recorder.reachedLimit
+        let limit = recorder.limit
         let samples = recorder.stop()
+        dictationRecordingEnded()
         let rounds = speechRounds
         speechRounds = nil
         rounds?.cancel()
@@ -880,11 +966,11 @@ final class DictationCoordinator {
         if durationSec < 0.4 {
             phase.send(.error("Hold longer"))
             if let assistantTarget {
-                onAssistantCaptureState?(assistantTarget, "Hold ⌃ Fn while you speak, then release.")
+                onAssistantCaptureState?(assistantTarget, "Hold \(ClemiiShortcuts.chord(.assistant).displayName) while you speak, then release.")
             } else if editorTarget != nil {
                 showComposerVoiceError("Keep speaking a little longer")
             } else {
-                hud.show(state: .error("Hold the hotkey while you speak"))
+                hud.show(state: .error(Settings.shared.hotkeyMode == .pushToTalk ? "Hold the shortcut while you speak" : "Speak a little longer"))
                 hud.hideAfter(seconds: 1.9)
             }
             phase.send(.idle)
@@ -914,6 +1000,7 @@ final class DictationCoordinator {
                 assistantTarget: assistantTarget,
                 persona: persona,
                 reachedLimit: reachedLimit,
+                limit: limit,
                 rounds: rounds,
                 recordingID: recordingID
             )
@@ -929,6 +1016,7 @@ final class DictationCoordinator {
                                    assistantTarget: UUID?,
                                    persona: RecordingPersona?,
                                    reachedLimit: Bool = false,
+                                   limit: TimeInterval,
                                    rounds: SpeechRoundRunner? = nil,
                                    recordingID: UUID? = nil) async {
         // The audio stays on disk until its text is safe; errors keep it for recovery.
@@ -945,7 +1033,7 @@ final class DictationCoordinator {
                 releaseRecording()
                 phase.send(.error("No speech detected"))
                 if let assistantTarget {
-                    onAssistantCaptureState?(assistantTarget, "I didn't hear speech. Hold ⌃ Fn and try again.")
+                    onAssistantCaptureState?(assistantTarget, "I didn't hear speech. Hold \(ClemiiShortcuts.chord(.assistant).displayName) and try again.")
                 } else if editorTarget != nil {
                     showComposerVoiceError("No speech detected")
                 } else {
@@ -1003,7 +1091,7 @@ final class DictationCoordinator {
             var completionWarningMessage: String?
             // Neutral, not an error: the dictation worked, it only stopped early.
             let limitNotice = reachedLimit
-                ? "Stopped at \(AudioRecorder.limitDescription). Everything until then was kept." : nil
+                ? "Stopped at \(AudioRecorder.describe(limit: limit)). Everything until then was kept." : nil
             do {
                 if let profile {
                     processed = try await LLMPostProcessor.make(
