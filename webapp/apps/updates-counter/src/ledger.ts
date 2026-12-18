@@ -50,9 +50,9 @@ export const MAX_VISITORS_PER_DAY = 250_000;
  * The salt and the visitor hashes live only in this object's memory: they are
  * never written to storage, so no backup or point-in-time recovery of the
  * storage contains them. They are gone at day end (`forgetVisitors`), or earlier
- * if the object restarts; a restart only means a Mac that comes back later that
- * day can count twice. Storage holds the day, a closed flag and the totals
- * (kind, version, count), nothing else.
+ * when the object leaves memory (after 70 to 140 seconds without requests), so
+ * later repeats count again and totals are an upper bound. Storage holds the day,
+ * a closed flag and the totals (kind, version, count), nothing else.
  */
 export class DayLedger {
   private salt: string | null = null;

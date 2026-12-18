@@ -56,7 +56,7 @@ same bytes, headers, status and speed as without counting.
 - No IP address, User-Agent, salt or hash is ever written to storage or logs.
   Deduplication uses SHA-256 over a random salt per UTC day, the kind, the version,
   the address and the User-Agent, held only in the day's Durable Object's memory,
-  and forgotten at day end (or on restart, which can count a returning Mac twice).
+  and forgotten at day end or when the object leaves memory.
 - Stored are only day, kind, version and count (`meta` holds the day and a closed
   flag; `daily_totals` the archive).
 - Workers Logs, traces and Logpush are off. The read endpoint compares the token in
@@ -83,6 +83,13 @@ checked by hand after the routes are attached (`app-updates.md`).
 
 ## Known limits
 
+- Deduplication works only while the day's Durable Object stays in memory. It
+  leaves memory after 70 to 140 seconds without requests
+  ([Durable Object lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/))
+  and starts again with a new salt, so repeats that arrive minutes apart count
+  again. At today's traffic the totals are close to raw request counts: read
+  them as an upper bound. Better deduplication would need the salt in a store,
+  which brings back the 30-day recovery history; that is an owner decision.
 - Every alpha so far reports `0.1.0` in its User-Agent (`CFBundleShortVersionString`
   is `MARKETING_VERSION`), so installs per release come from the ZIP names, not
   from the update checks, until the marketing version changes.

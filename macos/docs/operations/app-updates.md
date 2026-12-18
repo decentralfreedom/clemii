@@ -125,14 +125,18 @@ the update keeps working; a fail-closed route returns error 1027 to every Mac
 ([Workers limits: daily requests](https://developers.cloudflare.com/workers/platform/limits/#daily-requests)).
 The documentation names no default, so check every route.
 
-Right after attaching, compare a Sparkle-style request with the responses
-recorded before (status, headers including `cache-control`, `etag` and
-`cf-cache-status`, and the body hash), and confirm a test count with the read
-endpoint:
+Right before and right after attaching, record what the origin answers to
+Sparkle-style requests (status, headers including `cache-control`, `etag` and
+`cf-cache-status`, and the body hash) and compare; the direct results recorded
+on 2026-12-18 are in pull request #283. Then confirm a test count with the read
+endpoint and compare the latency:
 
 ```sh
-curl -sS -D - -o /dev/null -A "clemii/0.0.1 Sparkle/2.9.0" -H "Accept-Encoding: gzip, deflate, br" \
-  https://updates.clemii.com/alpha/appcast.xml
+cd webapp/apps/updates-counter
+scripts/compare-origin.sh https://updates.clemii.com before   # before attaching
+scripts/compare-origin.sh https://updates.clemii.com after    # after attaching
+diff -r --exclude='*.head' --exclude='*.body' before after     # the 404 page's body differs per request
+scripts/latency.sh 50 appcast=https://updates.clemii.com/alpha/appcast.xml
 curl -sS -H @"$HOME/.config/clemii/updates-counter.header" \
   "https://clemii-updates-counter.<workers.dev subdomain>.workers.dev/v1/totals"
 ```

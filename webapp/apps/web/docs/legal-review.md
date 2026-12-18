@@ -188,9 +188,12 @@ pending those confirmations. A merged PR is not legal clearance.
    storage keeps a 30-day point-in-time recovery history
    ([Cloudflare docs](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)):
    anything written there, even if deleted at day end, could be restored for 30
-   days. They are gone at day end or when the object restarts (a restart can
-   count a returning Mac twice that day). No IP address, User-Agent, salt or hash
-   is stored, and the Worker writes no request log. The policy is published before
+   days. They are gone at day end or when the object leaves memory, which
+   happens after 70 to 140 seconds without requests
+   ([Durable Object lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)).
+   At low traffic the totals are therefore close to raw request counts: an upper
+   bound, which the policy says. No IP address, User-Agent, salt or hash is
+   stored, and the Worker writes no request log. The policy is published before
    the Worker's routes are attached. Open for professional review, not blocking:
    - Whether the automatic update check itself falls under the exemption of
      section 25(2) Nr. 2 TDDDG. The DSK says update functions can need consent
