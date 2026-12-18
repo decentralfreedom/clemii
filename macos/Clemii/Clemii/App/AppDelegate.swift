@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
     private var onboardingWindowController: OnboardingWindowController?
     private var lastExternalApplication: NSRunningApplication?
-    private lazy var updateManager = ClemiiUpdateManager()
+    private var updateManager: ClemiiUpdateManager?
     private let assistantWindowController = AssistantCompanionController()
     private var aiSwitches: Set<AnyCancellable> = []
     #if DEBUG
@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if showControlCenterPreviewIfRequested() { return }
         #endif
 
+        // Create the updater at launch, so Release builds check for updates in the
+        // background without waiting for Check for Updates... in the menu bar.
+        updateManager = ClemiiUpdateManager()
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
@@ -91,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menuBar = MenuBarController(coordinator: coordinator)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
-        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager.checkForUpdates() }
+        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
         menuBar.onQuit = { NSApp.terminate(nil) }
         menuBar.install()
         self.menuBarController = menuBar
