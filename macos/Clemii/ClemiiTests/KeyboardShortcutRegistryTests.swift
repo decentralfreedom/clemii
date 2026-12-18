@@ -151,6 +151,10 @@ struct KeyboardShortcutRegistryTests {
                 guard !item.keyEquivalent.isEmpty else { continue }
                 // macOS adds these to every app's menus; clemii binds none of them.
                 if item.isAlternate || Self.systemMenuActions.contains(item.action.map(NSStringFromSelector) ?? "") { continue }
+                // Window tiling items macOS 26 adds to the Window menu (seen in the merge-queue
+                // runner's log); clemii builds none of them. The source scan below still catches
+                // any key equivalent written in clemii's own code.
+                if item.identifier == nil, Self.systemWindowTilingTitles.contains(item.title) { continue }
                 found += 1
                 // Built by `ClemiiShortcuts.menuItem`, so its keys came from the registry.
                 let known = ShortcutID.allCases.contains { item.identifier == ClemiiShortcuts.menuItemIdentifier($0) }
@@ -171,6 +175,9 @@ struct KeyboardShortcutRegistryTests {
 
     /// Items AppKit inserts into the Edit menu of every app (Start Dictation, Emoji & Symbols).
     private static let systemMenuActions: Set<String> = ["startDictation:", "orderFrontCharacterPalette:"]
+
+    /// Titles of the window tiling items macOS 26 inserts into an app's Window menu.
+    private static let systemWindowTilingTitles: Set<String> = ["Fill", "Center", "Return to Previous Size"]
 
     /// Files that touch keys without binding a clemii shortcut, and why.
     private static let exclusions: [String: String] = [
