@@ -103,9 +103,9 @@ release has a publish time (`macos/release-notes`, the Sparkle appcast).
 - **Update speed per release:** the share of installs that checked in on the new version
   1, 3, 7 and 14 days after it shipped, and the days until 50% and 90% are on
   it.
-- **Stragglers:** actives still on a version more than two releases old, by
-  macOS version. This shows when users are stuck because a build does not
-  support their system, or when automatic updates do not reach them.
+- **Stragglers:** installs still on a version more than two releases old. The update
+  check carries no macOS version, so a build that drops support for a system shows only
+  as installs that stop moving to newer versions.
 
 These are shares of anonymous daily totals, so no user is ever followed from one
 version to the next.
@@ -117,9 +117,9 @@ check:
 
 1. When a release ships, record its publish time and the starting version shares.
 2. At day 1, 3, 7 and 14, report the update speed (3.4), downloads by source (3.3),
-   and actives against the previous release's curve, using only the stored totals.
+   and installs that checked in against the previous release's curve, using only the stored totals.
 3. Flag deviations: slower adoption than the last three releases, a rise in
-   stragglers on one macOS version, or downloads without a matching rise in actives
+   more stragglers than after earlier releases, or downloads without a matching rise in installs that check in
    (a failed install or a broken first launch).
 4. Every new metric goes through a privacy check before it is added: does it
    need an identifier, a new field or a free-text value? If so, it is not added
