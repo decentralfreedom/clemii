@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// INSIGHTS-KPI: each rule behind the dashboard's numbers.
+import { describe, expect, test } from "bun:test";
+import { lastCompleteUtcDay, previousOf } from "./days";
+import { align, change, installsByVersion, kpi, series, shown, sourcesOfDay, updateSpeed, type Release } from "./kpis";
+import { presetRange } from "./ranges";
+
+describe("week windows in UTC", () => {
+  test("the last complete day is yesterday in UTC, whatever the server's zone", () => {
+    expect(lastCompleteUtcDay(new Date("2026-12-18T00:30:00Z"))).toBe("2026-12-17");
+    expect(lastCompleteUtcDay(new Date("2026-12-18T23:59:59Z"))).toBe("2026-12-17");
+    // 00:30 in Berlin on the 19th is still the 18th in UTC.
+    expect(lastCompleteUtcDay(new Date("2026-12-19T00:30:00+01:00"))).toBe("2026-12-17");
+  });
+
+  test("this week is the last 7 complete UTC days, last week the 7 before", () => {
+    const week = presetRange("7d", new Date("2026-12-18T10:00:00Z"));
+    expect(week).toEqual({ from: "2026-12-11", to: "2026-12-17" });
+    expect(previousOf(week)).toEqual({ from: "2026-12-04", to: "2026-12-10" });
+    // Across a month and a year.
+    expect(presetRange("7d", new Date("2027-01-02T10:00:00Z"))).toEqual({ from: "2026-12-26", to: "2027-01-01" });
+    expect(presetRange("30d", new Date("2026-12-18T10:00:00Z"))).toEqual({ from: "2026-11-18", to: "2026-12-17" });
+  });
+
+  test("a source that lags the range by up to 3 days moves both weeks back with it, keeping whole days", () => {
+    const aligned = align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-21", to: "2026-12-16" });
+    expect(aligned).toEqual({
+      current: { from: "2026-12-10", to: "2026-12-16" }, previous: { from: "2026-12-03", to: "2026-12-09" },
+      lagDays: 1, currentComplete: true, previousComplete: true,
+    });
+    // Stopped long ago: the range stays, and its days are not counted.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-01", to: "2026-12-01" })).toMatchObject({ lagDays: 0, currentComplete: false });
+    // Counting started inside last week: last week is incomplete.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-05", to: "2026-12-17" })).toMatchObject({ currentComplete: true, previousComplete: false });
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: null, to: null })).toBeNull();
+  });
+});
+
+describe("the <5 rule", () => {
+  test("1 to 4 is shown as <5; 0 and 5 and more as they are; unknown stays unknown", () => {
+    expect([0, 1, 2, 3, 4, 5, 96].map(shown)).toEqual([0, "<5", "<5", "<5", "<5", 5, 96]);
+    expect(shown(null)).toBeNull();
+  });
+
+  test("a KPI hides small days in its chart and its change when either side is hidden", () => {
+    const data = series([{ date: "2026-12-10", value: 3 }, { date: "2026-12-11", value: 40 }], { from: "2026-12-01", to: "2026-12-17" });
+    const result = kpi(data, align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
+    expect(result).toMatchObject({ value: 40, previous: "<5", change: null });
+    expect(result.previousDays.find((point) => point.date === "2026-12-10")?.value).toBeNull();
+    expect(result.days[0]).toEqual({ date: "2026-12-11", value: 40 });
+    // A counted day without numbers had none: 0, not unknown.
+    expect(result.days[1]).toEqual({ date: "2026-12-12", value: 0 });
+  });
+});
+
+describe("the change to the previous period", () => {
+  test("the difference always, a percentage only from a base of 20", () => {
+    expect(change(30, 20)).toEqual({ delta: 10, percent: 50 });
+    expect(change(30, 19)).toEqual({ delta: 11, percent: null });
+    expect(change(5, 0)).toEqual({ delta: 5, percent: null });
+    expect(change(0, 25)).toEqual({ delta: -25, percent: -100 });
+    expect(change(21, 22)).toEqual({ delta: -1, percent: -4.5 });
+  });
+
+  test("none when either side is unknown or hidden", () => {
+    expect(change(30, null)).toBeNull();
+    expect(change(null, 30)).toBeNull();
+    expect(change(30, 4)).toBeNull();
+    expect(change(2, 30)).toBeNull();
+  });
+
+  test("installs are a per-day average, never days linked into people", () => {
+    const rows = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"]
+      .map((date, index) => ({ date, value: 10 + index }));
+    const result = kpi(series(rows, { from: "2026-12-11", to: "2026-12-17" }), align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-11", to: "2026-12-17" }), "average");
+    expect(result).toMatchObject({ value: 13, previous: null, change: null });
+  });
+});
+
+describe("downloads by source", () => {
+  test("tagged links decide first, untagged downloads on articles count for articles, the rest is unknown, and all add up", () => {
+    const counts = sourcesOfDay(100,
+      [{ date: "2026-12-13", pageType: "post", downloads: 20 }, { date: "2026-12-13", pageType: "home", downloads: 80 }],
+      [
+        { date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", downloads: 50 },
+        { date: "2026-12-13", pageType: "post", channel: "organicSocial", source: "reddit", downloads: 5 },
+        { date: "2026-12-13", pageType: "home", channel: "paidSearch", source: "google", downloads: 2 },
+      ]);
+    expect(counts).toEqual({ producthunt: 50, articles: 15, search: 2, campaigns: 5, direct: 0, unknown: 28 });
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(100);
+  });
+});
+
+describe("update speed (fixture)", () => {
+  const releases: Release[] = [
+    { version: "0.1.0-alpha.12", build: 20, date: "2026-11-20" },
+    { version: "0.1.0-alpha.13", build: 21, date: "2026-12-01" },
+    { version: "0.1.0-alpha.14", build: 23, date: "2026-12-10" },
+  ];
+  // 20 installs a day; alpha.14 grows from 2 to 20 over ten days, the rest stay on alpha.13.
+  const rows = Array.from({ length: 11 }, (_day, index) => {
+    const day = `2026-12-${String(10 + index).padStart(2, "0")}`;
+    const onNew = Math.min(20, 2 + index * 2);
+    return [{ day, version: "0.1.0-alpha.14", count: onNew }, { day, version: "0.1.0-alpha.13", count: 20 - onNew }];
+  }).flat().filter((row) => row.count > 0);
+  const byDay = installsByVersion(rows, releases);
+
+  test("days to 50% and 90% count from the release day; shares at day 1, 3, 7", () => {
+    const speed = updateSpeed(releases[2]!, byDay, releases, "2026-12-10", "2026-12-20");
+    // Day 4: 10 of 20 = 50%. Day 8: 18 of 20 = 90%.
+    expect(speed.to50).toEqual({ days: 4, status: "reached" });
+    expect(speed.to90).toEqual({ days: 8, status: "reached" });
+    expect(speed.shares).toEqual({ d1: 0.2, d3: 0.4, d7: 0.8, d14: null });
+  });
+
+  test("a newer version counts as on it; not reached is not yet; before counting began is unknown", () => {
+    // Everyone runs alpha.13 or alpha.14 from the first counted day, after alpha.13 shipped: when is unknown.
+    expect(updateSpeed(releases[1]!, byDay, releases, "2026-12-10", "2026-12-20").to50).toEqual({ days: null, status: "before_counting" });
+    const early = updateSpeed(releases[2]!, byDay, releases, "2026-12-10", "2026-12-12");
+    expect(early.to50).toEqual({ days: null, status: "not_yet" });
+    expect(updateSpeed(releases[2]!, byDay, releases, null, "2026-12-20").to50).toEqual({ days: null, status: "no_data" });
+  });
+
+  test("days with fewer than 5 installs give no share, and unknown versions count as other", () => {
+    const small = installsByVersion([{ day: "2026-12-11", version: "0.1.0-alpha.14", count: 3 }, { day: "2026-12-11", version: "9.9.9", count: 1 }], releases);
+    expect([...small.get("2026-12-11")!]).toEqual([["0.1.0-alpha.14", 3], ["other", 1]]);
+    expect(updateSpeed(releases[2]!, small, releases, "2026-12-11", "2026-12-11").to50.status).toBe("no_data");
+  });
+});

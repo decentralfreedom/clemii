@@ -100,6 +100,40 @@
         "typescript": "7.0.2",
       },
     },
+    "apps/insights": {
+      "name": "@clemii/insights",
+      "version": "1.0.0",
+      "dependencies": {
+        "@clemii/links": "workspace:*",
+        "@clemii/theme": "workspace:*",
+        "@hono/zod-openapi": "1.1.5",
+        "@tanstack/react-query": "5.107.1",
+        "arctic": "3.7.0",
+        "class-variance-authority": "0.7.1",
+        "clsx": "2.1.1",
+        "hono": "4.13.18",
+        "lucide-react": "1.73.0",
+        "radix-ui": "1.8.1",
+        "react": "19.2.8",
+        "react-dom": "19.2.8",
+        "recharts": "2.15.4",
+        "tailwind-merge": "3.6.0",
+        "zod": "4.6.6",
+      },
+      "devDependencies": {
+        "@clemii/release-notes": "workspace:*",
+        "@playwright/test": "1.62.1",
+        "@tailwindcss/vite": "4.3.5",
+        "@types/bun": "1.4.4",
+        "@types/react": "19.2.18",
+        "@types/react-dom": "19.2.4",
+        "@vitejs/plugin-react": "6.0.5",
+        "concurrently": "10.0.7",
+        "tailwindcss": "4.3.5",
+        "typescript": "7.0.2",
+        "vite": "8.2.6",
+      },
+    },
     "apps/web": {
       "name": "@clemii/web",
       "version": "1.0.0",
@@ -312,6 +346,8 @@
     "@clemii/cms-admin": ["@clemii/cms-admin@workspace:apps/cms-admin"],
 
     "@clemii/cms-cli": ["@clemii/cms-cli@workspace:apps/cms-cli"],
+
+    "@clemii/insights": ["@clemii/insights@workspace:apps/insights"],
 
     "@clemii/links": ["@clemii/links@workspace:packages/links"],
 

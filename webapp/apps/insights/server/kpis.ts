@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// Every number the dashboard shows, computed from daily totals only (PRD:
+// privacy-first usage counts, sections 3 and 4). Pure functions, so each rule
+// is tested on its own:
+// - A count of 1 to 4 is shown as "<5" (k-anonymity, App Store Connect's
+//   threshold); 0 stays 0, since it describes nobody.
+// - The change to the previous period is the difference first; a percentage
+//   only from a base of 20, and none when either side is hidden as "<5"
+//   (the difference would give the hidden number away).
+// - A period is compared only with complete days: each source's window ends
+//   on its last complete day, and a day outside what a source has counted is
+//   unknown, never 0.
+import { addDays, daysBetween, daysOf, lengthOf, previousOf, type Day, type Window } from "./days";
+
+export const kAnonymity = 5;
+export const percentBase = 20;
+/** How far a source may lag behind the range's end before the range moves back with it (import delays). */
+export const maxLagDays = 3;
+
+/** A count as the dashboard may show it: the number, "<5", or null for unknown. */
+export type Shown = number | "<5" | null;
+
+export function shown(value: number | null | undefined): Shown {
+  if (value === null || value === undefined) return null;
+  return value > 0 && value < kAnonymity ? "<5" : value;
+}
+
+/** A daily series for a chart: a day's count, or null when it is hidden (1 to 4) or unknown. */
+export const plotted = (value: number | null | undefined) => {
+  const value_ = shown(value);
+  return typeof value_ === "number" ? value_ : null;
+};
+
+export type Change = { delta: number; percent: number | null };
+
+export function change(current: number | null, previous: number | null): Change | null {
+  if (current === null || previous === null) return null;
+  if (shown(current) === "<5" || shown(previous) === "<5") return null;
+  return { delta: current - previous, percent: previous >= percentBase ? Math.round(((current - previous) / previous) * 1000) / 10 : null };
+}
+
+/** The days a source has counted: from its first to its last complete day. */
+export type Coverage = { from: Day | null; to: Day | null };
+
+export type Aligned = {
+  current: Window;
+  previous: Window;
+  /** Days the windows moved back because the source has not counted the range's last days yet. */
+  lagDays: number;
+  currentComplete: boolean;
+  previousComplete: boolean;
+};
+
+/**
+ * The period to show for one source and the one before it. Both keep the
+ * range's length; they end on the source's last complete day when it lags
+ * the range by at most maxLagDays, so the comparison always has whole days.
+ */
+export function align(range: Window, coverage: Coverage): Aligned | null {
+  if (!coverage.from || !coverage.to || coverage.to < coverage.from) return null;
+  const lag = Math.max(0, daysBetween(coverage.to, range.to));
+  const end = lag > 0 && lag <= maxLagDays ? coverage.to : range.to;
+  const current = { from: addDays(end, 1 - lengthOf(range)), to: end };
+  const previous = previousOf(current);
+  return {
+    current, previous, lagDays: daysBetween(end, range.to),
+    currentComplete: current.from >= coverage.from && current.to <= coverage.to,
+    previousComplete: previous.from >= coverage.from && previous.to <= coverage.to,
+  };
+}
+
+/** A day-to-value lookup that knows which days were counted: inside coverage a missing day is 0, outside it unknown. */
+export function series(rows: Array<{ date: Day; value: number }>, coverage: Coverage) {
+  const byDay = new Map<Day, number>();
+  for (const row of rows) byDay.set(row.date, (byDay.get(row.date) ?? 0) + row.value);
+  const counted = (day: Day) => Boolean(coverage.from && coverage.to && day >= coverage.from && day <= coverage.to);
+  return {
+    on: (day: Day): number | null => (counted(day) ? byDay.get(day) ?? 0 : null),
+    /** The sum over a window, or null unless every day of it was counted. */
+    sum(window: Window): number | null {
+      let total = 0;
+      for (const day of daysOf(window)) {
+        const value = counted(day) ? byDay.get(day) ?? 0 : null;
+        if (value === null) return null;
+        total += value;
+      }
+      return total;
+    },
+  };
+}
+export type Series = ReturnType<typeof series>;
+
+export type Point = { date: Day; value: number | null };
+
+/** One KPI over the current period and the one before. */
+export type Kpi = {
+  value: Shown;
+  previous: Shown;
+  change: Change | null;
+  window: Window | null;
+  previousWindow: Window | null;
+  /** Why there is no number, in words for the owner; null when there is one. */
+  missing: string | null;
+  /** Each day of the period and, aligned by position, of the one before; days of 1 to 4 are null. */
+  days: Point[];
+  previousDays: Point[];
+};
+
+export const noKpi = (missing: string): Kpi => ({ value: null, previous: null, change: null, window: null, previousWindow: null, missing, days: [], previousDays: [] });
+
+/** A KPI that sums a daily series over the period, or averages it per day (installs: a day's total, never linked across days). */
+export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "average" = "sum", unavailable = "No numbers for these days yet."): Kpi {
+  if (!aligned) return noKpi(unavailable);
+  const measure = (window: Window) => {
+    const total = data.sum(window);
+    return total === null ? null : mode === "sum" ? total : Math.round(total / lengthOf(window));
+  };
+  const current = aligned.currentComplete ? measure(aligned.current) : null;
+  const previous = aligned.previousComplete ? measure(aligned.previous) : null;
+  return {
+    value: shown(current), previous: shown(previous), change: change(current, previous),
+    window: aligned.current, previousWindow: aligned.previous,
+    missing: current === null ? "Not every day of this period has been counted yet." : null,
+    days: daysOf(aligned.current).map((date) => ({ date, value: plotted(data.on(date)) })),
+    previousDays: daysOf(aligned.previous).map((date) => ({ date, value: plotted(data.on(date)) })),
+  };
+}
+
+// Downloads by source --------------------------------------------------------
+
+export const sourceBuckets = ["producthunt", "articles", "search", "campaigns", "direct", "unknown"] as const;
+export type SourceBucket = (typeof sourceBuckets)[number];
+export const sourceLabels: Record<SourceBucket, string> = {
+  producthunt: "Product Hunt", articles: "Articles", search: "Search", campaigns: "Other campaigns", direct: "Direct", unknown: "Source unknown",
+};
+
+type TaggedDownload = { date: Day; pageType: string; channel: string; source: string; downloads: number };
+type PageTypeDay = { date: Day; pageType: string; downloads: number };
+
+/** Which bucket a download through a tagged link counts in: its campaign tags decide, Product Hunt first. */
+export function bucketOfTagged(row: { source: string; channel: string }): SourceBucket {
+  if (row.source === "producthunt") return "producthunt";
+  if (row.channel === "organicSearch" || row.channel === "paidSearch") return "search";
+  return "campaigns";
+}
+
+/**
+ * A day's downloads by source, adding up to the day's downloads. Tagged links
+ * decide first; an untagged download that started on an article counts for
+ * articles; the rest is unknown. Direct and untagged search need the
+ * download's referring site (`via`, PRD R4), which the CMS does not import
+ * yet, so they stay 0 and the dashboard says why.
+ */
+export function sourcesOfDay(total: number, pageTypes: PageTypeDay[], tagged: TaggedDownload[]) {
+  const counts = Object.fromEntries(sourceBuckets.map((bucket) => [bucket, 0])) as Record<SourceBucket, number>;
+  let taggedOnPosts = 0;
+  for (const row of tagged) {
+    counts[bucketOfTagged(row)] += row.downloads;
+    if (row.pageType === "post") taggedOnPosts += row.downloads;
+  }
+  const onPosts = pageTypes.filter((row) => row.pageType === "post").reduce((sum, row) => sum + row.downloads, 0);
+  counts.articles = Math.max(0, onPosts - taggedOnPosts);
+  const known = sourceBuckets.filter((bucket) => bucket !== "unknown").reduce((sum, bucket) => sum + counts[bucket], 0);
+  counts.unknown = Math.max(0, total - known);
+  return counts;
+}
+
+// Installs, versions and update speed ----------------------------------------
+
+export type Release = { version: string; build: number; date: Day };
+
+/** A version as the update check names it, matched to the release catalog; anything else is "other". */
+export function releaseOf(version: string, releases: Release[]) {
+  return releases.find((release) => release.version === version || String(release.build) === version);
+}
+
+export type VersionDay = { day: Day; version: string; count: number };
+
+/** Per day, each catalog version's installs; unknown versions are summed as "other". */
+export function installsByVersion(rows: VersionDay[], releases: Release[]) {
+  const days = new Map<Day, Map<string, number>>();
+  for (const row of rows) {
+    const name = releaseOf(row.version, releases)?.version ?? "other";
+    const day = days.get(row.day) ?? new Map<string, number>();
+    day.set(name, (day.get(name) ?? 0) + row.count);
+    days.set(row.day, day);
+  }
+  return days;
+}
+
+/** The share of a day's installs on a release or a newer one (by build), or null when the day has fewer than 5 installs. */
+export function shareOnOrNewer(day: Map<string, number> | undefined, release: Release, releases: Release[]) {
+  if (!day) return null;
+  let total = 0;
+  let onIt = 0;
+  for (const [version, count] of day) {
+    total += count;
+    const known = releases.find((candidate) => candidate.version === version);
+    if (known && known.build >= release.build) onIt += count;
+  }
+  return total < kAnonymity ? null : onIt / total;
+}
+
+export type Milestone = { days: number | null; status: "reached" | "not_yet" | "before_counting" | "no_data" };
+
+export type ReleaseSpeed = {
+  version: string;
+  date: Day;
+  /** The share on this release or newer 1, 3, 7 and 14 days after it shipped; null when unknown. */
+  shares: Record<"d1" | "d3" | "d7" | "d14", number | null>;
+  to50: Milestone;
+  to90: Milestone;
+};
+
+/**
+ * How fast installs moved to a release: for each share (50% and 90%), the
+ * days from its release day to the first day at least that share of the
+ * installs that checked in ran it or a newer version. A release older than
+ * the counter's first day that already had that share then is
+ * "before_counting": when it got there is unknown.
+ */
+export function updateSpeed(release: Release, byDay: Map<Day, Map<string, number>>, releases: Release[], countingSince: Day | null, lastDay: Day): ReleaseSpeed {
+  const shareOn = (day: Day) => (countingSince && day >= countingSince && day <= lastDay ? shareOnOrNewer(byDay.get(day), release, releases) : null);
+  const milestone = (target: number): Milestone => {
+    if (!countingSince || countingSince > lastDay) return { days: null, status: "no_data" };
+    const start = release.date > countingSince ? release.date : countingSince;
+    let seen = false;
+    for (let day = start; day <= lastDay; day = addDays(day, 1)) {
+      const share = shareOn(day);
+      if (share === null) continue;
+      if (share >= target) {
+        // Reached on the first counted day after the release shipped before counting began: when is unknown.
+        if (!seen && release.date < countingSince) return { days: null, status: "before_counting" };
+        return { days: daysBetween(release.date, day), status: "reached" };
+      }
+      seen = true;
+    }
+    return { days: null, status: seen ? "not_yet" : "no_data" };
+  };
+  return {
+    version: release.version, date: release.date,
+    shares: { d1: shareOn(addDays(release.date, 1)), d3: shareOn(addDays(release.date, 3)), d7: shareOn(addDays(release.date, 7)), d14: shareOn(addDays(release.date, 14)) },
+    to50: milestone(0.5), to90: milestone(0.9),
+  };
+}

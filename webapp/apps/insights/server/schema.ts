@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// The Insights API's shapes (openapi/insights.json). The browser gets only
+// these: daily totals, every count from 1 to 4 already replaced by "<5".
+import { z } from "@hono/zod-openapi";
+import { sharedOnValues } from "@clemii/links";
+import { sourceBuckets } from "./kpis";
+
+const day = z.iso.date();
+const window = z.object({ from: day, to: day }).openapi("Window");
+export const shownSchema = z.union([z.number().int().min(0), z.literal("<5")]).nullable()
+  .describe("A count: the number, \"<5\" for 1 to 4 (k-anonymity), or null when unknown").openapi("Shown");
+const plotted = z.number().nullable().describe("A day's value; null when unknown or 1 to 4");
+const change = z.object({ delta: z.number(), percent: z.number().nullable().describe("Only from a base of 20") }).nullable().openapi("Change");
+
+export const kpiSchema = z.object({
+  value: shownSchema, previous: shownSchema, change,
+  window: window.nullable(), previousWindow: window.nullable(),
+  missing: z.string().nullable().describe("Why there is no number"),
+  days: z.array(z.object({ date: day, value: plotted })),
+  previousDays: z.array(z.object({ date: day, value: plotted })),
+}).openapi("Kpi");
+
+const sourceStatus = z.object({
+  status: z.enum(["ok", "no_data", "not_configured", "error"]),
+  message: z.string().nullable(),
+  dayBasis: z.enum(["US Pacific", "UTC"]),
+  window: window.nullable(), previousWindow: window.nullable(),
+  lagDays: z.number().int().describe("How many days the window ends before the range, because the source has not counted them yet"),
+  coverage: z.object({ from: day.nullable(), to: day.nullable() }),
+}).openapi("SourceStatus");
+
+const annotationSchema = z.object({ id: z.string(), date: day, title: z.string(), createdBy: z.string() }).openapi("Annotation");
+
+const milestone = z.object({ days: z.number().int().nullable(), status: z.enum(["reached", "not_yet", "before_counting", "no_data"]) });
+
+export const dashboardSchema = z.object({
+  range: z.object({ from: day, to: day, days: z.number().int(), previous: window }),
+  generatedAt: z.iso.datetime(),
+  website: sourceStatus,
+  counter: sourceStatus,
+  kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema }),
+  funnel: z.array(z.object({
+    id: z.enum(["pageviews", "downloadClicks", "filesDelivered", "installs"]), label: z.string(), value: shownSchema,
+    basis: z.string().describe("What the step counts and over which days"),
+    fromPrevious: z.object({ perHundred: z.number().nullable(), note: z.string() }).nullable(),
+  })).openapi("Funnel"),
+  sources: z.object({
+    buckets: z.array(z.object({
+      id: z.enum(sourceBuckets), label: z.string(), value: shownSchema, previous: shownSchema, change,
+      counted: z.boolean().describe("false while the data to tell this source apart is missing"),
+    })),
+    days: z.array(z.object({ date: day, values: z.record(z.string(), plotted) })),
+    campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema })),
+  }).openapi("Sources"),
+  deliveries: z.array(z.object({ date: day, dmg: plotted, clicks: plotted, installs: plotted })),
+  installs: z.object({
+    versions: z.array(z.string()).describe("The versions drawn, most installs first; the rest are Other"),
+    days: z.array(z.object({ date: day, total: plotted, byVersion: z.record(z.string(), plotted) })),
+  }),
+  versions: z.object({
+    shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()) })).describe("Per day with at least 5 installs: each version's share; versions under 5 that day as Other"),
+    releases: z.array(z.object({
+      version: z.string(), date: day,
+      shares: z.object({ d1: z.number().nullable(), d3: z.number().nullable(), d7: z.number().nullable(), d14: z.number().nullable() }),
+      to50: milestone, to90: milestone,
+    })),
+  }),
+  posts: z.object({
+    window: window.nullable(),
+    rows: z.array(z.object({ postId: z.string(), title: z.string(), pageviews: shownSchema, downloads: shownSchema })),
+    message: z.string().nullable(),
+  }),
+  annotations: z.array(annotationSchema),
+}).openapi("Dashboard");
+export type Dashboard = z.infer<typeof dashboardSchema>;
+
+export const linkSchema = z.object({
+  id: z.string(), name: z.string(), path: z.string(), sharedOn: z.enum(sharedOnValues),
+  source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(),
+  url: z.string().nullable(), shortCode: z.string().nullable(), shortUrl: z.string().nullable(),
+  createdAt: z.iso.datetime(), createdBy: z.string(), archivedAt: z.iso.datetime().nullable(),
+  clicks: shownSchema.describe("Page views through the link on its page; exact, except email links (one reader each), where 1 to 4 is <5"),
+  downloads: shownSchema,
+}).openapi("Link");
+export type Link = z.infer<typeof linkSchema>;
+
+export const linksSchema = z.object({ window: window.nullable(), links: z.array(linkSchema) }).openapi("Links");
+
+export const annotationOut = annotationSchema;
+export const errorSchema = z.object({
+  error: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()).optional() }),
+}).openapi("Error");
