@@ -485,7 +485,7 @@ private final class VerifiedMessageDestinationExceptionsViewController: NSViewCo
         addButton.setAccessibilityLabel("Add Apps\u{2026}")
         let doneButton = NSButton(title: "Done", target: self, action: #selector(done(_:)))
         doneButton.bezelStyle = .rounded
-        doneButton.keyEquivalent = "\r"
+        ClemiiShortcuts.bind(doneButton, to: .confirmDialog)
         let footer = NSStackView(views: [addButton, NSView(), doneButton])
         footer.orientation = .horizontal
         footer.alignment = .centerY

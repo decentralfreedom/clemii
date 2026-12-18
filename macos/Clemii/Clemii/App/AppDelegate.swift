@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
     private var onboardingWindowController: OnboardingWindowController?
     private var lastExternalApplication: NSRunningApplication?
-    private lazy var updateManager = ClemiiUpdateManager()
+    private var updateManager: ClemiiUpdateManager?
     private let assistantWindowController = AssistantCompanionController()
     private var aiSwitches: Set<AnyCancellable> = []
     #if DEBUG
@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if showControlCenterPreviewIfRequested() { return }
         #endif
 
+        // Create the updater at launch, so Release builds check for updates in the
+        // background without waiting for Check for Updates... in the menu bar.
+        updateManager = ClemiiUpdateManager()
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
@@ -90,8 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menuBar = MenuBarController(coordinator: coordinator)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
+        menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
-        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager.checkForUpdates() }
+        menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
         menuBar.onQuit = { NSApp.terminate(nil) }
         menuBar.install()
         self.menuBarController = menuBar
@@ -128,7 +132,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.arguments.contains("--open-transcription-settings") {
             DispatchQueue.main.async { [weak self] in self?.showClemii(destination: .transcription) }
         }
+        if ProcessInfo.processInfo.arguments.contains("--open-general-settings") {
+            DispatchQueue.main.async { [weak self] in self?.showClemii(destination: .general) }
+        }
+        if ProcessInfo.processInfo.arguments.contains("--open-keyboard-shortcuts") {
+            DispatchQueue.main.async { [weak self] in self?.showKeyboardShortcuts() }
+        }
         #endif
+    }
+
+    // MARK: Menu actions (ClemiiMenuActions), reached through the responder chain
+
+    @objc func showSettingsFromMenu(_ sender: Any?) {
+        showClemii(destination: .general)
+    }
+
+    @objc func showKeyboardShortcutsFromMenu(_ sender: Any?) {
+        showKeyboardShortcuts()
+    }
+
+    /// KS-001: the shortcut list opens as a sheet on the control center window, which is
+    /// brought up first, on the page it was on, when it is not open.
+    private func showKeyboardShortcuts() {
+        if settingsWindowController?.window?.isVisible != true {
+            showClemii(destination: settingsWindowController?.currentDestination ?? .general)
+        } else if let win = settingsWindowController?.window {
+            DockPresence.shared.present(win)
+        }
+        settingsWindowController?.showKeyboardShortcuts()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -229,7 +260,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showClemii(destination: ClemiiDestination) {
         if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController(coordinator: dictationCoordinator!)
+            settingsWindowController = SettingsWindowController(
+                coordinator: dictationCoordinator!,
+                updateCheckPreference: updateManager?.updateCheckPreference
+            )
         }
         guard let win = settingsWindowController?.window else { return }
         Self.centerOnActiveScreen(win)
@@ -392,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .history()
         } else if arguments.contains("--preview-general") {
             destination = .general
+        } else if arguments.contains("--preview-about") {
+            destination = .about
         } else if arguments.contains("--preview-hud") {
             destination = .interface
         } else if arguments.contains("--preview-verified-messages") {
@@ -412,7 +448,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CoworkerVoice.shared.setupState.send(.preparing)
             CoworkerVoice.shared.setupProgress.send(.file(3, 62))
         }
-        let controller = ClemiiControlCenterViewController(coordinator: nil, previewMode: true)
+        let controller = ClemiiControlCenterViewController(
+            coordinator: nil,
+            previewMode: true,
+            updateCheckPreference: InMemoryUpdateCheckPreference()
+        )
         let window = NSWindow(contentViewController: controller)
         window.title = "clemii Preview"
         window.isRestorable = false
@@ -436,6 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             controller.navigate(to: destination)
             window.makeKeyAndOrderFront(nil)
+            if arguments.contains("--preview-keyboard-shortcuts") { controller.showKeyboardShortcuts() }
         }
         return true
     }

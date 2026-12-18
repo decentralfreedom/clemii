@@ -61,6 +61,7 @@ final class Settings {
         static let hotkeyData = "hotkey.data.v1"
         static let composeHotkeyData = "hotkey.compose.data.v1"
         static let personaHotkeyData = "hotkey.persona.data.v1"
+        static let handsFreeHotkeyData = "hotkey.handsFree.data.v1"
         static let hotkeyMode = "hotkey.mode"
         static let language = "transcription.language"
         static let modelID = "transcription.modelID"
@@ -99,9 +100,24 @@ final class Settings {
         static let verifiedMessagesInstallationServiceURL = "verifiedMessages.installationServiceURL.v1"
     }
 
-    enum HotkeyMode: String {
+    /// How the dictation shortcut records. The raw values are stored and stay as they are.
+    enum HotkeyMode: String, CaseIterable {
         case pushToTalk
         case toggle
+
+        var title: String {
+            switch self {
+            case .pushToTalk: return "Hold to talk"
+            case .toggle: return "Press to start, press to stop"
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .pushToTalk: return "Hold the shortcut while you speak. Release it to insert the text."
+            case .toggle: return "Press the shortcut once to start. Press it again to insert the text."
+            }
+        }
     }
 
     /// Where the recording HUD pill appears on screen.
@@ -244,6 +260,40 @@ final class Settings {
                 didChange.send()
             }
         }
+    }
+
+    /// Starts a recording that needs no key held (DR-003). Works in either recording mode.
+    var handsFreeHotkey: KeyCombo {
+        get {
+            if let data = defaults.data(forKey: Keys.handsFreeHotkeyData),
+               let combo = try? JSONDecoder().decode(KeyCombo.self, from: data) {
+                return combo
+            }
+            return .defaultHandsFreeHotkey
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Keys.handsFreeHotkeyData)
+                didChange.send()
+            }
+        }
+    }
+
+    /// The global shortcuts the user can change, so a new one cannot take another's keys.
+    enum GlobalShortcut: CaseIterable { case dictation, handsFree, compose, persona }
+
+    func combo(for shortcut: GlobalShortcut) -> KeyCombo {
+        switch shortcut {
+        case .dictation: return hotkey
+        case .handsFree: return handsFreeHotkey
+        case .compose: return composeHotkey
+        case .persona: return personaHotkey
+        }
+    }
+
+    /// Whether `combo` is already taken by another of the user's global shortcuts.
+    func isTaken(_ combo: KeyCombo, byAnotherThan shortcut: GlobalShortcut) -> Bool {
+        GlobalShortcut.allCases.contains { $0 != shortcut && self.combo(for: $0) == combo }
     }
 
     var hotkeyMode: HotkeyMode {

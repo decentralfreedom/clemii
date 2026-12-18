@@ -16,7 +16,7 @@ import { trafficDaily, trafficPageDaily, trafficSiteDaily, trafficSourceDaily } 
 import { channelOf, pageTypeOf } from "../src/traffic/channels";
 import { createDraft, publishPost, updatePost } from "../src/posts/service";
 import { LocalObjectStore } from "../src/storage/object-store";
-import { firstIncompleteDay, importTraffic, readTrafficState, trafficImportDue } from "../src/traffic/import";
+import { firstIncompleteDay, importTraffic, readTrafficState, sourcesOf, trafficImportDue, viaOf } from "../src/traffic/import";
 import { pacificDayRange, umamiClient } from "../src/traffic/umami";
 import { createTestDatabase, serverUrl } from "./database";
 import { credentials, ownerSession, validPost } from "./fixtures";
@@ -111,6 +111,48 @@ describe("Umami configuration and client", () => {
   });
 });
 
+describe("downloads per source", () => {
+  const index = new Map([["/blog/dictate-on-mac", "post-1"]]);
+  const pageViews = [
+    { path: "/blog/dictate-on-mac", referrer: "producthunt.com", utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, pageviews: 3 },
+    { path: "/", referrer: null, utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, pageviews: 2 },
+  ];
+  const download = (path: string, query: string) => ({ path, query });
+
+  test("CMS-TRAFFIC-005 an untagged download counts for the source its link carried (via), on the row of the page views it came with", () => {
+    const rows = sourcesOf(pageViews, [
+      download("/blog/dictate-on-mac", "via=producthunt.com"),
+      download("/", "via=direct"),
+      download("/", "via=google.com"),
+      // Campaign tags take precedence over via.
+      download("/", "utm_source=newsletter&utm_medium=email&via=google.com"),
+      // Umami accepts events from anyone: a via that is not a source, or none, is not attributed.
+      download("/", "via=%3Cscript%3E"),
+      download("/", "via=Google.com"),
+      download("/", ""),
+    ], index);
+    const blank = { medium: "", campaign: "", content: "" };
+    expect(rows).toEqual(expect.arrayContaining([
+      // Umami matches "t.co" inside "producthunt.com", so Product Hunt counts as social, as in Umami's own report.
+      { path: "/blog/dictate-on-mac", postId: "post-1", pageType: "post", channel: "organicSocial", source: "producthunt.com", ...blank, pageviews: 3, downloads: 1 },
+      { path: "/", postId: null, pageType: "home", channel: "direct", source: "", ...blank, pageviews: 2, downloads: 1 },
+      { path: "/", postId: null, pageType: "home", channel: "organicSearch", source: "google.com", ...blank, pageviews: 0, downloads: 1 },
+      { path: "/", postId: null, pageType: "home", channel: "email", source: "newsletter", medium: "email", campaign: "", content: "", pageviews: 0, downloads: 1 },
+    ]));
+    expect(rows).toHaveLength(4);
+    // Downloads never add page views, so a day's sources still add up to its page views.
+    expect(rows.reduce((sum, row) => sum + row.pageviews, 0)).toBe(5);
+  });
+
+  test("CMS-TRAFFIC-005 via accepts only the website's source shape", () => {
+    expect(viaOf(new URLSearchParams("via=news.ycombinator.com"))).toBe("news.ycombinator.com");
+    expect(viaOf(new URLSearchParams("via=direct"))).toBe("direct");
+    for (const via of ["", "Direct", "https://google.com", "google", "a b.com", `${"a".repeat(100)}.com`, "-x.com"]) {
+      expect(viaOf(new URLSearchParams({ via }))).toBeUndefined();
+    }
+  });
+});
+
 describe.skipIf(!serverUrl)("CMS Umami import", () => {
   let database: Awaited<ReturnType<typeof createTestDatabase>>;
   let app: ReturnType<typeof createApp>;
@@ -183,7 +225,7 @@ describe.skipIf(!serverUrl)("CMS Umami import", () => {
 
 describe("channels", () => {
   const visit = (referrer: string | null, utmSource: string | null = null, utmMedium: string | null = null) => ({ referrer, utmSource, utmMedium });
-  test("CMS-TRAFFIC-004 follow Umami's rules, with our own links' tags first", () => {
+  test("CMS-TRAFFIC-004 follow Umami's rules by whole domain labels, with our own links' tags first", () => {
     expect(channelOf(visit(null))).toBe("direct");
     expect(channelOf(visit("google.com"))).toBe("organicSearch");
     expect(channelOf(visit("duckduckgo.com"))).toBe("organicSearch");
@@ -195,6 +237,14 @@ describe("channels", () => {
     expect(channelOf(visit("outlook.live.com"))).toBe("email");
     expect(channelOf(visit("youtube.com"))).toBe("video");
     expect(channelOf(visit("github.com"))).toBe("referral");
+    // Whole labels, not substrings: Umami's '%t.co%' would make microsoft.com social and '%ig.com%' big.com.
+    expect(channelOf(visit("producthunt.com"))).toBe("organicSocial");
+    expect(channelOf(visit("t.co"))).toBe("organicSocial");
+    expect(channelOf(visit("microsoft.com"))).toBe("referral");
+    expect(channelOf(visit("big.com"))).toBe("referral");
+    expect(channelOf(visit("notgoogle.com"))).toBe("referral");
+    expect(channelOf(visit("www.google.de"))).toBe("organicSearch");
+    expect(channelOf(visit("news.google.co.uk"))).toBe("organicSearch");
     // A tagged Reddit link opened in the Reddit app sends no referrer: Umami would say direct, the tags say social.
     expect(channelOf(visit(null, "reddit", "social"))).toBe("organicSocial");
     expect(channelOf(visit(null, "newsletter", "email"))).toBe("email");

@@ -29,8 +29,15 @@ final class AudioRecorder {
     /// coordinator finish the dictation as if the key had been released.
     static let maxDurationSeconds: TimeInterval = 120
 
-    /// The cap in use. Debug builds accept `-clemii.debug.recording.maxSeconds <n>` so the
-    /// limit journey can be checked in seconds instead of minutes.
+    /// Cap for a hands-free dictation (DR-003), which is meant for longer speech and has no
+    /// held key that could get stuck. Ten minutes is 9.6 million samples, 38 MB in memory
+    /// and on disk; both speech engines and the vocabulary boost cut long audio into
+    /// windows, and speech rounds commit their words past a minute.
+    static let handsFreeMaxDurationSeconds: TimeInterval = 600
+
+    /// The cap in use. Debug builds accept `-clemii.debug.recording.maxSeconds <n>` and
+    /// `-clemii.debug.recording.handsFreeMaxSeconds <n>` so the limit journeys can be
+    /// checked in seconds instead of minutes.
     static var maxDuration: TimeInterval {
         #if DEBUG
         let override = UserDefaults.standard.double(forKey: "clemii.debug.recording.maxSeconds")
@@ -39,17 +46,36 @@ final class AudioRecorder {
         return maxDurationSeconds
     }
 
-    /// The cap in words, such as "2 minutes".
-    static var limitDescription: String {
+    static var handsFreeMaxDuration: TimeInterval {
+        #if DEBUG
+        let override = UserDefaults.standard.double(forKey: "clemii.debug.recording.handsFreeMaxSeconds")
+        if override > 0 { return override }
+        #endif
+        return handsFreeMaxDurationSeconds
+    }
+
+    /// The default cap in words, such as "2 minutes".
+    static var limitDescription: String { describe(limit: maxDuration) }
+
+    /// A cap in words, such as "10 minutes" or "30 seconds".
+    static func describe(limit: TimeInterval) -> String {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .full
-        formatter.allowedUnits = maxDuration >= 60 ? [.minute] : [.second]
-        return formatter.string(from: maxDuration) ?? "\(Int(maxDuration)) seconds"
+        formatter.allowedUnits = limit >= 60 ? [.minute] : [.second]
+        return formatter.string(from: limit) ?? "\(Int(limit)) seconds"
     }
 
     /// Called once when a recording reaches the cap; its audio is kept until `stop()`.
     var onLimitReached: (() -> Void)?
     var reachedLimit: Bool { capture.reachedLimit }
+    /// The cap of the current or last recording, in seconds.
+    var limit: TimeInterval { capture.maxDuration }
+
+    /// Raises the cap of the recording in progress, keeping everything recorded so far.
+    /// A recording that already reached its cap stays finished.
+    func raiseLimit(to duration: TimeInterval) {
+        capture.raiseLimit(to: duration)
+    }
 
     /// The recording so far, for recognition while the user speaks.
     var recordedSampleCount: Int { capture.samples.count }

@@ -1339,8 +1339,30 @@ test("CMS-026 an admin open across a deploy loads the new version instead of fai
   let deployed = true;
   signedIn.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === signedIn.mainFrame()) deployed = false; });
   await signedIn.route("**/assets/*.js", (route) => (deployed ? route.fulfill({ status: 404, headers: { "cache-control": "no-store" }, body: "Not found." }) : route.continue()));
+  // The admin's page names the new build's script, which is how the open admin learns of the deploy.
+  await signedIn.route((url) => url.pathname === "/", async (route) => {
+    if (!deployed || route.request().isNavigationRequest()) return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[\w-]+\.js/, "/assets/index-n3wbu1ld.js") });
+  });
   await signedIn.locator(`a[href="/posts/${post.id}"][aria-label^="Edit"]`).click();
   await expect(signedIn).toHaveURL(new RegExp(`/posts/${post.id}$`));
   await expect(signedIn.getByRole("textbox", { name: "Post title" })).toBeVisible({ timeout: 15_000 });
   await expect(signedIn.getByText("Something went wrong!")).toHaveCount(0);
+});
+
+test("CMS-026 leaving the admin while a screen still loads goes where the owner went, never back", async ({ signedIn, draft }) => {
+  const post = await draft();
+  await signedIn.goto("/");
+  await expect(signedIn.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
+  // The editor's scripts are still on their way when the owner leaves for another address. The
+  // browser cancels them as the page goes, which is no sign of a deploy: the admin must not reload.
+  let loading = true;
+  await signedIn.route("**/assets/*.js", (route) => { if (!loading) void route.continue(); });
+  await signedIn.locator(`a[href="/posts/${post.id}"][aria-label^="Edit"]`).click();
+  await expect(signedIn).toHaveURL(new RegExp(`/posts/${post.id}$`));
+  loading = false;
+  await signedIn.goto("/settings");
+  await expect(signedIn.getByTestId("integrations")).toBeVisible();
+  expect(new URL(signedIn.url()).pathname).toBe("/settings");
 });

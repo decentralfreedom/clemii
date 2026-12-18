@@ -4,8 +4,8 @@ import AppKit
 final class SettingsWindowController: NSWindowController {
     private let controlCenter: ClemiiControlCenterViewController
 
-    init(coordinator: DictationCoordinator) {
-        let vc = ClemiiControlCenterViewController(coordinator: coordinator)
+    init(coordinator: DictationCoordinator, updateCheckPreference: UpdateCheckPreference?) {
+        let vc = ClemiiControlCenterViewController(coordinator: coordinator, updateCheckPreference: updateCheckPreference)
         controlCenter = vc
         let window = NSWindow(contentViewController: vc)
         window.title = "clemii"
@@ -31,5 +31,11 @@ final class SettingsWindowController: NSWindowController {
     func show(destination: ClemiiDestination) {
         controlCenter.navigate(to: destination)
         showWindow(nil)
+    }
+
+    var currentDestination: ClemiiDestination { controlCenter.destination }
+
+    func showKeyboardShortcuts() {
+        controlCenter.showKeyboardShortcuts()
     }
 }

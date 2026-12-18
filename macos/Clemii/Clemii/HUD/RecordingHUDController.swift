@@ -70,6 +70,8 @@ final class RecordingHUDController {
         switch state {
         case .recording:
             model.writing = nil
+            model.handsFree = nil
+            model.limitSeconds = Int(AudioRecorder.maxDuration)
             model.seconds = 0
             model.resetLevels()
             model.message = ""
@@ -123,6 +125,13 @@ final class RecordingHUDController {
             animateIn()
         }
         Self.log.debug("Showing HUD state \(state.logName, privacy: .public) on screen \(self.window?.screen?.localizedName ?? "unknown", privacy: .public)")
+    }
+
+    /// The running recording is hands-free (DR-003): the HUD says so, names the keys that
+    /// finish or cancel it, and counts towards its longer cap.
+    func showHandsFree(_ handsFree: HUDHandsFree, limit: TimeInterval) {
+        model.handsFree = handsFree
+        model.limitSeconds = Int(limit)
     }
 
     func update(level: Float) {

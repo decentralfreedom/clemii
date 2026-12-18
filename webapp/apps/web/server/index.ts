@@ -1,6 +1,7 @@
 import { serveStatic } from "hono/bun";
 import { mkdir } from "node:fs/promises";
-import { registerAnalytics } from "./analytics";
+import { declinesTracking, registerAnalytics } from "./analytics";
+import { sourceOfPageView, withDownloadSource } from "./download-source";
 import { createApp, registerRootProofAlias } from "./app";
 import { loadConfig, loadServiceKey } from "./config";
 import { startProofCleanup } from "./services/proof-cleanup";
@@ -53,13 +54,18 @@ const app = createApp({
 const pageFile = Bun.file("./dist-pages/pages.json");
 const renderedPages: Record<string, string> = await pageFile.exists() ? await pageFile.json() : {};
 registerAnalytics(app, { analytics: config.analytics, publicBaseUrl: config.publicBaseUrl, downloadURL: latestRelease?.downloadURL });
+const ownHost = new URL(config.publicBaseUrl).hostname;
+/** A page with the source of this visit on its download buttons, unless the browser declines tracking. */
+const withSource = (html: string, headers: Headers) => declinesTracking(headers) ? html : withDownloadSource(html, sourceOfPageView({
+  referer: headers.get("referer"), fetchSite: headers.get("sec-fetch-site"), ownHost,
+}));
 for (const [path, metadata] of Object.entries(sitePages)) {
   app.get(path, (context) => {
     const html = renderedPages[path];
     if (!html) return context.text("Web build unavailable", 503);
     context.header("cache-control", metadata.indexable ? HTML_CACHE_CONTROL : "no-store");
     if (!metadata.indexable) context.header("x-robots-tag", "noindex, nofollow");
-    return context.html(html);
+    return context.html(withSource(html, context.req.raw.headers));
   });
 }
 // A moving alias must not create an independently indexed duplicate.
@@ -71,7 +77,7 @@ app.get("/p/*", async (context) => {
   }
   context.header("cache-control", "no-store");
   context.header("x-robots-tag", "noindex, nofollow");
-  return context.html(await html.text());
+  return context.html(withSource(await html.text(), context.req.raw.headers));
 });
 app.get("/releases/*", async (context) => {
   const html = Bun.file("./dist/index.html");
