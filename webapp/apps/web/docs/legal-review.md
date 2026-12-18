@@ -10,8 +10,8 @@ behaviour, not compliance.
   names Hetzner Online GmbH and its published business address.
 - The public correspondence address is shared by all four legal pages. Keep
   residential addresses, receipts and identity documents out of this repository.
-- Cloudflare is in the delivery path; installation downloads use R2 through
-  `updates.behu.sh`. German origin hosting does not imply exclusively German
+- Cloudflare is in the delivery path; installation downloads and updates use R2
+  through `updates.clemii.com` (and `updates.behu.sh` for builds released as hush). German origin hosting does not imply exclusively German
   processing. The policy links Cloudflare's processing terms and names the
   international processing involved.
 - Local inference, model downloads, update checks, assistant navigation and
@@ -70,7 +70,7 @@ Noindex is an indexing choice, not a substitute for legal obligations.
    implemented separately; neither establishes GDPR compliance alone.
 6. Analytics (PRD R10, November 2026):
    - **Server-side counting of page views and downloads is on, by the
-     operator's decision of 21 November 2026, ahead of the lawyer review.** The privacy policy (section 9)
+     operator's decision of 21 November 2026, ahead of the lawyer review.** The privacy policy (section 10)
      describes it.
      - It runs on this server (page views of real navigations, by Fetch
        Metadata, without prefetches; downloads at `/download`), on the operator's own Umami
@@ -105,7 +105,7 @@ Outstanding private contractual/account checks remain explicit; they do not
 justify retaining known-incorrect provider text. Keep legal indexing disabled
 pending those confirmations. A merged PR is not legal clearance.
 
-8. ChatGPT connection (added 18 November 2026, draft): section 7 describes the
+8. ChatGPT connection (added 18 November 2026, draft): section 8 describes the
    optional Sign in with ChatGPT path from the app's code and consent dialogs:
    requests go from the Mac directly to OpenAI under the user's own account with
    `store: false`; the operator receives nothing. Open for legal review: the roles
@@ -119,7 +119,7 @@ pending those confirmations. A merged PR is not legal clearance.
      dated 2026-09-14) says that when signed in, "your ChatGPT account settings and
      OpenAI's data privacy policies will apply. This means OpenAI may log your
      request, attachments, and session history, and use this data to train or
-     improve their models." Section 7 and the app's consent text now say the same;
+     improve their models." Section 8 and the app's consent text now say the same;
      `store: false` is described only as keeping requests out of stored API
      responses.
    - [OpenAI's Europe privacy policy](https://openai.com/policies/eu-privacy-policy/),
@@ -132,7 +132,7 @@ pending those confirmations. A merged PR is not legal clearance.
      Sections 2 and 5: Content may be used "to train the models that power ChatGPT";
      users "can easily choose whether your Content can be used to improve and train
      our models". Section 9: prompts are processed "where necessary to perform a
-     contract with you". Section 7 of clemii's policy now names the controller and the
+     contract with you". Section 8 of clemii's policy now names the controller and the
      transfer mechanisms as OpenAI states them.
    - The controller question for clemii's operator follows [EDPB Guidelines 07/2020](https://www.edpb.europa.eu/system/files/2021-07/eppb_guidelines_202007_controllerprocessor_final_en.pdf)
      (version 2.1): the content goes from the user's Mac to OpenAI under the user's
@@ -140,7 +140,7 @@ pending those confirmations. A merged PR is not legal clearance.
      that leaves the operator outside both roles is the reviewer's call.
 
    Role analysis, 19 November 2026 (an engineering analysis of primary sources, not a
-   lawyer's opinion; the owner accepted it to publish section 7):
+   lawyer's opinion; the owner accepted it to publish section 8):
    - Processor: no. Nothing is processed by the operator or on its behalf; the
      request goes from the user's Mac to OpenAI under the user's contract. Compare
      [CJEU C-683/21](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62021CJ0683),
@@ -160,14 +160,14 @@ pending those confirmations. A merged PR is not legal clearance.
      or their employers are the controllers.
    - Residual risk: a regulator could treat the feature's design (what is sent,
      including the window screenshot) as co-determining the means of "collection and
-     transmission" by analogy with Fashion ID. Section 7 therefore names a legal
+     transmission" by analogy with Fashion ID. Section 8 therefore names a legal
      basis "insofar as" the operator is responsible: consent under Art. 6(1)(a),
      given per feature in the app and withdrawable by turning it off. The app
      already collects that consent before the first request (#100, #122).
    - Further Art. 13 information: none owed if the operator has no role. Under the
-     residual reading, section 7 already gives purpose, recipient (OpenAI Ireland
+     residual reading, section 8 already gives purpose, recipient (OpenAI Ireland
      Limited for the EEA), the transfer safeguards as OpenAI states them, the legal
-     basis and withdrawal; rights and the complaint route are in section 11.
+     basis and withdrawal; rights and the complaint route are in section 12.
    - TDDDG § 25 ([text](https://www.gesetze-im-internet.de/ttdsg/__25.html)): reading
      the current app's text or a screenshot for the assistant serves a service the
      user expressly requested (Abs. 2 Nr. 2), and consent is collected in addition.
@@ -175,6 +175,35 @@ pending those confirmations. A merged PR is not legal clearance.
      (transparency for AI-generated text) applies since 2 August 2026 to providers
      and deployers of AI systems that generate text; whether clemii's Live Write falls
      under it or under the exemption for assistive editing is not yet assessed.
+
+9. Update-check and download counting (added 18 December 2026, PRD
+   `docs/explanation/privacy-first-usage-counts.md`, R1/R3/R6): section 7 of the
+   policy, "What clemii counts", describes it. A Cloudflare Worker in front of
+   `updates.clemii.com` and `updates.behu.sh` (`webapp/apps/updates-counter`)
+   passes the appcast, update ZIPs and DMGs through unchanged and stores only
+   daily totals (day, kind, version, count). It removes duplicates within a UTC
+   day with SHA-256 over a random daily salt, the IP address and the User-Agent;
+   the salt and the hashes live in one Durable Object per day and are deleted at
+   the end of that day. No IP address, User-Agent or hash is stored beyond the
+   day, and the Worker writes no request log. The policy is published before
+   the Worker's routes are attached. Open for professional review, not blocking:
+   - Whether the automatic update check itself falls under the exemption of
+     section 25(2) Nr. 2 TDDDG. The DSK says update functions can need consent
+     ([OH Digitale Dienste v1.2](https://www.datenschutzkonferenz-online.de/media/oh/OH_Digitale_Dienste.pdf),
+     para. 22) and treats security components as part of the basic service
+     (para. 74). Counting reads nothing new from the device and adds nothing to
+     the request; the question concerns the check that already exists.
+   - The Art. 6(1)(f) GDPR balance for the brief processing of the IP address
+     and User-Agent to remove duplicates, given the daily salt, deletion at day
+     end and aggregate-only storage.
+   - Whether the free download and update service is a digital service under the
+     TDDDG and DDG for these purposes.
+   - The Cyber Resilience Act's rules on security updates (Regulation (EU)
+     2024/2847, Annex I Part I(2)(c) on automatic security updates with an
+     opt-out), and whether the documented `defaults write` opt-out is sufficient
+     or an in-app switch is needed.
+   - Cloudflare's role as processor for the Worker and Durable Object storage
+     under the existing Cloudflare terms (item 3).
 
 ## Primary sources
 

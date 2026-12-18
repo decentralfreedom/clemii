@@ -356,8 +356,8 @@ test("discloses the confirmed host and processing limits in both languages", asy
     const article = page.locator("article");
     await expect(article.getByText(/Hetzner Online GmbH, Industriestr\. 25, 91710 Gunzenhausen/)).toBeVisible();
     await expect(article.getByText(german ? /Serverstandort: Deutschland/ : /Server location: Germany/)).toBeVisible();
-    await expect(article.getByText(german ? /Stand: 30\. November 2026/ : /Last updated: 30 November 2026/)).toBeVisible();
-    await expect(article.getByText(german ? "9. Cookies, lokale Speicherung und Besuchszählung" : "9. Cookies, local storage and visit counting")).toBeVisible();
+    await expect(article.getByText(german ? /Stand: 18\. Dezember 2026/ : /Last updated: 18 December 2026/)).toBeVisible();
+    await expect(article.getByText(german ? "10. Cookies, lokale Speicherung und Besuchszählung" : "10. Cookies, local storage and visit counting")).toBeVisible();
     await expect(article.getByText(german ? /kein Analyse-Skript in deinem Browser/ : /no analytics script in your browser/)).toBeVisible();
     await expect(article.getByText(german ? /gekürzt auf ihr Netz/ : /shortened to its network/)).toBeVisible();
     await expect(article.locator('a[href="https://www.cloudflare.com/cloudflare-customer-dpa/"]')).toBeVisible();
@@ -369,10 +369,17 @@ test("discloses the confirmed host and processing limits in both languages", asy
     await expect(article.getByText(german ? /nach höchstens 9 Tagen automatisch gelöscht/ : /deleted automatically after at most 9 days/)).toBeVisible();
     await expect(article.getByText(german ? /keine feste Löschfrist/ : /no fixed erasure deadline/)).toBeVisible();
     // The optional ChatGPT connection: what leaves the Mac, to whom, and that clemii receives none of it.
-    await expect(article.getByText(german ? "7. Optionale ChatGPT-Verbindung in der App" : "7. Optional ChatGPT connection in the app")).toBeVisible();
+    await expect(article.getByText(german ? "8. Optionale ChatGPT-Verbindung in der App" : "8. Optional ChatGPT connection in the app")).toBeVisible();
     await expect(article.getByText(german ? /dein gewählter Schreibstil mit seiner Kreativitätseinstellung, die Sprache und die Wörter aus deinem Wortschatz/ : /with your chosen writing style, its creativity setting, the language and the words in your vocabulary/)).toBeVisible();
     await expect(article.getByText(german ? /Der Betreiber von clemii erhält und speichert diese Inhalte nicht/ : /The operator of clemii does not receive or store this content/)).toBeVisible();
     await expect(article.locator('a[href="https://openai.com/policies/eu-privacy-policy/"]')).toBeVisible();
+    // What clemii counts from update checks and downloads, and how to turn automatic checks off.
+    await expect(article.getByText(german ? "7. Was clemii zählt" : "7. What clemii counts")).toBeVisible();
+    await expect(article.getByText(german ? /sendet sie dabei die App-Version mit/ : /it sends the app version with the request/)).toBeVisible();
+    await expect(article.getByText(german ? /Wir speichern nur Tagessummen/ : /We store only daily totals/)).toBeVisible();
+    await expect(article.getByText(german ? /IP-Adressen und User-Agents werden nicht gespeichert/ : /IP addresses and User-Agents are not stored/)).toBeVisible();
+    await expect(article.getByText(german ? /am Tagesende \(UTC\) gelöscht/ : /deleted when the day ends \(UTC\)/)).toBeVisible();
+    await expect(article.getByText("defaults write com.decentralfreedom.clemii SUEnableAutomaticChecks -bool false")).toBeVisible();
     await expect(article.getByText(/\[Add|\[Hosting|must be documented before publication|vor Veröffentlichung die tatsächlich/)).toHaveCount(0);
     await page.goto(german ? "/de/impressum" : "/impressum");
     await expect(page.getByText(german ? /Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG/ : /VAT identification number under Section 27a/)).toBeVisible();

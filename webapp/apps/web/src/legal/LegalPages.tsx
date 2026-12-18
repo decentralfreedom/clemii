@@ -202,7 +202,7 @@ export function PrivacyPolicyPage({
           ? "How clemii handles data on the website, during downloads and for optional Verified Messages."
           : "Wie clemii auf der Website, beim Download und bei optionalen Verified Messages mit Daten umgeht."
       }
-      updatedAt={english ? "30 November 2026" : "30. November 2026"}
+      updatedAt={english ? "18 December 2026" : "18. Dezember 2026"}
     >
       <Section title={english ? "1. Controller" : "1. Verantwortlicher"}>
         <Contact language={language} />
@@ -257,8 +257,8 @@ export function PrivacyPolicyPage({
         <p>Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA.</p>
         <p>
           {english
-            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.behu.sh. Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
-            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.behu.sh ausgeliefert. Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
+            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.clemii.com (and updates.behu.sh for builds released under the former name hush). Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
+            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.clemii.com ausgeliefert (und über updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
         </p>
         <p>
           {english
@@ -294,8 +294,8 @@ export function PrivacyPolicyPage({
       <Section title={english ? "6. Update checks" : "6. Update-Prüfungen"}>
         <p>
           {english
-            ? "The app can use Sparkle to check for new versions. Update files and the signed update feed are delivered through updates.behu.sh. This produces the connection data described in sections 3 and 4. Message text and audio are not transmitted."
-            : "Die App kann über Sparkle prüfen, ob eine neue Version verfügbar ist. Die Update-Dateien und das signierte Update-Feed werden über updates.behu.sh ausgeliefert. Hierbei fallen die unter Ziffer 3 und 4 beschriebenen Verbindungsdaten an. Es werden keine Nachrichtentexte oder Audiodaten übertragen."}
+            ? "The app can use Sparkle to check for new versions. Update files and the signed update feed are delivered through updates.clemii.com (updates.behu.sh for builds released under the former name hush). This produces the connection data described in sections 3 and 4. Message text and audio are not transmitted. Section 7 explains what we count from these requests."
+            : "Die App kann über Sparkle prüfen, ob eine neue Version verfügbar ist. Die Update-Dateien und das signierte Update-Feed werden über updates.clemii.com ausgeliefert (updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Hierbei fallen die unter Ziffer 3 und 4 beschriebenen Verbindungsdaten an. Es werden keine Nachrichtentexte oder Audiodaten übertragen. Was wir aus diesen Anfragen zählen, steht in Ziffer 7."}
         </p>
         <p>
           {english
@@ -305,7 +305,46 @@ export function PrivacyPolicyPage({
         <p><a className="text-ink underline underline-offset-4" href="https://huggingface.co/privacy">{english ? "Hugging Face privacy information" : "Datenschutzhinweise von Hugging Face"}</a></p>
       </Section>
 
-      <Section title={english ? "7. Optional ChatGPT connection in the app" : "7. Optionale ChatGPT-Verbindung in der App"}>
+      <Section title={english ? "7. What clemii counts" : "7. Was clemii zählt"}>
+        <p>
+          {english
+            ? "We want to know how many people use clemii and which versions are in use, so that security updates reach everyone. For this we count update checks and downloads as totals per day. We count requests, not people."
+            : "Wir möchten wissen, wie viele Menschen clemii nutzen und welche Versionen im Einsatz sind, damit Sicherheitsupdates alle erreichen. Dafür zählen wir Update-Prüfungen und Downloads als Summen pro Tag. Wir zählen Anfragen, keine Menschen."}
+        </p>
+        <p>
+          {english
+            ? "When the app checks for updates (section 6), it sends the app version with the request, for example “clemii/0.1.0 Sparkle/2.9.0”. This is how every app that uses Sparkle checks for updates. The request contains no user, device or installation ID, and nothing about what you dictate or write. Counting adds nothing to this request and reads nothing new on your Mac."
+            : "Prüft die App auf Updates (Ziffer 6), sendet sie dabei die App-Version mit, zum Beispiel „clemii/0.1.0 Sparkle/2.9.0“. So prüft jede App, die Sparkle verwendet, auf Updates. Die Anfrage enthält keine Nutzer-, Geräte- oder Installationskennung und nichts darüber, was du diktierst oder schreibst. Das Zählen fügt dieser Anfrage nichts hinzu und liest nichts Neues auf deinem Mac."}
+        </p>
+        <p>
+          {english
+            ? "A small program at Cloudflare (a Cloudflare Worker) passes every request for the update feed, update files and installers (DMG) on unchanged and counts it. We store only daily totals: the day, the kind of request (update check, update file or installer), the app version and the number. Versions the Worker does not recognise are counted as “other”."
+            : "Ein kleines Programm bei Cloudflare (ein Cloudflare Worker) reicht jede Anfrage nach dem Update-Feed, nach Update-Dateien und nach Installationsdateien (DMG) unverändert weiter und zählt sie. Wir speichern nur Tagessummen: den Tag, die Art der Anfrage (Update-Prüfung, Update-Datei oder Installationsdatei), die App-Version und die Anzahl. Versionen, die der Worker nicht erkennt, zählen als „other“."}
+        </p>
+        <p>
+          {english
+            ? "So that one Mac counts only once a day, the Worker computes a one-way hash (SHA-256) of the IP address, the app or browser identifier (User-Agent) and a random value that changes every day. IP addresses and User-Agents are not stored. The random value and the hashes exist only for that day, in Cloudflare’s storage, and are deleted when the day ends (UTC). After that, nobody can be recognised from one day to the next, not even by us. We keep no request log."
+            : "Damit ein Mac nur einmal am Tag zählt, bildet der Worker einen Einweg-Hash (SHA-256) aus IP-Adresse, App- oder Browserkennung (User-Agent) und einem Zufallswert, der sich jeden Tag ändert. IP-Adressen und User-Agents werden nicht gespeichert. Der Zufallswert und die Hashes existieren nur für diesen Tag im Speicher von Cloudflare und werden am Tagesende (UTC) gelöscht. Danach lässt sich niemand von einem Tag zum nächsten wiedererkennen, auch nicht durch uns. Wir führen kein Anfrageprotokoll."}
+        </p>
+        <p>
+          {english
+            ? "The legal basis is Article 6(1)(f) GDPR. Our legitimate interest is knowing how many installations receive updates and how quickly new versions arrive, so that we can plan releases and fix problems. Only daily totals remain, and they describe no person. Cloudflare processes the requests on our behalf (section 4). You can object at any time (section 12)."
+            : "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse besteht darin, zu wissen, wie viele Installationen Updates erhalten und wie schnell neue Versionen ankommen, um Veröffentlichungen zu planen und Fehler zu beheben. Übrig bleiben nur Tagessummen, die keine Person beschreiben. Cloudflare verarbeitet die Anfragen in unserem Auftrag (Ziffer 4). Du kannst jederzeit widersprechen (Ziffer 12)."}
+        </p>
+        <p>
+          {english
+            ? "To turn off automatic update checks, quit clemii and run this command in Terminal:"
+            : "Um die automatische Update-Prüfung auszuschalten, beende clemii und führe diesen Befehl im Terminal aus:"}
+        </p>
+        <pre className="whitespace-pre-wrap rounded-lg bg-ink/5 px-4 py-3 font-mono text-sm [overflow-wrap:anywhere] [font-variant-ligatures:none]"><code>defaults write com.decentralfreedom.clemii SUEnableAutomaticChecks -bool false</code></pre>
+        <p>
+          {english
+            ? "clemii then checks for updates only when you choose “Check for Updates…” in its menu, and you need to look for security updates yourself. To turn automatic checks on again, run the same command with “true” instead of “false”."
+            : "clemii sucht dann nur noch nach Updates, wenn du im Menü „Check for Updates…“ wählst, und du musst selbst nach Sicherheitsupdates schauen. Um die automatische Prüfung wieder einzuschalten, führe denselben Befehl mit „true“ statt „false“ aus."}
+        </p>
+      </Section>
+
+      <Section title={english ? "8. Optional ChatGPT connection in the app" : "8. Optionale ChatGPT-Verbindung in der App"}>
         <p>
           {english
             ? "Live Write and the assistant write on your Mac by default. You can instead connect your own ChatGPT plan and turn it on separately for each feature. Before anything is sent, the app asks for your consent and says what will be sent. You sign in on OpenAI's website; the app never receives your OpenAI password or your ChatGPT chats. The sign-in tokens are kept in your Mac's keychain."
@@ -324,7 +363,7 @@ export function PrivacyPolicyPage({
         <p><a className="text-ink underline underline-offset-4" href="https://openai.com/policies/eu-privacy-policy/">{english ? "OpenAI's Europe privacy policy" : "Europäische Datenschutzerklärung von OpenAI"}</a></p>
       </Section>
 
-      <Section title={english ? "8. Contact by email" : "8. Kontakt per E-Mail"}>
+      <Section title={english ? "9. Contact by email" : "9. Kontakt per E-Mail"}>
         <p>
           {english
             ? "Email for hello@clemii.com is handled by Apple's iCloud Mail. Cloudflare manages the domain's DNS records; it is not the mailbox provider. Apple Mail is the app used to access the mailbox. Apple processes the email content and associated transmission data to deliver and store correspondence. Processing may also take place outside the EEA, including in the USA; Apple's privacy information explains the applicable entities and transfer safeguards."
@@ -338,7 +377,7 @@ export function PrivacyPolicyPage({
         </p>
       </Section>
 
-      <Section title={english ? "9. Cookies, local storage and visit counting" : "9. Cookies, lokale Speicherung und Besuchszählung"}>
+      <Section title={english ? "10. Cookies, local storage and visit counting" : "10. Cookies, lokale Speicherung und Besuchszählung"}>
         <p>
           {english
             ? "The public website uses no advertising, sets no non-essential cookies and stores nothing in your browser. It runs no analytics script in your browser."
@@ -356,20 +395,20 @@ export function PrivacyPolicyPage({
         </p>
         <p>
           {english
-            ? "The legal basis is Article 6(1)(f) GDPR. The legitimate interest is learning which pages are read and which lead to downloads, so we can improve the website and the articles. You can object at any time (section 11), for example by turning on Global Privacy Control. The events are kept as long as we compare pages over time; an automatic deletion period has not been set yet and will be added here."
-            : "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, zu erfahren, welche Seiten gelesen werden und welche zu Downloads führen, um Website und Artikel zu verbessern. Du kannst jederzeit widersprechen (Ziffer 11), zum Beispiel indem du „Global Privacy Control“ einschaltest. Die Ereignisse werden aufbewahrt, solange wir Seiten über die Zeit vergleichen; eine automatische Löschfrist ist noch nicht festgelegt und wird hier ergänzt."}
+            ? "The legal basis is Article 6(1)(f) GDPR. The legitimate interest is learning which pages are read and which lead to downloads, so we can improve the website and the articles. You can object at any time (section 12), for example by turning on Global Privacy Control. The events are kept as long as we compare pages over time; an automatic deletion period has not been set yet and will be added here."
+            : "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, zu erfahren, welche Seiten gelesen werden und welche zu Downloads führen, um Website und Artikel zu verbessern. Du kannst jederzeit widersprechen (Ziffer 12), zum Beispiel indem du „Global Privacy Control“ einschaltest. Die Ereignisse werden aufbewahrt, solange wir Seiten über die Zeit vergleichen; eine automatische Löschfrist ist noch nicht festgelegt und wird hier ergänzt."}
         </p>
       </Section>
 
-      <Section title={english ? "10. Recipients and processors" : "10. Empfänger und Auftragsverarbeiter"}>
+      <Section title={english ? "11. Recipients and processors" : "11. Empfänger und Auftragsverarbeiter"}>
         <p>
           {english
-            ? "Only parties required to operate and provide the service receive data. These include the hosting provider named above, which also runs our own visit counting (section 9), Cloudflare for delivery, and Apple for email correspondence. If you connect ChatGPT (section 7), your Mac sends the content described there directly to OpenAI under your own account. Data is not disclosed to sponsors for advertising, analytics or profiling."
-            : "Daten erhalten nur Stellen, die für Betrieb und Bereitstellung erforderlich sind. Dazu gehören der oben genannte Hosting-Anbieter, auf dessen Servern auch unsere eigene Besuchszählung läuft (Ziffer 9), Cloudflare für die Auslieferung und Apple für E-Mail-Korrespondenz. Verbindest du ChatGPT (Ziffer 7), sendet dein Mac die dort beschriebenen Inhalte direkt an OpenAI, unter deinem eigenen Konto. Eine Weitergabe an Sponsoren zu Werbe-, Analyse- oder Profilbildungszwecken findet nicht statt."}
+            ? "Only parties required to operate and provide the service receive data. These include the hosting provider named above, which also runs our own visit counting (section 10), Cloudflare for delivery and for counting update checks and downloads (section 7), and Apple for email correspondence. If you connect ChatGPT (section 8), your Mac sends the content described there directly to OpenAI under your own account. Data is not disclosed to sponsors for advertising, analytics or profiling."
+            : "Daten erhalten nur Stellen, die für Betrieb und Bereitstellung erforderlich sind. Dazu gehören der oben genannte Hosting-Anbieter, auf dessen Servern auch unsere eigene Besuchszählung läuft (Ziffer 10), Cloudflare für die Auslieferung und für das Zählen von Update-Prüfungen und Downloads (Ziffer 7) und Apple für E-Mail-Korrespondenz. Verbindest du ChatGPT (Ziffer 8), sendet dein Mac die dort beschriebenen Inhalte direkt an OpenAI, unter deinem eigenen Konto. Eine Weitergabe an Sponsoren zu Werbe-, Analyse- oder Profilbildungszwecken findet nicht statt."}
         </p>
       </Section>
 
-      <Section title={english ? "11. Data subject rights" : "11. Rechte betroffener Personen"}>
+      <Section title={english ? "12. Data subject rights" : "12. Rechte betroffener Personen"}>
         <p>
           {english
             ? `Under the GDPR, data subjects may have rights to access, rectification, erasure, restriction, portability and objection. Consent can be withdrawn for the future. Requests can be sent to ${operator.email}.`
@@ -387,7 +426,7 @@ export function PrivacyPolicyPage({
         </p>
       </Section>
 
-      <Section title={english ? "12. Changes to this policy" : "12. Änderungen dieser Erklärung"}>
+      <Section title={english ? "13. Changes to this policy" : "13. Änderungen dieser Erklärung"}>
         <p>
           {english
             ? "This policy will be updated if features, providers, retention periods, legal bases or future funding change. The version published on this page applies."
