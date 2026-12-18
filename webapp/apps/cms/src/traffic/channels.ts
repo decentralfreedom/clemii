@@ -5,8 +5,9 @@
 // (PRD: traffic sources and channels). The rules and domain lists are
 // Umami 3.5.0's (src/lib/constants.ts, src/queries/sql/getChannelMetrics.ts,
 // MIT License, Copyright (c) 2020 Mike Cao), so the CMS's channels reconcile
-// with Umami's own Channels report, with one change: tags on our own links
-// come first. Umami recognises social traffic only by the referring site, so
+// with Umami's own Channels report, with two changes: tags on our own links
+// come first, and an entry matches whole domain labels, not any substring
+// (Umami's LIKE '%t.co%' also matches producthunt.com, and '%ig.com%' big.com). Umami recognises social traffic only by the referring site, so
 // a tagged Reddit link opened in the Reddit app, which sends no referrer,
 // would otherwise count as direct.
 
@@ -19,14 +20,20 @@ export type PageType = (typeof pageTypes)[number];
 /** A visit's source as Umami records it: the referring domain and the link's campaign tags. */
 export type VisitSource = { referrer: string | null; utmSource: string | null; utmMedium: string | null };
 
-const socialDomains = ["bsky.app", "facebook.com", "fb.com", "ig.com", "instagram.com", "linkedin.", "news.ycombinator.com", "pinterest.", "reddit.", "snapchat.", "t.co", "threads.net", "tiktok.", "twitter.com", "x.com"];
+const socialDomains = ["bsky.app", "facebook.com", "fb.com", "ig.com", "instagram.com", "linkedin.", "news.ycombinator.com", "pinterest.", "reddit.", "producthunt.com", "snapchat.", "t.co", "threads.net", "tiktok.", "twitter.com", "x.com"];
 const searchDomains = ["baidu.com", "bing.com", "duckduckgo.com", "ecosia.org", "google.", "msn.com", "search.brave.com", "yandex."];
 const aiDomains = ["chatgpt.com", "claude.ai", "copilot.microsoft.com", "gemini.google.com", "meta.ai", "perplexity.ai"];
 const emailDomains = ["gmail.", "hotmail.", "mail.yahoo.", "outlook.", "proton.me", "protonmail."];
 const videoDomains = ["twitch.", "youtube."];
 
-/** Umami matches a list entry anywhere in the domain (SQL LIKE '%entry%'). */
-const matches = (domain: string, list: string[]) => list.some((entry) => domain.includes(entry));
+/**
+ * Whether the domain is on the list, by whole labels: "t.co" matches t.co and
+ * www.t.co but not producthunt.com; an entry ending in a dot ("google.")
+ * matches that name with any suffix (google.de, news.google.co.uk).
+ */
+const matches = (domain: string, list: string[]) => list.some((entry) => entry.endsWith(".")
+  ? domain.startsWith(entry) || domain.includes(`.${entry}`)
+  : domain === entry || domain.endsWith(`.${entry}`));
 
 /** Our own links' medium, as the CMS's link builder sets it (utm_medium). */
 function fromTags(medium: string, paid: boolean): Channel | undefined {

@@ -19,8 +19,9 @@ test("renders the visual landing page with a clear download", async ({ page, isM
     await expect(download).toHaveText("Get clemii for Mac");
     await expect(download).toHaveAttribute("aria-haspopup", "dialog");
   } else {
-    // Counted at /download (PRD R10), which redirects to the exact immutable DMG.
-    await expect(download).toHaveAttribute("href", "/download?from=%2F");
+    // Counted at /download (PRD R10), which redirects to the exact immutable DMG. A visit
+    // opened without a referrer carries "direct" (DOWNLOAD-005).
+    await expect(download).toHaveAttribute("href", "/download?from=%2F&via=direct");
     await expect(page.getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", await download.getAttribute("href") as string);
   }
   await expect(page.getByRole("img", { name: /clemii connects your voice/ })).toBeVisible();
@@ -229,7 +230,7 @@ test("downloads the notarized alpha and stays on the page", async ({
   // The button goes through /download, where the website counts the download and
   // sends the browser to the exact immutable DMG, never from a cache. (The browser's
   // download manager makes that first request, so the page does not report it.)
-  await expect(page.getByRole("link", { name: "Download for Mac" }).first()).toHaveAttribute("href", "/download?from=%2F");
+  await expect(page.getByRole("link", { name: "Download for Mac" }).first()).toHaveAttribute("href", "/download?from=%2F&via=direct");
   // The visitor stays on this page: Safari asks "Allow downloads?" in the tab that started the download.
   let newTabs = 0;
   context.on("page", () => newTabs++);
@@ -258,7 +259,7 @@ test("downloads the notarized alpha and stays on the page", async ({
   await expect(releasePage.getByText(/xattr|com\.apple\.quarantine|One extra step/)).toHaveCount(0);
   await expect(releasePage.getByRole("button", { name: /copy.*command/i })).toHaveCount(0);
   await expect(releasePage.locator('main a[download], main a[href*="updates.behu.sh/downloads/"], main a[href^="/download"]')).toHaveCount(0);
-  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", `/download?from=${encodeURIComponent(`/releases/${current.slug}`)}`);
+  await expect(releasePage.locator(".site-header").getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", `/download?from=${encodeURIComponent(`/releases/${current.slug}`)}&via=direct`);
   expect(await releasePage.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   )).toBe(false);
@@ -542,7 +543,7 @@ test("LANDING-007 keeps the narrative and download usable when artwork fails", a
   await download.scrollIntoViewIfNeeded();
   await expect(download).toBeVisible();
   if (isMobile) await expect(download).toHaveAttribute("aria-haspopup", "dialog");
-  else await expect(download).toHaveAttribute("href", "/download?from=%2F");
+  else await expect(download).toHaveAttribute("href", "/download?from=%2F&via=direct");
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
@@ -577,4 +578,26 @@ test("LANDING-VM-002 closes the visual story and links to the full proof explana
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/verified-messages$/);
   await expect(page.getByRole("heading", { name: "Make your voice more than a post." })).toBeVisible();
+});
+
+test("DOWNLOAD-005 the page a visitor lands on gives its downloads where the visitor came from, and keeps it nowhere", async ({ page, browser, isMobile }) => {
+  test.skip(isMobile, "Phones get the handoff, not a download link");
+  // Before the page's script runs, the prerendered link already carries the source, and only its domain.
+  const response = await page.goto("/", { referer: "https://www.producthunt.com/posts/clemii?ref=abc" });
+  expect(await response!.text()).toContain('href="/download?from=%2F&amp;via=producthunt.com"');
+  const download = page.locator(".landing-download").first();
+  await expect(download).toHaveAttribute("href", "/download?from=%2F&via=producthunt.com");
+  // Nothing about it is kept in the browser, so the next page of this site does not know it:
+  // its downloads carry no source, and the visit is not mistaken for a direct one.
+  expect(await page.evaluate(() => [document.cookie, localStorage.length, sessionStorage.length])).toEqual(["", 0, 0]);
+  await page.getByRole("link", { name: "Explore Verified Messages" }).click();
+  await expect(page).toHaveURL(/\/verified-messages$/);
+  await expect(page.getByRole("link", { name: "Download clemii", exact: true }).first()).toHaveAttribute("href", "/download?from=%2Fverified-messages");
+
+  // A browser that asks not to be tracked gets no source.
+  const declined = await browser.newContext({ extraHTTPHeaders: { "sec-gpc": "1" } });
+  const declinedPage = await declined.newPage();
+  await declinedPage.goto("/", { referer: "https://www.producthunt.com/" });
+  await expect(declinedPage.locator(".landing-download").first()).toHaveAttribute("href", "/download?from=%2F");
+  await declined.close();
 });

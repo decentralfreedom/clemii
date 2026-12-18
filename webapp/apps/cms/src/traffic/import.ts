@@ -119,11 +119,25 @@ export async function importTraffic(db: Database, client: UmamiClient, now = new
 type SourceKey = { path: string; postId: string | null; pageType: string; channel: string; source: string; medium: string; campaign: string; content: string };
 
 /**
- * A day's page views and tagged downloads per page and source. A tagged link
- * is keyed by its tags; an untagged visit by its referring domain. Pages at
- * an address a post once had are counted for that post.
+ * The source a download link carried (`via`, set by the website from the
+ * page's Referer: "direct", a fixed name such as google.com, or a registrable
+ * domain). Anything else in Umami, which accepts events from anyone, is not a
+ * source.
  */
-function sourcesOf(rows: SourceRow[], downloads: DownloadEvent[], index: Map<string, string>) {
+const viaShape = /^(?:direct|(?=.{4,100}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/;
+export function viaOf(query: URLSearchParams) {
+  const via = query.get("via");
+  return via && viaShape.test(via) ? via : undefined;
+}
+
+/**
+ * A day's page views and attributed downloads per page and source. A tagged
+ * link is keyed by its tags; an untagged visit by its referring domain, and an
+ * untagged download by the source its link carried (`via`), so it lands on
+ * the row of the page views it came with. Pages at an address a post once had
+ * are counted for that post.
+ */
+export function sourcesOf(rows: SourceRow[], downloads: DownloadEvent[], index: Map<string, string>) {
   const sums = new Map<string, SourceKey & { pageviews: number; downloads: number }>();
   const add = (path: string, tags: { referrer: string | null; utmSource: string | null; utmMedium: string | null; utmCampaign: string | null; utmContent: string | null }, pageviews: number, downloadCount: number) => {
     const page = pagePathOf(path) ?? path;
@@ -142,11 +156,17 @@ function sourcesOf(rows: SourceRow[], downloads: DownloadEvent[], index: Map<str
   for (const row of rows) add(row.path, row, row.pageviews, 0);
   for (const download of downloads) {
     const tags = new URLSearchParams(download.query);
-    if (!tags.get("utm_source") && !tags.get("utm_medium")) continue;
-    add(download.path, {
-      referrer: null, utmSource: tags.get("utm_source"), utmMedium: tags.get("utm_medium"),
-      utmCampaign: tags.get("utm_campaign"), utmContent: tags.get("utm_content"),
-    }, 0, 1);
+    // Campaign tags take precedence over the page's referrer.
+    if (tags.get("utm_source") || tags.get("utm_medium")) {
+      add(download.path, {
+        referrer: null, utmSource: tags.get("utm_source"), utmMedium: tags.get("utm_medium"),
+        utmCampaign: tags.get("utm_campaign"), utmContent: tags.get("utm_content"),
+      }, 0, 1);
+      continue;
+    }
+    const via = viaOf(tags);
+    if (!via) continue;
+    add(download.path, { referrer: via === "direct" ? null : via, utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null }, 0, 1);
   }
   return [...sums.values()];
 }

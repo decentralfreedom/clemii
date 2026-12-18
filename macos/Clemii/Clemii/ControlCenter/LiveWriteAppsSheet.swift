@@ -48,7 +48,7 @@ final class LiveWriteAppsViewController: NSViewController {
         reset.setAccessibilityIdentifier("clemii.livewrite.apps.reset")
         let done = NSButton(title: "Done", target: self, action: #selector(finish(_:)))
         done.bezelStyle = .rounded
-        done.keyEquivalent = "\r"
+        ClemiiShortcuts.bind(done, to: .confirmDialog)
         let buttons = NSStackView(views: [add, reset, NSView(), done])
         buttons.spacing = 8
 

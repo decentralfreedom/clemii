@@ -59,6 +59,49 @@ struct FluidAudioTranscriberIntegrationTests {
     }
     #endif
 
+    #if canImport(FluidAudio)
+    /// DR-003: a hands-free dictation may run 10 minutes. Whole-file recognition (the path
+    /// when speech rounds miss) must handle it within the app's memory and time budget.
+    /// Uses a model already on disk; never downloads.
+    @Test("A ten-minute hands-free recording transcribes in one pass")
+    func tenMinuteRecording() async throws {
+        guard let model = ParakeetModel.allCases.first(where: { ModelManager.isInCache($0.id) }) else {
+            print("[long] skipped: no Parakeet model on disk")
+            return
+        }
+        let transcriber = FluidAudioTranscriber()
+        try await transcriber.prepare(modelID: model.id) { _ in }
+        let clip = try #require(Self.clips.first { $0.file == "en-long" })
+        let once = try Self.samples(for: clip)
+        let pause = [Float](repeating: 0, count: 8_000)
+        var samples: [Float] = []
+        let target = Int(AudioRecorder.handsFreeMaxDurationSeconds * AudioRecorder.targetSampleRate)
+        while samples.count < target { samples += once + pause }
+        samples = Array(samples.prefix(target))
+        let before = Self.residentMegabytes()
+        let (text, seconds) = try await Self.timed {
+            try await transcriber.transcribe(samples: samples, language: "en", fallbackCount: 0)
+        }
+        let after = Self.residentMegabytes()
+        let words = text?.split(separator: " ").count ?? 0
+        print("[long] \(model.id) \(samples.count / 16_000)s audio in \(String(format: "%.1f", seconds))s, \(words) words, resident \(before) MB -> \(after) MB")
+        #expect(words > 1_000, "Ten minutes of speech give a full transcript")
+        #expect(seconds < 60, "Whole-file recognition of ten minutes stays under a minute")
+        await transcriber.unload()
+    }
+    #endif
+
+    static func residentMegabytes() -> Int {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Int(info.resident_size / 1_048_576) : -1
+    }
+
     #if canImport(WhisperKit)
     @Test("Bundled Whisper baseline on the same clips")
     func whisperBaseline() async throws {
