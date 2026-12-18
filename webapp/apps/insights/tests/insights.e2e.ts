@@ -33,7 +33,9 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(page.getByLabel("Compare to previous period")).toBeChecked();
   const summary = page.locator('[data-block="summary"]');
   await expect(summary.locator('[data-fact="headline"]')).toContainText(/^Download clicks are (up|down) [\d.,]+% \([+−][\d,]+\) against the previous 30 days: [\d,]+ against [\d,]+\.$/);
-  await expect(summary.locator('[data-fact="sources"]')).toContainText(/Most download clicks came from (?!Source unknown)[A-Za-z ]+: \d/);
+  // Today's fixture periods start before sources were recorded: no source is named the top one.
+  await expect(summary.locator('[data-fact="sources"]')).toContainText(/^No source is named yet: sources are recorded from 18 Dec 2026/);
+  await expect(page.locator('[data-block="sources"] [aria-label="Most download clicks"]')).toHaveCount(0);
   await expect(summary.locator('[data-fact="installs"]')).toContainText("Installs cannot be split by source");
   await expect(summary.locator('[data-fact="annotation"]')).toContainText("Product Hunt launch");
   await expect(summary).toContainText("Limits.");
@@ -108,6 +110,11 @@ test("INSIGHTS-003 the date range and the comparison apply to every block and st
   await page.getByRole("button", { name: "Show these days" }).click();
   await expect(page).toHaveURL(/range=custom&from=2026-11-01&to=2026-11-14/);
   await expect(page.getByRole("button", { name: /1 Nov to 14 Nov 2026/ })).toBeVisible();
+
+  // A link to a block opens the page at that block, with its range.
+  await page.goto("/?range=7d#versions");
+  await expect(page.locator("#versions")).toBeInViewport();
+  await expect(page.getByRole("radio", { name: "Last 7 days" })).toHaveAttribute("data-state", "on");
 });
 
 test("INSIGHTS-004 before the update counter is live, its blocks say so and the website's still show", async ({ page, baseURL }) => {

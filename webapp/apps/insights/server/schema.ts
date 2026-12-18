@@ -59,8 +59,10 @@ export const dashboardSchema = z.object({
       share: z.number().nullable().describe("Its share of the download clicks: only from 20 clicks and a shown count"),
     })),
     comparable: z.boolean().describe("Whether per-source changes compare like with like: both periods on or after recordedSince"),
+    recorded: z.boolean().describe("Whether this period's sources were recorded on every day of it: it starts on or after recordedSince"),
     recordedSince: day.describe("The day downloads began to carry their page's source"),
-    top: leading.describe("The source with the most downloads (never Source unknown, never a hidden count)"),
+    top: leading.describe("The source with the most downloads, only when recorded (never Source unknown, never a hidden count)"),
+    unknown: leading.describe("Source unknown, when it has downloads"),
     rise: leading.describe("The source that rose the most, only when comparable"),
     days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks") })),
     campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema, previous: shownSchema, change }))

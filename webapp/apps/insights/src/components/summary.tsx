@@ -9,7 +9,7 @@
 import { Flag, Laptop, Megaphone, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Dashboard } from "@/lib/api";
-import { describeChange, formatDay, formatShare, formatShown, formatWindow } from "@/lib/format";
+import { describeChange, formatDay, formatPercent, formatShown, formatWindow } from "@/lib/format";
 
 const periodWord = (days: number) => (days === 1 ? "day" : `${days} days`);
 
@@ -53,15 +53,16 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
               : <>{formatShown(clicks.value)} download clicks in these {days}; there is no previous period to compare yet.</>}
       </p>
       <ul className="mt-3 grid gap-x-8 gap-y-1.5 lg:grid-cols-2">
-        {sources.top ? (
+        {website.status === "ok" && (
           <Fact id="sources" icon={<Megaphone />}>
-            Most download clicks came from <Strong>{sources.top.label}</Strong>: {formatShown(sources.top.value)}{sources.top.share !== null && <> ({formatShare(sources.top.share)})</>}.
-            {sources.comparable
-              ? sources.rise && <> The biggest rise: <Strong>{sources.rise.label}</Strong>, {describeChange(sources.rise.change)}.</>
-              : <> Change per source: shown once both periods start on or after {formatDay(sources.recordedSince, true)}, when sources began to be recorded.</>}
+            {!sources.recorded
+              ? <>No source is named yet: sources are recorded from {formatDay(sources.recordedSince, true)}, and earlier clicks count as Articles or Source unknown.</>
+              : sources.top
+                ? <>Of the clicks with a known source, most came from <Strong>{sources.top.label}</Strong>: {formatShown(sources.top.value)}{sources.top.share !== null && <> ({formatPercent(sources.top.share)} of all)</>}.</>
+                : <>No single source brought 5 or more download clicks in these days.</>}
+            {sources.recorded && sources.unknown && <> <Strong>{formatShown(sources.unknown.value)}</Strong>{sources.unknown.share !== null && <> ({formatPercent(sources.unknown.share)})</>} have no recorded source.</>}
+            {sources.comparable && sources.rise && <> The biggest rise: <Strong>{sources.rise.label}</Strong>, {describeChange(sources.rise.change)}.</>}
           </Fact>
-        ) : website.status === "ok" && (
-          <Fact id="sources" icon={<Megaphone />}>No single source brought 5 or more download clicks in these days.</Fact>
         )}
         {views.value !== null && (
           <Fact id="pageviews" icon={<TrendingUp />}>

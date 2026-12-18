@@ -7,7 +7,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CalendarRange, Link2, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/block";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,6 +164,13 @@ export function App() {
   const known = path === "/" || links || (metric && metrics.some((item) => item.id === metric));
   // A new range keeps the numbers in view, dimmed, until its own arrive: no skeleton flash, no layout jump.
   const dashboard = useQuery({ queryKey: ["dashboard", range], queryFn: () => api.dashboard(range), enabled: Boolean(known) && !links, placeholderData: keepPreviousData });
+  // A link to a block (#sources) opens at it: the browser's own jump comes before the numbers, so jump once they are drawn.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || !dashboard.data || !window.location.hash) return;
+    jumped.current = true;
+    requestAnimationFrame(() => document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView());
+  }, [dashboard.data]);
   const title = links ? "Links" : metric ? metrics.find((item) => item.id === metric)?.title : "Dashboard";
   if (typeof document !== "undefined") document.title = `${title ?? "Not found"} · clemii Insights`;
 

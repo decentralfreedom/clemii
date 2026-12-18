@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, series, shareOf, shown, sourcesComparable, sourcesOfDay, suppressRow, updateSpeed, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -175,6 +175,8 @@ describe("what a marketer reads first", () => {
     expect(sourcesComparable({ from: "2026-12-17", to: "2026-12-23" })).toBe(false);
     expect(sourcesComparable({ from: "2026-12-18", to: "2026-12-24" })).toBe(true);
     expect(sourcesComparable(null)).toBe(false);
+    expect(sourcesRecorded({ from: "2026-12-18", to: "2026-12-18" })).toBe(true);
+    expect(sourcesRecorded({ from: "2026-11-18", to: "2026-12-17" })).toBe(false);
   });
 
   test("the leading source is never Source unknown or a small count, and a rise needs a change", () => {
@@ -184,11 +186,16 @@ describe("what a marketer reads first", () => {
       { id: "direct" as const, label: "Direct", value: "<5" as const, change: null },
       { id: "unknown" as const, label: "Source unknown", value: 400, change: { delta: 300, percent: 300 } },
     ];
-    const { top, rise } = leadingSources(buckets, 250);
-    expect(top).toMatchObject({ id: "producthunt", share: 0.372 });
+    // Source unknown is the largest bucket here: it is never the top source, and it is reported as such.
+    const { top, rise, unknown } = leadingSources(buckets, 650, true);
+    expect(top).toMatchObject({ id: "producthunt", value: 93 });
+    expect(unknown).toMatchObject({ id: "unknown", value: 400 });
     expect(rise).toMatchObject({ id: "search", change: { delta: 12 } });
-    expect(leadingSources(buckets.map((bucket) => ({ ...bucket, change: null })), 250).rise).toBeNull();
-    expect(leadingSources([{ id: "search", label: "Search", value: 4, change: null }], 4)).toEqual({ top: null, rise: null });
+    expect(leadingSources(buckets.map((bucket) => ({ ...bucket, change: null })), 650, true).rise).toBeNull();
+    // Before sources were recorded on every day of the period, no source is named the top one.
+    expect(leadingSources(buckets, 650, false).top).toBeNull();
+    expect(leadingSources([{ id: "search", label: "Search", value: 4, change: null }], 4, true)).toEqual({ top: null, rise: null, unknown: null });
+    expect(leadingSources(buckets, 250, true).top?.share).toBe(0.372);
   });
 
   test("before and after an annotation: equal days on each side, only when both were counted in full", () => {

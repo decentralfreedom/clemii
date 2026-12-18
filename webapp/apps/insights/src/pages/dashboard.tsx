@@ -15,7 +15,7 @@ import { Summary } from "@/components/summary";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
-import { formatChange, formatDay, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
+import { formatChange, formatDay, formatPercent, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { dayBasisOf, metrics } from "@/lib/metrics";
 
@@ -190,7 +190,7 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
                       <TableCell className="py-2">
                         <span className="flex items-center gap-2">
                           <span aria-hidden className="h-1.5 w-10 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-foreground/60" style={{ width: `${(bucket.share ?? 0) * 100}%` }} /></span>
-                          <span className="tabular text-xs text-muted-foreground">{bucket.share === null ? "–" : `${Math.round(bucket.share * 100)}%`}</span>
+                          <span className="tabular text-xs text-muted-foreground">{bucket.share === null ? "–" : formatPercent(bucket.share)}</span>
                         </span>
                       </TableCell>
                       {comparable && <TableCell className="tabular py-2 text-right"><ChangeCell change={bucket.change} /></TableCell>}
@@ -331,7 +331,7 @@ function Posts({ dashboard }: { dashboard: Dashboard }) {
               </TableHead>
               <TableCell className="tabular py-2 text-right text-muted-foreground">{formatShown(post.pageviews)}</TableCell>
               <TableCell className="tabular py-2 text-right font-semibold">{formatShown(post.downloads)}</TableCell>
-              <TableCell className="tabular py-2 pr-0 text-right">{post.perHundred === null ? "–" : formatRate(post.perHundred)}</TableCell>
+              <TableCell className="tabular py-2 pr-0 text-right">{post.perHundred === null ? "–" : post.perHundred.toFixed(1)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

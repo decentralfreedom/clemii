@@ -293,8 +293,11 @@ export function updateSpeed(release: Release, byDay: Map<Day, Map<string, number
  */
 export const sourcesRecordedSince: Day = "2026-12-18";
 
-/** Whether per-source changes compare like with like: the period before starts on or after sourcesRecordedSince. */
-export const sourcesComparable = (previous: Window | null | undefined) => Boolean(previous && previous.from >= sourcesRecordedSince);
+/** Whether a period's sources were recorded on every day of it: it starts on or after sourcesRecordedSince. */
+export const sourcesRecorded = (window: Window | null | undefined) => Boolean(window && window.from >= sourcesRecordedSince);
+
+/** Whether per-source changes compare like with like: the period before (and so the one after it) was recorded in full. */
+export const sourcesComparable = (previous: Window | null | undefined) => sourcesRecorded(previous);
 
 /** A part's share of a shown total, as a fraction: only when both are numbers and the total is at least 20, so a share never gives a small count back. */
 export function shareOf(part: Shown, total: Shown): number | null {
@@ -312,15 +315,20 @@ type Ranked = { id: SourceBucket; label: string; value: Shown; change: Change | 
 
 /**
  * The source that brought the most downloads, and the one that rose the most:
- * never Source unknown, never a hidden or "<5" count, and a rise only where
- * the periods compare like with like (a bucket's change is null otherwise).
+ * never Source unknown, never a hidden or "<5" count, a top source only when
+ * the period's sources were recorded on every day of it (before that, every
+ * untagged download counts as Articles or Source unknown, so a "top" source
+ * would show when recording began), and a rise only where the periods
+ * compare like with like (a bucket's change is null otherwise). Source
+ * unknown is returned too, so a reader sees how much has no source at all.
  */
-export function leadingSources(buckets: Ranked[], total: Shown) {
+export function leadingSources(buckets: Ranked[], total: Shown, recorded: boolean) {
   const known = buckets.filter((bucket) => bucket.id !== "unknown" && typeof bucket.value === "number" && bucket.value >= kAnonymity);
-  const top = [...known].sort((a, b) => (b.value as number) - (a.value as number))[0];
+  const top = recorded ? [...known].sort((a, b) => (b.value as number) - (a.value as number))[0] : undefined;
   const rise = known.filter((bucket) => bucket.change && bucket.change.delta > 0).sort((a, b) => b.change!.delta - a.change!.delta)[0];
   const pick = (bucket: Ranked | undefined) => (bucket ? { id: bucket.id, label: bucket.label, value: bucket.value, share: shareOf(bucket.value, total), change: bucket.change } : null);
-  return { top: pick(top), rise: pick(rise) };
+  const unknown = buckets.find((bucket) => bucket.id === "unknown" && typeof bucket.value === "number" && bucket.value > 0);
+  return { top: pick(top), rise: pick(rise), unknown: pick(unknown) };
 }
 
 export type Impact = { days: number; before: { window: Window; value: Shown }; after: { window: Window; value: Shown }; change: Change | null };

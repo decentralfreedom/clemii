@@ -9,7 +9,7 @@ import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
   align, change, impactAround, installsByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, percentBase, perHundred, series, shareOf, shown,
-  sourceBuckets, sourcesComparable, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
+  sourceBuckets, sourcesComparable, sourcesRecorded, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
 
@@ -116,7 +116,7 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
     aligned,
     status: status("US Pacific", failure ? "error" : aligned ? "ok" : "no_data", message, aligned, coverage),
     kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: clicksKpi },
-    sources: { buckets, days, comparable, recordedSince: sourcesRecordedSince, ...leadingSources(buckets, clicksKpi.value) },
+    sources: { buckets, days, comparable, recorded: sourcesRecorded(aligned?.current), recordedSince: sourcesRecordedSince, ...leadingSources(buckets, clicksKpi.value, sourcesRecorded(aligned?.current)) },
     /** Before and after each annotation in the period, within the days fetched and counted. */
     impacts: (annotations: Array<{ id: string; date: Day }>) => {
       if (!aligned || !coverage.from || !coverage.to) return [];

@@ -27,6 +27,8 @@ export function formatChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
 }
 
 export const formatShare = (share: number | null) => (share === null ? "–" : `${decimal.format(share * 100)}%`);
+/** A share of a total in whole percent, as the source table and the summary both read it: 27%. */
+export const formatPercent = (share: number) => `${Math.round(share * 100)}%`;
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 /** An axis tick: 0, 800, 1.2K, 3M. */

@@ -837,6 +837,10 @@
             "type": "boolean",
             "description": "Whether per-source changes compare like with like: both periods on or after recordedSince"
           },
+          "recorded": {
+            "type": "boolean",
+            "description": "Whether this period's sources were recorded on every day of it: it starts on or after recordedSince"
+          },
           "recordedSince": {
             "type": "string",
             "format": "date",
@@ -882,7 +886,49 @@
               "share",
               "change"
             ],
-            "description": "The source with the most downloads (never Source unknown, never a hidden count)"
+            "description": "The source with the most downloads, only when recorded (never Source unknown, never a hidden count)"
+          },
+          "unknown": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "Source unknown, when it has downloads"
           },
           "rise": {
             "type": [
@@ -1003,8 +1049,10 @@
         "required": [
           "buckets",
           "comparable",
+          "recorded",
           "recordedSince",
           "top",
+          "unknown",
           "rise",
           "days",
           "campaigns"
