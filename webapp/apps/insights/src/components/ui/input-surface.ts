@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils';
  * Consumers add their own size, padding, typography, and component-specific tweaks.
  *
  * `inputSurface()` covers the two common shapes:
- * - `'self'` — apply directly to the focusable element (e.g. <input>, <textarea>, <button>).
- * - `'within'` — apply to a wrapper that contains a focusable child; focus and invalid
+ * - `'self'` - apply directly to the focusable element (e.g. <input>, <textarea>, <button>).
+ * - `'within'` - apply to a wrapper that contains a focusable child; focus and invalid
  *   styles are derived from any focusable descendant via `:has()`.
  *
  * For unusual cases (e.g. a wrapper that should only react to a specific control element,
