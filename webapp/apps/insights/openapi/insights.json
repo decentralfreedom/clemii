@@ -759,10 +759,10 @@
                   "type": "string",
                   "enum": [
                     "producthunt",
-                    "articles",
                     "search",
-                    "campaigns",
                     "direct",
+                    "articles",
+                    "other",
                     "unknown"
                   ]
                 },
@@ -855,7 +855,8 @@
                 "link",
                 "downloads"
               ]
-            }
+            },
+            "description": "Tagged links (with medium or campaign) and referring sites (source only), most downloads first"
           }
         },
         "required": [

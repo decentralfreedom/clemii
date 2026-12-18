@@ -52,7 +52,8 @@ export const dashboardSchema = z.object({
       counted: z.boolean().describe("false while the data to tell this source apart is missing"),
     })),
     days: z.array(z.object({ date: day, values: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks") })),
-    campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema })),
+    campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema }))
+      .describe("Tagged links (with medium or campaign) and referring sites (source only), most downloads first"),
   }).openapi("Sources"),
   deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
   installs: z.object({

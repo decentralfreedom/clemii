@@ -17,6 +17,7 @@
   --series-4: var(--chart-purple);
   --series-5: var(--chart-green);
   --series-6: var(--chart-amber);
+  --series-7: var(--chart-darkblue);
   --series-other: var(--chart-gray);
   --series-previous: var(--chart-darkgray);
   --series-hidden: color-mix(in oklab, var(--chart-gray) 45%, transparent);

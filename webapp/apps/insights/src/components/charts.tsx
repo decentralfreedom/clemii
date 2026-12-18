@@ -73,7 +73,8 @@ function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidd
             disabled={series.length === 1}
             className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden disabled:cursor-default disabled:hover:bg-transparent", !shown && "text-muted-foreground line-through decoration-muted-foreground/60")}
           >
-            <span aria-hidden className={cn("size-2.5 rounded-[3px]", !shown && "opacity-30")} style={{ background: item.color }} />
+            <span aria-hidden className={cn("size-2.5 rounded-[3px]", !shown && "opacity-30")}
+              style={item.key === "hidden" ? { background: item.color, border: "1px dashed var(--muted-foreground)" } : { background: item.color }} />
             {item.label}
           </button>
         );
@@ -156,7 +157,8 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
                 strokeDasharray="4 3" dot={false} activeDot={false} connectNulls={false} isAnimationActive={false} />
             ))}
             {visible.map((item) => item.kind === "bar"
-              ? <Bar key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} fill={item.color} isAnimationActive={false} maxBarSize={28} />
+              ? <Bar key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} fill={item.color} isAnimationActive={false} maxBarSize={28}
+                {...(item.key === "hidden" ? { stroke: "var(--muted-foreground)", strokeDasharray: "3 2", strokeWidth: 1 } : {})} />
               : item.kind === "area"
                 ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="linear" stroke={item.color} fill={item.color} fillOpacity={item.stack ? 0.55 : 0.12} strokeWidth={item.stack ? 1 : 2} dot={dot(item.color)} connectNulls={false} isAnimationActive={false} />
                 : <Line key={item.key} dataKey={item.key} name={item.label} type="linear" stroke={item.color} strokeWidth={2} dot={dot(item.color)} connectNulls={false} isAnimationActive={false} />)}

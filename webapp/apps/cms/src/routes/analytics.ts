@@ -33,11 +33,11 @@ const dailySchema = z.object({
     .describe("The whole site per US Pacific day; only days with a row"),
   pageTypes: z.array(z.object({ date: z.iso.date(), pageType: z.enum(pageTypes), pageviews: z.number().int(), downloads: z.number().int() }))
     .describe("Page views and every download started on each type of page, per day"),
-  taggedDownloads: z.array(z.object({
+  attributedDownloads: z.array(z.object({
     date: z.iso.date(), pageType: z.enum(pageTypes), channel: z.enum(channels),
     source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(),
     downloads: z.number().int(),
-  })).describe("Downloads through links with campaign tags, per day, page type and tags; an untagged download's source is unknown"),
+  })).describe("Downloads whose source is known, per day, page type and source: a link's campaign tags, or else the source its download link carried (via: direct, a search engine or a referring site); other downloads' source is unknown"),
 }).openapi("AnalyticsDaily");
 
 const day = z.iso.date();
@@ -48,7 +48,7 @@ export function analyticsRoutes(db: Database) {
 
   app.openapi(createRoute({
     method: "get", path: "/v1/analytics/daily", operationId: "getAnalyticsDaily", tags: ["Analytics"], security: [{ bearer: [] }],
-    description: `The whole site's page views and downloads per US Pacific day from \`from\` to \`to\` (at most ${maxAnalyticsDays} days), with downloads per page type and the downloads through tagged links per day. Daily totals only.`,
+    description: `The whole site's page views and downloads per US Pacific day from \`from\` to \`to\` (at most ${maxAnalyticsDays} days), with downloads per page type and the downloads whose source is known per day. Daily totals only.`,
     request: {
       query: z.object({ from: day, to: day }).refine((query) => query.from <= query.to, { message: "from must not be after to", path: ["from"] })
         .refine((query) => (Date.parse(query.to) - Date.parse(query.from)) / 86_400_000 < maxAnalyticsDays, { message: `at most ${maxAnalyticsDays} days`, path: ["to"] }),
@@ -80,7 +80,7 @@ export function analyticsRoutes(db: Database) {
     return context.json({
       from, to, coverage, days,
       pageTypes: types as Array<{ date: string; pageType: (typeof pageTypes)[number]; pageviews: number; downloads: number }>,
-      taggedDownloads: tagged as Array<{ date: string; pageType: (typeof pageTypes)[number]; channel: (typeof channels)[number]; source: string; medium: string; campaign: string; content: string; downloads: number }>,
+      attributedDownloads: tagged as Array<{ date: string; pageType: (typeof pageTypes)[number]; channel: (typeof channels)[number]; source: string; medium: string; campaign: string; content: string; downloads: number }>,
     }, 200);
   });
 

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { dayBasisOf, metrics } from "@/lib/metrics";
 
 export const sourceColors: Record<string, string> = {
-  producthunt: "var(--series-3)", articles: "var(--series-1)", search: "var(--series-5)", campaigns: "var(--series-4)", unknown: "var(--series-other)",
+  producthunt: "var(--series-3)", search: "var(--series-5)", direct: "var(--series-7)", articles: "var(--series-1)", other: "var(--series-4)", unknown: "var(--series-other)",
 };
 /** The part of a stacked bar whose counts are hidden (two or more, together 5 or more), so a bar still reaches its day's total. */
 const hiddenSeries = (stack: string): SeriesDef => ({ key: "hidden", label: "Hidden together", color: "var(--series-hidden)", kind: "bar", stack });
@@ -132,7 +132,7 @@ function Sources({ dashboard, compare }: { dashboard: Dashboard; compare: boolea
   return (
     <Block id="sources" title="Downloads by source" description={windowText(dashboard.website) ?? undefined}
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
-      limits="Only links with campaign tags carry their source to the download; an untagged download that started on an article counts as Articles, any other as Source unknown. Direct and untagged search need the referring site on each download (PRD R4), which is not imported yet. The sources add up to the download clicks. A source with 1 to 4 shows as <5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away.">
+      limits="A download's source is its link's campaign tags, or else the site the visitor came from, which clemii.com passes to its download links (from 18 December 2026; PRD R4). A download without either that started on an article counts as Articles; the rest (earlier downloads, and visitors who ask not to be tracked) is Source unknown. The sources add up to the download clicks. A source with 1 to 4 shows as <5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away.">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" />
         <div className="flex flex-col gap-4">
@@ -166,20 +166,20 @@ function Sources({ dashboard, compare }: { dashboard: Dashboard; compare: boolea
             </TableBody>
           </Table>
           <div>
-            <h3 className="mb-2 text-sm font-medium">Campaigns and content</h3>
+            <h3 className="mb-2 text-sm font-medium">Campaigns and sites</h3>
             {campaigns.length ? (
               <ul className="flex flex-col divide-y text-sm">
                 {campaigns.slice(0, 6).map((row) => (
                   <li key={[row.source, row.medium, row.campaign, row.content].join("/")} className="flex items-baseline justify-between gap-3 py-1.5">
                     <span className="min-w-0">
-                      <span className="block truncate">{row.link ?? `${row.source} / ${row.campaign}`}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{[row.source, row.medium, row.campaign, row.content].filter(Boolean).join(" · ")}</span>
+                      <span className="block truncate">{row.link ?? (row.campaign ? `${row.source} / ${row.campaign}` : row.source)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{row.medium || row.campaign ? [row.source, row.medium, row.campaign, row.content].filter(Boolean).join(" · ") : "referring site"}</span>
                     </span>
                     <span className="tabular font-medium">{formatShown(row.downloads)}</span>
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-muted-foreground">No download came through a tagged link in these days.</p>}
+            ) : <p className="text-sm text-muted-foreground">No download came through a tagged link or a referring site in these days.</p>}
           </div>
         </div>
       </div>

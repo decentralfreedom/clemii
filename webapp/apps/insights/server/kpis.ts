@@ -162,38 +162,40 @@ export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "averag
 
 // Downloads by source --------------------------------------------------------
 
-export const sourceBuckets = ["producthunt", "articles", "search", "campaigns", "direct", "unknown"] as const;
+export const sourceBuckets = ["producthunt", "search", "direct", "articles", "other", "unknown"] as const;
 export type SourceBucket = (typeof sourceBuckets)[number];
 export const sourceLabels: Record<SourceBucket, string> = {
-  producthunt: "Product Hunt", articles: "Articles", search: "Search", campaigns: "Other campaigns", direct: "Direct", unknown: "Source unknown",
+  producthunt: "Product Hunt", search: "Search", direct: "Direct", articles: "Articles", other: "Other sources", unknown: "Source unknown",
 };
 
-type TaggedDownload = { date: Day; pageType: string; channel: string; source: string; downloads: number };
+/** A download whose source the CMS knows: a tagged link's tags, or the source its download link carried (via). */
+type AttributedDownload = { date: Day; pageType: string; channel: string; source: string; downloads: number };
 type PageTypeDay = { date: Day; pageType: string; downloads: number };
 
-/** Which bucket a download through a tagged link counts in: its campaign tags decide, Product Hunt first. */
-export function bucketOfTagged(row: { source: string; channel: string }): SourceBucket {
-  if (row.source === "producthunt") return "producthunt";
+/** Which bucket a download with a known source counts in: Product Hunt (tagged or the site), search, direct, else other sources. */
+export function bucketOfAttributed(row: { source: string; channel: string }): SourceBucket {
+  if (row.source === "producthunt" || row.source === "producthunt.com") return "producthunt";
   if (row.channel === "organicSearch" || row.channel === "paidSearch") return "search";
-  return "campaigns";
+  if (row.channel === "direct") return "direct";
+  return "other";
 }
 
 /**
- * A day's downloads by source, adding up to the day's downloads. Tagged links
- * decide first; an untagged download that started on an article counts for
- * articles; the rest is unknown. Direct and untagged search need the
- * download's referring site (`via`, PRD R4), which the CMS does not import
- * yet, so they stay 0 and the dashboard says why.
+ * A day's downloads by source, adding up to the day's downloads. A download
+ * whose source the CMS knows (campaign tags first, else the source its link
+ * carried, `via`, PRD R4) counts there; one without, that started on an
+ * article, counts for articles; the rest is unknown (downloads before `via`
+ * existed, and visitors who ask not to be tracked).
  */
-export function sourcesOfDay(total: number, pageTypes: PageTypeDay[], tagged: TaggedDownload[]) {
+export function sourcesOfDay(total: number, pageTypes: PageTypeDay[], attributed: AttributedDownload[]) {
   const counts = Object.fromEntries(sourceBuckets.map((bucket) => [bucket, 0])) as Record<SourceBucket, number>;
-  let taggedOnPosts = 0;
-  for (const row of tagged) {
-    counts[bucketOfTagged(row)] += row.downloads;
-    if (row.pageType === "post") taggedOnPosts += row.downloads;
+  let attributedOnPosts = 0;
+  for (const row of attributed) {
+    counts[bucketOfAttributed(row)] += row.downloads;
+    if (row.pageType === "post") attributedOnPosts += row.downloads;
   }
   const onPosts = pageTypes.filter((row) => row.pageType === "post").reduce((sum, row) => sum + row.downloads, 0);
-  counts.articles = Math.max(0, onPosts - taggedOnPosts);
+  counts.articles = Math.max(0, onPosts - attributedOnPosts);
   const known = sourceBuckets.filter((bucket) => bucket !== "unknown").reduce((sum, bucket) => sum + counts[bucket], 0);
   counts.unknown = Math.max(0, total - known);
   return counts;

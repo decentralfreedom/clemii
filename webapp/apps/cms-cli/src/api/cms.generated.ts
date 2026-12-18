@@ -730,20 +730,20 @@ export type AnalyticsDailyPageTypesItem = {
   downloads: number;
 };
 
-export type AnalyticsDailyTaggedDownloadsItemPageType = typeof AnalyticsDailyTaggedDownloadsItemPageType[keyof typeof AnalyticsDailyTaggedDownloadsItemPageType];
+export type AnalyticsDailyAttributedDownloadsItemPageType = typeof AnalyticsDailyAttributedDownloadsItemPageType[keyof typeof AnalyticsDailyAttributedDownloadsItemPageType];
 
 
-export const AnalyticsDailyTaggedDownloadsItemPageType = {
+export const AnalyticsDailyAttributedDownloadsItemPageType = {
   home: 'home',
   post: 'post',
   release: 'release',
   other: 'other',
 } as const;
 
-export type AnalyticsDailyTaggedDownloadsItemChannel = typeof AnalyticsDailyTaggedDownloadsItemChannel[keyof typeof AnalyticsDailyTaggedDownloadsItemChannel];
+export type AnalyticsDailyAttributedDownloadsItemChannel = typeof AnalyticsDailyAttributedDownloadsItemChannel[keyof typeof AnalyticsDailyAttributedDownloadsItemChannel];
 
 
-export const AnalyticsDailyTaggedDownloadsItemChannel = {
+export const AnalyticsDailyAttributedDownloadsItemChannel = {
   direct: 'direct',
   ai: 'ai',
   organicSearch: 'organicSearch',
@@ -757,10 +757,10 @@ export const AnalyticsDailyTaggedDownloadsItemChannel = {
   other: 'other',
 } as const;
 
-export type AnalyticsDailyTaggedDownloadsItem = {
+export type AnalyticsDailyAttributedDownloadsItem = {
   date: string;
-  pageType: AnalyticsDailyTaggedDownloadsItemPageType;
-  channel: AnalyticsDailyTaggedDownloadsItemChannel;
+  pageType: AnalyticsDailyAttributedDownloadsItemPageType;
+  channel: AnalyticsDailyAttributedDownloadsItemChannel;
   source: string;
   medium: string;
   campaign: string;
@@ -777,8 +777,8 @@ export interface AnalyticsDaily {
   days: AnalyticsDailyDaysItem[];
   /** Page views and every download started on each type of page, per day */
   pageTypes: AnalyticsDailyPageTypesItem[];
-  /** Downloads through links with campaign tags, per day, page type and tags; an untagged download's source is unknown */
-  taggedDownloads: AnalyticsDailyTaggedDownloadsItem[];
+  /** Downloads whose source is known, per day, page type and source: a link's campaign tags, or else the source its download link carried (via: direct, a search engine or a referring site); other downloads' source is unknown */
+  attributedDownloads: AnalyticsDailyAttributedDownloadsItem[];
 }
 
 export interface Annotation {
@@ -3533,7 +3533,7 @@ export const getGetAnalyticsDailyUrl = (params: GetAnalyticsDailyParams,) => {
 }
 
 /**
- * The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only.
+ * The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads whose source is known per day. Daily totals only.
  */
 export const getAnalyticsDaily = async (params: GetAnalyticsDailyParams, options?: Parameters<typeof cmsFetch>[1]): Promise<getAnalyticsDailyResponse> => {
 

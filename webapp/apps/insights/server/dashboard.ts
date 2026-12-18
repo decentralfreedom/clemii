@@ -82,14 +82,14 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
   if (daily) {
     for (const date of new Set(daily.days.map((row) => row.date))) {
       const total = daily.days.find((row) => row.date === date)!.downloads;
-      perDay.set(date, sourcesOfDay(total, daily.pageTypes.filter((row) => row.date === date), daily.taggedDownloads.filter((row) => row.date === date)));
+      perDay.set(date, sourcesOfDay(total, daily.pageTypes.filter((row) => row.date === date), daily.attributedDownloads.filter((row) => row.date === date)));
     }
   }
   const bucketSeries = (bucket: SourceBucket) => series([...perDay].map(([date, counts]) => ({ date, value: counts[bucket] })), coverage);
   const clicksKpi = kpi(downloads, aligned, "sum", empty);
   const dayClicks = new Map(clicksKpi.days.map((day) => [day.date, day.value]));
   // The sources add up to the downloads, which are shown: each period and each day is suppressed as a row.
-  const counted: SourceBucket[] = sourceBuckets.filter((id) => id !== "direct");
+  const counted: SourceBucket[] = [...sourceBuckets];
   const sums = (window: Window | undefined, complete: boolean | undefined) => counted.map((id) => (window && complete ? bucketSeries(id).sum(window) : null));
   const current = sums(aligned?.current, aligned?.currentComplete);
   const previous = sums(aligned?.previous, aligned?.previousComplete);
@@ -211,8 +211,9 @@ async function postBlock(cms: CmsClient, aligned: Aligned | null): Promise<Dashb
 async function campaignBlock(cms: CmsClient, daily: CmsDaily | null, aligned: Aligned | null): Promise<Dashboard["sources"]["campaigns"]> {
   if (!daily || !aligned) return [];
   const sums = new Map<string, { source: string; medium: string; campaign: string; content: string; downloads: number }>();
-  for (const row of daily.taggedDownloads) {
-    if (row.date < aligned.current.from || row.date > aligned.current.to) continue;
+  // Tagged links and referring sites; direct downloads are their own source above.
+  for (const row of daily.attributedDownloads) {
+    if (row.date < aligned.current.from || row.date > aligned.current.to || row.channel === "direct") continue;
     const key = [row.source, row.medium, row.campaign, row.content].join("\n");
     const sum = sums.get(key) ?? { source: row.source, medium: row.medium, campaign: row.campaign, content: row.content, downloads: 0 };
     sum.downloads += row.downloads;

@@ -119,7 +119,7 @@ describe.skipIf(!serverUrl)("the Insights dashboard's access", () => {
       days: [{ date: "2026-12-13", pageviews: 900, downloads: 96 }, { date: "2026-12-15", pageviews: 120, downloads: 9 }],
       pageTypes: [{ date: "2026-12-13", pageType: "home", pageviews: 700, downloads: 80 }, { date: "2026-12-13", pageType: "other", pageviews: 200, downloads: 16 }],
       // Rows without downloads are left out.
-      taggedDownloads: [{ date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", medium: "social", campaign: "launch", content: "", downloads: 60 }],
+      attributedDownloads: [{ date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", medium: "social", campaign: "launch", content: "", downloads: 60 }],
     } });
     expect((await call("GET", "/v1/analytics/daily?from=2026-12-15&to=2026-12-01", analytics)).status).toBe(400);
     // The blog's funnel and the links end on a chosen day too, so a dashboard compares periods.

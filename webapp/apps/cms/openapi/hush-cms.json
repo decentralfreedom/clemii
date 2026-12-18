@@ -1517,7 +1517,7 @@
             },
             "description": "Page views and every download started on each type of page, per day"
           },
-          "taggedDownloads": {
+          "attributedDownloads": {
             "type": "array",
             "items": {
               "type": "object",
@@ -1578,7 +1578,7 @@
                 "downloads"
               ]
             },
-            "description": "Downloads through links with campaign tags, per day, page type and tags; an untagged download's source is unknown"
+            "description": "Downloads whose source is known, per day, page type and source: a link's campaign tags, or else the source its download link carried (via: direct, a search engine or a referring site); other downloads' source is unknown"
           }
         },
         "required": [
@@ -1587,7 +1587,7 @@
           "coverage",
           "days",
           "pageTypes",
-          "taggedDownloads"
+          "attributedDownloads"
         ]
       },
       "Annotations": {
@@ -5060,7 +5060,7 @@
             "bearer": []
           }
         ],
-        "description": "The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads through tagged links per day. Daily totals only.",
+        "description": "The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads whose source is known per day. Daily totals only.",
         "parameters": [
           {
             "schema": {

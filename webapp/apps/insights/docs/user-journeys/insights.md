@@ -18,7 +18,7 @@ The CMS has imported Umami's days; the update counter may or may not be live.
 | Unique downloads | Not counted yet (PRD R3): the tile says so. | US Pacific |
 | Files delivered | DMG files delivered from updates.clemii.com (counter, `dmg`), summed. | UTC |
 | Installs checking in | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per day of the period. Days are never linked. | UTC |
-| Downloads by source | Each download in one bucket, adding up to the download clicks: Product Hunt (tagged `producthunt`), Search (tagged search channel), Other campaigns (other tagged links), Articles (untagged, started on a post), Source unknown (the rest). Direct waits for the download's referring site (PRD R4). | US Pacific |
+| Downloads by source | Each download in one bucket, adding up to the download clicks. A download's source is its link's campaign tags, or else the source its download link carried (`via`, PRD R4, from 18 December 2026): Product Hunt (tagged `producthunt` or from producthunt.com), Search (a search channel), Direct (no referrer), Other sources (other tags and sites). Without either: Articles if it started on a post, else Source unknown (earlier downloads, and visitors who ask not to be tracked). | US Pacific |
 | Version share | Per UTC day with at least 5 installs: the share of each version whose count is shown (see the rows rule). | UTC |
 | Update speed | Per release: the share on it or a newer version 1, 3 and 7 days after its release day (left out when the part on it or the rest is 1 to 4), and the days until 50% and 90%; "before counting" when reached before the counter's first day, "not yet", or "no data". | UTC |
 
@@ -45,7 +45,7 @@ public placements and show exact campaign totals.
 | ID | Scenario | Evidence |
 | --- | --- | --- |
 | INSIGHTS-001 | Signed out, every page answers 401 with the GitHub sign-in page only (no script, no number); the API, the page's files and its OpenAPI document answer 401. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-001) |
-| INSIGHTS-002 | Signed in, the dashboard shows five KPI tiles in funnel order (number, change, the period before, a sparkline, its days), then the funnel with what reaches each next step, downloads by source (stacked bars, a legend whose entries hide and show their series, the buckets with their change, campaigns and content with the tracked link's name), downloads to installs, installs by version, version shares and update speed, the posts that drive downloads, and the annotations. Every block names its days and its limits, and every chart has its numbers under "Show the data". A tile opens its own page with every day and the period before dashed over it. | `tests/insights.e2e.ts` |
+| INSIGHTS-002 | Signed in, the dashboard shows five KPI tiles in funnel order (number, change, the period before, a sparkline, its days), then the funnel with what reaches each next step, downloads by source (stacked bars, a legend whose entries hide and show their series, the buckets with their change, campaigns and referring sites, a campaign named by its tracked link), downloads to installs, installs by version, version shares and update speed, the posts that drive downloads, and the annotations. Every block names its days and its limits, and every chart has its numbers under "Show the data". A tile opens its own page with every day and the period before dashed over it. | `tests/insights.e2e.ts` |
 | INSIGHTS-003 | The range (7, 30, 90 days or custom) and "Compare to previous period" apply to every block, stay in the address, and survive a reload and moving between pages. | `tests/insights.e2e.ts` |
 | INSIGHTS-004 | Before the update counter is configured, its KPIs and blocks say "No data yet: counting starts when the update counter is live." while the website's numbers still show; a source that fails says so and the rest of the dashboard stays. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-003) |
 | INSIGHTS-005 | Links lists every tracked link (archived ones behind "Show archived") with its copyable short link, place, path, campaign, content, day made, clicks and downloads over the range, sortable. New link checks the CMS's own rules (`@clemii/links`) field by field before sending, shows the CMS's refusal (a reused short code, a duplicate), and ends with the short link and a copy button. A link made before short links gets its code; archiving asks first and keeps the short link working. | `tests/insights.e2e.ts`, `src/lib/link-form.test.ts`, `server/api.test.ts` (INSIGHTS-API-004) |
@@ -76,7 +76,7 @@ public placements and show exact campaign totals.
   Only the owner sees Insights; closing this fully would need suppression
   across every table at once, which no block needs yet.
 
-- Unique downloads and direct or untagged search sources wait for PRD R3 and R4.
+- Unique downloads wait for PRD R3. Sources from `via` exist only from 18 December 2026; earlier untagged downloads stay Source unknown.
 - The update counter's contract (`server/counter.ts`) is checked against a fake;
   check it against the live counter when it ships.
 - The GitHub OAuth round trip is tested with a stubbed exchange; sign in once

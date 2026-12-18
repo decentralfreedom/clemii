@@ -44,7 +44,7 @@ test("INSIGHTS-002 the dashboard: KPIs in funnel order against the period before
   for (const block of ["funnel", "sources", "deliveries", "installs", "versions", "posts", "annotations"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
   }
-  await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText("Not counted yet");
+  await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText(/\d/);
   await expect(page.locator('[data-block="versions"] [data-release="0.1.0-alpha.14"]')).toContainText("days");
   await expect(page.locator('[data-block="installs"]')).toContainText("Product Hunt launch");
   await shot(page, "dashboard");

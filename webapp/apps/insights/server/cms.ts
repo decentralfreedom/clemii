@@ -17,7 +17,7 @@ const dailySchema = z.object({
   coverage: z.object({ from: z.iso.date().nullable(), to: z.iso.date().nullable(), importedAt: z.string().nullable() }),
   days: z.array(z.object({ date: z.iso.date(), pageviews: z.number().int(), downloads: z.number().int() })),
   pageTypes: z.array(z.object({ date: z.iso.date(), pageType: z.enum(pageTypes), pageviews: z.number().int(), downloads: z.number().int() })),
-  taggedDownloads: z.array(z.object({
+  attributedDownloads: z.array(z.object({
     date: z.iso.date(), pageType: z.enum(pageTypes), channel: z.string(),
     source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), downloads: z.number().int(),
   })),

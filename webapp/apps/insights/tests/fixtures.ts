@@ -62,6 +62,12 @@ export function fakeCmsState(now: Date) {
     if (sinceLaunch >= 0 && sinceLaunch <= 3) {
       tagged.push({ date, pageType: "home", channel: "organicSocial", source: "producthunt", medium: "social", campaign: "launch", content: "", downloads: Math.round((downloads - onPosts) * 0.6) });
     }
+    // From the day downloads carry their page's source (via): direct and search, untagged, on the home page.
+    if (offset >= -10) {
+      const home = downloads - onPosts;
+      tagged.push({ date, pageType: "home", channel: "direct", source: "", medium: "", campaign: "", content: "", downloads: Math.round(home * 0.2) });
+      tagged.push({ date, pageType: "home", channel: "organicSearch", source: "google.com", medium: "", campaign: "", content: "", downloads: Math.round(home * 0.1) });
+    }
     if (offset % 9 === 0) tagged.push({ date, pageType: "post", channel: "organicSocial", source: "reddit", medium: "social", campaign: "launch", content: "", downloads: Math.min(onPosts, 6) });
     if (offset % 14 === 0) tagged.push({ date, pageType: "home", channel: "email", source: "newsletter", medium: "email", campaign: "december", content: "", downloads: 3 });
   }
@@ -133,7 +139,7 @@ export function fakeCms(state: FakeCmsState, tokens = { read: "read-token", link
     const from = context.req.query("from")!;
     const to = context.req.query("to")!;
     const pick = <T extends { date: Day }>(rows: T[]) => rows.filter((row) => within(row.date, from, to));
-    return context.json({ from, to, coverage: state.coverage, days: pick(state.days), pageTypes: pick(state.pageTypes), taggedDownloads: pick(state.tagged).filter((row) => row.downloads > 0) });
+    return context.json({ from, to, coverage: state.coverage, days: pick(state.days), pageTypes: pick(state.pageTypes), attributedDownloads: pick(state.tagged).filter((row) => row.downloads > 0) });
   });
   app.get("/v1/blog", guard("read"), (context) => {
     const range = window(context.req.query("since"), context.req.query("until"));

@@ -191,12 +191,21 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     expect(json.kpis.installs.value).toBeGreaterThan(20);
   });
 
-  test("downloads by source add up to the downloads; direct waits for the referring site", async () => {
+  test("downloads by source add up to the downloads, direct and referring sites included", async () => {
     const { json } = await call("GET", "/api/v1/dashboard?range=30d");
     const buckets = Object.fromEntries(json.sources.buckets.map((bucket: { id: string }) => [bucket.id, bucket]));
-    expect(buckets.direct).toMatchObject({ counted: false, value: null });
-    const sum = json.sources.buckets.reduce((total: number, bucket: { value: unknown }) => total + (typeof bucket.value === "number" ? bucket.value : 0), 0);
-    expect(sum).toBe(json.kpis.downloadClicks.value);
+    expect(buckets.direct.counted).toBe(true);
+    expect(typeof buckets.direct.value).toBe("number");
+    expect(buckets.search.value).toBeGreaterThan(0);
+    // The shown sources add up to the clicks, or fall short by the hidden ones, of which there are two or more.
+    const values: unknown[] = json.sources.buckets.map((bucket: { value: unknown }) => bucket.value);
+    const shownSum = values.reduce<number>((total, value) => total + (typeof value === "number" ? value : 0), 0);
+    const hidden = values.filter((value) => typeof value === "string").length;
+    if (hidden) expect({ hidden: hidden >= 2, short: shownSum < json.kpis.downloadClicks.value }).toEqual({ hidden: true, short: true });
+    else expect(shownSum).toBe(json.kpis.downloadClicks.value);
+    const week = (await call("GET", "/api/v1/dashboard?range=7d")).json;
+    expect(week.sources.buckets.reduce((total: number, bucket: { value: unknown }) => total + (typeof bucket.value === "number" ? bucket.value : 0), 0)).toBe(week.kpis.downloadClicks.value);
+    expect(json.sources.campaigns.some((row: { source: string; medium: string }) => row.source === "google.com" && row.medium === "")).toBe(true);
     expect(buckets.producthunt.value).toBeGreaterThan(0);
     expect(json.sources.campaigns[0]).toMatchObject({ source: "producthunt", campaign: "launch", link: "Product Hunt launch page" });
   });

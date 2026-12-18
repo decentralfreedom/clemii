@@ -101,16 +101,22 @@ describe("the change to the previous period", () => {
 });
 
 describe("downloads by source", () => {
-  test("tagged links decide first, untagged downloads on articles count for articles, the rest is unknown, and all add up", () => {
-    const counts = sourcesOfDay(100,
-      [{ date: "2026-12-13", pageType: "post", downloads: 20 }, { date: "2026-12-13", pageType: "home", downloads: 80 }],
+  test("a known source decides (tags, else the page's source), then articles, the rest is unknown, and all add up", () => {
+    const counts = sourcesOfDay(120,
+      [{ date: "2026-12-13", pageType: "post", downloads: 30 }, { date: "2026-12-13", pageType: "home", downloads: 90 }],
       [
+        // Tagged links.
         { date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", downloads: 50 },
         { date: "2026-12-13", pageType: "post", channel: "organicSocial", source: "reddit", downloads: 5 },
         { date: "2026-12-13", pageType: "home", channel: "paidSearch", source: "google", downloads: 2 },
+        // Untagged, with the source their link carried (via).
+        { date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt.com", downloads: 4 },
+        { date: "2026-12-13", pageType: "post", channel: "organicSearch", source: "google.com", downloads: 6 },
+        { date: "2026-12-13", pageType: "home", channel: "direct", source: "", downloads: 7 },
+        { date: "2026-12-13", pageType: "home", channel: "referral", source: "github.io", downloads: 3 },
       ]);
-    expect(counts).toEqual({ producthunt: 50, articles: 15, search: 2, campaigns: 5, direct: 0, unknown: 28 });
-    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(100);
+    expect(counts).toEqual({ producthunt: 54, search: 8, direct: 7, articles: 19, other: 8, unknown: 24 });
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(120);
   });
 });
 
