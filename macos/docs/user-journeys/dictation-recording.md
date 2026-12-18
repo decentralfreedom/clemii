@@ -28,7 +28,7 @@ Given clemii stopped while a dictation was recorded or transcribed (a crash, a f
 
 ### DR-003 - Dictate hands-free
 
-Given the default keys, when the user presses fn Space in any app, then the HUD shows **Hands-free** with the clock and the keys that end it: **fn** insert, **⎋** cancel. No space is typed into the app. The user talks without holding a key for up to 10 minutes; pressing fn (or fn Space again) inserts the text. Holding fn to talk and then adding Space turns that recording hands-free without losing its start. With a recorded hands-free shortcut such as ⌃⌥H, that shortcut starts and finishes the recording the same way.
+Given the default keys, when the user presses fn Space in any app, then the HUD shows **Hands-free** with the clock and the keys that end it: **fn** insert, **esc** cancel. No space is typed into the app. The user talks without holding a key for up to 10 minutes; pressing fn (or fn Space again) inserts the text. Holding fn to talk and then adding Space turns that recording hands-free without losing its start. With a recorded hands-free shortcut such as ⌃⌥H, that shortcut starts and finishes the recording the same way.
 
 ### DR-004 - Cancel a dictation
 

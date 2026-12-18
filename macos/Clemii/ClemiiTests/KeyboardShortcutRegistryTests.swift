@@ -33,7 +33,7 @@ struct KeyboardShortcutRegistryTests {
         }
     }
 
-    @Test("Defaults: fn to dictate, fn Space hands-free, fn ⌃ for the assistant, ⎋ to cancel")
+    @Test("Defaults: fn to dictate, fn Space hands-free, fn ⌃ for the assistant, esc to cancel")
     func defaultKeys() {
         let settings = isolatedSettings()
         func keys(_ id: ShortcutID) -> String {
@@ -42,7 +42,7 @@ struct KeyboardShortcutRegistryTests {
         #expect(keys(.dictate) == KeyCombo.defaultHotkey.displayName)
         #expect(keys(.handsFree) == "fn Space")
         #expect(keys(.assistant) == "fn ⌃")
-        #expect(keys(.cancelDictation) == "⎋")
+        #expect(keys(.cancelDictation) == "esc")
         #expect(keys(.compose) == "⌥⇧Space")
         #expect(keys(.personaWheel) == "⌥P")
         #expect(keys(.composerInsert) == "⌘↩")
@@ -101,7 +101,7 @@ struct KeyboardShortcutRegistryTests {
         let combo = KeyCombo.combo(keyCode: UInt16(kVK_Space), modifiers: [.shift, .function, .option])
         #expect(combo.displayName == "fn ⌥⇧Space", "Space is spelled out")
         #expect(combo.keyCaps == ["fn", "⌥", "⇧", "Space"])
-        #expect(ShortcutChord(KeyCombo.cancelDictation).displayName == "⎋")
+        #expect(ShortcutChord(KeyCombo.cancelDictation).displayName == "esc", "Mac keyboards print esc; SF draws ⎋ like a refresh arrow")
         #expect(KeyCombo(kind: .modifierOnly, solo: .fn, keyCode: nil, modifierFlags: 0).displayName == "fn")
     }
 

@@ -78,7 +78,7 @@ public struct HUDWriting: Equatable {
 public struct HUDHandsFree: Equatable {
     /// The keys that insert the text, such as "fn".
     public var finishKeys: String
-    /// The keys that throw the recording away: "⎋".
+    /// The keys that throw the recording away: "esc".
     public var cancelKeys: String
     public init(finishKeys: String, cancelKeys: String) {
         self.finishKeys = finishKeys

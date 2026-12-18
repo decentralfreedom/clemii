@@ -7,7 +7,7 @@ This document defines where the user finds every keyboard shortcut clemii respon
 - One registry, `ClemiiShortcuts` (`Hotkey/ClemiiShortcuts.swift`), names every shortcut. The hot keys, the main menu, the menu bar menu, the composer, the panels and the sheets read their keys from it, and the list is generated from it. A new shortcut added to the registry appears in the list without further work.
 - `KeyboardShortcutRegistryTests` fails when code binds a key outside the registry: a literal key equivalent, a literal key code, a Carbon hot key outside `HotkeyManager`, a character comparison, a SwiftUI shortcut other than the default or cancel action, an Escape handler (`cancelOperation`) or a global key monitor that no registry entry owns. Files that touch keys without binding a shortcut are listed in the test with the reason.
 - Shortcuts the user recorded (dictation, hands-free, Compose, persona wheel) are listed with the user's keys and marked "Set by you."
-- Keys use Apple's glyphs and order: fn, then ⌃ ⌥ ⇧ ⌘, then the key; ⎋ for Escape, ↩ for Return, Space spelled out.
+- Keys use Apple's glyphs and order: fn, then ⌃ ⌥ ⇧ ⌘, then the key; ↩ for Return; Escape and Space as printed on the keys, "esc" and "Space" (SF Symbols draws ⎋ like a refresh arrow, so clemii does not use it outside AppKit menus).
 - Menu shortcuts are listed as the menu answers to them. AppKit adapts menu key equivalents to the keyboard layout (`NSMenuItem.allowsAutomaticKeyEquivalentLocalization`), so ⌘/ is listed as ⌘ß on a German layout, as the Help menu shows it.
 - The list is a sheet, not a settings page. Done (Return) or Escape closes it.
 

@@ -110,7 +110,7 @@ final class KeyboardShortcutsJourneyTests: XCTestCase {
         // ⌘/ on a US layout; AppKit adapts it to others, such as ⌘ß on German.
         let listKeys = app.staticTexts["clemii.shortcuts.keys.keyboardShortcuts"].value as? String ?? ""
         XCTAssertTrue(listKeys.hasPrefix("⌘") && listKeys.count == 2, "Listed as \(listKeys)")
-        XCTAssertEqual(app.staticTexts["clemii.shortcuts.keys.cancelDictation"].value as? String, "⎋")
+        XCTAssertEqual(app.staticTexts["clemii.shortcuts.keys.cancelDictation"].value as? String, "esc")
         XCTAssertEqual(app.staticTexts["clemii.shortcuts.keys.assistant"].value as? String, "fn ⌃")
     }
 

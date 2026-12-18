@@ -175,7 +175,7 @@ struct KeyCombo: Codable, Equatable, Sendable {
         switch Int(keyCode) {
         case kVK_Space: return "Space"
         case kVK_Return: return "↩"
-        case kVK_Escape: return "⎋"
+        case kVK_Escape: return "esc"  // as printed on Mac keyboards; SF draws ⎋ like a refresh arrow
         case kVK_Tab: return "Tab"
         case kVK_Delete: return "⌫"
         case kVK_ForwardDelete: return "⌦"
