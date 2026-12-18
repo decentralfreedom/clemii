@@ -11,7 +11,8 @@ Sparkle's EdDSA verification before it can replace the installed app.
 ### UPDATE-01 - Background beta update
 
 1. A tester installs clemii once.
-2. clemii checks `https://updates.behu.sh/alpha/appcast.xml` automatically.
+2. clemii checks `https://updates.clemii.com/alpha/appcast.xml` automatically
+   (builds released as hush check `updates.behu.sh`).
 3. Sparkle downloads the matching update in the background.
 4. Sparkle verifies its EdDSA signature before extraction.
 5. The tester controls when clemii relaunches into the update.
@@ -45,6 +46,9 @@ Sparkle's EdDSA verification before it can replace the installed app.
   must not change the app ID, appcast URL, or Sparkle public key.
 - Automatic checks and downloads may run in the background, but clemii never
   forces an active dictation session to restart.
+- The update counter in front of the update origin
+  (`webapp/apps/updates-counter`) returns the origin's response unchanged and
+  fails open: counting can pause, updates never fail because of it.
 
 ## Test mapping
 
