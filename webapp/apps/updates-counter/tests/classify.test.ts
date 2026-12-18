@@ -11,6 +11,28 @@ describe("User-Agent parsing", () => {
     expect(versionFromAgent("clemii/1.10.3 Sparkle/2.10.0-beta.1")).toBe("1.10.3");
   });
 
+  test("reads the release from the form the app sends from alpha 16", () => {
+    expect(versionFromAgent("clemii/0.1.0-alpha.16 (24) Sparkle/2.9.0")).toBe("0.1.0-alpha.16");
+    expect(versionFromAgent("clemii/0.1.0-beta.1 (30) Sparkle/2.10.0")).toBe("0.1.0-beta.1");
+    expect(versionFromAgent("clemii/1.0.0 (40) Sparkle/2.10.0")).toBe("1.0.0");
+    expect(versionFromAgent("clemii/0.1.0-alpha.16 Sparkle/2.9.0")).toBe("0.1.0-alpha.16");
+  });
+
+  test("rejects a malformed release or build", () => {
+    for (const agent of [
+      "clemii/0.1.0-alpha.16 () Sparkle/2.9.0",
+      "clemii/0.1.0-alpha.16 (24a) Sparkle/2.9.0",
+      "clemii/0.1.0-alpha.16 (1234567) Sparkle/2.9.0",
+      "clemii/0.1.0-alpha.16(24) Sparkle/2.9.0",
+      "clemii/0.1.0-Alpha.16 (24) Sparkle/2.9.0",
+      "clemii/0.1.0-alpha.16.1 (24) Sparkle/2.9.0",
+      "clemii/0.1.0-alpha.16 (24) (25) Sparkle/2.9.0",
+      "clemii/0.1.0-thisslugistoolong.1 (24) Sparkle/2.9.0",
+    ]) {
+      expect(versionFromAgent(agent)).toBe("other");
+    }
+  });
+
   test("keeps builds released as hush apart", () => {
     expect(versionFromAgent("hush/0.1.0 Sparkle/2.8.1")).toBe("hush-0.1.0");
   });
@@ -52,6 +74,14 @@ describe("kinds", () => {
     expect(classify("/alpha/clemii-strange.zip", sparkle)).toEqual({ kind: "zip", version: "other" });
   });
 
+  test("a delta update is counted with its build pair", () => {
+    expect(classify("/alpha/clemii23-22.delta", sparkle)).toEqual({ kind: "delta", version: "23-22" });
+    expect(classify("/alpha/hush18-17.delta", sparkle)).toEqual({ kind: "delta", version: "hush-18-17" });
+    for (const path of ["/alpha/clemii23.delta", "/alpha/clemii-23-22.delta", "/alpha/clemii23-22-21.delta", "/alpha/clemiixx-22.delta"]) {
+      expect(classify(path, sparkle)).toEqual({ kind: "delta", version: "other" });
+    }
+  });
+
   test("a DMG is counted with its release, the moving latest name, or other", () => {
     expect(classify("/downloads/clemii-0.1.0-alpha.14-build.23.dmg", null)).toEqual({
       kind: "dmg",
@@ -68,7 +98,6 @@ describe("kinds", () => {
   test("anything else is passed through without counting", () => {
     for (const path of [
       "/",
-      "/alpha/clemii23-22.delta",
       "/alpha/clemii-0.1.0-alpha.14-build.23.md",
       "/alpha/appcast.xml/extra",
       "/downloads/clemii-0.1.0-alpha.14-build.23.zip",

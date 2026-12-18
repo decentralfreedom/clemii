@@ -318,8 +318,8 @@ export function PrivacyPolicyPage({
         </p>
         <p>
           {english
-            ? "A small program at Cloudflare (a Cloudflare Worker) passes requests for the update feed, the full update archives (ZIP) and the installers (DMG) on unchanged and counts them. We store only daily totals: the day, the kind of request (update check, update archive or installer), the app version and the number. Versions the Worker does not recognise are counted as “other”."
-            : "Ein kleines Programm bei Cloudflare (ein Cloudflare Worker) reicht Anfragen nach dem Update-Feed, nach vollständigen Update-Archiven (ZIP) und nach Installationsdateien (DMG) unverändert weiter und zählt sie. Wir speichern nur Tagessummen: den Tag, die Art der Anfrage (Update-Prüfung, Update-Archiv oder Installationsdatei), die App-Version und die Anzahl. Versionen, die der Worker nicht erkennt, zählen als „other“."}
+            ? "A small program at Cloudflare (a Cloudflare Worker) passes requests for the update feed, the update downloads (full archives and smaller delta updates) and the installers (DMG) on unchanged and counts them. We store only daily totals: the day, the kind of request (update check, full update, delta update or installer), the app version and the number. Versions the Worker does not recognise are counted as “other”."
+            : "Ein kleines Programm bei Cloudflare (ein Cloudflare Worker) reicht Anfragen nach dem Update-Feed, nach Update-Downloads (vollständige Archive und kleinere Delta-Updates) und nach Installationsdateien (DMG) unverändert weiter und zählt sie. Wir speichern nur Tagessummen: den Tag, die Art der Anfrage (Update-Prüfung, vollständiges Update, Delta-Update oder Installationsdatei), die App-Version und die Anzahl. Versionen, die der Worker nicht erkennt, zählen als „other“."}
         </p>
         <p>
           {english

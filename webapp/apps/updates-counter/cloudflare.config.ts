@@ -5,17 +5,19 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 /**
- * The only paths the Worker sees. Everything else on the update hosts (deltas,
- * release notes, other files) never reaches it. Route patterns allow a wildcard
- * only at the end of the path:
- * https://developers.cloudflare.com/workers/configuration/routing/routes/
+ * The only paths the Worker sees: the appcast, the release files starting with
+ * "clemii" (update ZIPs, deltas such as clemii23-22.delta, and release notes,
+ * which pass through uncounted) and the DMGs. Everything else on the update
+ * hosts never reaches it. Route patterns allow a wildcard only at the end of
+ * the path: https://developers.cloudflare.com/workers/configuration/routing/routes/
  */
 export const ROUTES = [
   { pattern: "updates.clemii.com/alpha/appcast.xml", zone: "clemii.com" },
-  { pattern: "updates.clemii.com/alpha/clemii-*", zone: "clemii.com" },
+  { pattern: "updates.clemii.com/alpha/clemii*", zone: "clemii.com" },
   { pattern: "updates.clemii.com/downloads/*", zone: "clemii.com" },
   // Builds released as hush still read their feed here (macos/docs/operations/app-updates.md).
   { pattern: "updates.behu.sh/alpha/appcast.xml", zone: "behu.sh" },
+  { pattern: "updates.behu.sh/alpha/clemii*", zone: "behu.sh" },
   { pattern: "updates.behu.sh/downloads/*", zone: "behu.sh" },
 ] as const;
 

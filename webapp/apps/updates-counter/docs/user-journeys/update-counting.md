@@ -14,15 +14,18 @@ same bytes, headers, status and speed as without counting.
 
 - clemii (and builds released as hush) checks
   `https://updates.clemii.com/alpha/appcast.xml` (or `updates.behu.sh`) about once
-  a day while it runs, with `User-Agent: clemii/<version> Sparkle/<version>`.
-- Sparkle downloads `alpha/clemii-<version>-build.<build>.zip` (or a delta) for an
-  update; a visitor downloads `downloads/*.dmg` from clemii.com.
+  a day while it runs, with `User-Agent: clemii/<version> Sparkle/<version>`
+  (from alpha 16: `clemii/<version>-<slug> (<build>) Sparkle/<version>`).
+- Sparkle downloads a delta (`alpha/clemii23-22.delta`) or the full
+  `alpha/clemii-<version>-build.<build>.zip` for an update; a visitor downloads
+  `downloads/*.dmg` from clemii.com.
 - Both hostnames are custom domains of the R2 bucket `hush`. The Worker runs only
   on these routes (attached by the owner with `cf deploy --mode live`):
-  `updates.clemii.com/alpha/appcast.xml`, `updates.clemii.com/alpha/clemii-*`,
+  `updates.clemii.com/alpha/appcast.xml`, `updates.clemii.com/alpha/clemii*`,
   `updates.clemii.com/downloads/*`, `updates.behu.sh/alpha/appcast.xml`,
-  `updates.behu.sh/downloads/*`. Deltas (`clemii23-22.delta`) and every other
-  file never reach the Worker.
+  `updates.behu.sh/alpha/clemii*`, `updates.behu.sh/downloads/*`. Release notes
+  (`clemii-….md`) pass through uncounted; every other file never reaches the
+  Worker.
 
 ## Observable result
 
@@ -31,10 +34,14 @@ same bytes, headers, status and speed as without counting.
 - After the response, in `waitUntil`, the Worker counts a request when it is a GET
   answered with 200, 206 or 304, and for a range request only the range starting
   at byte 0:
-  - `appcast_check` with the version from the User-Agent (`0.1.0`, `hush-0.1.0`,
-    or `other` when it does not match the fixed Sparkle pattern);
+  - `appcast_check` with the version from the User-Agent: the release
+    (`0.1.0-alpha.16` from `clemii/0.1.0-alpha.16 (24) Sparkle/2.9.0`; the build
+    is validated, not stored), `0.1.0` from today's form, `hush-0.1.0`, or `other`
+    when it does not match the fixed Sparkle pattern;
   - `zip` and `dmg` with the release from the file name
-    (`0.1.0-alpha.14-build.23`), `latest` for `hush-latest.dmg`, or `other`.
+    (`0.1.0-alpha.14-build.23`), `latest` for `hush-latest.dmg`, or `other`;
+  - `delta` with the build pair from the file name (`23-22` for
+    `clemii23-22.delta`: build 23, updating from 22), or `other`.
 - `GET /v1/totals?from=YYYY-MM-DD&to=YYYY-MM-DD` on the Worker's workers.dev
   address, with `Authorization: Bearer <READ_TOKEN>`, returns daily totals; the
   current day is marked as `partial_day`.
@@ -90,10 +97,8 @@ checked by hand after the routes are attached (`app-updates.md`).
   again. At today's traffic the totals are close to raw request counts: read
   them as an upper bound. Better deduplication would need the salt in a store,
   which brings back the 30-day recovery history; that is an owner decision.
-- Every alpha so far reports `0.1.0` in its User-Agent (`CFBundleShortVersionString`
-  is `MARKETING_VERSION`), so installs per release come from the ZIP names, not
-  from the update checks, until the marketing version changes.
-- Deltas are not counted: most updates arrive as deltas, so `zip` undercounts
-  delivered updates.
+- Every alpha up to 15 reports `0.1.0` in its User-Agent (`CFBundleShortVersionString`
+  is `MARKETING_VERSION`), so its update checks share one version. From alpha 16
+  the app sends its release and build, and update checks become per release.
 - Installs with automatic checks turned off are not seen; several Macs behind one
   address count as one; a reinstall looks like a new install.

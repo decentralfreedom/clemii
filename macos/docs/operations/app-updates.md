@@ -79,7 +79,7 @@ even when other application objects are encrypted.
 ### 3. Count update checks and downloads
 
 The Worker `clemii-updates-counter` (`webapp/apps/updates-counter`) counts update
-checks, update ZIPs and DMGs as daily totals, privacy first (PRD
+checks, update ZIPs, deltas and DMGs as daily totals, privacy first (PRD
 `docs/explanation/privacy-first-usage-counts.md`, journey
 `webapp/apps/updates-counter/docs/user-journeys/update-counting.md`). It runs on
 Worker routes in front of the custom domains above and passes every request to
@@ -110,14 +110,15 @@ is live on clemii.com (EN and DE):
 curl -s https://clemii.com/datenschutz | grep -c "What clemii counts"   # must be 1 or more
 cd webapp/apps/updates-counter
 export CLOUDFLARE_ACCOUNT_ID=387428374dceb38775370c978247c61a
-./node_modules/.bin/cf deploy --mode live --dry-run   # lists the five routes
+./node_modules/.bin/cf deploy --mode live --dry-run   # lists the six routes
 ./node_modules/.bin/cf deploy --mode live
 ```
 
 `--mode live` attaches `updates.clemii.com/alpha/appcast.xml`,
-`updates.clemii.com/alpha/clemii-*`, `updates.clemii.com/downloads/*`,
-`updates.behu.sh/alpha/appcast.xml` and `updates.behu.sh/downloads/*`, and stops
-passing workers.dev requests to the origin. Then, for each of the five routes, set
+`updates.clemii.com/alpha/clemii*` (update ZIPs, deltas and release notes),
+`updates.clemii.com/downloads/*`, `updates.behu.sh/alpha/appcast.xml`,
+`updates.behu.sh/alpha/clemii*` and `updates.behu.sh/downloads/*`, and stops
+passing workers.dev requests to the origin. Then, for each of the six routes, set
 the request limit failure mode to **fail open** (**clemii.com** or **behu.sh** zone >
 **Workers Routes** > edit the route). On the Workers Free plan, once the account's
 100,000 requests of a day are used up, a fail-open route bypasses the Worker and
@@ -153,7 +154,7 @@ printf 'Authorization: Bearer %s\n' "$(security find-generic-password -s clemii-
 
 **Rollback: detach the routes.** Requests then go straight to R2 again, as before;
 the Worker and its totals stay. In the dashboard: **Workers & Pages** >
-`clemii-updates-counter` > **Settings** > **Domains & Routes**, remove the five
+`clemii-updates-counter` > **Settings** > **Domains & Routes**, remove the six
 routes. Or with an API token that has **Workers Routes: Edit** for both zones
 ([List](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/list/)
 and [Delete Route](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/delete/)):

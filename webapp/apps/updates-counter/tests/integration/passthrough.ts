@@ -44,6 +44,11 @@ const FILES: Record<string, Stored> = {
     body: bytes(3 * 1024 * 1024 + 17, 23),
     headers: { "content-type": "application/zip", "cache-control": "public, max-age=31536000, immutable", etag: '"9b155cba6b2d650a679e92060775dbc5-5"', "last-modified": "Thu, 10 Dec 2026 23:40:10 GMT" },
   },
+  // A delta has no content-type on the live origin.
+  "/alpha/clemii23-22.delta": {
+    body: bytes(512 * 1024 + 3, 2322),
+    headers: { "cache-control": "public,max-age=31536000,immutable", etag: '"e803c0f6f81c2a9d6854b4ba7766ce1f"', "last-modified": "Thu, 10 Dec 2026 23:40:10 GMT" },
+  },
   "/downloads/clemii-0.1.0-alpha.14-build.23.dmg": {
     body: bytes(2 * 1024 * 1024 + 5, 7),
     headers: {
@@ -175,6 +180,8 @@ describe("byte-for-byte passthrough", () => {
     ["a ZIP range request in the middle", "/alpha/clemii-0.1.0-alpha.14-build.23.zip", { range: "bytes=1048576-2097151" }],
     ["a ZIP range request past the end (416)", "/alpha/clemii-0.1.0-alpha.14-build.23.zip", { range: "bytes=999999999-" }],
     ["a full ZIP", "/alpha/clemii-0.1.0-alpha.14-build.23.zip", {}],
+    ["a delta update", "/alpha/clemii23-22.delta", {}],
+    ["a delta range request", "/alpha/clemii23-22.delta", { range: "bytes=0-4095" }],
     ["a DMG", "/downloads/clemii-0.1.0-alpha.14-build.23.dmg", {}],
     ["a DMG HEAD", "/downloads/clemii-0.1.0-alpha.14-build.23.dmg", {}, "HEAD"],
     ["a missing file (404)", "/downloads/missing.dmg", {}],
@@ -211,6 +218,10 @@ describe("counting in workerd", () => {
     for (let i = 0; i < 3; i++) await viaWorker("/alpha/appcast.xml", { "cf-connecting-ip": ip });
     await viaWorker("/alpha/clemii-0.1.0-alpha.14-build.23.zip", { "cf-connecting-ip": ip, range: "bytes=0-1023" });
     await viaWorker("/alpha/clemii-0.1.0-alpha.14-build.23.zip", { "cf-connecting-ip": ip, range: "bytes=1024-2047" });
+    await viaWorker("/alpha/clemii23-22.delta", { "cf-connecting-ip": ip });
+    await viaWorker("/alpha/clemii23-22.delta", { "cf-connecting-ip": ip });
+    // From alpha 16 the app names its release in the User-Agent.
+    await viaWorker("/alpha/appcast.xml", { "cf-connecting-ip": ip, "user-agent": "clemii/0.1.0-alpha.16 (24) Sparkle/2.9.0" });
     await viaWorker("/downloads/clemii-0.1.0-alpha.14-build.23.dmg", { "cf-connecting-ip": ip, "user-agent": "Mozilla/5.0 Safari/605.1.15" });
 
     const count = (data: Awaited<ReturnType<typeof totals>>, kind: string, version: string) =>
@@ -219,6 +230,8 @@ describe("counting in workerd", () => {
     assert.equal(count(later, "appcast_check", "0.1.0") - count(earlier, "appcast_check", "0.1.0"), 1);
     assert.equal(count(later, "zip", "0.1.0-alpha.14-build.23") - count(earlier, "zip", "0.1.0-alpha.14-build.23"), 1);
     assert.equal(count(later, "dmg", "0.1.0-alpha.14-build.23") - count(earlier, "dmg", "0.1.0-alpha.14-build.23"), 1);
+    assert.equal(count(later, "delta", "23-22") - count(earlier, "delta", "23-22"), 1);
+    assert.equal(count(later, "appcast_check", "0.1.0-alpha.16") - count(earlier, "appcast_check", "0.1.0-alpha.16"), 1);
     for (const total of later.totals) assert.deepEqual(Object.keys(total).sort(), ["count", "day", "kind", "version"]);
   });
 

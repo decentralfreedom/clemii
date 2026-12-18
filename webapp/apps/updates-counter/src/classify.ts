@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Clemens Kressmann
 
 /** What a counted request was: an update check or a delivered file. */
-export type Kind = "appcast_check" | "zip" | "dmg";
+export type Kind = "appcast_check" | "zip" | "delta" | "dmg";
 
-export const KINDS: readonly Kind[] = ["appcast_check", "zip", "dmg"];
+export const KINDS: readonly Kind[] = ["appcast_check", "zip", "delta", "dmg"];
 
 /** The value stored when a version cannot be read from a fixed pattern. */
 export const OTHER = "other";
@@ -15,14 +15,20 @@ export interface Countable {
 }
 
 // Sparkle sends "<CFBundleDisplayName>/<CFBundleShortVersionString> Sparkle/<version>"
-// (SPUUserAgent+Private.m). Builds released before the rename say "hush".
+// (SPUUserAgent+Private.m), so every alpha so far says "clemii/0.1.0"; builds
+// released before the rename say "hush". From alpha 16 the app names its release
+// and build: "clemii/0.1.0-alpha.16 (24) Sparkle/2.9.0". The release is kept;
+// the build number is only validated.
 const SPARKLE_AGENT =
-  /^(clemii|hush)\/(\d{1,4}(?:\.\d{1,4}){0,3}) Sparkle\/\d{1,4}(?:\.\d{1,4}){0,3}(?:-[0-9A-Za-z.]{1,24})?$/;
+  /^(clemii|hush)\/(\d{1,4}(?:\.\d{1,4}){0,3}(?:-[a-z]{1,10}\.\d{1,4})?)(?: \(\d{1,6}\))? Sparkle\/\d{1,4}(?:\.\d{1,4}){0,3}(?:-[0-9A-Za-z.]{1,24})?$/;
 
 // Release files are named "<app>-<version>[-<slug>]-build.<build>.<ext>"
 // (publish-update-r2.sh, package-update.sh).
 const RELEASE_FILE =
   /^(clemii|hush)-(\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[a-z]{1,10}\.\d{1,4})?-build\.\d{1,6})\.(zip|dmg)$/;
+
+// Sparkle names delta updates "<app><new build>-<old build>.delta".
+const DELTA_FILE = /^(clemii|hush)(\d{1,6})-(\d{1,6})\.delta$/;
 
 const CHANNEL = /^[a-z]{1,16}$/;
 
@@ -44,6 +50,14 @@ function versionFromFile(file: string, ext: "zip" | "dmg"): string {
   return app === "clemii" ? version! : `hush-${version}`;
 }
 
+/** The build pair of a delta update, "<new>-<old>", for example "23-22". */
+function versionFromDelta(file: string): string {
+  const match = DELTA_FILE.exec(file);
+  if (!match) return OTHER;
+  const [, app, to, from] = match;
+  return app === "clemii" ? `${to}-${from}` : `hush-${to}-${from}`;
+}
+
 /**
  * Decides whether a request is one we count, and as what. Only the path and the
  * User-Agent are read; the result holds no part of either beyond a validated
@@ -62,6 +76,7 @@ export function classify(pathname: string, userAgent: string | null): Countable 
   if (!CHANNEL.test(folder)) return null;
   if (file === "appcast.xml") return { kind: "appcast_check", version: versionFromAgent(userAgent) };
   if (file.endsWith(".zip")) return { kind: "zip", version: versionFromFile(file, "zip") };
+  if (file.endsWith(".delta")) return { kind: "delta", version: versionFromDelta(file) };
   return null;
 }
 

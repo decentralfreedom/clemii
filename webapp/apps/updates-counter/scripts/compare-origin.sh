@@ -27,6 +27,8 @@ cases=(
   "zip-head|/alpha/clemii-0.1.0-alpha.14-build.23.zip|Range: bytes=0-65535"
   "zip-mid|/alpha/clemii-0.1.0-alpha.14-build.23.zip|Range: bytes=100000000-100065535"
   "zip-416|/alpha/clemii-0.1.0-alpha.14-build.23.zip|Range: bytes=999999999-"
+  "delta|/alpha/clemii23-22.delta|"
+  "delta-range|/alpha/clemii23-22.delta|Range: bytes=0-65535"
   "dmg-head|/downloads/clemii-0.1.0-alpha.14-build.23.dmg|Range: bytes=0-65535"
   "dmg-304|/downloads/clemii-0.1.0-alpha.14-build.23.dmg|If-None-Match: \"b6a27f9163373b4de47ceb2fcb0cf281-5\""
   "latest-head|/downloads/hush-latest.dmg|Range: bytes=0-65535"

@@ -2,7 +2,7 @@
 
 A Cloudflare Worker in front of the update origin (`updates.clemii.com` and the
 legacy `updates.behu.sh`, both the R2 bucket `hush`). It passes the appcast,
-update ZIPs and DMGs through unchanged and counts them as daily totals
+update ZIPs, deltas and DMGs through unchanged and counts them as daily totals
 (PRD: `docs/explanation/privacy-first-usage-counts.md`, R1 and R3). Its journey
 and invariants are in `docs/user-journeys/update-counting.md`; read it first.
 
@@ -15,7 +15,7 @@ and invariants are in `docs/user-journeys/update-counting.md`; read it first.
   to storage (Durable Object storage keeps a 30-day recovery history), never log
   request data (`console.*` takes fixed messages only), and never turn on Workers
   Logs, traces or Logpush in `cloudflare.config.ts`.
-- **Stored is only** day, kind (`appcast_check`, `zip`, `dmg`), version, count.
+- **Stored is only** day, kind (`appcast_check`, `zip`, `delta`, `dmg`), version, count.
   A new field, kind or free-text value needs the owner's approval and the
   privacy policy (section 7, `apps/web/src/legal/LegalPages.tsx`) first.
 - **Least privilege.** The Worker binds no R2 bucket, KV, database or service;

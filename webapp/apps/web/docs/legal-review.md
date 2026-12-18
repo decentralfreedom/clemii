@@ -180,7 +180,7 @@ pending those confirmations. A merged PR is not legal clearance.
    `docs/explanation/privacy-first-usage-counts.md`, R1/R3/R6): section 7 of the
    policy, "What clemii counts", describes it. A Cloudflare Worker in front of
    `updates.clemii.com` and `updates.behu.sh` (`webapp/apps/updates-counter`)
-   passes the appcast, update ZIPs and DMGs through unchanged and stores only
+   passes the appcast, update ZIPs, deltas and DMGs through unchanged and stores only
    daily totals (day, kind, version, count). It removes duplicates within a UTC
    day with SHA-256 over a random daily salt, the IP address and the User-Agent.
    The salt and the hashes live only in the memory of one Durable Object per day
