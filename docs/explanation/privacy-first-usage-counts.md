@@ -1,6 +1,6 @@
 # Privacy-first usage counts
 
-**Status:** proposed, 2026-12-16. Needs the owner's approval before implementation.
+**Status:** approved by the owner, 2026-12-18. The in-app signal (R1) is opt-in.
 **Components:** macOS app, website server (`webapp/apps/web/server`), CMS analytics, privacy policy.
 
 ## 1. Why
