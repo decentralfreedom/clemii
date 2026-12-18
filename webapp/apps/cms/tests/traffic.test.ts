@@ -225,7 +225,7 @@ describe.skipIf(!serverUrl)("CMS Umami import", () => {
 
 describe("channels", () => {
   const visit = (referrer: string | null, utmSource: string | null = null, utmMedium: string | null = null) => ({ referrer, utmSource, utmMedium });
-  test("CMS-TRAFFIC-004 follow Umami's rules, with our own links' tags first", () => {
+  test("CMS-TRAFFIC-004 follow Umami's rules by whole domain labels, with our own links' tags first", () => {
     expect(channelOf(visit(null))).toBe("direct");
     expect(channelOf(visit("google.com"))).toBe("organicSearch");
     expect(channelOf(visit("duckduckgo.com"))).toBe("organicSearch");
@@ -237,6 +237,14 @@ describe("channels", () => {
     expect(channelOf(visit("outlook.live.com"))).toBe("email");
     expect(channelOf(visit("youtube.com"))).toBe("video");
     expect(channelOf(visit("github.com"))).toBe("referral");
+    // Whole labels, not substrings: Umami's '%t.co%' would make microsoft.com social and '%ig.com%' big.com.
+    expect(channelOf(visit("producthunt.com"))).toBe("organicSocial");
+    expect(channelOf(visit("t.co"))).toBe("organicSocial");
+    expect(channelOf(visit("microsoft.com"))).toBe("referral");
+    expect(channelOf(visit("big.com"))).toBe("referral");
+    expect(channelOf(visit("notgoogle.com"))).toBe("referral");
+    expect(channelOf(visit("www.google.de"))).toBe("organicSearch");
+    expect(channelOf(visit("news.google.co.uk"))).toBe("organicSearch");
     // A tagged Reddit link opened in the Reddit app sends no referrer: Umami would say direct, the tags say social.
     expect(channelOf(visit(null, "reddit", "social"))).toBe("organicSocial");
     expect(channelOf(visit(null, "newsletter", "email"))).toBe("email");
