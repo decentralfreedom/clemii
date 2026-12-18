@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// INSIGHTS-001 to 006 (docs/user-journeys/insights.md) on desktop, phone and
+// INSIGHTS-001 to 007 (docs/user-journeys/insights.md) on desktop, phone and
 // WebKit. With INSIGHTS_SCREENSHOTS=<folder>, each journey also saves what it saw.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -25,9 +25,18 @@ test("INSIGHTS-001 signed out, Insights shows only the GitHub sign-in and gives 
   expect(await (await request.get("/api/v1/dashboard")).json()).toEqual({ error: { code: "unauthorized", message: "Sign in first." } });
 });
 
-test("INSIGHTS-002 the dashboard: KPIs in funnel order against the period before, each opening its own page", async ({ page }) => {
+test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order against the period before, each opening its own page", async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  // Thirty days, compared, by default; the summary leads with download clicks and never splits installs by source.
+  await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
+  await expect(page.getByLabel("Compare to previous period")).toBeChecked();
+  const summary = page.locator('[data-block="summary"]');
+  await expect(summary.locator('[data-fact="headline"]')).toContainText(/^Download clicks are (up|down) [\d.,]+% \([+−][\d,]+\) against the previous 30 days: [\d,]+ against [\d,]+\.$/);
+  await expect(summary.locator('[data-fact="sources"]')).toContainText(/Most download clicks came from (?!Source unknown)[A-Za-z ]+: \d/);
+  await expect(summary.locator('[data-fact="installs"]')).toContainText("Installs cannot be split by source");
+  await expect(summary.locator('[data-fact="annotation"]')).toContainText("Product Hunt launch");
+  await expect(summary).toContainText("Limits.");
   const tiles = page.locator("[data-kpi]");
   await expect(tiles).toHaveCount(5);
   expect(await tiles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kpi")))).toEqual(["pageviews", "downloadClicks", "uniqueDownloads", "filesDelivered", "installs"]);
@@ -40,6 +49,7 @@ test("INSIGHTS-002 the dashboard: KPIs in funnel order against the period before
   await expect(page.locator("[data-step]")).toHaveCount(4);
   await expect(page.locator('[data-step="downloadClicks"]')).toContainText("per 100 page views");
   await expect(page.locator('[data-step="installs"]')).toContainText("No rate");
+  await expect(page.locator('[data-block="funnel"] [data-fact="leak"]')).toContainText("The biggest drop: from page views to download clicks");
   // Every block says what it cannot count.
   for (const block of ["funnel", "sources", "deliveries", "installs", "versions", "posts", "annotations"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
@@ -56,6 +66,16 @@ test("INSIGHTS-002 the dashboard: KPIs in funnel order against the period before
   await expect(legend).toHaveAttribute("aria-pressed", "false");
   await page.locator('[data-block="sources"]').getByText("Show the data").click();
   await expect(page.locator('[data-block="sources"] table').first()).toBeVisible();
+  // The same table as a file, with what the page shows ("<5" stays "<5").
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator('[data-block="sources"]').getByRole("button", { name: "Download as CSV" }).click()]);
+  expect(file.suggestedFilename()).toBe("downloads-by-source-per-day.csv");
+  const csv = await (await file.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString("utf8"));
+  expect(csv.split("\r\n")[0]).toBe("Day,Source unknown,Product Hunt,Search,Direct,Articles,Other sources,Hidden together");
+  expect(csv).not.toMatch(/,[1-4](,|\r)/);
+  // Each block has an address.
+  await expect(page.locator("section#sources")).toHaveCount(1);
+  // The annotations say what happened around them.
+  await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/Download clicks: [\d,<]+ (on the day|in the \d days from it), against/);
 
   // A tile opens its metric with the period before dashed over it.
   await pageviews.click();
@@ -71,17 +91,17 @@ test("INSIGHTS-002 the dashboard: KPIs in funnel order against the period before
 test("INSIGHTS-003 the date range and the comparison apply to every block and stay in the address", async ({ page }) => {
   await signIn(page);
   const value = page.locator('[data-kpi="pageviews"] .tabular').first();
-  const week = await value.textContent();
-  await page.getByRole("radio", { name: "Last 30 days" }).click();
-  await expect(page).toHaveURL(/\?range=30d$/);
-  await expect(value).not.toHaveText(week!);
+  const month = await value.textContent();
+  await page.getByRole("radio", { name: "Last 7 days" }).click();
+  await expect(page).toHaveURL(/\?range=7d$/);
+  await expect(value).not.toHaveText(month!);
   await page.getByLabel("Compare to previous period").uncheck();
-  await expect(page).toHaveURL(/range=30d&compare=off/);
+  await expect(page).toHaveURL(/range=7d&compare=off/);
   await page.locator('[data-kpi="installs"]').click();
-  await expect(page).toHaveURL(/\/metrics\/installs\?range=30d&compare=off$/);
+  await expect(page).toHaveURL(/\/metrics\/installs\?range=7d&compare=off$/);
   await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
+  await expect(page.getByRole("radio", { name: "Last 7 days" })).toHaveAttribute("data-state", "on");
   await page.getByRole("button", { name: /Custom/ }).click();
   await page.getByLabel("From", { exact: true }).fill("2026-11-01");
   await page.getByLabel("To", { exact: true }).fill("2026-11-14");
@@ -99,6 +119,7 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   for (const block of ["deliveries", "installs", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
   await expect(page.locator('[data-kpi="pageviews"]')).toContainText("vs");
   await expect(page.locator('[data-source="counter"]')).toContainText(message);
+  await expect(page.locator('[data-block="summary"] [data-fact="installs"]')).toContainText(message);
   await shot(page, "no-data-yet");
 });
 

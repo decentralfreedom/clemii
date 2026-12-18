@@ -8,7 +8,7 @@
 // that lists every series, value first. Every chart has its numbers as a
 // table under "Show the data" (and as a CSV file of that table), and its
 // annotations as text, so nothing is only a picture.
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronRight, Download } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -53,18 +53,6 @@ const plotRows = (rows: ChartRow[]) => rows.map((row) => ({
   ...Object.fromEntries(Object.entries(row).map(([key, value]) => [key, key === "date" || key === "previousDate" || typeof value !== "string" ? value : null])),
   shown: row,
 }));
-
-/** The hatching of "Hidden together": texture, not a colour, so it never reads as a series. */
-function HiddenPattern({ id }: { id: string }) {
-  return (
-    <defs>
-      <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="6" height="6" fill="var(--series-hidden)" />
-        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--series-other)" strokeWidth="2.5" />
-      </pattern>
-    </defs>
-  );
-}
 
 /** An annotation on the time axis: a numbered marker above its day; the list under the chart names it, so labels never collide. */
 function AnnotationMarker({ x, y, number }: { x: number; y: number; number: number }) {
@@ -119,19 +107,23 @@ function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidd
 
 type TooltipItem = { dataKey: string; value: number | null; color: string; name: string; payload: ChartRow & { shown: ChartRow } };
 
-function ChartTooltip({ active, payload, label, percent, dayBasis, series, totalLabel }: {
-  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: string; series: SeriesDef[]; totalLabel?: string;
+function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, totalLabel }: {
+  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: string; series: SeriesDef[]; all: SeriesDef[]; totalLabel?: string;
 }) {
   if (!active || !payload?.length || !label) return null;
   const row = payload[0]!.payload;
   const shown = row.shown;
-  // Every series of the day, value first, the largest on top; read from the shown row, so "<5" and "hidden" read as such.
-  const current = series.filter((item) => payload.some((entry) => entry.dataKey === item.key))
-    .map((item) => ({ item, value: shown[item.key] }))
+  // Every shown series of the day, the largest first; read from the shown row, so "<5" and "hidden" read as such
+  // (Recharts leaves them out of its payload, as they draw nothing). Zeros are left out of a stack's list; its total says them.
+  const current = series.map((item) => ({ item, value: shown[item.key] }))
+    .filter(({ item, value }) => !(totalLabel && value === 0) && !(item.key === "hidden" && !value))
     .sort((a, b) => (typeof b.value === "number" ? b.value : -1) - (typeof a.value === "number" ? a.value : -1));
-  const previous = series.filter((item) => payload.some((entry) => entry.dataKey === `previous:${item.key}`));
-  const total = totalLabel && current.every(({ value }) => typeof value === "number" || value === null)
-    ? current.reduce((sum, { value }) => sum + (typeof value === "number" ? value : 0), 0) : null;
+  const previous = series.filter((item) => item.dashed && payload.some((entry) => entry.dataKey === `previous:${item.key}`));
+  // The day's total over every series, shown or not: the numbers plus the hidden part, which covers each "<5" and "hidden".
+  const cells = all.map((item) => shown[item.key]);
+  const covered = !cells.some((value) => typeof value === "string") || typeof shown.hidden === "number";
+  const total = totalLabel && covered && cells.some((value) => typeof value === "number")
+    ? cells.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0) : null;
   return (
     <div className="min-w-48 rounded-lg border bg-background px-3 py-2.5 text-[13px] shadow-lg dark:bg-popover">
       <p className="mb-1.5 text-xs text-muted-foreground"><span className="font-medium text-foreground">{formatDay(label, true)}</span> · {dayBasis}</p>
@@ -142,7 +134,7 @@ function ChartTooltip({ active, payload, label, percent, dayBasis, series, total
             <span className="tabular font-semibold text-foreground">{formatValue(value, percent)}</span>
           </p>
         ))}
-        {total !== null && current.length > 1 && (
+        {total !== null && (current.length > 1 || visibleCount(series, all)) && (
           <p className="mt-0.5 flex items-center justify-between gap-5 border-t pt-1.5">
             <span className="text-muted-foreground">{totalLabel}</span>
             <span className="tabular font-semibold">{formatValue(total, percent)}</span>
@@ -166,11 +158,20 @@ function ChartTooltip({ active, payload, label, percent, dayBasis, series, total
   );
 }
 
-/** The x axis: about seven days, never crowded. */
-const tickDays = (rows: ChartRow[]) => {
-  const every = Math.max(1, Math.ceil(rows.length / 7));
+/** The x axis: every day of a week; otherwise evenly spaced days, about seven (five on a phone), never crowded. */
+const tickDays = (rows: ChartRow[], narrow: boolean) => {
+  const every = rows.length <= 7 ? 1 : Math.ceil(rows.length / (narrow ? 5 : 7));
   return rows.filter((_row, index) => index % every === 0).map((row) => row.date);
 };
+
+const narrowQuery = "(max-width: 640px)";
+const useNarrow = () => useSyncExternalStore(
+  (callback) => { const media = window.matchMedia(narrowQuery); media.addEventListener("change", callback); return () => media.removeEventListener("change", callback); },
+  () => window.matchMedia(narrowQuery).matches,
+);
+
+/** Whether the legend hides some series: then a stack's total says more than its one shown row. */
+const visibleCount = (series: SeriesDef[], all: SeriesDef[]) => series.length < all.length;
 
 export function TrendChart({ label, rows, series, annotations = [], compare, height = 260, percent, dayBasis, totalLabel, table }: Props) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -183,7 +184,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
   });
   const visible = series.filter((item) => !hidden.has(item.key));
   const inRange = annotations.filter((annotation) => rows.some((row) => row.date === annotation.date)).sort((a, b) => a.date.localeCompare(b.date));
-  const ticks = tickDays(rows);
+  const ticks = tickDays(rows, useNarrow());
   const hasBars = visible.some((item) => item.kind === "bar");
   // The top bar of each stack gets the rounded end; the rest stay square, so a stack reads as one column.
   const topOfStack = new Map<string, string>();
@@ -203,14 +204,20 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
         className="-ml-1 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-surface]:outline-hidden">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={plotRows(rows)} margin={{ top: inRange.length ? 26 : 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
-            <HiddenPattern id={patternId} />
+            {/* The hatching of "Hidden together": texture, not a colour, so it never reads as a series. Recharts draws only its own children and plain defs. */}
+            <defs>
+              <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="6" height="6" fill="var(--series-hidden)" />
+                <line x1="0" y1="0" x2="0" y2="6" stroke="var(--series-other)" strokeWidth="2.5" />
+              </pattern>
+            </defs>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} tickMargin={8} minTickGap={12} interval="preserveStartEnd" />
+            <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} tickMargin={8} minTickGap={8} />
             <YAxis width={40} tickLine={false} axisLine={false} allowDecimals={percent} domain={percent ? [0, 1] : [0, "auto"]} tickMargin={6} tickCount={5}
               tickFormatter={(value: number) => (percent ? `${Math.round(value * 100)}%` : formatCompact(value))} />
             <Tooltip
               cursor={hasBars ? { fill: "var(--muted)", opacity: 0.6 } : { stroke: "var(--chart-crosshair)", strokeWidth: 1, strokeDasharray: "3 3" }}
-              content={<ChartTooltip percent={percent} dayBasis={dayBasis} series={visible} totalLabel={totalLabel} />}
+              content={<ChartTooltip percent={percent} dayBasis={dayBasis} series={visible} all={series} totalLabel={totalLabel} />}
               isAnimationActive={false} allowEscapeViewBox={{ x: false, y: true }} offset={16} />
             {inRange.map((annotation) => (
               <ReferenceLine key={annotation.id} x={annotation.date} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="2 3" ifOverflow="extendDomain"

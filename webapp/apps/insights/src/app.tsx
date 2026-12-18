@@ -39,7 +39,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
       <PopoverTrigger asChild>
         <button type="button" aria-pressed={range.range === "custom"}
           className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden [&_svg]:size-3.5",
-            range.range === "custom" && "bg-background text-foreground shadow-xs dark:bg-tab-active")}>
+            range.range === "custom" && "bg-background text-foreground shadow-xs dark:ring-1 dark:ring-border-strong")}>
           <CalendarRange aria-hidden /> {range.range === "custom" ? formatWindow({ from: range.from!, to: range.to! }) : "Custom"}
         </button>
       </PopoverTrigger>
@@ -73,7 +73,7 @@ function RangeBar({ range, compare, path }: { range: Range; compare: boolean; pa
       <ToggleGroup type="single" value={range.range === "custom" ? "" : range.range} onValueChange={(value) => value && go({ range: value as Range["range"] })} aria-label="Date range"
         className="gap-0.5 rounded-lg border-0 bg-muted p-0.5 dark:border-0 dark:bg-muted/70">
         {(["7d", "30d", "90d"] as const).map((preset) => (
-          <ToggleGroupItem key={preset} value={preset} className="h-7 rounded-md px-2.5 text-[13px] data-[state=on]:shadow-xs" aria-label={`Last ${preset.replace("d", "")} days`}>
+          <ToggleGroupItem key={preset} value={preset} className="h-7 rounded-md px-2.5 text-[13px] data-[state=on]:shadow-xs dark:data-[state=on]:bg-background dark:data-[state=on]:ring-1 dark:data-[state=on]:ring-border-strong" aria-label={`Last ${preset.replace("d", "")} days`}>
             {preset.replace("d", "")} days
           </ToggleGroupItem>
         ))}

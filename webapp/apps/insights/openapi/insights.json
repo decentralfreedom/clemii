@@ -1384,7 +1384,7 @@
                 "90d",
                 "custom"
               ],
-              "default": "7d",
+              "default": "30d",
               "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
             },
             "required": false,
@@ -1462,7 +1462,7 @@
                 "90d",
                 "custom"
               ],
-              "default": "7d",
+              "default": "30d",
               "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
             },
             "required": false,

@@ -16,14 +16,20 @@ The CMS has imported Umami's days; the update counter may or may not be live.
 | Page views | Every page view on clemii.com (Umami, imported by the CMS), summed over the period. Not visitors: summed over days they would count a person once a day. | US Pacific |
 | Download clicks | Clicks on Download, repeats included, summed. | US Pacific |
 | Unique downloads | Not counted yet (PRD R3): the tile says so. | US Pacific |
-| Files delivered | DMG files delivered from updates.clemii.com (counter, `dmg`), summed. | UTC |
-| Installs checking in | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per day of the period. Days are never linked. | UTC |
+| Files downloaded | DMG files delivered from updates.clemii.com (counter, `dmg`), summed. | UTC |
+| Active installs | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per day of the period. Days are never linked. An update check carries no source, so installs are never split by channel. | UTC |
 | Downloads by source | Each download in one bucket, adding up to the download clicks. A download's source is its link's campaign tags, or else the source its download link carried (`via`, PRD R4, from 18 December 2026): Product Hunt (tagged `producthunt` or from producthunt.com), Search (a search channel), Direct (no referrer), Other sources (other tags and sites). Without either: Articles if it started on a post, else Source unknown (earlier downloads, and visitors who ask not to be tracked). | US Pacific |
+| Source share | A source's download clicks as a share of all of them, only from 20 clicks and a shown count. | US Pacific |
+| Change per source | Only when the period before starts on or after 18 December 2026, when sources began to be recorded; before that a change would show when recording began, not a change in traffic. Campaigns, links and sites follow the same rule. | US Pacific |
+| Leading source | The source with the most download clicks and, when changes per source are shown, the one that rose most; never Source unknown, never a `<5` or hidden count. | US Pacific |
+| Before and after an annotation | Download clicks (and page views) in the days from the annotation's day on, against as many days before it: at most 7 a side, as many as were counted on both sides, none unless both sides were counted in full. A comparison, not proof of cause. | US Pacific |
+| Posts per 100 views | A post's downloads per 100 of its page views, only from 20 page views. | US Pacific |
 | Version share | Per UTC day with at least 5 installs: the share of each version whose count is shown (see the rows rule). | UTC |
 | Update speed | Per release: the share on it or a newer version 1, 3 and 7 days after its release day (left out when the part on it or the rest is 1 to 4), and the days until 50% and 90%; "before counting" when reached before the counter's first day, "not yet", or "no data". | UTC |
 
 Rules for every number: a range is complete days (last 7, 30 or 90 UTC days,
-or custom, at most a year), compared with the same number of days before it.
+or custom, at most a year; 30 by default), compared with the same number of
+days before it (on by default).
 A source that lags the range by up to 3 days (the CMS imports US Pacific
 days) shows its last complete days, both periods moved back alike, and says
 so. A day outside a source's coverage is unknown, never 0. Absolute number
@@ -45,9 +51,9 @@ public placements and show exact campaign totals.
 | ID | Scenario | Evidence |
 | --- | --- | --- |
 | INSIGHTS-001 | Signed out, every page answers 401 with the GitHub sign-in page only (no script, no number); the API, the page's files and its OpenAPI document answer 401. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-001) |
-| INSIGHTS-002 | Signed in, the dashboard shows five KPI tiles in funnel order (number, change, the period before, a sparkline, its days), then the funnel with what reaches each next step, downloads by source (stacked bars, a legend whose entries hide and show their series, the buckets with their change, campaigns and referring sites, a campaign named by its tracked link), downloads to installs, installs by version, version shares and update speed, the posts that drive downloads, and the annotations. Every block names its days and its limits, and every chart has its numbers under "Show the data". A tile opens its own page with every day and the period before dashed over it. | `tests/insights.e2e.ts` |
-| INSIGHTS-003 | The range (7, 30, 90 days or custom) and "Compare to previous period" apply to every block, stay in the address, and survive a reload and moving between pages. | `tests/insights.e2e.ts` |
-| INSIGHTS-004 | Before the update counter is configured, its KPIs and blocks say "No data yet: counting starts when the update counter is live." while the website's numbers still show; a source that fails says so and the rest of the dashboard stays. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-003) |
+| INSIGHTS-002 | Signed in, the dashboard opens on the last 30 days, compared with the 30 before. It leads with the period in short: download clicks and their change, the source with the most clicks (and the biggest rise once changes per source can be shown), page views, active installs with "Installs cannot be split by source", and the latest annotation's before and after, each a number from the blocks below. Then five KPI tiles in funnel order (number, change, the period before, a sparkline, its days); the funnel with what reaches each next step and where it drops most; where downloads come from (stacked bars, a legend whose entries hide and show their series, a tooltip listing every source of the day with its total, the sources ranked with their share, change and days, campaigns, links and referring sites ranked); the posts that bring downloads with downloads per 100 views; the annotations with the download clicks before and after each; downloads to installs; installs by version; version shares and update speed. Every block names its days and its limits (short, with "More" for the detail) and has an address (`#sources`); every chart has its numbers under "Show the data", downloadable as a CSV file of exactly that table. A tile opens its own page with every day and the period before dashed over it. | `tests/insights.e2e.ts`, `server/kpis.test.ts`, `src/lib/csv.test.ts` |
+| INSIGHTS-003 | The range (7, 30, 90 days or custom; 30 by default) and "Compare to previous period" (on by default) apply to every block, stay in the address, and survive a reload and moving between pages; a new range keeps the numbers in view, dimmed, until its own arrive. "Copy a link to this view" copies the address. | `tests/insights.e2e.ts` |
+| INSIGHTS-004 | Before the update counter is configured, its KPIs, blocks and the summary's installs say "No data yet: counting starts when the update counter is live." while the website's numbers still show; a source that fails says so and the rest of the dashboard stays. | `tests/insights.e2e.ts`, `server/api.test.ts` (INSIGHTS-API-003) |
 | INSIGHTS-005 | Links lists every tracked link (archived ones behind "Show archived") with its copyable short link, place, path, campaign, content, day made, clicks and downloads over the range, sortable. New link checks the CMS's own rules (`@clemii/links`) field by field before sending, shows the CMS's refusal (a reused short code, a duplicate), and ends with the short link and a copy button. A link made before short links gets its code; archiving asks first and keeps the short link working. | `tests/insights.e2e.ts`, `src/lib/link-form.test.ts`, `server/api.test.ts` (INSIGHTS-API-004) |
 | INSIGHTS-006 | The owner adds an annotation (a UTC day and one line), sees it on every chart's time axis and under it as text, edits and deletes it (after a confirmation); the CMS keeps each change in its History. The Product Hunt launch (13 December 2026) is there from the start. | `tests/insights.e2e.ts`, `apps/cms/tests/insights.test.ts` (CMS-INSIGHTS-003) |
 | INSIGHTS-007 | Days are calendar days end to end, never read as local time: in Los Angeles, Berlin and Auckland an annotation on 13 December reads "13 Dec 2026", its marker sits on the 13 Dec tick, the range header reads "10 Dec to 16 Dec 2026 (UTC)", and the data table has its row. | `tests/insights.e2e.ts`, `src/lib/format.test.ts` |
@@ -66,7 +72,10 @@ public placements and show exact campaign totals.
   days named, and every block states its limits.
 - **Accessible.** Charts are labelled and have their numbers in tables;
   legends are toggle buttons with `aria-pressed`; light and dark follow the
-  owner's choice.
+  owner's choice. Chart colours are Insights' own categorical set, checked
+  with a colour-blindness validator for every neighbouring pair in light and
+  dark, with dark steps chosen for the dark surface; the hidden part of a bar
+  is hatched, not coloured.
 
 ## Gaps
 
@@ -76,7 +85,8 @@ public placements and show exact campaign totals.
   Only the owner sees Insights; closing this fully would need suppression
   across every table at once, which no block needs yet.
 
-- Unique downloads wait for PRD R3. Sources from `via` exist only from 18 December 2026; earlier untagged downloads stay Source unknown.
+- Unique downloads wait for PRD R3. Sources from `via` exist only from 18 December 2026; earlier untagged downloads stay Source unknown, and changes per source show only once both periods start on or after that day.
+- The funnel cannot be split by channel: page views are not imported per source, and update checks carry none. Only download clicks are split by source; the page says so instead of estimating.
 - The update counter's contract (`server/counter.ts`) is checked against a fake;
   check it against the live counter when it ships.
 - The GitHub OAuth round trip is tested with a stubbed exchange; sign in once

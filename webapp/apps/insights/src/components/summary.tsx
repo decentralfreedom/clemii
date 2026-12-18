@@ -15,7 +15,7 @@ const periodWord = (days: number) => (days === 1 ? "day" : `${days} days`);
 
 function Fact({ icon, children, id }: { icon: ReactNode; children: ReactNode; id: string }) {
   return (
-    <li className="flex gap-2.5 text-sm leading-6" data-fact={id}>
+    <li className="flex gap-2.5 text-sm leading-[22px]" data-fact={id}>
       <span aria-hidden className="mt-[3px] flex size-[18px] shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{icon}</span>
       <span className="min-w-0 text-muted-foreground">{children}</span>
     </li>
@@ -58,7 +58,7 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
             Most download clicks came from <Strong>{sources.top.label}</Strong>: {formatShown(sources.top.value)}{sources.top.share !== null && <> ({formatShare(sources.top.share)})</>}.
             {sources.comparable
               ? sources.rise && <> The biggest rise: <Strong>{sources.rise.label}</Strong>, {describeChange(sources.rise.change)}.</>
-              : <> Changes per source show once both periods start on or after {formatDay(sources.recordedSince, true)}, when sources began to be recorded.</>}
+              : <> Change per source: shown once both periods start on or after {formatDay(sources.recordedSince, true)}, when sources began to be recorded.</>}
           </Fact>
         ) : website.status === "ok" && (
           <Fact id="sources" icon={<Megaphone />}>No single source brought 5 or more download clicks in these days.</Fact>
@@ -77,7 +77,7 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
         </Fact>
         {latest && (
           <Fact id="annotation" icon={<Flag />}>
-            <Strong>{latest.annotation!.title}</Strong> ({formatDay(latest.annotation!.date)}): {formatShown(latest.impact.downloadClicks!.after.value)} download clicks in the {periodWord(latest.impact.downloadClicks!.days)} from it, against {formatShown(latest.impact.downloadClicks!.before.value)} in the {periodWord(latest.impact.downloadClicks!.days)} before{latest.impact.downloadClicks!.change && <> ({describeChange(latest.impact.downloadClicks!.change)})</>}.
+            <Strong>{latest.annotation!.title}</Strong> ({formatDay(latest.annotation!.date)}): {formatShown(latest.impact.downloadClicks!.after.value)} download clicks in the {periodWord(latest.impact.downloadClicks!.days)} from it, against {formatShown(latest.impact.downloadClicks!.before.value)} in the {periodWord(latest.impact.downloadClicks!.days)} before{latest.impact.downloadClicks!.change && <>, {describeChange(latest.impact.downloadClicks!.change)}</>}.
           </Fact>
         )}
       </ul>

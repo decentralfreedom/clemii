@@ -159,7 +159,7 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
   return (
     <Block id="sources" title="Where downloads come from" description={windowText(dashboard.website) ?? undefined}
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
-      limits={<>Download clicks only: installs carry no source.{!comparable && <> Changes per source show once both periods start on or after {formatDay(recordedSince, true)}.</>}</>}
+      limits={<>Download clicks only: installs carry no source.{!comparable && <> Change per source: shown once both periods start on or after {formatDay(recordedSince, true)}.</>}</>}
       more={<>A download&apos;s source is its link&apos;s campaign tags, or else the site the visitor came from, which clemii.com passes to its download links (from {formatDay(recordedSince, true)}). A download without either that started on an article counts as Articles; the rest (earlier downloads, and visitors who ask not to be tracked) is Source unknown. The sources add up to the download clicks. A source with 1 to 4 shows as &lt;5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away. A share is shown only from 20 clicks.</>}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" totalLabel="Download clicks" />
