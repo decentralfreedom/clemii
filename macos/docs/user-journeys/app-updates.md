@@ -13,8 +13,9 @@ Sparkle's EdDSA verification before it can replace the installed app.
 
 1. A tester installs clemii once.
 2. From launch, clemii checks `https://updates.clemii.com/alpha/appcast.xml`
-   automatically, once a day while it runs. A check identifies
-   the app only by `User-Agent: clemii/<version> (<build>) Sparkle/<version>`, for example
+   automatically, once a day while it runs (builds released as hush check
+   `updates.behu.sh`). A check identifies the app only by
+   `User-Agent: clemii/<version> (<build>) Sparkle/<version>`, for example
    `clemii/0.1.0-alpha.16 (25) Sparkle/2.9.5`.
 3. Sparkle downloads the matching update in the background.
 4. Sparkle verifies its EdDSA signature before extraction.
@@ -63,6 +64,9 @@ Sparkle's EdDSA verification before it can replace the installed app.
   (`SUEnableSystemProfiling` stays unset), no extra headers or feed parameters.
 - The switch is Sparkle's own `automaticallyChecksForUpdates` setting
   (`SUEnableAutomaticChecks` in the app's defaults); clemii keeps no copy of it.
+- The update counter in front of the update origin
+  (`webapp/apps/updates-counter`) returns the origin's response unchanged and
+  fails open: counting can pause, updates never fail because of it.
 
 ## Test mapping
 

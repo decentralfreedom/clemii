@@ -10,13 +10,14 @@ import subprocess
 
 
 # Each deployable web app has its own CI job, named after its folder.
-WEB_APPS = ("web", "cms")
+WEB_APPS = ("web", "cms", "updates-counter")
 # Each component's checks live in its own reusable workflow, which ci.yml calls;
 # a change to one of them affects only that component (the standard monorepo
 # layout). ci.yml itself, this script and its tests affect every component.
 COMPONENT_WORKFLOWS = {
     ".github/workflows/ci-web.yml": ("web",),
     ".github/workflows/ci-cms.yml": ("cms",),
+    ".github/workflows/ci-updates-counter.yml": ("updates-counter",),
     ".github/workflows/ci-macos.yml": ("native", "integration"),
 }
 # GitHub configuration that builds or tests no component: the pull request

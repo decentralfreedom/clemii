@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# The update counter's checks (webapp/apps/updates-counter): types, unit tests,
+# and the built Worker in workerd in front of a fake R2 origin. A reusable
+# workflow: ci.yml calls it when the selection (.github/scripts/ci_scope.py)
+# finds the component affected; a change to this file affects only this component.
+name: Update counter
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  updates-counter:
+    name: Update counter Worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: webapp/apps/updates-counter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      # cf and Miniflare run on Node.js (22.19 or later), not on Bun.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Bun's package cache: every run reads it, only main writes it, so a pull
+      # request cannot change what later runs install.
+      - name: Restore the Bun package cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save the Bun package cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
+      - run: bun run lint
+      - run: bun test
+      # Builds the deployable bundle with cf and runs it in workerd.
+      - run: bun run test:integration
