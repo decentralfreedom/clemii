@@ -117,6 +117,12 @@ export function fakeCms(state: FakeCmsState, tokens = { read: "read-token", link
     };
   };
 
+  // Who a token is (the CMS's GET /v1/me): each of Insights' tokens has exactly its scope.
+  app.get("/v1/me", (context) => {
+    const scope = scopeOf(context.req.header("authorization"));
+    const scopes = { read: ["analytics:read"], links: ["links:write"], annotations: ["annotations:write"] };
+    return scope ? context.json({ actor: `token:insights-${scope}`, scopes: scopes[scope], expiresAt: null }) : context.json({ error: { code: "unauthorized", message: "The token is unknown." } }, 401);
+  });
   app.get("/v1/analytics/daily", guard("read"), (context) => {
     const from = context.req.query("from")!;
     const to = context.req.query("to")!;

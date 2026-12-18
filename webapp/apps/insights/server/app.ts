@@ -23,12 +23,14 @@ export type AppOptions = {
   /** The built page (dist), served only to the owner. */
   distDir?: string;
   isDraining?: () => boolean;
+  /** Whether each CMS token has been checked to carry exactly its scope (token-check.ts); not ready until then. */
+  isConfigured?: () => boolean;
   now?: () => Date;
 };
 
 const open = /^\/(health|auth)(\/|$)|^\/robots\.txt$/;
 
-export function createApp({ config, sources, signIn, distDir, isDraining = () => false, now = () => new Date() }: AppOptions) {
+export function createApp({ config, sources, signIn, distDir, isDraining = () => false, isConfigured = () => true, now = () => new Date() }: AppOptions) {
   const app = new OpenAPIHono<{ Variables: ApiVariables }>({ defaultHook: validationHook });
   app.use("*", secureHeaders({
     contentSecurityPolicy: {
@@ -55,11 +57,12 @@ export function createApp({ config, sources, signIn, distDir, isDraining = () =>
   });
 
   app.get("/health/live", (context) => context.json({ status: "ok" }));
-  // Ready while not draining. The CMS and the counter are not part of it: the
-  // dashboard says when one does not answer, which is better than no dashboard.
+  // Ready once the CMS tokens are checked, and while not draining. The CMS and the
+  // counter answering are not part of it: the dashboard says when one does not,
+  // which is better than no dashboard.
   app.get("/health/ready", (context) => {
     context.header("cache-control", "no-store");
-    return isDraining() ? context.json({ status: "unavailable" }, 503) : context.json({ status: "ok" });
+    return isDraining() || !isConfigured() ? context.json({ status: "unavailable" }, 503) : context.json({ status: "ok" });
   });
   app.get("/robots.txt", (context) => context.text("User-agent: *\nDisallow: /\n"));
   app.get("/auth/sign-in.css", (context) => { context.header("cache-control", "public, max-age=3600"); return context.body(signInCss, 200, { "content-type": "text/css; charset=utf-8" }); });

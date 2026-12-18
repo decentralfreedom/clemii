@@ -87,7 +87,11 @@ GitHub, the CMS and a random generator, never from Git:
 | `INSIGHTS_COUNTER_URL`, `INSIGHTS_COUNTER_TOKEN` | the update counter's address and its read token, once it is live; leave both unset until then | token locked |
 
 The server refuses to start with a missing or malformed variable and names
-it (never its value). Rotating `INSIGHTS_SESSION_SECRET` signs every session
+it (never its value). At start it asks the CMS (`GET /v1/me`) which scopes
+each token carries and stays not ready (`/health/ready` 503, so Coolify keeps
+the running version) until each has exactly its one scope; the log names the
+variable that is wrong, such as a `posts:write` token in
+`INSIGHTS_CMS_READ_TOKEN`, and the check repeats every 30 seconds. Rotating `INSIGHTS_SESSION_SECRET` signs every session
 out; removing an id from `INSIGHTS_ADMIN_GITHUB_IDS` ends its sessions at the
 next deploy.
 

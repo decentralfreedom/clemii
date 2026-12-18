@@ -6,10 +6,12 @@ import { httpCmsClient } from "./cms";
 import { loadConfig } from "./config";
 import { httpCounterClient } from "./counter";
 import { releases } from "./releases.generated";
+import { tokenProblems, watchTokens } from "./token-check";
 
 const config = loadConfig();
 const distDir = process.env.INSIGHTS_DIST_DIR ?? new URL("../dist", import.meta.url).pathname;
 let draining = false;
+const tokens = watchTokens(() => tokenProblems(config.cms.url, config.cms.tokens));
 const app = createApp({
   config,
   sources: {
@@ -20,6 +22,7 @@ const app = createApp({
   signIn: githubSignIn(config),
   distDir: await Bun.file(`${distDir}/index.html`).exists() ? distDir : undefined,
   isDraining: () => draining,
+  isConfigured: tokens.ready,
 });
 const server = Bun.serve({ port: config.port, fetch: app.fetch, idleTimeout: 30 });
 console.info(JSON.stringify({ level: "info", message: "clemii Insights listening", port: server.port, counter: Boolean(config.counter) }));

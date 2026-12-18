@@ -4,6 +4,7 @@
 // INSIGHTS-API: the contract of the owner's API and its sign-in, against the
 // fake CMS and counter (tests/fixtures.ts) over their real HTTP contracts.
 import { beforeEach, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
 import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, type FakeCmsState } from "../tests/fixtures";
 import { createApp } from "./app";
 import { httpCmsClient } from "./cms";
@@ -12,6 +13,7 @@ import { httpCounterClient } from "./counter";
 import { dashboardSchema, linkSchema } from "./schema";
 import { decodeSession, encodeSession, sessionCookie } from "./session";
 import { testEnvironment } from "./testing";
+import { tokenProblems } from "./token-check";
 
 const now = new Date();
 const config = loadConfig({ ...testEnvironment, INSIGHTS_COUNTER_URL: "http://counter.test", INSIGHTS_COUNTER_TOKEN: "counter-token" });
@@ -278,5 +280,33 @@ describe("INSIGHTS-API-005 configuration", () => {
     expect(() => loadConfig({ ...testEnvironment, INSIGHTS_CMS_LINKS_TOKEN: "read-token" })).toThrow("three different tokens");
     expect(() => loadConfig({ ...testEnvironment, NODE_ENV: "production" })).toThrow("INSIGHTS_CMS_URL must be an https:// URL");
     expect(loadConfig(testEnvironment).counter).toBeNull();
+  });
+});
+
+describe("INSIGHTS-API-006 least privilege, checked at start", () => {
+  const cms = (scopes: Record<string, string[]>) => {
+    const fake = new Hono();
+    fake.get("/v1/me", (context) => {
+      const token = context.req.header("authorization")?.replace("Bearer ", "") ?? "";
+      return scopes[token] ? context.json({ actor: `token:${token}`, scopes: scopes[token], expiresAt: null }) : context.json({ error: { code: "unauthorized", message: "x" } }, 401);
+    });
+    return ((url: URL, init?: RequestInit) => fake.request(url.toString(), init)) as typeof fetch;
+  };
+  const tokens = { read: "r", links: "l", annotations: "a" };
+
+  test("each token with exactly its scope passes", async () => {
+    expect(await tokenProblems("http://cms.test", tokens, cms({ r: ["analytics:read"], l: ["links:write"], a: ["annotations:write"] }))).toEqual([]);
+  });
+
+  test("a post-writing, wider or unknown token is named by its variable, never its value, and keeps Insights not ready", async () => {
+    const problems = await tokenProblems("http://cms.test", tokens, cms({ r: ["posts:read", "posts:write"], l: ["links:write", "analytics:read"] }));
+    expect(problems).toEqual([
+      "INSIGHTS_CMS_READ_TOKEN: needs exactly the analytics:read scope, has posts:read, posts:write",
+      "INSIGHTS_CMS_LINKS_TOKEN: needs exactly the links:write scope, has analytics:read, links:write",
+      "INSIGHTS_CMS_ANNOTATIONS_TOKEN: the CMS does not know this token, or it expired or was revoked",
+    ]);
+    const notReady = createApp({ config, sources: { cms: httpCmsClient(config.cms.url, config.cms.tokens), counter: null, releases: [] }, signIn: async () => ({ id: 1, login: "owner" }), isConfigured: () => false });
+    expect((await notReady.request(`${origin}/health/ready`)).status).toBe(503);
+    expect((await notReady.request(`${origin}/health/live`)).status).toBe(200);
   });
 });
