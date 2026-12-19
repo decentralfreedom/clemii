@@ -256,7 +256,7 @@ jobs:
             echo
             echo "The release App is not set up (CLEMII_RELEASE_APP_CLIENT_ID), so no pull request was opened."
             echo "In webapp/packages/release-notes run \`bun src/cli.ts publish ${VERSION}\`, then"
-            echo "\`bun run releases:generate\` in webapp/apps/web, and merge that pull request."
+            echo "\`bun run releases:generate\` in webapp/apps/web and in webapp/apps/insights, and merge that pull request."
             echo "Then re-run the failed Announce job, or it finds the page by itself if it is still waiting."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -292,11 +292,12 @@ jobs:
             (cd webapp && bun install --frozen-lockfile)
             bun webapp/packages/release-notes/src/cli.ts publish "$VERSION"
             (cd webapp/apps/web && bun run releases:generate)
+            (cd webapp/apps/insights && bun run releases:generate)
             user_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
             git config user.name "${APP_SLUG}[bot]"
             git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
             git switch -c "$branch"
-            git add "macos/release-notes/${VERSION}.md" webapp/apps/web/shared/releases.generated.ts
+            git add "macos/release-notes/${VERSION}.md" webapp/apps/web/shared/releases.generated.ts webapp/apps/insights/server/releases.generated.ts
             git commit -m "$title"
             git push origin "$branch"
             gh pr create --base main --head "$branch" --title "$title" --body "$(printf '%s\n\n%s\n' \

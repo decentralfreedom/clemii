@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// INSIGHTS-KPI: each rule behind the dashboard's numbers.
+import { describe, expect, test } from "bun:test";
+import { lastCompleteUtcDay, previousOf } from "./days";
+import {
+  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
+} from "./kpis";
+import { presetRange } from "./ranges";
+
+describe("week windows in UTC", () => {
+  test("the last complete day is yesterday in UTC, whatever the server's zone", () => {
+    expect(lastCompleteUtcDay(new Date("2026-12-18T00:30:00Z"))).toBe("2026-12-17");
+    expect(lastCompleteUtcDay(new Date("2026-12-18T23:59:59Z"))).toBe("2026-12-17");
+    // 00:30 in Berlin on the 19th is still the 18th in UTC.
+    expect(lastCompleteUtcDay(new Date("2026-12-19T00:30:00+01:00"))).toBe("2026-12-17");
+  });
+
+  test("this week is the last 7 complete UTC days, last week the 7 before", () => {
+    const week = presetRange("7d", new Date("2026-12-18T10:00:00Z"));
+    expect(week).toEqual({ from: "2026-12-11", to: "2026-12-17" });
+    expect(previousOf(week)).toEqual({ from: "2026-12-04", to: "2026-12-10" });
+    // Across a month and a year.
+    expect(presetRange("7d", new Date("2027-01-02T10:00:00Z"))).toEqual({ from: "2026-12-26", to: "2027-01-01" });
+    expect(presetRange("30d", new Date("2026-12-18T10:00:00Z"))).toEqual({ from: "2026-11-18", to: "2026-12-17" });
+  });
+
+  test("a source that lags the range by up to 3 days moves both weeks back with it, keeping whole days", () => {
+    const aligned = align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-21", to: "2026-12-16" });
+    expect(aligned).toEqual({
+      current: { from: "2026-12-10", to: "2026-12-16" }, previous: { from: "2026-12-03", to: "2026-12-09" },
+      lagDays: 1, currentComplete: true, previousComplete: true,
+    });
+    // Stopped long ago: the range stays, and its days are not counted.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-01", to: "2026-12-01" })).toMatchObject({ lagDays: 0, currentComplete: false });
+    // Counting started inside last week: last week is incomplete.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-05", to: "2026-12-17" })).toMatchObject({ currentComplete: true, previousComplete: false });
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: null, to: null })).toBeNull();
+  });
+});
+
+describe("the <5 rule", () => {
+  test("1 to 4 is shown as <5; 0 and 5 and more as they are; unknown stays unknown", () => {
+    expect([0, 1, 2, 3, 4, 5, 96].map(shown)).toEqual([0, "<5", "<5", "<5", "<5", 5, 96]);
+    expect(shown(null)).toBeNull();
+  });
+
+  test("a KPI hides small days in its chart and its change when either side is hidden", () => {
+    const data = series([{ date: "2026-12-10", value: 3 }, { date: "2026-12-11", value: 40 }], { from: "2026-12-01", to: "2026-12-17" });
+    const result = kpi(data, align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
+    expect(result).toMatchObject({ value: 40, previous: "<5", change: null });
+    expect(result.previousDays.find((point) => point.date === "2026-12-10")?.value).toBe("<5");
+    expect(result.days[0]).toEqual({ date: "2026-12-11", value: 40 });
+    // A counted day without numbers had none: 0, not unknown.
+    expect(result.days[1]).toEqual({ date: "2026-12-12", value: 0 });
+  });
+});
+
+describe("rows that add up to a shown total", () => {
+  test("a single small count hides the smallest other count too, so the total cannot give it back", () => {
+    expect(suppressRow([50, 3, 20, 0])).toEqual([50, "<5", "hidden", 0]);
+    // Two small counts hide each other when together they are 5 or more.
+    expect(suppressRow([50, 3, 2, 20])).toEqual([50, "<5", "<5", 20]);
+    // Together under 5, they would be the total minus the rest: one more is hidden.
+    expect(suppressRow([50, 2, 1, 20])).toEqual([50, "<5", "<5", "hidden"]);
+    expect(suppressRow([50, 20, 0])).toEqual([50, 20, 0]);
+    // Nothing else to hide: the total is the small count itself, which is hidden where it is shown.
+    expect(suppressRow([3, 0, null])).toEqual(["<5", 0, null]);
+  });
+
+  test("a KPI's days are such a row: one small day hides another", () => {
+    const rows = [{ date: "2026-12-11", value: 40 }, { date: "2026-12-12", value: 2 }, { date: "2026-12-13", value: 9 }];
+    const result = kpi(series(rows, { from: "2026-12-01", to: "2026-12-17" }), align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
+    expect(result.value).toBe(51);
+    expect(result.days.slice(0, 3).map((day) => day.value)).toEqual([40, "<5", "hidden"]);
+  });
+});
+
+describe("the change to the previous period", () => {
+  test("the difference always, a percentage only from a base of 20", () => {
+    expect(change(30, 20)).toEqual({ delta: 10, percent: 50 });
+    expect(change(30, 19)).toEqual({ delta: 11, percent: null });
+    expect(change(5, 0)).toEqual({ delta: 5, percent: null });
+    expect(change(0, 25)).toEqual({ delta: -25, percent: -100 });
+    expect(change(21, 22)).toEqual({ delta: -1, percent: -4.5 });
+  });
+
+  test("none when either side is unknown or hidden", () => {
+    expect(change(30, 25, true)).toBeNull();
+    expect(change(30, null)).toBeNull();
+    expect(change(null, 30)).toBeNull();
+    expect(change(30, 4)).toBeNull();
+    expect(change(2, 30)).toBeNull();
+  });
+
+  test("installs are a per-day average, never days linked into people", () => {
+    const rows = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"]
+      .map((date, index) => ({ date, value: 10 + index }));
+    const result = kpi(series(rows, { from: "2026-12-11", to: "2026-12-17" }), align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-11", to: "2026-12-17" }), "average");
+    expect(result).toMatchObject({ value: 13, previous: null, change: null });
+  });
+});
+
+describe("downloads by source", () => {
+  test("a known source decides (tags, else the page's source), then articles, the rest is unknown, and all add up", () => {
+    const counts = sourcesOfDay(120,
+      [{ date: "2026-12-13", pageType: "post", downloads: 30 }, { date: "2026-12-13", pageType: "home", downloads: 90 }],
+      [
+        // Tagged links.
+        { date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt", downloads: 50 },
+        { date: "2026-12-13", pageType: "post", channel: "organicSocial", source: "reddit", downloads: 5 },
+        { date: "2026-12-13", pageType: "home", channel: "paidSearch", source: "google", downloads: 2 },
+        // Untagged, with the source their link carried (via).
+        { date: "2026-12-13", pageType: "home", channel: "organicSocial", source: "producthunt.com", downloads: 4 },
+        { date: "2026-12-13", pageType: "post", channel: "organicSearch", source: "google.com", downloads: 6 },
+        { date: "2026-12-13", pageType: "home", channel: "direct", source: "", downloads: 7 },
+        { date: "2026-12-13", pageType: "home", channel: "referral", source: "github.io", downloads: 3 },
+      ]);
+    expect(counts).toEqual({ producthunt: 54, search: 8, direct: 7, articles: 19, other: 8, unknown: 24 });
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(120);
+  });
+});
+
+describe("update speed (fixture)", () => {
+  const releases: Release[] = [
+    { version: "0.1.0-alpha.12", build: 20, date: "2026-11-20" },
+    { version: "0.1.0-alpha.13", build: 21, date: "2026-12-01" },
+    { version: "0.1.0-alpha.14", build: 23, date: "2026-12-10" },
+  ];
+  // 20 installs a day; alpha.14 grows from 2 to 20 over ten days, the rest stay on alpha.13.
+  const rows = Array.from({ length: 11 }, (_day, index) => {
+    const day = `2026-12-${String(10 + index).padStart(2, "0")}`;
+    const onNew = Math.min(20, 2 + index * 2);
+    return [{ day, version: "0.1.0-alpha.14", count: onNew }, { day, version: "0.1.0-alpha.13", count: 20 - onNew }];
+  }).flat().filter((row) => row.count > 0);
+  const byDay = installsByVersion(rows, releases);
+
+  test("days to 50% and 90% count from the release day; shares at day 1, 3, 7", () => {
+    const speed = updateSpeed(releases[2]!, byDay, releases, "2026-12-10", "2026-12-20");
+    // Day 4: 10 of 20 = 50%. Day 8: 18 of 20 = 90%.
+    expect(speed.to50).toEqual({ days: 4, status: "reached" });
+    expect(speed.to90).toEqual({ days: 8, status: "reached" });
+    // Day 1 has 4 on it and day 7 leaves 4 on older versions: those shares would give the 4 back, so they are not shown.
+    expect(speed.shares).toEqual({ d1: null, d3: 0.4, d7: null, d14: null });
+  });
+
+  test("a newer version counts as on it; not reached is not yet; before counting began is unknown", () => {
+    // Everyone runs alpha.13 or alpha.14 from the first counted day, after alpha.13 shipped: when is unknown.
+    expect(updateSpeed(releases[1]!, byDay, releases, "2026-12-10", "2026-12-20").to50).toEqual({ days: null, status: "before_counting" });
+    const early = updateSpeed(releases[2]!, byDay, releases, "2026-12-10", "2026-12-12");
+    expect(early.to50).toEqual({ days: null, status: "not_yet" });
+    expect(updateSpeed(releases[2]!, byDay, releases, null, "2026-12-20").to50).toEqual({ days: null, status: "no_data" });
+  });
+
+  test("days with fewer than 5 installs give no share, and unknown versions count as other", () => {
+    const small = installsByVersion([{ day: "2026-12-11", version: "0.1.0-alpha.14", count: 3 }, { day: "2026-12-11", version: "9.9.9", count: 1 }], releases);
+    expect([...small.get("2026-12-11")!]).toEqual([["0.1.0-alpha.14", 3], ["other", 1]]);
+    expect(updateSpeed(releases[2]!, small, releases, "2026-12-11", "2026-12-11").to50.status).toBe("no_data");
+  });
+});
+
+describe("what a marketer reads first", () => {
+  test("a share only from a base of 20 and a shown count; per 100 rounds to one decimal", () => {
+    expect(shareOf(5, 20)).toBe(0.25);
+    expect(shareOf(5, 19)).toBeNull();
+    expect(shareOf("<5", 100)).toBeNull();
+    expect(shareOf("hidden", 100)).toBeNull();
+    expect(shareOf(0, 40)).toBe(0);
+    expect(perHundred(38, 729)).toBe(5.2);
+    expect(perHundred(3, 10)).toBeNull();
+  });
+
+  test("per-source changes compare like with like only from the day sources were recorded", () => {
+    expect(sourcesComparable({ from: "2026-12-17", to: "2026-12-23" })).toBe(false);
+    expect(sourcesComparable({ from: "2026-12-18", to: "2026-12-24" })).toBe(true);
+    expect(sourcesComparable(null)).toBe(false);
+    expect(sourcesRecorded({ from: "2026-12-18", to: "2026-12-18" })).toBe(true);
+    expect(sourcesRecorded({ from: "2026-11-18", to: "2026-12-17" })).toBe(false);
+  });
+
+  test("the leading source is never Source unknown or a small count, and a rise needs a change", () => {
+    const buckets = [
+      { id: "producthunt" as const, label: "Product Hunt", value: 93, change: null },
+      { id: "search" as const, label: "Search", value: 19, change: { delta: 12, percent: null } },
+      { id: "direct" as const, label: "Direct", value: "<5" as const, change: null },
+      { id: "unknown" as const, label: "Source unknown", value: 400, change: { delta: 300, percent: 300 } },
+    ];
+    // Source unknown is the largest bucket here: it is never the top source, and it is reported as such.
+    const { top, rise, unknown } = leadingSources(buckets, 650, true);
+    expect(top).toMatchObject({ id: "producthunt", value: 93 });
+    expect(unknown).toMatchObject({ id: "unknown", value: 400 });
+    expect(rise).toMatchObject({ id: "search", change: { delta: 12 } });
+    expect(leadingSources(buckets.map((bucket) => ({ ...bucket, change: null })), 650, true).rise).toBeNull();
+    // Before sources were recorded on every day of the period, no source is named the top one.
+    expect(leadingSources(buckets, 650, false).top).toBeNull();
+    expect(leadingSources([{ id: "search", label: "Search", value: 4, change: null }], 4, true)).toEqual({ top: null, rise: null, unknown: null });
+    expect(leadingSources(buckets, 250, true).top?.share).toBe(0.372);
+  });
+
+  test("before and after an annotation: equal days on each side, only when both were counted in full", () => {
+    const data = series([
+      { date: "2026-12-10", value: 10 }, { date: "2026-12-11", value: 10 }, { date: "2026-12-12", value: 10 },
+      { date: "2026-12-13", value: 50 }, { date: "2026-12-14", value: 30 },
+    ], { from: "2026-12-01", to: "2026-12-14" });
+    // Two days after the 13th were counted, so two against two.
+    expect(impactAround(data, "2026-12-13", "2026-12-01", "2026-12-14")).toEqual({
+      days: 2, before: { window: { from: "2026-12-11", to: "2026-12-12" }, value: 20 }, after: { window: { from: "2026-12-13", to: "2026-12-14" }, value: 80 },
+      change: { delta: 60, percent: 300 },
+    });
+    // At most 7 a side; nothing before the first counted day.
+    expect(impactAround(data, "2026-12-03", "2026-12-01", "2026-12-14")?.days).toBe(2);
+    expect(impactAround(data, "2026-12-01", "2026-12-01", "2026-12-14")).toBeNull();
+    // A day not counted on either side gives no comparison.
+    expect(impactAround(series([], { from: "2026-12-12", to: "2026-12-14" }), "2026-12-13", "2026-12-01", "2026-12-14")).toBeNull();
+    // Small sums are "<5" and give no change.
+    expect(impactAround(series([{ date: "2026-12-12", value: 2 }, { date: "2026-12-13", value: 9 }], { from: "2026-12-01", to: "2026-12-14" }), "2026-12-13", "2026-12-12", "2026-12-13"))
+      .toMatchObject({ days: 1, before: { value: "<5" }, after: { value: 9 }, change: null });
+  });
+});

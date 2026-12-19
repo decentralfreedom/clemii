@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// The dashboard for one range: reads the CMS and the update counter, then
+// computes every block from their daily totals (kpis.ts). A source that fails
+// or has nothing yet leaves its blocks empty with the reason; the others still show.
+import type { CmsClient, CmsDaily, CmsLink } from "./cms";
+import type { CounterClient, CounterDaily } from "./counter";
+import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
+import {
+  align, change, impactAround, installsByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, percentBase, perHundred, series, shareOf, shown,
+  sourceBuckets, sourcesComparable, sourcesRecorded, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Shown, type SourceBucket,
+} from "./kpis";
+import type { Dashboard } from "./schema";
+
+export type Sources = { cms: CmsClient; counter: CounterClient | null; releases: readonly Release[] };
+
+const notConfigured = "No data yet: counting starts when the update counter is live.";
+/** How many versions the installs chart draws on their own; the rest are Other. */
+const drawnVersions = 6;
+
+function status(dayBasis: "US Pacific" | "UTC", state: Dashboard["website"]["status"], message: string | null, aligned: Aligned | null, coverage: Coverage): Dashboard["website"] {
+  return { status: state, message, dayBasis, window: aligned?.current ?? null, previousWindow: aligned?.previous ?? null, lagDays: aligned?.lagDays ?? 0, coverage };
+}
+
+const minDay = (a: Day, b: Day) => (a < b ? a : b);
+
+/**
+ * What a row's hidden cells add up to, when its total is shown: the total
+ * minus the shown cells, which anyone can work out from the table anyway.
+ * Drawn as one "hidden" part, so bars reach the total; suppressRow makes it
+ * two or more counts adding up to 5 or more, so it gives no small count away.
+ */
+function hiddenRest(total: Shown | number | null, row: Shown[]) {
+  if (typeof total !== "number" || !row.some((value) => value === "<5" || value === "hidden")) return 0;
+  return Math.max(0, total - row.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0));
+}
+const errorText = (error: unknown) => (error instanceof Error ? error.message : "Unknown error");
+
+export async function buildDashboard(sources: Sources, range: Window, now: Date): Promise<Dashboard> {
+  // Both periods and the days a lagging source may move back.
+  const span = { from: addDays(previousOf(range).from, -maxLagDays), to: range.to };
+  const [cmsDaily, counterDaily, annotations] = await Promise.allSettled([
+    sources.cms.daily(span.from, span.to),
+    // At least a year of the counter, so update speed sees each recent release from its first day.
+    sources.counter ? sources.counter.daily(minDay(span.from, addDays(range.to, -365)), span.to) : Promise.resolve(null),
+    sources.cms.annotations(),
+  ]);
+  const website = websiteBlocks(cmsDaily.status === "fulfilled" ? cmsDaily.value : null, cmsDaily.status === "rejected" ? errorText(cmsDaily.reason) : null, range, span);
+  const counter = counterBlocks(sources, counterDaily.status === "fulfilled" ? counterDaily.value : null, counterDaily.status === "rejected" ? errorText(counterDaily.reason) : null, range, now);
+  const posts = await postBlock(sources.cms, website.aligned);
+  const campaigns = await campaignBlock(sources.cms, cmsDaily.status === "fulfilled" ? cmsDaily.value : null, website.aligned, website.sources.comparable);
+  const shownAnnotations = annotations.status === "fulfilled" ? annotations.value.map(({ id, date, title, createdBy }) => ({ id, date, title, createdBy })) : [];
+  const k = { ...website.kpis, ...counter.kpis };
+  return {
+    range: { from: range.from, to: range.to, days: lengthOf(range), previous: previousOf(range) },
+    generatedAt: now.toISOString(),
+    website: website.status,
+    counter: counter.status,
+    kpis: {
+      pageviews: k.pageviews, downloadClicks: k.downloadClicks, filesDelivered: k.filesDelivered, installs: k.installs,
+      uniqueDownloads: noKpi("Not counted yet: unique downloads at clemii.com/download come with the website's next counting step."),
+    },
+    funnel: funnel(k.pageviews.value, k.downloadClicks.value, k.filesDelivered.value, k.installs.value, website.status, counter.status),
+    sources: { ...website.sources, campaigns },
+    deliveries: deliveries(k, website.aligned, counter.aligned),
+    installs: counter.installs,
+    versions: counter.versions,
+    posts,
+    annotations: shownAnnotations,
+    impacts: website.impacts(shownAnnotations),
+  };
+}
+
+function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Window, span: Window) {
+  const coverage: Coverage = { from: daily?.coverage.from ?? null, to: daily?.coverage.to ?? null };
+  const aligned = daily ? align(range, coverage) : null;
+  const message = failure ? `The CMS did not answer: ${failure}` : aligned ? null : "No numbers from the website yet: the CMS has not imported a day.";
+  const pageviews = series(daily?.days.map((row) => ({ date: row.date, value: row.pageviews })) ?? [], coverage);
+  const downloads = series(daily?.days.map((row) => ({ date: row.date, value: row.downloads })) ?? [], coverage);
+  const empty = message ?? "No numbers for these days yet.";
+  // Downloads by source per day, adding up to the day's downloads.
+  const perDay = new Map<Day, Record<SourceBucket, number>>();
+  if (daily) {
+    for (const date of new Set(daily.days.map((row) => row.date))) {
+      const total = daily.days.find((row) => row.date === date)!.downloads;
+      perDay.set(date, sourcesOfDay(total, daily.pageTypes.filter((row) => row.date === date), daily.attributedDownloads.filter((row) => row.date === date)));
+    }
+  }
+  const bucketSeries = (bucket: SourceBucket) => series([...perDay].map(([date, counts]) => ({ date, value: counts[bucket] })), coverage);
+  const clicksKpi = kpi(downloads, aligned, "sum", empty);
+  const dayClicks = new Map(clicksKpi.days.map((day) => [day.date, day.value]));
+  // The sources add up to the downloads, which are shown: each period and each day is suppressed as a row.
+  const counted: SourceBucket[] = [...sourceBuckets];
+  const sums = (window: Window | undefined, complete: boolean | undefined) => counted.map((id) => (window && complete ? bucketSeries(id).sum(window) : null));
+  const current = sums(aligned?.current, aligned?.currentComplete);
+  const previous = sums(aligned?.previous, aligned?.previousComplete);
+  const currentShown = suppressRow(current);
+  const previousShown = suppressRow(previous);
+  // Per-source changes only when both periods were recorded with the page's source (sourcesComparable).
+  const comparable = sourcesComparable(aligned?.previous);
+  const buckets = sourceBuckets.map((id) => {
+    const index = counted.indexOf(id);
+    if (index < 0) return { id, label: sourceLabels[id], value: null, previous: null, change: null, counted: false, share: null };
+    const hidden = currentShown[index] === "hidden" || previousShown[index] === "hidden";
+    return {
+      id, label: sourceLabels[id], value: currentShown[index]!, previous: previousShown[index]!,
+      change: comparable ? change(current[index]!, previous[index]!, hidden) : null, counted: true, share: shareOf(currentShown[index]!, clicksKpi.value),
+    };
+  });
+  const days = aligned ? daysOf(aligned.current).map((date) => {
+    const values = suppressRow(counted.map((id) => bucketSeries(id).on(date)));
+    return { date, values: Object.fromEntries(counted.map((id, index) => [id, values[index]!])), hidden: hiddenRest(dayClicks.get(date) ?? null, values) };
+  }) : [];
+  return {
+    aligned,
+    status: status("US Pacific", failure ? "error" : aligned ? "ok" : "no_data", message, aligned, coverage),
+    kpis: { pageviews: kpi(pageviews, aligned, "sum", empty), downloadClicks: clicksKpi },
+    sources: { buckets, days, comparable, recorded: sourcesRecorded(aligned?.current), recordedSince: sourcesRecordedSince, ...leadingSources(buckets, clicksKpi.value, sourcesRecorded(aligned?.current)) },
+    /** Before and after each annotation in the period, within the days fetched and counted. */
+    impacts: (annotations: Array<{ id: string; date: Day }>) => {
+      if (!aligned || !coverage.from || !coverage.to) return [];
+      const first = coverage.from > span.from ? coverage.from : span.from;
+      const last = coverage.to < span.to ? coverage.to : span.to;
+      return annotations.filter((annotation) => annotation.date >= aligned.current.from && annotation.date <= aligned.current.to).map((annotation) => ({
+        annotationId: annotation.id,
+        downloadClicks: impactAround(downloads, annotation.date, first, last),
+        pageviews: impactAround(pageviews, annotation.date, first, last),
+      }));
+    },
+  };
+}
+
+function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: string | null, range: Window, now: Date) {
+  const releases = [...sources.releases];
+  const last = lastCompleteUtcDay(now);
+  const coverage: Coverage = { from: daily?.countingSince ?? null, to: daily?.countingSince ? (last < range.to ? last : range.to) : null };
+  const aligned = daily ? align(range, coverage) : null;
+  const message = !sources.counter ? notConfigured : failure ? `The update counter did not answer: ${failure}` : aligned ? null : "No data yet: the update counter has not counted a day.";
+  const state = !sources.counter ? "not_configured" as const : failure ? "error" as const : aligned ? "ok" as const : "no_data" as const;
+  const rows = (kind: string) => (daily?.days ?? []).filter((row) => row.kind === kind);
+  const checks = rows("appcast_check");
+  const installs = series(checks.map((row) => ({ date: row.day, value: row.count })), coverage);
+  const dmg = series(rows("dmg").map((row) => ({ date: row.day, value: row.count })), coverage);
+  const empty = message ?? "No numbers for these days yet.";
+  const byDay = installsByVersion(checks.map((row) => ({ day: row.day, version: row.version, count: row.count })), releases);
+  const window = aligned?.current;
+  // The versions drawn: most installs over the period first.
+  const totals = new Map<string, number>();
+  for (const [date, versions] of byDay) {
+    if (!window || date < window.from || date > window.to) continue;
+    for (const [version, count] of versions) totals.set(version, (totals.get(version) ?? 0) + count);
+  }
+  // The versions with the most installs over the period are drawn, newest first, so every chart and table lists them in one order.
+  const buildOf = (version: string) => releases.find((release) => release.version === version)?.build ?? -1;
+  const drawn = [...totals].filter(([version]) => version !== "other").sort((a, b) => b[1] - a[1]).slice(0, drawnVersions)
+    .map(([version]) => version).sort((a, b) => buildOf(b) - buildOf(a));
+  const columns = [...drawn, "other"];
+  /** A day's installs per drawn version and Other, suppressed as a row: they add up to the day's total, which is shown. */
+  const dayRow = (date: Day) => {
+    if (installs.on(date) === null) return columns.map(() => null);
+    const versions = byDay.get(date) ?? new Map<string, number>();
+    const other = [...versions].filter(([version]) => !drawn.includes(version)).reduce((sum, [, count]) => sum + count, 0);
+    return columns.map((version) => (version === "other" ? other : versions.get(version) ?? 0));
+  };
+  const installsKpi = kpi(installs, aligned, "average", empty);
+  const dayTotals = new Map(installsKpi.days.map((day) => [day.date, day.value]));
+  const installDays = window ? daysOf(window).map((date) => {
+    const row = suppressRow(dayRow(date));
+    const total = dayTotals.get(date) ?? null;
+    return { date, total, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])), hidden: hiddenRest(total, row) };
+  }) : [];
+  // Shares only of the counts that are shown: a hidden count's share would give it back.
+  const shares = window ? daysOf(window).flatMap((date) => {
+    const counts = dayRow(date);
+    const total = counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
+    if (total < kAnonymity) return [];
+    const row = suppressRow(counts);
+    const rest = hiddenRest(total, row);
+    return [{ date, shares: Object.fromEntries(columns.flatMap((version, index) => (typeof row[index] === "number" && row[index] ? [[version, (row[index] as number) / total]] : []))), hidden: rest ? rest / total : 0 }];
+  }) : [];
+  const lastCounted = coverage.to ?? last;
+  // Releases the counter could have seen, newest first.
+  const speed = releases.filter((release) => release.date <= lastCounted).reverse().slice(0, 8)
+    .map((release) => updateSpeed(release, byDay, releases, coverage.from, lastCounted));
+  return {
+    aligned,
+    status: status("UTC", state, message, aligned, coverage),
+    kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: installsKpi },
+    installs: { versions: columns, days: installDays },
+    versions: { shares, releases: speed },
+  };
+}
+
+function funnel(pageviews: Dashboard["kpis"]["pageviews"]["value"], clicks: typeof pageviews, files: typeof pageviews, installs: typeof pageviews, website: Dashboard["website"], counter: Dashboard["counter"]): Dashboard["funnel"] {
+  const rate = (top: typeof pageviews, bottom: typeof pageviews) =>
+    typeof top === "number" && typeof bottom === "number" && top >= percentBase ? Math.round((bottom / top) * 1000) / 10 : null;
+  return [
+    { id: "pageviews", label: "Page views", value: pageviews, source: "website", window: website.window, basis: "Every page view on clemii.com (Umami)", fromPrevious: null },
+    { id: "downloadClicks", label: "Download clicks", value: clicks, source: "website", window: website.window, basis: "Clicks on Download, repeats included",
+      fromPrevious: { perHundred: rate(pageviews, clicks), note: "per 100 page views" } },
+    { id: "filesDelivered", label: "Files downloaded", value: files, source: "counter", window: counter.window, basis: "The app's disk image from updates.clemii.com",
+      fromPrevious: { perHundred: rate(clicks, files), note: "per 100 clicks (direct links to the file count too)" } },
+    { id: "installs", label: "Active installs", value: installs, source: "counter", window: counter.window, basis: "Macs that checked for updates, average per day",
+      fromPrevious: { perHundred: null, note: "No rate: active installs are every Mac running clemii, not only new ones" } },
+  ];
+}
+
+/** Clicks, files and installs per day, as their KPIs show them (already suppressed), so no chart shows a day the KPI hides. */
+function deliveries(kpis: { downloadClicks: Kpi; filesDelivered: Kpi; installs: Kpi }, websiteWindow: Aligned | null, counterWindow: Aligned | null) {
+  const window = counterWindow?.current ?? websiteWindow?.current;
+  if (!window) return [];
+  const byDate = (kpi: Kpi) => new Map(kpi.days.map((day) => [day.date, day.value]));
+  const [clicks, dmg, installs] = [byDate(kpis.downloadClicks), byDate(kpis.filesDelivered), byDate(kpis.installs)];
+  return daysOf(window).map((date) => ({ date, dmg: dmg.get(date) ?? null, clicks: clicks.get(date) ?? null, installs: installs.get(date) ?? null }));
+}
+
+async function postBlock(cms: CmsClient, aligned: Aligned | null): Promise<Dashboard["posts"]> {
+  if (!aligned) return { window: null, rows: [], message: "No numbers from the website yet." };
+  try {
+    const blog = await cms.blog(aligned.current.from, 3650, aligned.current.to);
+    if (!blog.trafficCounted || !blog.from || !blog.to) return { window: null, rows: [], message: "The blog's page views and downloads are not counted for these days yet." };
+    const rows = blog.posts.filter((post) => (post.downloads ?? 0) > 0 || (post.pageviews ?? 0) > 0)
+      .sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0) || (b.pageviews ?? 0) - (a.pageviews ?? 0)).slice(0, 10)
+      .map((post) => ({ postId: post.postId, title: post.title, pageviews: shown(post.pageviews), downloads: shown(post.downloads), perHundred: perHundred(shown(post.downloads), shown(post.pageviews)) }));
+    return { window: { from: blog.from, to: blog.to }, rows, message: rows.length ? null : "No post had a visit in these days." };
+  } catch (error) {
+    return { window: null, rows: [], message: `The CMS did not answer: ${errorText(error)}` };
+  }
+}
+
+async function campaignBlock(cms: CmsClient, daily: CmsDaily | null, aligned: Aligned | null, comparable: boolean): Promise<Dashboard["sources"]["campaigns"]> {
+  if (!daily || !aligned) return [];
+  const sums = new Map<string, { source: string; medium: string; campaign: string; content: string; downloads: number; before: number }>();
+  // Tagged links and referring sites; direct downloads are their own source above.
+  for (const row of daily.attributedDownloads) {
+    const now = row.date >= aligned.current.from && row.date <= aligned.current.to;
+    const before = row.date >= aligned.previous.from && row.date <= aligned.previous.to;
+    if ((!now && !before) || row.channel === "direct") continue;
+    const key = [row.source, row.medium, row.campaign, row.content].join("\n");
+    const sum = sums.get(key) ?? { source: row.source, medium: row.medium, campaign: row.campaign, content: row.content, downloads: 0, before: 0 };
+    if (now) sum.downloads += row.downloads;
+    else sum.before += row.downloads;
+    sums.set(key, sum);
+  }
+  let links: CmsLink[] = [];
+  try { links = (await cms.links(aligned.current.from, 3650, true, aligned.current.to)).links; } catch { /* named without links */ }
+  const previousComplete = aligned.previousComplete;
+  return [...sums.values()].filter((row) => row.downloads > 0).sort((a, b) => b.downloads - a.downloads).slice(0, 20).map(({ before, ...row }) => ({
+    ...row, downloads: shown(row.downloads),
+    previous: previousComplete ? shown(before) : null,
+    change: comparable && previousComplete ? change(row.downloads, before) : null,
+    link: links.find((link) => link.source === row.source && link.medium === row.medium && link.campaign === row.campaign && link.content === row.content)?.name ?? null,
+  }));
+}

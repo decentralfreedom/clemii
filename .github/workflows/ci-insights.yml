@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# Insights' checks: type checking, the KPI, form and API tests, the OpenAPI
+# drift check, the page's build, the image, and the browser journeys on
+# desktop, phone and WebKit. A reusable workflow: ci.yml calls it when the
+# selection (.github/scripts/ci_scope.py) finds the component affected; a
+# change to this file affects only this component.
+name: Insights
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  insights:
+    name: Insights checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: webapp/apps/insights
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      # Bun's package cache: every run reads it, only main writes it, so a pull
+      # request cannot change what later runs install.
+      - name: Restore the Bun package cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Save the Bun package cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
+      - run: bun run lint
+      # KPI rules, the form against the CMS's rules, the API contract and the release catalog's freshness.
+      - run: bun run test
+      - run: bun run api:check
+      - name: Check the tracked link rules it shares with the CMS
+        working-directory: webapp/packages/links
+        run: bun run lint && bun run test
+      - run: bun run build
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the production image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: webapp
+          file: webapp/apps/insights/Dockerfile
+          push: false
+          cache-from: type=gha,scope=insights-image
+          cache-to: type=gha,scope=insights-image,mode=max
+
+  journeys:
+    name: Insights journeys (${{ matrix.project }})
+    # Browser journeys run in the merge queue (and on main), not on pull requests: the queue
+    # tests exactly what lands, so a pull request gets fast feedback and nothing untested merges.
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Playwright's image carries the browsers and their system packages. Keep the
+    # tag equal to @playwright/test in the lockfile.
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+    defaults:
+      run:
+        working-directory: webapp/apps/insights
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # setup-bun needs unzip, which the Playwright image does not have.
+      - name: Install Bun
+        run: npm install --global bun@1.4.4
+      - name: Restore the Bun package cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('webapp/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Journeys on ${{ matrix.project }}
+        run: bun run test:e2e --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: insights-failures-${{ matrix.project }}
+          path: webapp/apps/insights/test-results/
+          retention-days: 7

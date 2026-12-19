@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+//
+// How numbers and days read on the dashboard: the absolute number first, the
+// change second; "<5" as the server sends it; days in UTC words.
+import type { Dashboard, Shown } from "./api";
+
+const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+/** A count for reading: the number, "<5", "hidden" (so that a "<5" cannot be worked out from a total), or a dash when unknown. */
+export const formatShown = (value: Shown | undefined) => (value === null || value === undefined ? "–" : typeof value === "string" ? value : integer.format(value));
+
+/** A count for a chart: hidden and unknown counts are gaps. */
+export const toPlot = (value: Shown | undefined) => (typeof value === "number" ? value : null);
+
+export const formatNumber = (value: number) => integer.format(value);
+/** A rate with at most one decimal: 5.2 per 100. */
+export const formatRate = (value: number) => decimal.format(value);
+
+export function formatChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
+  if (!change) return null;
+  const sign = change.delta > 0 ? "+" : change.delta < 0 ? "−" : "±";
+  const delta = `${sign}${integer.format(Math.abs(change.delta))}`;
+  const percent = change.percent === null ? null : `${change.percent > 0 ? "+" : change.percent < 0 ? "−" : "±"}${decimal.format(Math.abs(change.percent))}%`;
+  return { delta, percent, direction: change.delta > 0 ? "up" as const : change.delta < 0 ? "down" as const : "same" as const };
+}
+
+export const formatShare = (share: number | null) => (share === null ? "–" : `${decimal.format(share * 100)}%`);
+/** A share of a total in whole percent, as the source table and the summary both read it: 27%. */
+export const formatPercent = (share: number) => `${Math.round(share * 100)}%`;
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+/** An axis tick: 0, 800, 1.2K, 3M. */
+export const formatCompact = (value: number) => (Math.abs(value) < 1000 ? integer.format(value) : compact.format(value));
+
+/** The change in words for a sentence: "up 279% (+184)", "down 12", "the same". */
+export function describeChange(change: Dashboard["kpis"]["pageviews"]["change"]) {
+  const formatted = formatChange(change);
+  if (!formatted || !change) return null;
+  if (formatted.direction === "same") return "the same";
+  const word = formatted.direction === "up" ? "up" : "down";
+  const delta = integer.format(Math.abs(change.delta));
+  return formatted.percent ? `${word} ${decimal.format(Math.abs(change.percent!))}% (${formatted.delta})` : `${word} ${delta}`;
+}
+
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 13 Dec; with the year when asked. */
+export const formatDay = (day: string, withYear = false) => {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  return `${date} ${months[month - 1]}${withYear ? ` ${year}` : ""}`;
+};
+
+/** 7 Dec to 13 Dec 2026 (or across years, both with theirs). */
+export const formatWindow = (window: { from: string; to: string } | null) => {
+  if (!window) return "no days yet";
+  const sameYear = window.from.slice(0, 4) === window.to.slice(0, 4);
+  return `${formatDay(window.from, !sameYear)} to ${formatDay(window.to, true)}`;
+};

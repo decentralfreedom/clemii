@@ -3,7 +3,8 @@
 //
 // Tracked links (PRD: tracked links): make a link with campaign tags for a
 // place it will be shared, list the links with their page views and tagged
-// downloads, and archive one. Reading needs posts:read, changing posts:write.
+// downloads, and archive one. Reading needs posts:read or analytics:read,
+// changing posts:write or links:write.
 // Each link has a short code (PRD: short links) for go.clemii.com/<code>; links
 // made before short links get theirs once, on request.
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
@@ -11,7 +12,8 @@ import { and, asc, desc, gte, isNull, lte, sql } from "drizzle-orm";
 import { requireScope, type AuthVariables } from "../auth/tokens";
 import type { Database } from "../db/client";
 import { trackedLinks, trafficSourceDaily } from "../db/schema";
-import { archiveLink, createLink, linkQuery, sharedOn, shortCodePattern, shortenLink, tagPattern, type SharedOn } from "../links/service";
+import { newLinkShape, shortCodeField } from "@clemii/links";
+import { archiveLink, createLink, linkQuery, sharedOn, shortenLink, type SharedOn } from "../links/service";
 import { clampedStart } from "../search/analytics";
 import { readTrafficState } from "../traffic/import";
 import { errorSchema, validationHook } from "./errors";
@@ -36,29 +38,24 @@ const linkSchema = z.object({
   downloads: z.number().int().describe("Downloads through this link, in the window"),
 }).openapi("TrackedLink");
 
-const newLinkSchema = z.object({
-  name: z.string().trim().min(1).max(120).describe("What the link is for, e.g. \"r/macapps launch post\""),
-  path: z.string().min(1).max(300).describe("The destination's path on the website"),
-  sharedOn: z.enum(sharedOnValues),
-  who: z.string().max(60).optional().describe("For creator, partner and ad: their name as lowercase words joined by hyphens"),
-  campaign: z.string().max(60).regex(tagPattern, "lowercase words joined by hyphens"),
-  content: z.string().max(60).regex(tagPattern, "lowercase words joined by hyphens").optional(),
-  shortCode: z.string().max(48).regex(shortCodePattern, "2 to 48 lowercase letters, digits or hyphens").optional()
-    .describe("The short link's code, e.g. yt-demo; left out, the CMS draws 6 random characters. Never changed or reused."),
-}).openapi("NewTrackedLink");
+// The fields come from the shared rules (packages/links), which the Insights form checks too.
+const newLinkSchema = z.object(newLinkShape).openapi("NewTrackedLink");
 
 const shortCodeSchema = z.object({
-  shortCode: z.string().max(48).regex(shortCodePattern, "2 to 48 lowercase letters, digits or hyphens").optional()
-    .describe("The code to give the link; left out, the CMS draws 6 random characters"),
+  shortCode: shortCodeField.optional().describe("The code to give the link; left out, the CMS draws 6 random characters"),
 }).openapi("NewShortCode");
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
 
 export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: string) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
-  app.use("/v1/links", async (context, next) => requireScope(db, context.req.method === "GET" ? "posts:read" : "posts:write")(context, next));
-  app.use("/v1/links/:id", requireScope(db, "posts:write"));
-  app.use("/v1/links/:id/short-code", requireScope(db, "posts:write"));
+  // Reading: posts:read or analytics:read. Changing: posts:write or links:write,
+  // which changes links and nothing else (the Insights app's token holds it).
+  const read = requireScope(db, "posts:read", "analytics:read");
+  const write = requireScope(db, "posts:write", "links:write");
+  app.use("/v1/links", async (context, next) => (context.req.method === "GET" ? read : write)(context, next));
+  app.use("/v1/links/:id", write);
+  app.use("/v1/links/:id/short-code", write);
   const errors = { 401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks the scope"), 400: json(errorSchema, "Invalid request") };
   const present = (link: typeof trackedLinks.$inferSelect, stats = { pageviews: 0, downloads: 0 }) => ({
     ...link, sharedOn: link.sharedOn as SharedOn, query: linkQuery(link), url: siteUrl ? `${new URL(link.path, siteUrl)}${linkQuery(link)}` : null,
@@ -68,18 +65,20 @@ export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: strin
 
   app.openapi(createRoute({
     method: "get", path: "/v1/links", operationId: "listLinks", tags: ["Links"], security: [{ bearer: [] }],
-    description: "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day.",
+    description: "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day).",
     request: { query: z.object({
       days: z.coerce.number().int().min(1).max(3650).default(28), since: z.iso.date().optional(),
+      until: z.iso.date().optional().describe("The last day counted, when it should end before the last imported day"),
       archived: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
     }) },
     responses: { 200: json(z.object({ from: z.iso.date().nullable(), to: z.iso.date().nullable(), links: z.array(linkSchema) }).openapi("TrackedLinks"), "The links"), ...errors },
   }), async (context) => {
-    const { days: span, since, archived } = context.req.valid("query");
+    const { days: span, since, until, archived } = context.req.valid("query");
     const links = await db.select().from(trackedLinks).where(archived ? undefined : isNull(trackedLinks.archivedAt)).orderBy(desc(trackedLinks.createdAt), asc(trackedLinks.name));
     const state = await readTrafficState(db);
-    const to = state?.importedThrough ?? null;
-    const from = to && state?.importedFrom ? clampedStart(state.importedFrom, to, span, since) : null;
+    const last = state?.importedThrough ?? null;
+    const to = last && until && until < last ? until : last;
+    const from = to && state?.importedFrom && to >= state.importedFrom ? clampedStart(state.importedFrom, to, span, since) : null;
     const t = trafficSourceDaily;
     const stats = from && to ? await db.select({
       path: t.path, source: t.source, medium: t.medium, campaign: t.campaign, content: t.content,
@@ -87,7 +86,7 @@ export function linksRoutes(db: Database, siteUrl?: string, shortLinkUrl?: strin
     }).from(t).where(and(gte(t.date, from), lte(t.date, to))).groupBy(t.path, t.source, t.medium, t.campaign, t.content) : [];
     const key = (row: { path: string; source: string; medium: string; campaign: string; content: string }) => [row.path, row.source, row.medium, row.campaign, row.content].join("\n");
     const byKey = new Map(stats.map((row) => [key(row), row]));
-    return context.json({ from, to, links: links.map((link) => {
+    return context.json({ from, to: from ? to : null, links: links.map((link) => {
       const row = byKey.get(key(link));
       return present(link, { pageviews: row?.pageviews ?? 0, downloads: row?.downloads ?? 0 });
     }) }, 200);

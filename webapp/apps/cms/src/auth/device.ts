@@ -19,8 +19,13 @@ export const deviceCodeSeconds = 15 * 60;
 export const pollSeconds = 5;
 /** How long a token from a device sign-in works. */
 export const deviceTokenDays = 90;
-/** What every device token may do; going live still needs the owner's approval per post. */
-export const deviceTokenScopes = tokenScopes;
+/**
+ * What every device token may do: the agents' scopes, posts:read, posts:write
+ * (which covers tracked links) and posts:publish; going live still needs the
+ * owner's approval per post. The narrow scopes of the Insights app
+ * (analytics:read, links:write, annotations:write) are made with cms:token only.
+ */
+export const deviceTokenScopes = tokenScopes.filter((scope) => scope.startsWith("posts:"));
 
 // RFC 8628, section 6.1: consonants only, so no word or look-alike characters, 8 of 20 (~34 bits).
 const userCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ";

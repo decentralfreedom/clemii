@@ -8,7 +8,7 @@ that reads it: the validator, the renderers for Sparkle, GitHub and Discord,
 - Keep `src/release-notes.ts` and `src/render.ts` free of file system and
   network access; `src/files.ts` reads the folder.
 - A format change updates `macos/release-notes/README.md`, every existing file,
-  and the website catalogue (`bun run releases:generate` in `apps/web`).
+  and both catalogues (`bun run releases:generate` in `apps/web` and `apps/insights`).
 - `releaseImages` must match the pictures in
   `apps/web/public/media/releases` (`bun scripts/releases/generate-cards.ts`).
 - Never run `announce.ts` without `--dry-run` outside a real release: it creates

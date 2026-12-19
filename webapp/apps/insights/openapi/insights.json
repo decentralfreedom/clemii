@@ -1,0 +1,2156 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "clemii Insights",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-insights_session"
+      }
+    },
+    "schemas": {
+      "Me": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "login"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date"
+              },
+              "to": {
+                "type": "string",
+                "format": "date"
+              },
+              "days": {
+                "type": "integer"
+              },
+              "previous": {
+                "$ref": "#/components/schemas/Window"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "days",
+              "previous"
+            ]
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "website": {
+            "$ref": "#/components/schemas/SourceStatus"
+          },
+          "counter": {
+            "$ref": "#/components/schemas/SourceStatus"
+          },
+          "kpis": {
+            "type": "object",
+            "properties": {
+              "pageviews": {
+                "$ref": "#/components/schemas/Kpi"
+              },
+              "downloadClicks": {
+                "$ref": "#/components/schemas/Kpi"
+              },
+              "uniqueDownloads": {
+                "$ref": "#/components/schemas/Kpi"
+              },
+              "filesDelivered": {
+                "$ref": "#/components/schemas/Kpi"
+              },
+              "installs": {
+                "$ref": "#/components/schemas/Kpi"
+              }
+            },
+            "required": [
+              "pageviews",
+              "downloadClicks",
+              "uniqueDownloads",
+              "filesDelivered",
+              "installs"
+            ]
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/Funnel"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/Sources"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "dmg": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "clicks": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "installs": {
+                  "$ref": "#/components/schemas/Shown"
+                }
+              },
+              "required": [
+                "date",
+                "dmg",
+                "clicks",
+                "installs"
+              ]
+            }
+          },
+          "installs": {
+            "type": "object",
+            "properties": {
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The versions drawn, most installs first; the rest are Other"
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Shown"
+                    },
+                    "byVersion": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Shown"
+                      }
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "description": "What the day's hidden versions add up to (two or more of them, together 5 or more)"
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "total",
+                    "byVersion",
+                    "hidden"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "versions",
+              "days"
+            ]
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "shares": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "shares": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "hidden": {
+                      "type": "number",
+                      "description": "The share of the day's hidden versions together"
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "shares",
+                    "hidden"
+                  ]
+                },
+                "description": "Per day with at least 5 installs: the share of each version whose count is shown, and of the hidden ones together"
+              },
+              "releases": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "shares": {
+                      "type": "object",
+                      "properties": {
+                        "d1": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "d3": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "d7": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "d14": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "d1",
+                        "d3",
+                        "d7",
+                        "d14"
+                      ]
+                    },
+                    "to50": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "reached",
+                            "not_yet",
+                            "before_counting",
+                            "no_data"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "status"
+                      ]
+                    },
+                    "to90": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "reached",
+                            "not_yet",
+                            "before_counting",
+                            "no_data"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "status"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "date",
+                    "shares",
+                    "to50",
+                    "to90"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "shares",
+              "releases"
+            ]
+          },
+          "posts": {
+            "type": "object",
+            "properties": {
+              "window": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Window"
+                  },
+                  {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "postId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "pageviews": {
+                      "$ref": "#/components/schemas/Shown"
+                    },
+                    "downloads": {
+                      "$ref": "#/components/schemas/Shown"
+                    },
+                    "perHundred": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Downloads per 100 page views, from 20 page views"
+                    }
+                  },
+                  "required": [
+                    "postId",
+                    "title",
+                    "pageviews",
+                    "downloads",
+                    "perHundred"
+                  ]
+                }
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "window",
+              "rows",
+              "message"
+            ]
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "annotationId": {
+                  "type": "string"
+                },
+                "downloadClicks": {
+                  "$ref": "#/components/schemas/Impact"
+                },
+                "pageviews": {
+                  "$ref": "#/components/schemas/Impact"
+                }
+              },
+              "required": [
+                "annotationId",
+                "downloadClicks",
+                "pageviews"
+              ]
+            },
+            "description": "For each annotation in the website's period: the days from it on against as many days before it (US Pacific days)"
+          }
+        },
+        "required": [
+          "range",
+          "generatedAt",
+          "website",
+          "counter",
+          "kpis",
+          "funnel",
+          "sources",
+          "deliveries",
+          "installs",
+          "versions",
+          "posts",
+          "annotations",
+          "impacts"
+        ]
+      },
+      "Window": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "SourceStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "no_data",
+              "not_configured",
+              "error"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dayBasis": {
+            "type": "string",
+            "enum": [
+              "US Pacific",
+              "UTC"
+            ]
+          },
+          "window": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "previousWindow": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "lagDays": {
+            "type": "integer",
+            "description": "How many days the window ends before the range, because the source has not counted them yet"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "dayBasis",
+          "window",
+          "previousWindow",
+          "lagDays",
+          "coverage"
+        ]
+      },
+      "Kpi": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/Shown"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/Shown"
+          },
+          "change": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "window": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "previousWindow": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "missing": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there is no number"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/Shown"
+                }
+              },
+              "required": [
+                "date",
+                "value"
+              ]
+            }
+          },
+          "previousDays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/Shown"
+                }
+              },
+              "required": [
+                "date",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "value",
+          "previous",
+          "change",
+          "window",
+          "previousWindow",
+          "missing",
+          "days",
+          "previousDays"
+        ]
+      },
+      "Shown": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "string",
+            "enum": [
+              "<5"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "hidden"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "A count: the number, \"<5\" for 1 to 4 (k-anonymity), \"hidden\" for a larger count hidden so that a \"<5\" cannot be worked out from a total, or null when unknown"
+      },
+      "Change": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "delta": {
+            "type": "number"
+          },
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Only from a base of 20"
+          }
+        },
+        "required": [
+          "delta",
+          "percent"
+        ]
+      },
+      "Funnel": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "pageviews",
+                "downloadClicks",
+                "filesDelivered",
+                "installs"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/components/schemas/Shown"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "website",
+                "counter"
+              ]
+            },
+            "window": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Window"
+                },
+                {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The step's own complete days"
+                }
+              ]
+            },
+            "basis": {
+              "type": "string",
+              "description": "What the step counts"
+            },
+            "fromPrevious": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "perHundred": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "perHundred",
+                "note"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "value",
+            "source",
+            "window",
+            "basis",
+            "fromPrevious"
+          ]
+        }
+      },
+      "Sources": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "producthunt",
+                    "search",
+                    "direct",
+                    "articles",
+                    "other",
+                    "unknown"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "previous": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "change": {
+                  "$ref": "#/components/schemas/Change"
+                },
+                "counted": {
+                  "type": "boolean",
+                  "description": "false while the data to tell this source apart is missing"
+                },
+                "share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Its share of the download clicks: only from 20 clicks and a shown count"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "value",
+                "previous",
+                "change",
+                "counted",
+                "share"
+              ]
+            }
+          },
+          "comparable": {
+            "type": "boolean",
+            "description": "Whether per-source changes compare like with like: both periods on or after recordedSince"
+          },
+          "recorded": {
+            "type": "boolean",
+            "description": "Whether this period's sources were recorded on every day of it: it starts on or after recordedSince"
+          },
+          "recordedSince": {
+            "type": "string",
+            "format": "date",
+            "description": "The day downloads began to carry their page's source"
+          },
+          "top": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "The source with the most downloads, only when recorded (never Source unknown, never a hidden count)"
+          },
+          "unknown": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "Source unknown, when it has downloads"
+          },
+          "rise": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "producthunt",
+                  "search",
+                  "direct",
+                  "articles",
+                  "other",
+                  "unknown"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/components/schemas/Change"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value",
+              "share",
+              "change"
+            ],
+            "description": "The source that rose the most, only when comparable"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "values": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Shown"
+                  }
+                },
+                "hidden": {
+                  "type": "integer",
+                  "description": "What the day's hidden sources add up to (two or more of them, together 5 or more), so the bars reach the day's clicks"
+                }
+              },
+              "required": [
+                "date",
+                "values",
+                "hidden"
+              ]
+            }
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "medium": {
+                  "type": "string"
+                },
+                "campaign": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "downloads": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "previous": {
+                  "$ref": "#/components/schemas/Shown"
+                },
+                "change": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              },
+              "required": [
+                "source",
+                "medium",
+                "campaign",
+                "content",
+                "link",
+                "downloads",
+                "previous",
+                "change"
+              ]
+            },
+            "description": "Tagged links (with medium or campaign) and referring sites (source only), most downloads first"
+          }
+        },
+        "required": [
+          "buckets",
+          "comparable",
+          "recorded",
+          "recordedSince",
+          "top",
+          "unknown",
+          "rise",
+          "days",
+          "campaigns"
+        ]
+      },
+      "Annotation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "title",
+          "createdBy"
+        ]
+      },
+      "Impact": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "description": "Days on each side: the day itself and after it, against as many before it"
+          },
+          "before": {
+            "type": "object",
+            "properties": {
+              "window": {
+                "$ref": "#/components/schemas/Window"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              }
+            },
+            "required": [
+              "window",
+              "value"
+            ]
+          },
+          "after": {
+            "type": "object",
+            "properties": {
+              "window": {
+                "$ref": "#/components/schemas/Window"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Shown"
+              }
+            },
+            "required": [
+              "window",
+              "value"
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/Change"
+          }
+        },
+        "required": [
+          "days",
+          "before",
+          "after",
+          "change"
+        ],
+        "description": "Null unless both sides were counted in full"
+      },
+      "Links": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            }
+          }
+        },
+        "required": [
+          "window",
+          "links"
+        ]
+      },
+      "Link": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "sharedOn": {
+            "type": "string",
+            "enum": [
+              "reddit",
+              "linkedin",
+              "x",
+              "hackernews",
+              "producthunt",
+              "bluesky",
+              "youtube",
+              "newsletter",
+              "email",
+              "creator",
+              "partner",
+              "ad"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "medium": {
+            "type": "string"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shortCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shortUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "clicks": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Shown"
+              },
+              {
+                "description": "Page views through the link on its page; exact, except email links (one reader each), where 1 to 4 is <5"
+              }
+            ]
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/Shown"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "sharedOn",
+          "source",
+          "medium",
+          "campaign",
+          "content",
+          "url",
+          "shortCode",
+          "shortUrl",
+          "createdAt",
+          "createdBy",
+          "archivedAt",
+          "clicks",
+          "downloads"
+        ]
+      },
+      "NewLink": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "What the link is for, e.g. \"r/macapps launch post\""
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The destination's path on the website"
+          },
+          "sharedOn": {
+            "type": "string",
+            "enum": [
+              "reddit",
+              "linkedin",
+              "x",
+              "hackernews",
+              "producthunt",
+              "bluesky",
+              "youtube",
+              "newsletter",
+              "email",
+              "creator",
+              "partner",
+              "ad"
+            ]
+          },
+          "who": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "For creator, partner and ad: their name as lowercase words joined by hyphens"
+          },
+          "campaign": {
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "shortCode": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$",
+            "description": "The short link's code, e.g. yt-demo; left out, the CMS draws 6 random characters. Never changed or reused."
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "sharedOn",
+          "campaign"
+        ]
+      },
+      "NewShortCode": {
+        "type": "object",
+        "properties": {
+          "shortCode": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"
+          }
+        }
+      },
+      "NewAnnotation": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "date",
+          "title"
+        ]
+      },
+      "AnnotationChange": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "tags": [
+          "Dashboard"
+        ],
+        "description": "Every block of the dashboard for a range of complete UTC days and the period before it, from daily totals only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "custom"
+              ],
+              "default": "30d",
+              "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
+            },
+            "required": false,
+            "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to",
+            "name": "range",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/links": {
+      "get": {
+        "operationId": "listLinks",
+        "tags": [
+          "Links"
+        ],
+        "description": "Every tracked link with its short link and its clicks and downloads over the range, newest first; archived ones too when asked.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "custom"
+              ],
+              "default": "30d",
+              "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
+            },
+            "required": false,
+            "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to",
+            "name": "range",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            },
+            "required": false,
+            "name": "archived",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Links"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createLink",
+        "tags": [
+          "Links"
+        ],
+        "description": "Makes a tracked link with its short link, checked with the CMS's own rules (@clemii/links) before it is sent.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/links/{id}/short-code": {
+      "post": {
+        "operationId": "shortenLink",
+        "tags": [
+          "Links"
+        ],
+        "description": "Gives a link made before short links its short code, once.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShortCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/links/{id}": {
+      "delete": {
+        "operationId": "archiveLink",
+        "tags": [
+          "Links"
+        ],
+        "description": "Archives a link: it keeps working and keeps its numbers, but is no longer listed.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archived link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/annotations": {
+      "post": {
+        "operationId": "createAnnotation",
+        "tags": [
+          "Annotations"
+        ],
+        "description": "Marks a UTC day on every chart's time axis, such as a launch.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAnnotation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The annotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/annotations/{id}": {
+      "patch": {
+        "operationId": "editAnnotation",
+        "tags": [
+          "Annotations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotationChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The annotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAnnotation",
+        "tags": [
+          "Annotations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by the CMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The CMS failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

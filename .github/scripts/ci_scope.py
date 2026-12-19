@@ -10,13 +10,14 @@ import subprocess
 
 
 # Each deployable web app has its own CI job, named after its folder.
-WEB_APPS = ("web", "cms", "updates-counter")
+WEB_APPS = ("web", "cms", "insights", "updates-counter")
 # Each component's checks live in its own reusable workflow, which ci.yml calls;
 # a change to one of them affects only that component (the standard monorepo
 # layout). ci.yml itself, this script and its tests affect every component.
 COMPONENT_WORKFLOWS = {
     ".github/workflows/ci-web.yml": ("web",),
     ".github/workflows/ci-cms.yml": ("cms",),
+    ".github/workflows/ci-insights.yml": ("insights",),
     ".github/workflows/ci-updates-counter.yml": ("updates-counter",),
     ".github/workflows/ci-macos.yml": ("native", "integration"),
 }
@@ -238,10 +239,11 @@ def classify(paths, dependents=None, lockfile=None):
             continue
         if path in NO_COMPONENT:
             continue
-        # The release notes (Markdown) are the website's release catalogue and are
-        # validated by its job, so they must not fall under the documentation rule.
+        # The release notes (Markdown) are the website's release catalogue and
+        # Insights' (its update speed per release), validated by both jobs, so
+        # they must not fall under the documentation rule.
         if path.startswith("macos/release-notes/"):
-            scope["web"] = True
+            scope["web"] = scope["insights"] = True
             continue
         if path in COMPONENT_WORKFLOWS:
             scope.update(dict.fromkeys(COMPONENT_WORKFLOWS[path], True))

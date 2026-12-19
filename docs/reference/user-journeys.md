@@ -31,6 +31,7 @@ references, not a list of marketing claims.
 | Read legal and privacy information | [Legal information](../../webapp/apps/web/docs/user-journeys/legal-information.md) |
 | Find public pages in search and preview shared links | [Public discovery](../../webapp/apps/web/docs/user-journeys/search-discovery.md) |
 | Manage blog posts through the CMS API | [CMS journeys](../../webapp/apps/cms/docs/user-journeys/cms.md) |
+| See visits, downloads, installs and versions; manage tracked links (owner only) | [Insights journeys](../../webapp/apps/insights/docs/user-journeys/insights.md) |
 | Count update checks and downloads as daily totals | [Update counting](../../webapp/apps/updates-counter/docs/user-journeys/update-counting.md) |
 
 ## Change a journey

@@ -52,7 +52,7 @@ function siteDays(db: Database, from: string, to: string) {
 
 export function siteSearchRoutes(db: Database) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
-  app.use("/v1/search", requireScope(db, "posts:read"));
+  app.use("/v1/search", requireScope(db, "posts:read", "analytics:read"));
 
   app.openapi(createRoute({
     method: "get", path: "/v1/search", operationId: "getSiteSearch", tags: ["Posts"], security: [{ bearer: [] }],
@@ -67,7 +67,7 @@ export function siteSearchRoutes(db: Database) {
     responses: {
       200: json(siteSearchSchema, "The site's search numbers"),
       401: json(errorSchema, "Missing or invalid token"),
-      403: json(errorSchema, "The token lacks posts:read"),
+      403: json(errorSchema, "The token lacks posts:read or analytics:read"),
       400: json(errorSchema, "Invalid query"),
     },
   }), async (context) => {

@@ -45,7 +45,7 @@ const zero = { impressions: 0, clicks: 0, pageviews: 0, downloads: 0 };
  * The days both sources have, ending on the earlier last day, as far back as
  * asked; before they share one, Search Console's own days.
  */
-export async function blogWindow(db: Database, span: number, since?: string) {
+export async function blogWindow(db: Database, span: number, since?: string, until?: string) {
   const [search, traffic] = await Promise.all([readSearchState(db), readTrafficState(db)]);
   const base = {
     searchImportedAt: search?.importedAt?.toISOString() ?? null, trafficImportedAt: traffic?.importedAt?.toISOString() ?? null,
@@ -54,8 +54,11 @@ export async function blogWindow(db: Database, span: number, since?: string) {
   if (!search?.importedFrom || !search.importedThrough) return { from: null, to: null, preliminaryFrom: null, trafficCounted: false, ...base };
   const shared = traffic?.importedFrom && traffic.importedThrough
     && traffic.importedThrough >= search.importedFrom && search.importedThrough >= traffic.importedFrom;
-  const to = shared && traffic.importedThrough! < search.importedThrough ? traffic.importedThrough! : search.importedThrough;
+  const last = shared && traffic.importedThrough! < search.importedThrough ? traffic.importedThrough! : search.importedThrough;
   const coverage = shared && traffic.importedFrom! > search.importedFrom ? traffic.importedFrom! : search.importedFrom;
+  // A window that ends on a chosen day (`until`), never past the last day both have.
+  const to = until && until < last ? until : last;
+  if (to < coverage) return { from: null, to: null, preliminaryFrom: null, trafficCounted: false, ...base };
   const from = clampedStart(coverage, to, span, since);
   const incomplete = search.incompleteFrom;
   const preliminaryFrom = !incomplete || incomplete > to ? null : incomplete < from ? from : incomplete;
@@ -64,19 +67,22 @@ export async function blogWindow(db: Database, span: number, since?: string) {
 
 export function blogRoutes(db: Database) {
   const app = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
-  app.use("/v1/blog", requireScope(db, "posts:read"));
+  app.use("/v1/blog", requireScope(db, "posts:read", "analytics:read"));
 
   app.openapi(createRoute({
     method: "get", path: "/v1/blog", operationId: "getBlogAnalytics", tags: ["Posts"], security: [{ bearer: [] }],
-    description: "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have.",
-    request: { query: z.object({ days: z.coerce.number().int().min(1).max(3650).default(90), since: z.iso.date().optional() }) },
+    description: "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have.",
+    request: { query: z.object({
+      days: z.coerce.number().int().min(1).max(3650).default(90), since: z.iso.date().optional(),
+      until: z.iso.date().optional().describe("The last day of the window, when it should end before the last day the sources have"),
+    }) },
     responses: {
       200: json(blogSchema, "The blog's analytics"),
-      401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks posts:read"), 400: json(errorSchema, "Invalid query"),
+      401: json(errorSchema, "Missing or invalid token"), 403: json(errorSchema, "The token lacks posts:read or analytics:read"), 400: json(errorSchema, "Invalid query"),
     },
   }), async (context) => {
-    const { days: span, since } = context.req.valid("query");
-    const window = await blogWindow(db, span, since);
+    const { days: span, since, until } = context.req.valid("query");
+    const window = await blogWindow(db, span, since, until);
     if (!window.from || !window.to) return context.json({ ...window, totals: { ...zero, pageviews: null, downloads: null }, days: [], posts: [] }, 200);
     const s = searchDaily, t = trafficDaily;
     const counted = window.trafficCounted;

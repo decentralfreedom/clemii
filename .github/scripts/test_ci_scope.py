@@ -19,7 +19,7 @@ def selection(**enabled):
 
 
 # The fallback for a workspace-wide change: every web app and the integration check.
-EVERY_WEB_APP = selection(web=True, cms=True, integration=True, **{"updates-counter": True})
+EVERY_WEB_APP = selection(web=True, cms=True, insights=True, integration=True, **{"updates-counter": True})
 
 
 class ScopeTests(unittest.TestCase):
@@ -44,10 +44,10 @@ class ScopeTests(unittest.TestCase):
                 self.assertEqual(classify([path]), selection(web=False, cms=False, native=True, integration=True))
 
     def test_release_notes_run_the_website_checks(self):
-        # The website lists them and its job validates their format.
+        # The website lists them and Insights matches update checks to them; both jobs check them.
         for path in ["macos/release-notes/0.1.0-alpha.11.md", "macos/release-notes/README.md"]:
             with self.subTest(path=path):
-                self.assertEqual(classify([path]), selection(web=True, cms=False, native=False, integration=False))
+                self.assertEqual(classify([path]), selection(web=True, insights=True))
 
     def test_github_release_configuration_builds_nothing(self):
         for path in [".github/release.yml", ".github/workflows/pull-request-labels.yml", ".github/workflows/release-macos.yml"]:
@@ -73,6 +73,18 @@ class ScopeTests(unittest.TestCase):
                 self.assertEqual(classify([path]), selection(**{"updates-counter": True}))
         # Its journey document is documentation.
         self.assertEqual(classify(["webapp/apps/updates-counter/docs/user-journeys/update-counting.md"]), selection())
+
+    def test_insights_changes_run_only_insights(self):
+        for path in ["webapp/apps/insights/server/kpis.ts", "webapp/apps/insights/Dockerfile",
+                     "webapp/apps/insights/src/app.tsx", ".github/workflows/ci-insights.yml"]:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), selection(insights=True))
+        # Its documentation builds nothing.
+        self.assertEqual(classify(["webapp/apps/insights/docs/operations/coolify.md"]), selection())
+
+    def test_the_shared_link_rules_run_the_cms_and_insights(self):
+        self.assertEqual(workspace_dependents()["links"], {"cms", "insights"})
+        self.assertEqual(classify(["webapp/packages/links/src/links.ts"]), selection(cms=True, insights=True))
 
     def test_website_counting_also_runs_the_funnel_check(self):
         self.assertTrue(classify(["webapp/apps/web/tests/funnel.spec.ts"])["cms"])
@@ -366,7 +378,7 @@ class GitJourneyTests(unittest.TestCase):
         self.write(XCODE_PROJECT, settings.format(23, 14))
         head = self.commit("macos/release-notes/0.1.0-alpha.14.md", "notes")
         scope, _ = scope_for_event("push", dict(before=base, after=head), self.repo)
-        self.assertEqual(scope, selection(web=True, cms=False, native=False, integration=False))
+        self.assertEqual(scope, selection(web=True, insights=True))
 
         self.write(XCODE_PROJECT, settings.format(24, 15).replace("NO", "YES"))
         changed = self.commit("README.md", "settings")

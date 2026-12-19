@@ -27,6 +27,7 @@ ENV NODE_ENV=production \
 COPY --parents package.json bun.lock apps/*/package.json packages/*/package.json ./
 RUN bun install --frozen-lockfile --production --filter @clemii/cms
 COPY packages/article ./packages/article
+COPY packages/links ./packages/links
 WORKDIR /app/apps/cms
 COPY apps/cms/src ./src
 COPY --from=admin /app/apps/cms-admin/dist /app/apps/cms-admin/dist

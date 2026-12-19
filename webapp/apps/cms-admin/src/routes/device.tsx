@@ -27,6 +27,9 @@ const scopeText: Record<string, string> = {
   "posts:read": "Read every post",
   "posts:write": "Write and change drafts",
   "posts:publish": "Schedule or publish posts you have approved",
+  "analytics:read": "Read the site's numbers, never a post's text",
+  "links:write": "Make, shorten and archive tracked links",
+  "annotations:write": "Add, change and delete dashboard annotations",
 };
 
 function Card({ title, children }: { title: string; children: ReactNode }) {

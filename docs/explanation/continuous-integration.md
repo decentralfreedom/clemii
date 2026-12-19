@@ -8,18 +8,19 @@ from the complete Git diff; pull requests run only the fast ones (see below). Dr
 draft ready starts its checks; converting it back to a draft cancels older work.
 Manual workflow runs always check both components.
 
-| Change | Web journeys | CMS service | Swift package and service integration | App build and unit tests |
-| --- | --- | --- | --- | --- |
-| Website UI, assets, legal contact or browser tests (`webapp/apps/web`) | Yes | No | No | No |
-| Proof service, shared proof contracts or OpenAPI | Yes | No | Yes | No |
-| The CMS (`webapp/apps/cms`), its admin or the `hush-cms` CLI | No | Yes | No | No |
-| A shared package (`webapp/packages/*`) | Apps that depend on it | Apps that depend on it | No | No |
-| The lockfile (`webapp/bun.lock`) | Apps whose dependencies it changes | Apps whose dependencies it changes | If the website's own dependencies change | No |
-| Workspace root: manifest, Docker or Compose files, or a lockfile change that cannot be scoped | Yes | Yes | Yes | No |
-| Native source, resources, packages or build scripts | No | No | Yes | Yes |
-| A release bump: only `CURRENT_PROJECT_VERSION` and `CLEMII_RELEASE_SLUG` in the Xcode project, with its release notes | Yes (release notes) | No | No | No |
-| Documentation, licenses or issue forms only | No | No | No | No |
-| CI configuration, an unknown app, package or root component, or an unavailable comparison | Yes | Yes | Yes | Yes |
+| Change | Web journeys | CMS service | Insights | Swift package and service integration | App build and unit tests |
+| --- | --- | --- | --- | --- | --- |
+| Website UI, assets, legal contact or browser tests (`webapp/apps/web`) | Yes | No | No | No | No |
+| Proof service, shared proof contracts or OpenAPI | Yes | No | No | Yes | No |
+| The CMS (`webapp/apps/cms`), its admin or the `hush-cms` CLI | No | Yes | No | No | No |
+| The owner's dashboard (`webapp/apps/insights`) | No | No | Yes | No | No |
+| A shared package (`webapp/packages/*`) | Apps that depend on it | Apps that depend on it | Apps that depend on it | No | No |
+| The lockfile (`webapp/bun.lock`) | Apps whose dependencies it changes | Apps whose dependencies it changes | Apps whose dependencies it changes | If the website's own dependencies change | No |
+| Workspace root: manifest, Docker or Compose files, or a lockfile change that cannot be scoped | Yes | Yes | Yes | Yes | No |
+| Native source, resources, packages or build scripts | No | No | No | Yes | Yes |
+| A release bump: only `CURRENT_PROJECT_VERSION` and `CLEMII_RELEASE_SLUG` in the Xcode project, with its release notes | Yes (release notes) | No | Yes (release catalog) | No | No |
+| Documentation, licenses or issue forms only | No | No | No | No | No |
+| CI configuration, an unknown app, package or root component, or an unavailable comparison | Yes | Yes | Yes | Yes | Yes |
 
 The update counter (`webapp/apps/updates-counter`, the Worker in front of
 `updates.clemii.com`) has its own job, **Update counter**: type checks, unit tests
@@ -44,7 +45,7 @@ runs on every push to `main`, weekly and by hand, not on pull requests; CodeQL i
 not a required check.
 
 Each component's checks live in its own reusable workflow
-(`ci-web.yml`, `ci-cms.yml`, `ci-updates-counter.yml`, `ci-macos.yml`), which `ci.yml` calls when the
+(`ci-web.yml`, `ci-cms.yml`, `ci-insights.yml`, `ci-updates-counter.yml`, `ci-macos.yml`), which `ci.yml` calls when the
 selection finds the component affected; "CI result" in `ci.yml` stays the one
 required check. This is GitHub's recommended layout for required checks with
 path selection: one workflow that always starts, jobs skipped by conditions

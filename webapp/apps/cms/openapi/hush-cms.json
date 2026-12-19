@@ -26,7 +26,10 @@
               "enum": [
                 "posts:read",
                 "posts:write",
-                "posts:publish"
+                "posts:publish",
+                "analytics:read",
+                "links:write",
+                "annotations:write"
               ]
             }
           },
@@ -149,7 +152,10 @@
               "enum": [
                 "posts:read",
                 "posts:write",
-                "posts:publish"
+                "posts:publish",
+                "analytics:read",
+                "links:write",
+                "annotations:write"
               ]
             }
           },
@@ -191,7 +197,10 @@
               "enum": [
                 "posts:read",
                 "posts:write",
-                "posts:publish"
+                "posts:publish",
+                "analytics:read",
+                "links:write",
+                "annotations:write"
               ]
             }
           },
@@ -272,7 +281,10 @@
               "set.approval_lapsed",
               "set.applied",
               "set.withdrawn",
-              "set.approval_refused"
+              "set.approval_refused",
+              "annotation.created",
+              "annotation.edited",
+              "annotation.deleted"
             ]
           },
           "actor": {
@@ -1401,6 +1413,264 @@
           "links",
           "pageTypes"
         ]
+      },
+      "AnalyticsDaily": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The first day the CMS has numbers for; null until the first import"
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The last complete day imported"
+              },
+              "importedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "importedAt"
+            ],
+            "description": "Days of the range outside coverage have no numbers: unknown, not zero"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "pageviews": {
+                  "type": "integer"
+                },
+                "downloads": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "pageviews",
+                "downloads"
+              ]
+            },
+            "description": "The whole site per US Pacific day; only days with a row"
+          },
+          "pageTypes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "pageType": {
+                  "type": "string",
+                  "enum": [
+                    "home",
+                    "post",
+                    "release",
+                    "other"
+                  ]
+                },
+                "pageviews": {
+                  "type": "integer"
+                },
+                "downloads": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "pageType",
+                "pageviews",
+                "downloads"
+              ]
+            },
+            "description": "Page views and every download started on each type of page, per day"
+          },
+          "attributedDownloads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "pageType": {
+                  "type": "string",
+                  "enum": [
+                    "home",
+                    "post",
+                    "release",
+                    "other"
+                  ]
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "direct",
+                    "ai",
+                    "organicSearch",
+                    "paidSearch",
+                    "organicSocial",
+                    "paidSocial",
+                    "email",
+                    "video",
+                    "referral",
+                    "paid",
+                    "other"
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                },
+                "medium": {
+                  "type": "string"
+                },
+                "campaign": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "downloads": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "pageType",
+                "channel",
+                "source",
+                "medium",
+                "campaign",
+                "content",
+                "downloads"
+              ]
+            },
+            "description": "Downloads whose source is known, per day, page type and source: a link's campaign tags, or else the source its download link carried (via: direct, a search engine or a referring site); other downloads' source is unknown"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "coverage",
+          "days",
+          "pageTypes",
+          "attributedDownloads"
+        ]
+      },
+      "Annotations": {
+        "type": "object",
+        "properties": {
+          "annotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            }
+          }
+        },
+        "required": [
+          "annotations"
+        ]
+      },
+      "Annotation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC day it marks"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "title",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "NewAnnotation": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "date",
+          "title"
+        ]
+      },
+      "AnnotationChange": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
       },
       "TrackedLinks": {
         "type": "object",
@@ -4164,7 +4434,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks posts:read or analytics:read",
             "content": {
               "application/json": {
                 "schema": {
@@ -4187,7 +4457,7 @@
             "bearer": []
           }
         ],
-        "description": "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day) that both Search Console and Umami have.",
+        "description": "The blog's funnel and every post's part in it: Google impressions and clicks, page views and downloads, over the last `days` days (or since a day, and until a day) that both Search Console and Umami have.",
         "parameters": [
           {
             "schema": {
@@ -4207,6 +4477,17 @@
             },
             "required": false,
             "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The last day of the window, when it should end before the last day the sources have"
+            },
+            "required": false,
+            "description": "The last day of the window, when it should end before the last day the sources have",
+            "name": "until",
             "in": "query"
           }
         ],
@@ -4242,7 +4523,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks posts:read or analytics:read",
             "content": {
               "application/json": {
                 "schema": {
@@ -4329,7 +4610,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers",
             "content": {
               "application/json": {
                 "schema": {
@@ -4417,7 +4698,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers",
             "content": {
               "application/json": {
                 "schema": {
@@ -4575,7 +4856,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers",
             "content": {
               "application/json": {
                 "schema": {
@@ -4678,7 +4959,7 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers",
             "content": {
               "application/json": {
                 "schema": {
@@ -4756,7 +5037,358 @@
             }
           },
           "403": {
-            "description": "The token lacks posts:read",
+            "description": "The token lacks the reading scope: posts:read, or analytics:read for the whole site's numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analytics/daily": {
+      "get": {
+        "operationId": "getAnalyticsDaily",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "The whole site's page views and downloads per US Pacific day from `from` to `to` (at most 800 days), with downloads per page type and the downloads whose source is known per day. Daily totals only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsDaily"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks posts:read or analytics:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/annotations": {
+      "get": {
+        "operationId": "listAnnotations",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Every annotation, oldest day first.",
+        "responses": {
+          "200": {
+            "description": "The annotations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAnnotation",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Marks a UTC day with a short title, such as \"Product Hunt launch\".",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAnnotation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The annotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/annotations/{id}": {
+      "patch": {
+        "operationId": "editAnnotation",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Changes an annotation's day or title.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotationChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The annotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such annotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAnnotation",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "description": "Deletes an annotation; the audit log keeps its day and title.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token lacks the scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such annotation",
             "content": {
               "application/json": {
                 "schema": {
@@ -4779,7 +5411,7 @@
             "bearer": []
           }
         ],
-        "description": "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day.",
+        "description": "Tracked links, newest first, with their page views and tagged downloads over the last `days` complete days the CMS has, or since a day (and until a day).",
         "parameters": [
           {
             "schema": {
@@ -4799,6 +5431,17 @@
             },
             "required": false,
             "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The last day counted, when it should end before the last imported day"
+            },
+            "required": false,
+            "description": "The last day counted, when it should end before the last imported day",
+            "name": "until",
             "in": "query"
           },
           {
