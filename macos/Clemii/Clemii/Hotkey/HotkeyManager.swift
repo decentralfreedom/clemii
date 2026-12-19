@@ -91,19 +91,16 @@ final class HotkeyManager {
         if let m = modifierLocalMonitor { NSEvent.removeMonitor(m); modifierLocalMonitor = nil }
         isHeld = false
         assistantChord = AssistantChordState()
-        globeKeySuppressor.stop()
+        globeKeySuppressor.setActive(false)
     }
 
     /// While fn alone is this shortcut, a short fn tap belongs to clemii, not to the macOS
-    /// Globe key action. Accessibility granted after launch takes effect at the next fn press.
+    /// Globe key action. Each fn press checks again, so Accessibility granted or revoked
+    /// after launch takes effect by the end of that tap.
     private func updateGlobeKeySuppression() {
-        let granted = PermissionsChecker.isAccessibilityGranted
-        if GlobeKeyEcho.shouldSuppress(combo: combo, isListening: modifierMonitor != nil,
-                                       accessibilityGranted: granted) {
-            globeKeySuppressor.startIfPossible(accessibilityGranted: granted)
-        } else {
-            globeKeySuppressor.stop()
-        }
+        globeKeySuppressor.setActive(GlobeKeyEcho.shouldSuppress(
+            combo: combo, isListening: modifierMonitor != nil,
+            accessibilityGranted: PermissionsChecker.isAccessibilityGranted))
     }
 
     deinit {
@@ -242,7 +239,7 @@ final class HotkeyManager {
         let pressed = solo.isPressed(in: event)
         if pressed && !isHeld {
             isHeld = true
-            if solo == .fn, !globeKeySuppressor.isRunning { updateGlobeKeySuppression() }
+            if solo == .fn { updateGlobeKeySuppression() }
             onPress?()
         } else if !pressed && isHeld {
             isHeld = false

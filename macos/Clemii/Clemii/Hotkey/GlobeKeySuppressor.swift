@@ -56,21 +56,13 @@ nonisolated enum GlobeKeyEcho {
 /// on its own thread: a busy main thread must never delay the user's typing.
 final class GlobeKeySuppressor {
     private let tap = GlobeKeyTap()
-    private(set) var isRunning = false
 
-    /// Starts the tap when Accessibility allows it; safe to call on every fn press.
-    func startIfPossible(accessibilityGranted: Bool) {
-        guard !isRunning, accessibilityGranted else { return }
-        isRunning = true
+    /// Installs or removes the tap. Both are idempotent, so this is cheap enough to call on
+    /// every fn press: a tap that failed to install is retried, and one whose Accessibility
+    /// was revoked is removed.
+    func setActive(_ active: Bool) {
         let tap = self.tap
-        GlobeKeyTapThread.shared.perform { tap.install() }
-    }
-
-    func stop() {
-        guard isRunning else { return }
-        isRunning = false
-        let tap = self.tap
-        GlobeKeyTapThread.shared.perform { tap.remove() }
+        GlobeKeyTapThread.shared.perform { active ? tap.install() : tap.remove() }
     }
 
     deinit {
