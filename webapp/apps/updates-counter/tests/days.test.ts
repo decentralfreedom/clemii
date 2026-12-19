@@ -66,7 +66,7 @@ describe("US Pacific days", () => {
 describe("the switch from UTC to US Pacific days", () => {
   const switchDay = addDays(PACIFIC_DAYS_SINCE, -1);
 
-  test("is fixed: Pacific days start on 23 December 2026, the switch day is 22 December", () => {
+  test("is fixed: Pacific days start on 20 December 2026, the switch day is 19 December", () => {
     expect(PACIFIC_DAYS_SINCE).toBe("2026-12-20");
     expect(switchDay).toBe("2026-12-19");
     expect(isPacificDay("2026-12-19")).toBe(false);
@@ -91,17 +91,17 @@ describe("the switch from UTC to US Pacific days", () => {
     expect(lengthOf(switchDay)).toBe(32);
   });
 
-  test("from 23 December, a day is the Pacific day", () => {
+  test("from 20 December, a day is the Pacific day", () => {
     expect(countingDay(at("2026-12-20T08:00:00.000Z"))).toBe("2026-12-20");
-    expect(countingDay(at("2026-12-18T07:59:59.999Z"))).toBe("2026-12-20");
-    expect(countingDay(at("2026-12-18T08:00:00.000Z"))).toBe("2026-12-18");
-    expect(countingDayEnd("2026-12-20")).toBe(at("2026-12-18T08:00:00.000Z"));
+    expect(countingDay(at("2026-12-21T07:59:59.999Z"))).toBe("2026-12-20");
+    expect(countingDay(at("2026-12-21T08:00:00.000Z"))).toBe("2026-12-21");
+    expect(countingDayEnd("2026-12-20")).toBe(at("2026-12-21T08:00:00.000Z"));
     expect(lengthOf("2026-12-20")).toBe(24);
   });
 
   test("every instant around the switch belongs to exactly one day, in order, with no gap", () => {
     let previous = countingDay(at("2026-12-17T00:00:00.000Z"));
-    for (let t = at("2026-12-17T00:00:00.000Z"); t < at("2026-12-20T00:00:00.000Z"); t += 60_000) {
+    for (let t = at("2026-12-17T00:00:00.000Z"); t < at("2026-12-23T00:00:00.000Z"); t += 60_000) {
       const day = countingDay(t);
       // An instant lies inside its day: after the previous day's end, before its own.
       expect(t).toBeLessThan(countingDayEnd(day));
