@@ -18,6 +18,7 @@ references, not a list of marketing claims.
 | Measure typing with consent | [Typing benchmark](../../macos/docs/user-journeys/typing-benchmark.md) |
 | Create, edit and share a signed record | [Verified Messages author](../../macos/docs/user-journeys/verified-messages.md) |
 | Download and install an update | [App updates](../../macos/docs/user-journeys/app-updates.md) |
+| Open clemii at login, with consent | [Open at login](../../macos/docs/user-journeys/open-at-login.md) |
 
 ## Website and recipient
 

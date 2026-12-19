@@ -329,6 +329,11 @@ implementation, not in this PR):
 2. **Start at login.** clemii has no login item, so after a quit the user
    starts the new version by hand. Should clemii offer "Open at login"? This
    is separate from updates but affects them.
+   **Decided:** yes, with consent. New installs agree in onboarding (switch on
+   by default), existing installs can turn it on in Settings > General, and
+   clemii uses `SMAppService.mainApp`. An update installed at logout or restart
+   then comes back as the new version on the next login, and a running clemii
+   keeps its daily update check. See [Open at login](user-journeys/open-at-login.md).
 3. **Beta channel.** Keep one alpha feed, or add a stable feed plus an opt-in
    "Include test releases" switch when clemii leaves alpha?
 4. **Dot wording and look.** Is a small accent dot on the icon enough, or

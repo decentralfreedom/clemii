@@ -25,10 +25,20 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     private var subscriptions = Set<AnyCancellable>()
     private let autoPasteSwitch = NSSwitch()
     private let restoreClipboardSwitch = NSSwitch()
+    /// LOGIN-003: reflects `SMAppService.mainApp.status`, read again whenever the page shows.
+    let openAtLoginSwitch = NSSwitch()
+    let openLoginItemsButton = NSButton(title: "Open Login Items", target: nil, action: nil)
+    private(set) var openAtLoginRow: ControlCenterKeyValueRow?
+    private let loginItem: LoginItemService
     private let onShowShortcuts: () -> Void
 
-    init(coordinator: DictationCoordinator?, onShowShortcuts: @escaping () -> Void = {}) {
+    init(
+        coordinator: DictationCoordinator?,
+        loginItem: LoginItemService = LoginItem.shared,
+        onShowShortcuts: @escaping () -> Void = {}
+    ) {
         self.coordinator = coordinator
+        self.loginItem = loginItem
         self.onShowShortcuts = onShowShortcuts
         super.init(nibName: nil, bundle: nil)
     }
@@ -63,6 +73,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     override func viewWillAppear() {
         super.viewWillAppear()
         refreshGlobeKeyNotice(fnUsageType: GlobeKeyEcho.currentFnUsageType())
+        refreshOpenAtLogin()
     }
 
     override func loadView() {
@@ -73,6 +84,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         ))
         buildShortcutCard()
         buildBehaviorCard()
+        buildStartupCard()
         buildSpeedCard()
         configureControls()
         Settings.shared.didChange
@@ -80,6 +92,54 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
             .sink { [weak self] in self?.refresh() }
             .store(in: &subscriptions)
         refresh()
+    }
+
+    /// LOGIN-003. clemii never turns this on by itself: a new install agrees in onboarding,
+    /// an install from before that sees it off here.
+    private func buildStartupCard() {
+        openAtLoginSwitch.setAccessibilityIdentifier("clemii.general.openAtLogin")
+        openAtLoginSwitch.setAccessibilityLabel("Open clemii at login")
+        openAtLoginSwitch.target = self
+        openAtLoginSwitch.action = #selector(openAtLoginChanged(_:))
+        openLoginItemsButton.bezelStyle = .rounded
+        openLoginItemsButton.setAccessibilityIdentifier("clemii.general.openLoginItems")
+        openLoginItemsButton.target = self
+        openLoginItemsButton.action = #selector(openLoginItems(_:))
+        let trailing = NSStackView(views: [openLoginItemsButton, openAtLoginSwitch])
+        trailing.orientation = .horizontal
+        trailing.alignment = .centerY
+        trailing.spacing = 12
+        let row = ControlCenterKeyValueRow(
+            title: "Open clemii at login",
+            subtitle: LoginItem.defaultSubtitle,
+            trailing: trailing,
+            showsSeparator: false
+        )
+        openAtLoginRow = row
+        let rows = NSStackView(views: [row])
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        addFullWidth(sectionTitle("Startup"))
+        addFullWidth(makeCard(content: rows))
+        refreshOpenAtLogin()
+    }
+
+    func refreshOpenAtLogin() {
+        let presentation = LoginItem.presentation(for: loginItem.status)
+        openAtLoginSwitch.state = presentation.isOn ? .on : .off
+        openAtLoginRow?.subtitle = presentation.subtitle
+        openAtLoginRow?.subtitleColor = presentation.needsAttention ? DesignTokens.danger : .secondaryLabelColor
+        openLoginItemsButton.isHidden = !presentation.showsOpenLoginItems
+    }
+
+    @objc func openAtLoginChanged(_ sender: NSSwitch) {
+        LoginItem.apply(LoginItem.action(switchOn: sender.state == .on, status: loginItem.status), to: loginItem)
+        refreshOpenAtLogin()
+    }
+
+    @objc private func openLoginItems(_ sender: Any?) {
+        loginItem.openSystemSettingsLoginItems()
     }
 
     private func buildShortcutCard() {
@@ -233,7 +293,11 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         // Accessibility is granted in System Settings, so look again when clemii comes back.
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshGlobeKeyNotice(fnUsageType: GlobeKeyEcho.currentFnUsageType()) }
+            .sink { [weak self] _ in
+                self?.refreshGlobeKeyNotice(fnUsageType: GlobeKeyEcho.currentFnUsageType())
+                // The user may have changed the login item in System Settings meanwhile.
+                self?.refreshOpenAtLogin()
+            }
             .store(in: &subscriptions)
 
         shortcutsButton.bezelStyle = .rounded
