@@ -31,6 +31,7 @@ cases=(
   "delta-range|/alpha/clemii23-22.delta|Range: bytes=0-65535"
   "dmg-head|/downloads/clemii-0.1.0-alpha.14-build.23.dmg|Range: bytes=0-65535"
   "dmg-304|/downloads/clemii-0.1.0-alpha.14-build.23.dmg|If-None-Match: \"b6a27f9163373b4de47ceb2fcb0cf281-5\""
+  # A Redirect Rule since 2026-12-19: a 302 to clemii.com/download, answered before the Worker.
   "latest-head|/downloads/hush-latest.dmg|Range: bytes=0-65535"
   "notes|/alpha/clemii-0.1.0-alpha.14-build.23.md|"
   "missing|/downloads/missing.dmg|"

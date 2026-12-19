@@ -56,8 +56,28 @@ After the first publish, these URLs become public:
 ```text
 https://updates.clemii.com/alpha/appcast.xml
 https://updates.clemii.com/alpha/clemii-<version>-<channel>-build.<build>.zip
-https://updates.clemii.com/downloads/hush-latest.dmg
+https://updates.clemii.com/downloads/clemii-<version>-<channel>-build.<build>.dmg
 ```
+
+Every published file keeps its name and content for good. There is no file whose
+content changes under a fixed name except `appcast.xml`, which Sparkle fetches
+whole. A link to "the current version" is a redirect, never a copy:
+`https://clemii.com/download` redirects (302, `no-store`) to the current release's
+DMG.
+
+The old links `/downloads/hush-latest.dmg` (a copy of each release until alpha
+17) and `/downloads/Hush-latest.dmg` (alpha 1, never updated) on
+`updates.clemii.com` and `updates.behu.sh` are a Cloudflare Redirect Rule in each
+zone (**Rules** > **Redirect Rules**, "Old download links: ..."):
+`http.host eq "<host>" and http.request.uri.path in {"/downloads/hush-latest.dmg"
+"/downloads/Hush-latest.dmg"}`, 302 to
+`https://clemii.com/download?utm_source=<host>&utm_medium=legacy-link`, query
+string not kept. The website counts these downloads under that campaign, so they
+are not mistaken for downloads from a page. Redirect Rules run before Worker
+routes, so the update counter counts the versioned DMG the redirect ends at. Both
+R2 objects were deleted on 2026-12-19; they were byte-identical copies of
+`clemii-0.1.0-alpha.17-build.26.dmg` and `Hush-0.1.0-alpha.1-build.10.dmg`. Do not
+disable the rules: the links would then answer 404.
 
 ### 2. Create a publishing token
 
@@ -399,7 +419,7 @@ the safe order:
 3. Signs the archive and appcast using the Keychain EdDSA key.
 4. Uploads versioned archives and delta updates with immutable caching.
 5. Uploads `appcast.xml` last with revalidation caching.
-6. Optionally uploads both a versioned DMG and `hush-latest.dmg`.
+6. Optionally uploads the versioned DMG with immutable caching.
 
 Verify production after publishing:
 

@@ -2,6 +2,58 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.17",
+    "version": "0.1.0-alpha.17",
+    "build": 26,
+    "date": "2026-12-19",
+    "displayVersion": "0.1 alpha 17",
+    "displayDate": "19 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "Talk without holding a key, and stay up to date.",
+    "summary": "Dictate hands-free with fn and Space, find every shortcut in one list, and get new versions of clemii without checking yourself.",
+    "image": "clemii-listening",
+    "sections": [
+      {
+        "label": "New",
+        "items": [
+          {
+            "title": "clemii updates itself",
+            "detail": "clemii now checks for a new version once a day and installs it, as it was meant to. Until now it only looked when you chose Check for Updates… in the menu."
+          },
+          {
+            "title": "Hands-free dictation",
+            "detail": "Press fn and Space in any app and talk for up to ten minutes without holding a key. Press fn to insert the text."
+          },
+          {
+            "title": "Cancel with esc",
+            "detail": "Press esc while clemii listens to stop and throw the recording away. Nothing is inserted or kept."
+          },
+          {
+            "title": "Every shortcut in one list",
+            "detail": "Press Command-/ in a clemii window, choose Help > Keyboard Shortcuts, open it from the menu bar, or click the keyboard button in the clemii window."
+          }
+        ]
+      },
+      {
+        "label": "Improved",
+        "items": [
+          {
+            "title": "Your choice about update checks",
+            "detail": "Settings > About has a Check for updates automatically switch. Each check sends only clemii's version, and we count the checks as anonymous daily totals."
+          },
+          {
+            "title": "A clearer recording mode",
+            "detail": "General now offers Hold to talk or Press to start, press to stop, and explains what each one does."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "Earlier versions don't check for updates on their own, so choose Check for Updates… in the clemii menu bar menu once, or download clemii again from clemii.com. From this version on, updates arrive by themselves."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.14",
     "version": "0.1.0-alpha.14",
     "build": 23,
