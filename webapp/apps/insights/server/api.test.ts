@@ -349,7 +349,7 @@ describe("INSIGHTS-API-003 the dashboard", () => {
   test("without the counter: its blocks say no data yet, the website's still show", async () => {
     build(false);
     const { json } = await call("GET", "/api/v1/dashboard?range=7d");
-    expect(json.counter).toMatchObject({ status: "not_configured", message: "No data yet: counting starts when the update counter is live." });
+    expect(json.counter).toMatchObject({ status: "not_configured", dayBasis: "US Pacific", pacificSince: null, message: "No data yet: counting starts when the update counter is live." });
     expect(json.kpis.installs).toMatchObject({ value: null, missing: "No data yet: counting starts when the update counter is live." });
     expect(json.kpis.filesDelivered.value).toBeNull();
     expect(json.kpis.updates).toMatchObject({ value: null, missing: "No data yet: counting starts when the update counter is live." });

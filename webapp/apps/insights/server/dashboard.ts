@@ -217,7 +217,7 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
   return {
     aligned,
     pacificSince,
-    status: status({ basis: aligned ? basisOver(aligned.current, pacificSince) : basisOn(last, pacificSince), pacificSince }, state, message, aligned, coverage),
+    status: status({ basis: aligned ? basisOver(aligned.current, pacificSince) : daily ? basisOn(last, pacificSince) : "US Pacific", pacificSince }, state, message, aligned, coverage),
     series: { dmg },
     kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: installsKpi, updates: updatesKpi },
     installs: { versions: columns, days: installDays },

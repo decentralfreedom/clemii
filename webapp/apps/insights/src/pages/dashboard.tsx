@@ -192,7 +192,7 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
                 <span className="text-sm font-medium">{step.label}</span>
                 {index > 0 && typeof step.value === "number" && !toScale ? (
                   <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1" data-not-to-scale>
-                    <span className="truncate">{pacific ? "Not to scale: counted on other days than page views" : step.dayBasis === "UTC" ? "Not to scale: UTC days, page views US Pacific days" : "Not to scale: partly UTC days, page views US Pacific days"}</span>
+                    <span className="truncate">{pacific ? "Not to scale: counted on other days than page views" : step.dayBasis === "UTC" ? "Not to scale: UTC days" : "Not to scale: partly UTC days"}</span>
                   </span>
                 ) : (
                   <span className={cn("order-3 col-span-2 h-6 overflow-hidden rounded-[5px] sm:order-none sm:col-span-1", index < 3 && "bg-[var(--funnel-track)]")}>

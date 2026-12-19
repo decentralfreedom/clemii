@@ -60,12 +60,23 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   // Clicks to files: a rate over the counter's US Pacific days only, never its UTC days; files partly UTC, so no bar against page views.
   await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/[\d.]+ per 100 clicks .* · \d+ \w{3} to \d+ \w{3} 20\d\d, the days both were counted/);
   await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("No rate: different day boundaries");
-  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: partly UTC days, page views US Pacific days");
+  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: partly UTC days");
   // Downloads to installs: clicks join files and installs from the counter's first US Pacific day; its UTC days are named in the table.
   const deliveries = page.locator('[data-block="deliveries"]');
   expect(await deliveries.locator('[aria-label="Series"] button').allTextContents()).toEqual(["Download clicks", "Files downloaded", "Active installs"]);
   await expect(deliveries.locator('[data-fact="clicks-elsewhere"]')).toContainText(/^Download clicks are drawn from \d+ \w{3}: before that, files and installs were counted on UTC days\./);
   await expect(deliveries.locator('[data-fact="clicks-elsewhere"]').getByRole("link", { name: "Where downloads come from" })).toHaveAttribute("href", "#sources");
+  // The tooltip names each day's hours: the first day of the range is a UTC day, the last a US Pacific day.
+  const plot = deliveries.locator(".recharts-wrapper").first();
+  await plot.scrollIntoViewIfNeeded();
+  const box = (await plot.boundingBox())!;
+  const tooltip = deliveries.locator(".recharts-tooltip-wrapper");
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.move(box.x + 52, box.y + box.height / 2);
+  await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · UTC/);
+  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+  await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · US Pacific/);
   await expect(deliveries.locator("table")).toContainText("(UTC)");
   await expect(deliveries.locator("table")).toContainText("(US Pacific)");
   // Every block says what it cannot count.
@@ -158,6 +169,8 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   for (const block of ["deliveries", "installs", "updates", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
   await expect(page.locator('[data-kpi="pageviews"]')).toContainText("vs");
   await expect(page.locator('[data-source="counter"]')).toContainText(message);
+  // No counter answered, so no UTC days are claimed: its tiles name the reporting days.
+  await expect(page.locator('[data-kpi="installs"] [data-days]')).toHaveText("US Pacific days");
   await expect(page.locator('[data-block="summary"] [data-fact="installs"]')).toContainText(message);
   await shot(page, "no-data-yet");
 });
