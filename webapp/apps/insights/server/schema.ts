@@ -24,10 +24,14 @@ export const kpiSchema = z.object({
   previousDays: z.array(z.object({ date: day, value: shownSchema })),
 }).openapi("Kpi");
 
+const dayBasis = z.enum(["US Pacific", "UTC"]).describe("The hours a day runs on: a US Pacific day, or a UTC day (the update counter before it switched to US Pacific days)");
+const windowBasis = z.enum(["US Pacific", "UTC", "UTC, then US Pacific"]).describe("The hours the days run on: all US Pacific, all UTC, or UTC days then US Pacific days");
+
 const sourceStatus = z.object({
   status: z.enum(["ok", "no_data", "not_configured", "error"]),
   message: z.string().nullable(),
-  dayBasis: z.enum(["US Pacific", "UTC"]),
+  dayBasis: windowBasis.describe("The hours the period's days run on"),
+  pacificSince: day.nullable().describe("The source's first US Pacific day, when its days changed from UTC (the update counter); earlier days are UTC days. Null when every day is of dayBasis"),
   window: window.nullable().describe("The period's counted days, which the blocks sum"),
   previousWindow: window.nullable().describe("The previous period's counted days, when it compares like for like"),
   period: window.nullable().describe("The whole period the charts show"),
@@ -51,13 +55,14 @@ export const dashboardSchema = z.object({
   generatedAt: z.iso.datetime(),
   website: sourceStatus,
   counter: sourceStatus,
-  kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema, updates: kpiSchema.describe("Update downloads started (ZIP and delta) per UTC day, summed; not installs") }),
+  kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema, updates: kpiSchema.describe("Update downloads started (ZIP and delta) per day, summed; not installs") }),
   funnel: z.array(z.object({
     id: z.enum(["pageviews", "downloadClicks", "filesDelivered", "installs"]), label: z.string(), value: shownSchema,
     source: z.enum(["website", "counter"]), window: window.nullable().describe("The step's own complete days"),
+    dayBasis: windowBasis.describe("The hours the step's days run on"),
     basis: z.string().describe("What the step counts"),
     fromPrevious: z.object({
-      perHundred: z.number().nullable().describe("Only between two steps of one day basis, from a base of 20"), note: z.string(),
+      perHundred: z.number().nullable().describe("Only over days of one day basis (US Pacific), from a base of 20"), note: z.string(),
       window: window.nullable().describe("The days the rate covers: those both steps counted"),
       missing: z.string().nullable().describe("Why there is no rate"),
     }).nullable(),
@@ -78,7 +83,8 @@ export const dashboardSchema = z.object({
     campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema, previous: shownSchema, change }))
       .describe("Tagged links (with medium or campaign) and referring sites (source only), most downloads first"),
   }).openapi("Sources"),
-  deliveries: z.array(z.object({ date: day, dmg: shownSchema, installs: shownSchema })).describe("Files downloaded and active installs per UTC day; download clicks (US Pacific days) are never on this axis"),
+  deliveries: z.array(z.object({ date: day, dayBasis, clicks: shownSchema.describe("Download clicks, only on the update counter's US Pacific days; null on its UTC days"), dmg: shownSchema, installs: shownSchema }))
+    .describe("Files downloaded and active installs per update counter day, and download clicks on its US Pacific days only"),
   installs: z.object({
     versions: z.array(z.string()).describe("The versions with the most installs, newest first, then other"),
     days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
@@ -86,7 +92,7 @@ export const dashboardSchema = z.object({
   updates: z.object({
     versions: z.array(z.string()).describe("The release versions drawn, newest first, then other: what the update downloads update to"),
     days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
-  }).describe("Update downloads started (ZIP and delta) per UTC day, by the release they update to"),
+  }).describe("Update downloads started (ZIP and delta) per day, by the release they update to"),
   versions: z.object({
     shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()), hidden: z.number().describe("The share of the day's hidden versions together") })).describe("Per day with at least 5 installs: the share of each version whose count is shown, and of the hidden ones together"),
     releases: z.array(z.object({

@@ -5,11 +5,11 @@
 // fake CMS and counter (tests/fixtures.ts) over their real HTTP contracts.
 import { beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, freshStart, fullCoverage, type FakeCmsState, type FixtureCoverage } from "../tests/fixtures";
+import { allPacific, fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, freshStart, fullCoverage, type FakeCmsState, type FixtureCoverage } from "../tests/fixtures";
 import { createApp } from "./app";
 import { httpCmsClient } from "./cms";
 import { loadConfig } from "./config";
-import { httpCounterClient } from "./counter";
+import { CounterError, httpCounterClient } from "./counter";
 import { dashboardSchema, linkSchema } from "./schema";
 import { decodeSession, encodeSession, sessionCookie } from "./session";
 import { testEnvironment } from "./testing";
@@ -183,7 +183,9 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     const { json } = await call("GET", "/api/v1/dashboard?range=7d");
     expect(json.range).toMatchObject({ from: time.day(-6), to: time.yesterday, days: 7 });
     expect(json.website).toMatchObject({ status: "ok", dayBasis: "US Pacific", lagDays: 1, window: { from: time.day(-7), to: time.day(-1) } });
-    expect(json.counter).toMatchObject({ status: "ok", dayBasis: "UTC", lagDays: 0, window: { from: time.day(-6), to: time.yesterday } });
+    // The counter switched to US Pacific days 5 days before yesterday: this week's first two days are UTC days.
+    expect(json.counter).toMatchObject({ status: "ok", dayBasis: "UTC, then US Pacific", pacificSince: time.day(-5), lagDays: 0, window: { from: time.day(-6), to: time.yesterday } });
+    expect(json.website).toMatchObject({ pacificSince: null });
     const pageviews = state.days.filter((row) => row.date >= time.day(-7) && row.date <= time.day(-1)).reduce((sum, row) => sum + row.pageviews, 0);
     const before = state.days.filter((row) => row.date >= time.day(-14) && row.date <= time.day(-8)).reduce((sum, row) => sum + row.pageviews, 0);
     expect(json.kpis.pageviews).toMatchObject({ value: pageviews, previous: before, change: { delta: pageviews - before } });
@@ -248,7 +250,7 @@ describe("INSIGHTS-API-003 the dashboard", () => {
       config,
       sources: {
         cms: httpCmsClient(config.cms.url, config.cms.tokens, ((url: URL, init?: RequestInit) => fakeCms(fakeCmsState(now)).request(url.toString(), init)) as typeof fetch),
-        counter: { daily: async () => ({ countingSince: time2.day(-1), days: [
+        counter: { daily: async () => ({ countingSince: time2.day(-1), pacificSince: null, days: [
           { day: time2.day(-1), kind: "delta" as const, version: "23-21", count: 3 },
           { day: time2.yesterday, kind: "delta" as const, version: "23-21", count: 40 },
         ] }) },
@@ -294,15 +296,54 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     expect(shownSources).toBeLessThanOrEqual(json.kpis.downloadClicks.value);
     expect(json.sources.buckets.every((bucket: { change: unknown; previous: unknown }) => bucket.change === null && bucket.previous === null)).toBe(true);
     expect(json.sources.campaigns.every((row: { change: unknown; previous: unknown }) => row.change === null && row.previous === null)).toBe(true);
-    // No rate from clicks (US Pacific days) to files (UTC days): each step keeps its own total and days.
+    // This counter names no day basis, so its days are UTC days: no rate from clicks (US Pacific days) to files.
+    expect(json.counter).toMatchObject({ dayBasis: "UTC", pacificSince: null });
     const files = json.funnel.find((step: { id: string }) => step.id === "filesDelivered");
-    expect(files).toMatchObject({ source: "counter", window: counter, fromPrevious: { perHundred: null, window: null, missing: "No rate: different day boundaries (US Pacific and UTC)" } });
-    expect(json.funnel.find((step: { id: string }) => step.id === "downloadClicks")).toMatchObject({ source: "website", window: website });
-    // Files and installs per UTC day only: download clicks are never on their axis.
+    expect(files).toMatchObject({ source: "counter", window: counter, dayBasis: "UTC", fromPrevious: { perHundred: null, window: null, missing: "No rate: different day boundaries (US Pacific and UTC)" } });
+    expect(json.funnel.find((step: { id: string }) => step.id === "downloadClicks")).toMatchObject({ source: "website", window: website, dayBasis: "US Pacific" });
+    // Download clicks are never beside a UTC day's files and installs.
     expect(json.deliveries.length).toBe(30);
-    expect(json.deliveries.every((day: object) => Object.keys(day).sort().join() === "date,dmg,installs")).toBe(true);
+    expect(json.deliveries.every((day: { dayBasis: string; clicks: unknown }) => day.dayBasis === "UTC" && day.clicks === null)).toBe(true);
     expect(json.kpis.downloadClicks.value).toBeGreaterThanOrEqual(20);
     expect(json.posts.window).toEqual(website);
+  });
+
+  test("across the counter's switch: clicks to files and the shared axis cover only its US Pacific days", async () => {
+    const time = fixtureTimeline(now);
+    const { json } = await call("GET", "/api/v1/dashboard?range=7d");
+    const files = json.funnel.find((step: { id: string }) => step.id === "filesDelivered");
+    // Clicks are counted to the day before yesterday, files to yesterday; the counter's US Pacific days from day -5.
+    const both = { from: time.day(-5), to: time.day(-1) };
+    const clicks = state.days.filter((row) => row.date >= both.from && row.date <= both.to).reduce((sum, row) => sum + row.downloads, 0);
+    const answer = await fakeCounter(now).request(`/v1/totals?from=${both.from}&to=${both.to}`, { headers: { authorization: "Bearer counter-token" } });
+    const { totals } = await answer.json() as { totals: Array<{ kind: string; count: number }> };
+    const dmg = totals.filter((row) => row.kind === "dmg").reduce((sum, row) => sum + row.count, 0);
+    expect(files).toMatchObject({ dayBasis: "UTC, then US Pacific", fromPrevious: { window: both, perHundred: Math.round((dmg / clicks) * 1000) / 10, missing: null } });
+    // Clicks join files and installs on the counter's US Pacific days only, where the website counted them.
+    const deliveries = json.deliveries as Array<{ date: string; dayBasis: string; clicks: unknown }>;
+    expect(deliveries.map((day) => day.dayBasis)).toEqual(["UTC", "US Pacific", "US Pacific", "US Pacific", "US Pacific", "US Pacific", "US Pacific"]);
+    expect(deliveries.map((day) => typeof day.clicks)).toEqual(["object", "number", "number", "number", "number", "number", "object"]);
+    for (const day of deliveries.filter((item) => typeof item.clicks === "number")) {
+      expect(day.clicks).toBe(json.kpis.downloadClicks.days.find((item: { date: string }) => item.date === day.date).value);
+    }
+  });
+
+  test("once every counter day is a US Pacific day, the funnel's clicks to files is a rate over the days both counted", async () => {
+    build(true, allPacific);
+    const time = fixtureTimeline(now, allPacific);
+    const { json } = await call("GET", "/api/v1/dashboard?range=30d");
+    expect(json.counter).toMatchObject({ dayBasis: "US Pacific", pacificSince: time.day(-200) });
+    const files = json.funnel.find((step: { id: string }) => step.id === "filesDelivered");
+    expect(files).toMatchObject({ dayBasis: "US Pacific", fromPrevious: { window: { from: time.day(-29), to: time.day(-1) }, missing: null } });
+    expect(typeof files.fromPrevious.perHundred).toBe("number");
+    expect(json.deliveries.every((day: { dayBasis: string }) => day.dayBasis === "US Pacific")).toBe(true);
+  });
+
+  test("a counter that names another time zone, or half a basis, is refused rather than mislabelled", async () => {
+    for (const basis of [{ time_zone: "UTC", pacific_days_since: "2026-12-23" }, { time_zone: "America/Los_Angeles" }, { pacific_days_since: "2026-12-23" }]) {
+      const client = httpCounterClient("http://counter.test", "counter-token", (async () => Response.json({ from: "2026-12-20", to: "2026-12-26", partial_day: null, ...basis, totals: [] })) as unknown as typeof fetch);
+      expect(client.daily("2026-12-20", "2026-12-26")).rejects.toBeInstanceOf(CounterError);
+    }
   });
 
   test("without the counter: its blocks say no data yet, the website's still show", async () => {

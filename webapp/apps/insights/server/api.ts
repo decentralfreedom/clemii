@@ -29,7 +29,7 @@ export const validationHook: Hook<any, any, any, any> = (result, context) => {
 
 const rangeQuery = z.object({
   range: z.enum(["7d", "30d", "90d", "custom"]).default("30d")
-    .describe("The last 7, 30 or 90 complete UTC days, or custom with from and to"),
+    .describe("The last 7, 30 or 90 complete US Pacific days, or custom with from and to"),
   from: z.iso.date().optional(), to: z.iso.date().optional(),
 });
 
@@ -73,7 +73,7 @@ export function apiRoutes(sources: Sources, now: () => Date = () => new Date()) 
 
   app.openapi(createRoute({
     method: "get", path: "/api/v1/dashboard", operationId: "getDashboard", tags: ["Dashboard"],
-    description: "Every block of the dashboard for a range of complete UTC days and the period before it, from daily totals only.",
+    description: "Every block of the dashboard for a range of complete US Pacific days and the period before it, from daily totals only. The update counter's days before its switch (counter.pacificSince) are UTC days.",
     request: { query: rangeQuery },
     responses: { 200: json(dashboardSchema, "The dashboard"), ...errors },
   }), async (context) => {
@@ -157,7 +157,7 @@ export function apiRoutes(sources: Sources, now: () => Date = () => new Date()) 
 
   app.openapi(createRoute({
     method: "post", path: "/api/v1/annotations", operationId: "createAnnotation", tags: ["Annotations"],
-    description: "Marks a UTC day on every chart's time axis, such as a launch.",
+    description: "Marks a day on every chart's time axis, such as a launch.",
     request: { body: { content: { "application/json": { schema: z.object({ date: z.iso.date(), title }).openapi("NewAnnotation") } }, required: true } },
     responses: { 201: json(annotationOut, "The annotation"), ...errors, ...cmsErrors },
   }), async (context) => {

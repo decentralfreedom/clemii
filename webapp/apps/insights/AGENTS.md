@@ -14,8 +14,9 @@ CMS, which stays a content tool.
   from a visitor. Every number from 1 to 4 leaves the server as `"<5"`
   (`server/kpis.ts`); change that rule only with the owner.
 - Each KPI rule lives in `server/kpis.ts` with a unit test. A day outside a
-  source's coverage is unknown, never 0; website numbers are US Pacific days,
-  counter numbers UTC days, and every block says which.
+  source's coverage is unknown, never 0; every number is on US Pacific days,
+  except the update counter's days before its switch (`pacificSince`), which
+  are UTC days, never set against a US Pacific day; every block says which.
 - The CMS is reached only through `server/cms.ts` with three tokens of one
   scope each (`analytics:read`, `links:write`, `annotations:write`). Never
   give Insights a `posts:*` token. The update counter only through the

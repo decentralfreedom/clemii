@@ -7,7 +7,7 @@
 // Used by the API tests and the browser journeys; nothing here is real data.
 import { Hono } from "hono";
 import { checkLink, linkQuery, newLinkFields } from "@clemii/links";
-import { addDays, daysBetween, lastCompleteUtcDay, type Day } from "../server/days";
+import { addDays, daysBetween, lastCompleteDay, timeZone, type Day } from "../server/days";
 import type { Release } from "../server/kpis";
 
 /** A deterministic wobble, so the fixture looks like traffic but never changes between runs. */
@@ -27,22 +27,30 @@ const launchOffset = -4;
  * has every range's days; `freshStart` is a new install as production first
  * ran it: the website counted from 27 days before yesterday (no lag), the
  * update counter only yesterday, so the last 30 days start before both.
+ *
+ * `pacificFrom` is the update counter's first US Pacific day (its days before
+ * are UTC days), relative to yesterday like the rest, so the fixture means the
+ * same whenever it runs; null is a counter that names no basis (every day UTC,
+ * as before its switch). The default switches inside the last 7 days.
  */
-export type FixtureCoverage = { websiteFrom: number; websiteTo: number; countingFrom: number };
-export const fullCoverage: FixtureCoverage = { websiteFrom: -120, websiteTo: -1, countingFrom: -40 };
-export const freshStart: FixtureCoverage = { websiteFrom: -27, websiteTo: 0, countingFrom: 0 };
+export type FixtureCoverage = { websiteFrom: number; websiteTo: number; countingFrom: number; pacificFrom: number | null };
+export const fullCoverage: FixtureCoverage = { websiteFrom: -120, websiteTo: -1, countingFrom: -40, pacificFrom: -5 };
+export const freshStart: FixtureCoverage = { websiteFrom: -27, websiteTo: 0, countingFrom: 0, pacificFrom: null };
+/** Every counter day a US Pacific day, as once the switch is behind every range. */
+export const allPacific: FixtureCoverage = { ...fullCoverage, pacificFrom: -200 };
 
 export function fixtureTimeline(now: Date, coverage: FixtureCoverage = fullCoverage) {
-  const yesterday = lastCompleteUtcDay(now);
+  const yesterday = lastCompleteDay(now);
   const day = (offset: number) => addDays(yesterday, offset);
   return {
     yesterday,
     /** The launch: the spike in every chart. */
     launch: day(launchOffset),
     websiteFrom: day(coverage.websiteFrom),
-    /** The CMS imports US Pacific days: by default one day behind UTC's yesterday. */
+    /** The CMS imports a day after it ends: by default one day behind yesterday. */
     websiteTo: day(coverage.websiteTo),
     countingSince: day(coverage.countingFrom),
+    pacificSince: coverage.pacificFrom === null ? null : day(coverage.pacificFrom),
     releases: [
       { version: "0.1.0-alpha.12", build: 20, date: day(-60) },
       { version: "0.1.0-alpha.13", build: 21, date: day(-26) },
@@ -268,7 +276,8 @@ export function fakeCounter(now: Date, token = "counter-token", coverage: Fixtur
     const to = context.req.query("to")!;
     if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > 366) return context.json({ error: "range_too_long" }, 400);
     const today = addDays(time.yesterday, 1);
-    return context.json({ from, to, partial_day: from <= today && today <= to ? today : null, totals: rows.filter((row) => row.day >= from && row.day <= to) });
+    const basis = time.pacificSince === null ? {} : { time_zone: timeZone, pacific_days_since: time.pacificSince };
+    return context.json({ from, to, partial_day: from <= today && today <= to ? today : null, ...basis, totals: rows.filter((row) => row.day >= from && row.day <= to) });
   });
   return app;
 }
