@@ -145,6 +145,7 @@ final class MenuBarPanelView: NSView {
         addSubview(settingsRow)
         addSubview(shortcutsRow)
         shortcutsRow.setAccessibilityIdentifier("clemii.menu.shortcuts")
+        updateRow.setAccessibilityIdentifier("clemii.menu.update")
         addSubview(updateRow)
         addSubview(quitRow)
 
@@ -174,6 +175,23 @@ final class MenuBarPanelView: NSView {
             color: needsAttention ? DesignTokens.danger : DesignTokens.goodInk
         )
     }
+
+    /// UPDATE-02 and UPDATE-05: **Check for Updates...**, or the update that waits.
+    func setUpdateRow(_ presentation: UpdateRowPresentation) {
+        updateRow.setTitle(presentation.title)
+        updateRow.setTrailing(
+            presentation.trailing,
+            color: presentation.isEnabled ? DesignTokens.brand500 : .tertiaryLabelColor
+        )
+        updateRow.isEnabled = presentation.isEnabled
+    }
+
+    #if DEBUG
+    /// The row as the user sees it, for tests.
+    var updateRowState: (title: String, trailing: String, isEnabled: Bool) {
+        (updateRow.title, updateRow.trailing, updateRow.isEnabled)
+    }
+    #endif
 
     func setRecentItems(_ items: [RecentInsert]) {
         recentRows.forEach { $0.removeFromSuperview() }
@@ -411,6 +429,16 @@ private final class MenuActionRow: NSView {
     private let trailingLabel: NSTextField
     private var trackingArea: NSTrackingArea?
     private var isHovered = false { didSet { updateBackground() } }
+    var isEnabled = true {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            titleLabel.textColor = isEnabled ? .labelColor : .tertiaryLabelColor
+            setAccessibilityEnabled(isEnabled)
+            updateBackground()
+        }
+    }
+    var title: String { titleLabel.stringValue }
+    var trailing: String { trailingLabel.stringValue }
 
     override var isFlipped: Bool { true }
 
@@ -440,14 +468,26 @@ private final class MenuActionRow: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    func setTitle(_ text: String) {
+        titleLabel.stringValue = text
+        setAccessibilityLabel(text)
+        needsLayout = true
+    }
+
     func setTrailing(_ text: String, color: NSColor = .tertiaryLabelColor) {
         trailingLabel.stringValue = text
         trailingLabel.textColor = color
+        needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        titleLabel.frame = NSRect(x: 8, y: 7, width: bounds.width - 116, height: 21)
+        // The trailing text keeps its usual 96 pt, and gives a longer title the room it
+        // does not use, so "Restart after dictation" and a version both fit.
+        let trailingWidth = trailingLabel.stringValue.isEmpty
+            ? 0
+            : min(96, ceil(trailingLabel.intrinsicContentSize.width))
+        titleLabel.frame = NSRect(x: 8, y: 7, width: max(bounds.width - 116, bounds.width - 28 - trailingWidth), height: 21)
         trailingLabel.frame = NSRect(x: bounds.width - 104, y: 8, width: 96, height: 18)
     }
 
@@ -465,7 +505,10 @@ private final class MenuActionRow: NSView {
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func mouseDown(with event: NSEvent) { action() }
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        action()
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -474,7 +517,7 @@ private final class MenuActionRow: NSView {
 
     private func updateBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isHovered
+            layer?.backgroundColor = isHovered && isEnabled
                 ? NSColor.labelColor.withAlphaComponent(0.07).cgColor
                 : NSColor.clear.cgColor
         }

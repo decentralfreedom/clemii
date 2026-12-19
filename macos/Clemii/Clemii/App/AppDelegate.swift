@@ -57,6 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
+        updateManager?.isPipelineIdle = { [weak coordinator] in coordinator?.isPipelineIdle ?? true }
+        updateManager?.whenPipelineIdle = { [weak coordinator] action in
+            if let coordinator { coordinator.whenPipelineIdle(action) } else { action() }
+        }
         AIModelLibrary.shared.coordinator = coordinator
         AIModelLibrary.shared.assistantIsWorking = { [weak self] in self?.assistantWindowController.isWorking == true }
         coordinator.onBeginAssistant = { [weak self] in
@@ -91,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DockPresence.shared.previousApplication = { [weak self] in self?.currentExternalApplication() }
         DockPresence.shared.start()
 
-        let menuBar = MenuBarController(coordinator: coordinator)
+        let menuBar = MenuBarController(coordinator: coordinator, updateReadiness: updateManager?.readiness)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
         menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }

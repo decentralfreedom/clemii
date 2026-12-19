@@ -685,12 +685,17 @@ providing an independent update-chain guarantee.
 
 - clemii checks for alpha updates automatically, once a day while it runs. The
   tester can turn this off in Settings > About > **Check for updates automatically**.
-- Updates download in the background after the tester opts into automatic
-  updates.
-- Sparkle presents native macOS update UI and lets the tester choose the
-  relaunch moment.
+- Updates download and are verified in the background by default
+  (`SUAutomaticallyUpdate`); there is no opt-in step.
+- A downloaded update installs the next time clemii quits. Until then a dot on
+  the menu-bar icon and **Restart to Update** in the menu-bar panel show that it
+  is ready. clemii never opens an update window by itself; Sparkle's native
+  window with the release notes and **Install and Relaunch** opens only when the
+  tester selects the row, so the tester chooses the relaunch moment (UPDATE-05).
 - **Check for Updates...** in the clemii menu-bar panel remains the manual fallback.
-- An active session is never force-restarted.
+- An active dictation is never force-restarted: the row is disabled while
+  clemii records or processes, and a requested relaunch waits until the text is
+  inserted.
 
 Public installers must pass the notarized distribution path. Test the downloaded
 DMG on a clean Mac, including an offline launch after stapling. Existing local

@@ -144,3 +144,107 @@ struct AutomaticUpdateChecksSettingTests {
         #expect(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool == true)
     }
 }
+
+/// UPDATE-05: a ready update shows in the menu bar and never interrupts a dictation.
+@Suite("Update ready in the menu bar")
+@MainActor
+struct UpdateReadyTests {
+    @Test("Sparkle preparing an update for quit makes it ready")
+    func preparedUpdateIsReady() {
+        #expect(UpdateReadiness.none.preparedForInstallOnQuit(version: "0.1.0-alpha.19") == .ready(version: "0.1.0-alpha.19"))
+        #expect(UpdateReadiness.ready(version: "0.1.0-alpha.19").showsDot)
+        #expect(UpdateReadiness.available(version: "0.1.0-alpha.19").showsDot)
+        #expect(!UpdateReadiness.none.showsDot)
+    }
+
+    @Test("A scheduled check sets the reminder by stage; a check the user started does not")
+    func gentleReminderFollowsStage() {
+        let none = UpdateReadiness.none
+        #expect(none.foundUpdate(version: "1", stage: .notDownloaded, userInitiated: false) == .available(version: "1"))
+        #expect(none.foundUpdate(version: "1", stage: .downloaded, userInitiated: false) == .ready(version: "1"))
+        #expect(none.foundUpdate(version: "1", stage: .installing, userInitiated: false) == .ready(version: "1"))
+        #expect(none.foundUpdate(version: "1", stage: .installing, userInitiated: true) == .none)
+    }
+
+    @Test("Skipping clears the signal; dismissing a ready update keeps it for quit")
+    func userChoices() {
+        let ready = UpdateReadiness.ready(version: "1")
+        let available = UpdateReadiness.available(version: "1")
+        #expect(ready.userChose(.skip, stage: .installing) == .none)
+        #expect(available.userChose(.skip, stage: .notDownloaded) == .none)
+        #expect(ready.userChose(.dismiss, stage: .installing) == ready)
+        #expect(available.userChose(.dismiss, stage: .notDownloaded) == .none)
+        #expect(ready.userChose(.install, stage: .installing) == ready)
+    }
+
+    @Test("An error forgets only an update that was never downloaded")
+    func abortKeepsDownloadedUpdate() {
+        #expect(UpdateReadiness.ready(version: "1").updateAborted() == .ready(version: "1"))
+        #expect(UpdateReadiness.available(version: "1").updateAborted() == .none)
+        #expect(UpdateReadiness.none.updateAborted() == .none)
+    }
+
+    @Test("The panel row reads by state and waits for the dictation")
+    func rowPresentation() {
+        #expect(UpdateRowPresentation.make(readiness: .none, pipelineIsIdle: true)
+            == UpdateRowPresentation(title: "Check for Updates..."))
+        #expect(UpdateRowPresentation.make(readiness: .none, pipelineIsIdle: false)
+            == UpdateRowPresentation(title: "Check for Updates..."))
+        #expect(UpdateRowPresentation.make(readiness: .ready(version: "0.1.0-alpha.19"), pipelineIsIdle: true)
+            == UpdateRowPresentation(title: "Restart to Update", trailing: "0.1.0-alpha.19"))
+        #expect(UpdateRowPresentation.make(readiness: .ready(version: "0.1.0-alpha.19"), pipelineIsIdle: false)
+            == UpdateRowPresentation(title: "Restart after dictation", trailing: "0.1.0-alpha.19", isEnabled: false))
+        #expect(UpdateRowPresentation.make(readiness: .available(version: "0.1.0-alpha.19"), pipelineIsIdle: true)
+            == UpdateRowPresentation(title: "Update Available...", trailing: "0.1.0-alpha.19"))
+        #expect(UpdateRowPresentation.make(readiness: .available(version: "0.1.0-alpha.19"), pipelineIsIdle: false)
+            == UpdateRowPresentation(title: "Update after dictation", trailing: "0.1.0-alpha.19", isEnabled: false))
+    }
+
+    @Test("The version is the release name from the archive, else the appcast's")
+    func displayVersion() {
+        #expect(UpdateReadiness.displayVersion(archiveName: "clemii-0.1.0-alpha.19-build.28.zip", displayVersion: "0.1.0") == "0.1.0-alpha.19")
+        #expect(UpdateReadiness.displayVersion(archiveName: "clemii-1.0.0-build.40.zip", displayVersion: "1.0.0") == "1.0.0")
+        #expect(UpdateReadiness.displayVersion(archiveName: "clemii-build.27.zip", displayVersion: "0.1.0") == "0.1.0")
+        #expect(UpdateReadiness.displayVersion(archiveName: "Other.zip", displayVersion: "0.1.0") == "0.1.0")
+        #expect(UpdateReadiness.displayVersion(archiveName: nil, displayVersion: "0.1.0") == "0.1.0")
+    }
+
+    @Test("A restart into the update waits while the pipeline is busy")
+    func relaunchWaitsForIdle() {
+        #expect(UpdateReadiness.shouldPostponeRelaunch(pipelineIsIdle: false))
+        #expect(!UpdateReadiness.shouldPostponeRelaunch(pipelineIsIdle: true))
+    }
+
+    @Test("The manager is both of Sparkle's delegates and asks for gentle reminders")
+    func managerIsGentle() {
+        let manager = ClemiiUpdateManager()
+        #expect((manager as AnyObject) is SPUUpdaterDelegate)
+        #expect((manager as AnyObject) is SPUStandardUserDriverDelegate)
+        #expect(manager.supportsGentleScheduledUpdateReminders)
+        #expect(manager.readiness.value == .none)
+    }
+
+    @Test("The panel row shows the presentation and whether it can be clicked")
+    func panelRow() {
+        let panel = MenuBarPanelView(onSettings: {}, onShortcuts: {}, onPermissions: {}, onPersona: {},
+                                     onCheckForUpdates: {}, onQuit: {}, onRecent: { _ in })
+        #expect(panel.updateRowState.title == "Check for Updates...")
+        panel.setUpdateRow(.make(readiness: .ready(version: "0.1.0-alpha.19"), pipelineIsIdle: false))
+        #expect(panel.updateRowState.title == "Restart after dictation")
+        #expect(panel.updateRowState.trailing == "0.1.0-alpha.19")
+        #expect(!panel.updateRowState.isEnabled)
+        panel.setUpdateRow(.make(readiness: .ready(version: "0.1.0-alpha.19"), pipelineIsIdle: true))
+        #expect(panel.updateRowState.title == "Restart to Update")
+        #expect(panel.updateRowState.isEnabled)
+    }
+
+    @Test("Waiting for an idle pipeline runs at once when nothing is dictated")
+    func idlePipelineRunsAtOnce() {
+        let coordinator = DictationCoordinator(makeTranscriber: { _ in MockTranscriber() })
+        var ran = false
+        #expect(coordinator.isPipelineIdle)
+        #expect(coordinator.pipelineIsIdle.value)
+        coordinator.whenPipelineIdle { ran = true }
+        #expect(ran)
+    }
+}

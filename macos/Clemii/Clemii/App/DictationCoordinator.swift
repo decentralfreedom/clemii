@@ -91,10 +91,10 @@ final class DictationCoordinator {
         loadedModelID = nil
         await transcriber.unload()
     }
-    private var transcribeTask: Task<Void, Never>?
-    private var onboardingPracticeActive = false
+    private var transcribeTask: Task<Void, Never>? { didSet { refreshPipelineIdle() } }
+    private var onboardingPracticeActive = false { didSet { refreshPipelineIdle() } }
     var onOnboardingPracticeLevel: ((Float) -> Void)?
-    private var vocabularySampleActive = false
+    private var vocabularySampleActive = false { didSet { refreshPipelineIdle() } }
     private var onVocabularySampleLevel: ((Float) -> Void)?
     /// The words the loaded speech model last received.
     private var appliedVocabulary: [VocabularyTerm]?
@@ -111,6 +111,32 @@ final class DictationCoordinator {
     var onAssistantTranscript: ((UUID, String) -> Void)?
     var canOpenAssistant: Bool { !onboardingPracticeActive && !vocabularySampleActive && transcribeTask == nil && recorder.state != .recording }
 
+    /// Whether nothing is being recorded, transcribed, polished or inserted, and no onboarding
+    /// practice or vocabulary sample runs (UPDATE-05). It turns true only after the text of a
+    /// dictation is inserted, so an update never restarts clemii in the middle of one.
+    let pipelineIsIdle = CurrentValueSubject<Bool, Never>(true)
+    private var pipelineIdleWaiters: [() -> Void] = []
+
+    var isPipelineIdle: Bool { canOpenAssistant }
+
+    /// Runs `action` now if the pipeline is idle, otherwise once it next becomes idle.
+    func whenPipelineIdle(_ action: @escaping () -> Void) {
+        if isPipelineIdle { action() } else { pipelineIdleWaiters.append(action) }
+    }
+
+    private func refreshPipelineIdle() {
+        let idle = isPipelineIdle
+        if pipelineIsIdle.value != idle { pipelineIsIdle.send(idle) }
+        guard idle, !pipelineIdleWaiters.isEmpty else { return }
+        // Let the change that made the pipeline idle finish before a waiter quits clemii.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isPipelineIdle else { return }
+            let waiters = self.pipelineIdleWaiters
+            self.pipelineIdleWaiters.removeAll()
+            waiters.forEach { $0() }
+        }
+    }
+
     private struct RecordingPersona: Sendable {
         let profile: Profile
         let provider: LLMProvider
@@ -123,6 +149,10 @@ final class DictationCoordinator {
     }
 
     private func bind() {
+        // Recording starts and stops show in the phase; the task and practice flags refresh themselves.
+        phase
+            .sink { [weak self] _ in self?.refreshPipelineIdle() }
+            .store(in: &subscriptions)
         Settings.shared.didChange
             .sink { [weak self] in self?.applySettings() }
             .store(in: &subscriptions)

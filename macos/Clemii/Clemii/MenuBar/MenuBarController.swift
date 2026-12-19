@@ -5,7 +5,11 @@ import Combine
 @MainActor
 final class MenuBarController: NSObject {
     private weak var coordinator: DictationCoordinator?
+    private let updateReadiness: CurrentValueSubject<UpdateReadiness, Never>?
     private let statusItem: NSStatusItem
+    /// UPDATE-05: a dot on the icon while an update waits. A layer on the button, not part
+    /// of the image, so the template icons keep their menu-bar rendering in every state.
+    private let updateDot = MenuBarUpdateDot()
     private let menu = NSMenu()
     private var subscriptions = Set<AnyCancellable>()
     private var processingAnimationTimer: Timer?
@@ -46,8 +50,9 @@ final class MenuBarController: NSObject {
         statusItem.button?.window?.frame
     }
 
-    init(coordinator: DictationCoordinator) {
+    init(coordinator: DictationCoordinator, updateReadiness: CurrentValueSubject<UpdateReadiness, Never>? = nil) {
         self.coordinator = coordinator
+        self.updateReadiness = updateReadiness
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
     }
@@ -56,6 +61,10 @@ final class MenuBarController: NSObject {
         applyAsset(named: "MenuBar-idle", template: true)
         statusItem.button?.setAccessibilityIdentifier("clemii.menuBar")
         statusItem.button?.setAccessibilityLabel("clemii menu")
+        if let button = statusItem.button {
+            updateDot.isHidden = true
+            button.addSubview(updateDot)
+        }
         menu.delegate = self
         menu.minimumWidth = MenuBarPanelView.panelWidth
         let panelItem = NSMenuItem()
@@ -99,6 +108,14 @@ final class MenuBarController: NSObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] items in self?.panelView.setRecentItems(items) }
             .store(in: &subscriptions)
+
+        if let updateReadiness, let coordinator {
+            updateReadiness
+                .combineLatest(coordinator.pipelineIsIdle.removeDuplicates())
+                .receive(on: RunLoop.main)
+                .sink { [weak self] readiness, idle in self?.reflect(update: readiness, pipelineIsIdle: idle) }
+                .store(in: &subscriptions)
+        }
 
         Settings.shared.didChange
             .receive(on: RunLoop.main)
@@ -162,6 +179,29 @@ final class MenuBarController: NSObject {
         } else {
             stopProcessingAnimation()
         }
+    }
+
+    private func reflect(update readiness: UpdateReadiness, pipelineIsIdle: Bool) {
+        panelView.setUpdateRow(UpdateRowPresentation.make(readiness: readiness, pipelineIsIdle: pipelineIsIdle))
+        updateDot.isHidden = !readiness.showsDot
+        positionUpdateDot()
+        statusItem.button?.setAccessibilityLabel(readiness.showsDot ? "clemii menu, update ready" : "clemii menu")
+    }
+
+    /// Top right of the icon, in the button's coordinates.
+    private func positionUpdateDot() {
+        guard let button = statusItem.button, let image = button.image else { return }
+        let size = MenuBarUpdateDot.diameter
+        let imageMaxX = button.bounds.midX + image.size.width / 2
+        let imageTop = button.isFlipped
+            ? button.bounds.midY - image.size.height / 2
+            : button.bounds.midY + image.size.height / 2
+        updateDot.frame = NSRect(
+            x: imageMaxX - size + 1,
+            y: button.isFlipped ? imageTop - 1 : imageTop - size + 1,
+            width: size,
+            height: size
+        )
     }
 
     #if DEBUG
@@ -235,6 +275,7 @@ final class MenuBarController: NSObject {
         image?.isTemplate = template
         button.image = image
         button.contentTintColor = nil
+        positionUpdateDot()
         refreshTooltip()
     }
 
@@ -278,4 +319,33 @@ extension MenuBarController: NSMenuDelegate {
             self.panelView.setRecentItems(ActivityStore.shared.recentInserts)
         }
     }
+}
+
+/// The dot on the menu-bar icon while an update waits (UPDATE-05).
+@MainActor
+final class MenuBarUpdateDot: NSView {
+    static let diameter: CGFloat = 6
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = Self.diameter / 2
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+    }
+
+    override func updateLayer() {
+        layer?.backgroundColor = DesignTokens.brand500.cgColor
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    // Clicks reach the status item button underneath.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
