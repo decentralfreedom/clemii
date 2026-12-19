@@ -71,7 +71,8 @@ enum LoginItem {
         #if DEBUG
         return InMemoryLoginItem()
         #else
-        return TestHost.isActive ? InMemoryLoginItem() : MainAppLoginItem()
+        if TestHost.isActive { return InMemoryLoginItem() }
+        return MainAppLoginItem()
         #endif
     }()
 
