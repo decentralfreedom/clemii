@@ -1,9 +1,9 @@
 # PRD: App update flow for a menu-bar app
 
-**Status:** Proposed, not implemented  
+**Status:** Implemented (UPDATE-05), see Implementation notes  
 **Date:** 2026-12-19  
 **Platform:** macOS 15+, Sparkle 2.9.5  
-**Journey:** [App updates](user-journeys/app-updates.md) (UPDATE-01, UPDATE-02, UPDATE-04)
+**Journey:** [App updates](user-journeys/app-updates.md) (UPDATE-01, UPDATE-02, UPDATE-04, UPDATE-05)
 
 ## Summary
 
@@ -319,6 +319,32 @@ implementation, not in this PR):
   does not mark updates critical today. If it ever does, revisit.
 - **Delegate lifetime.** A delegate released early silently restores the old
   behaviour (seen in MonitorControl). Covered by the ownership rule and R13.
+
+## Implementation notes
+
+Where the implementation fills in details the requirements left open:
+
+- **Version shown.** Every alpha carries the plain marketing version
+  (`0.1.0`) as `sparkle:shortVersionString`, so the row reads the release name
+  from the archive name the pipeline gives it
+  (`clemii-<release>-build.<build>.zip`) and falls back to the display version.
+  The appcast and the pipeline are unchanged.
+- **Row layout.** The version sits on the right of the row, where the other
+  rows show their shortcut or status, in the same accent as the dot.
+- **Not yet downloaded during a dictation.** The disabled row reads
+  **Update after dictation**, since no restart is due yet.
+- **Clearing the signal.** Skipping clears it. Closing Sparkle's window keeps a
+  downloaded update (it still installs on quit) and clears one that is not
+  downloaded (the next scheduled check brings it back). An error clears only
+  an update that was never downloaded. `standardUserDriverWillFinishUpdateSession`
+  is not used, because Sparkle also calls it when the user closes the window of
+  an update that still installs on quit.
+- **Pipeline idle.** `DictationCoordinator.pipelineIsIdle` turns true only after
+  the transcription task has ended, that is after the text is inserted. Both
+  the disabled row and the postponed relaunch use it.
+- **Debug seam.** `--update-ready-ui-test` shows the ready state with version
+  `0.1.0-alpha.19`; with `--update-ui-test` the row opens the existing stand-in
+  alert.
 
 ## Open questions for the owner
 
