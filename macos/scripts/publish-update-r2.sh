@@ -122,12 +122,6 @@ if [[ -n "${DMG_PATH}" ]]; then
     --content-type 'application/x-apple-diskimage' \
     --content-disposition "attachment; filename=\"${DMG_NAME}\"" \
     --cache-control 'public,max-age=31536000,immutable'
-  aws s3 cp "${DMG_PATH}" "s3://${R2_BUCKET}/downloads/hush-latest.dmg" \
-    --endpoint-url "${R2_ENDPOINT}" \
-    --region auto \
-    --content-type 'application/x-apple-diskimage' \
-    --content-disposition 'attachment; filename="hush-latest.dmg"' \
-    --cache-control 'no-store'
 fi
 
 echo "Published update feed: https://updates.clemii.com/${UPDATE_CHANNEL}/appcast.xml"
