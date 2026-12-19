@@ -12,6 +12,10 @@
 // - A period is compared only with complete days: each source's window ends
 //   on its last complete day, and a day outside what a source has counted is
 //   unknown, never 0.
+// - A total covers the counted days of the period (the period clamped to what
+//   the source has counted) and is labelled with exactly those days. It is
+//   compared with the period before only like for like: when both were
+//   counted on the same number of days; otherwise the reason is given.
 import { addDays, daysBetween, daysOf, lengthOf, previousOf, type Day, type Window } from "./days";
 
 export const kAnonymity = 5;
@@ -70,18 +74,40 @@ export function change(current: number | null, previous: number | null, hidden =
 export type Coverage = { from: Day | null; to: Day | null };
 
 export type Aligned = {
+  /** The whole period, every day of which the charts show (a day outside coverage as a gap). */
   current: Window;
   previous: Window;
   /** Days the windows moved back because the source has not counted the range's last days yet. */
   lagDays: number;
-  currentComplete: boolean;
-  previousComplete: boolean;
+  /** The days of the period the source counted (the period clamped to its coverage), or null when it counted none. */
+  counted: Window | null;
+  previousCounted: Window | null;
+  /** Whether the two periods compare like for like: each was counted on the same number of days. */
+  comparable: boolean;
+  /** Why the periods are not compared, in words for the owner; null when they are, or when this period has no counted day. */
+  noComparison: string | null;
 };
+
+/** The days of a window inside a coverage, or null when there are none. */
+export function clamp(window: Window, coverage: Coverage): Window | null {
+  if (!coverage.from || !coverage.to) return null;
+  const from = window.from > coverage.from ? window.from : coverage.from;
+  const to = window.to < coverage.to ? window.to : coverage.to;
+  return from <= to ? { from, to } : null;
+}
+
+/** The days both windows hold, or null. */
+export const overlap = (a: Window | null, b: Window | null) => (a && b ? clamp(a, b) : null);
+
+const dayCount = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
 /**
  * The period to show for one source and the one before it. Both keep the
  * range's length; they end on the source's last complete day when it lags
  * the range by at most maxLagDays, so the comparison always has whole days.
+ * A period that starts before counting began (or ends after it stopped) is
+ * counted on its counted days only; it is compared with the period before
+ * only when that was counted on as many days.
  */
 export function align(range: Window, coverage: Coverage): Aligned | null {
   if (!coverage.from || !coverage.to || coverage.to < coverage.from) return null;
@@ -89,11 +115,16 @@ export function align(range: Window, coverage: Coverage): Aligned | null {
   const end = lag > 0 && lag <= maxLagDays ? coverage.to : range.to;
   const current = { from: addDays(end, 1 - lengthOf(range)), to: end };
   const previous = previousOf(current);
-  return {
-    current, previous, lagDays: daysBetween(end, range.to),
-    currentComplete: current.from >= coverage.from && current.to <= coverage.to,
-    previousComplete: previous.from >= coverage.from && previous.to <= coverage.to,
-  };
+  const counted = clamp(current, coverage);
+  const previousCounted = clamp(previous, coverage);
+  const days = counted ? lengthOf(counted) : 0;
+  const previousDays = previousCounted ? lengthOf(previousCounted) : 0;
+  const comparable = days > 0 && days === previousDays;
+  const noComparison = comparable || !counted ? null
+    : !previousCounted ? (coverage.from > previous.to ? "No comparison: the previous period was before counting started." : "No comparison: no day of the previous period was counted.")
+      : previousDays < days ? `No comparison: only ${previousDays} of the previous period's ${dayCount(lengthOf(previous))} were counted.`
+        : `No comparison: this period was counted on ${dayCount(days)}, the one before on ${previousDays}.`;
+  return { current, previous, lagDays: daysBetween(end, range.to), counted, previousCounted, comparable, noComparison };
 }
 
 /** A day-to-value lookup that knows which days were counted: inside coverage a missing day is 0, outside it unknown. */
@@ -124,16 +155,22 @@ export type Kpi = {
   value: Shown;
   previous: Shown;
   change: Change | null;
+  /** The days the value covers: the period's counted days. */
   window: Window | null;
+  /** The days the previous value covers; null when the periods are not compared. */
   previousWindow: Window | null;
+  /** The whole period, which `days` covers; wider than `window` when counting started (or stopped) inside it. */
+  period: Window | null;
   /** Why there is no number, in words for the owner; null when there is one. */
   missing: string | null;
-  /** Each day of the period and, aligned by position, of the one before, suppressed as a row (suppressRow). */
+  /** Why there is a number but no comparison (the periods were counted on different numbers of days); null otherwise. */
+  noComparison: string | null;
+  /** Each day of the period and, aligned by position, of the one before, suppressed as a row (suppressRow); a day not counted is null. */
   days: Point[];
   previousDays: Point[];
 };
 
-export const noKpi = (missing: string): Kpi => ({ value: null, previous: null, change: null, window: null, previousWindow: null, missing, days: [], previousDays: [] });
+export const noKpi = (missing: string): Kpi => ({ value: null, previous: null, change: null, window: null, previousWindow: null, period: null, missing, noComparison: null, days: [], previousDays: [] });
 
 /** The days of a window, suppressed together: their sum is the KPI's number. */
 function suppressedDays(data: Series, window: Window): Point[] {
@@ -142,19 +179,24 @@ function suppressedDays(data: Series, window: Window): Point[] {
   return dates.map((date, index) => ({ date, value: values[index]! }));
 }
 
-/** A KPI that sums a daily series over the period, or averages it per day (installs: a day's total, never linked across days). */
+/**
+ * A KPI that sums a daily series over the period's counted days, or averages
+ * it per counted day (installs: a day's total, never linked across days).
+ * The period before is measured only when it compares like for like.
+ */
 export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "average" = "sum", unavailable = "No numbers for these days yet."): Kpi {
-  if (!aligned) return noKpi(unavailable);
-  const measure = (window: Window) => {
-    const total = data.sum(window);
-    return total === null ? null : mode === "sum" ? total : Math.round(total / lengthOf(window));
+  if (!aligned || !aligned.counted) return noKpi(unavailable);
+  const measure = (window: Window | null) => {
+    const total = window ? data.sum(window) : null;
+    return total === null || !window ? null : mode === "sum" ? total : Math.round(total / lengthOf(window));
   };
-  const current = aligned.currentComplete ? measure(aligned.current) : null;
-  const previous = aligned.previousComplete ? measure(aligned.previous) : null;
+  const current = measure(aligned.counted);
+  const previous = aligned.comparable ? measure(aligned.previousCounted) : null;
   return {
     value: shown(current), previous: shown(previous), change: change(current, previous),
-    window: aligned.current, previousWindow: aligned.previous,
-    missing: current === null ? "Not every day of this period has been counted yet." : null,
+    window: aligned.counted, previousWindow: aligned.comparable ? aligned.previousCounted : null, period: aligned.current,
+    missing: current === null ? unavailable : null,
+    noComparison: aligned.noComparison,
     days: suppressedDays(data, aligned.current),
     previousDays: suppressedDays(data, aligned.previous),
   };
@@ -309,6 +351,26 @@ export function shareOf(part: Shown, total: Shown): number | null {
 export function perHundred(part: Shown, base: Shown): number | null {
   const share = shareOf(part, base);
   return share === null ? null : Math.round(share * 1000) / 10;
+}
+
+export type Rate = { perHundred: number | null; window: Window | null; missing: string | null };
+
+/**
+ * One funnel step per 100 of the step before, over only the days both steps
+ * counted (their counted windows' overlap), from a base of 20 and a shown
+ * part. Matched by date: a website day is a US Pacific day and a counter day
+ * a UTC day, so a rate across the two mixes them, as each such rate has.
+ */
+export function rateOver(base: Series, baseWindow: Window | null, part: Series, partWindow: Window | null): Rate {
+  const window = overlap(baseWindow, partWindow);
+  if (!window) return { perHundred: null, window: null, missing: baseWindow && partWindow ? "No rate: the two steps have no counted day in common" : "No rate: one of the two steps is not counted yet" };
+  const bottom = shown(base.sum(window));
+  const top = shown(part.sum(window));
+  const perHundredValue = perHundred(top, bottom);
+  return {
+    perHundred: perHundredValue, window,
+    missing: perHundredValue !== null ? null : typeof bottom !== "number" || bottom < percentBase ? "No rate: the step before is under 20" : "No rate: this step is under 5",
+  };
 }
 
 type Ranked = { id: SourceBucket; label: string; value: Shown; change: Change | null };

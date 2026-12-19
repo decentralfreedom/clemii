@@ -17,13 +17,14 @@ The CMS has imported Umami's days; the update counter may or may not be live.
 | Download clicks | Clicks on Download, repeats included, summed. | US Pacific |
 | Unique downloads | Not counted yet (PRD R3): the tile says so. | US Pacific |
 | Files downloaded | DMG files delivered from updates.clemii.com (counter, `dmg`), summed. | UTC |
-| Active installs | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per day of the period. Days are never linked. An update check carries no source, so installs are never split by channel. | UTC |
+| Active installs | Macs that checked for updates (counter, `appcast_check`, deduplicated per day), the average per counted day of the period. Days are never linked. An update check carries no source, so installs are never split by channel. | UTC |
 | Downloads by source | Each download in one bucket, adding up to the download clicks. A download's source is its link's campaign tags, or else the source its download link carried (`via`, PRD R4, from 18 December 2026): Product Hunt (tagged `producthunt` or from producthunt.com), Search (a search channel), Direct (no referrer), Other sources (other tags and sites). Without either: Articles if it started on a post, else Source unknown (earlier downloads, and visitors who ask not to be tracked). | US Pacific |
 | Source share | A source's download clicks as a share of all of them, only from 20 clicks and a shown count. | US Pacific |
 | Change per source | Only when the period before starts on or after 18 December 2026, when sources began to be recorded; before that a change would show when recording began, not a change in traffic. Campaigns, links and sites follow the same rule. | US Pacific |
 | Leading source | The source with the most download clicks, named only when the period starts on or after 18 December 2026 (before that every untagged click counts as Articles or Source unknown); with it, how many clicks have no recorded source, and, when changes per source are shown, the source that rose most. Never Source unknown, never a `<5` or hidden count. | US Pacific |
 | Before and after an annotation | Download clicks (and page views) in the days from the annotation's day on, against as many days before it: at most 7 a side, as many as were counted on both sides, none unless both sides were counted in full. A comparison, not proof of cause. | US Pacific |
 | Posts per 100 views | A post's downloads per 100 of its page views, only from 20 page views. | US Pacific |
+| Funnel rate | A step per 100 of the step before, over only the days both steps counted (matched by date, so clicks to files sets US Pacific days against UTC days), only from a base of 20 on those days; when those days are fewer than a step's own, the rate names them. A bar is drawn to scale against page views only for a step counted on as many days. | Both |
 | Version share | Per UTC day with at least 5 installs: the share of each version whose count is shown (see the rows rule). | UTC |
 | Update speed | Per release: the share on it or a newer version 1, 3 and 7 days after its release day (left out when the part on it or the rest is 1 to 4), and the days until 50% and 90%; "before counting" when reached before the counter's first day, "not yet", or "no data". | UTC |
 
@@ -32,7 +33,16 @@ or custom, at most a year; 30 by default), compared with the same number of
 days before it (on by default).
 A source that lags the range by up to 3 days (the CMS imports US Pacific
 days) shows its last complete days, both periods moved back alike, and says
-so. A day outside a source's coverage is unknown, never 0. Absolute number
+so. A day outside a source's coverage is unknown, never 0. A period that
+starts before a source began counting (or ends after it stopped) is summed
+over its counted days only, and every number from it is labelled with those
+days ("21 Nov to 18 Dec 2026, US Pacific days; counting started 21 Nov"),
+never as the whole period; its charts still show the whole period, the days
+not counted as gaps. It is compared with the period before only like for
+like, when both were counted on the same number of days; otherwise the
+number shows without a change and says why ("No comparison: the previous
+period was before counting started."). A source with no counted day in the
+period shows no number, as before. Absolute number
 first, change second; a percentage only from a base of 20; no change when
 either side is hidden. Any count from 1 to 4 shows as `<5` and leaves the
 server only as `<5`; 0 stays 0, as it describes nobody. Counts that add up to
@@ -57,6 +67,7 @@ public placements and show exact campaign totals.
 | INSIGHTS-005 | Links lists every tracked link (archived ones behind "Show archived") with its copyable short link, place, path, campaign, content, day made, clicks and downloads over the range, sortable. New link checks the CMS's own rules (`@clemii/links`) field by field before sending, shows the CMS's refusal (a reused short code, a duplicate), and ends with the short link and a copy button. A link made before short links gets its code; archiving asks first and keeps the short link working. | `tests/insights.e2e.ts`, `src/lib/link-form.test.ts`, `server/api.test.ts` (INSIGHTS-API-004) |
 | INSIGHTS-006 | The owner adds an annotation (a UTC day and one line), sees it on every chart's time axis and under it as text, edits and deletes it (after a confirmation); the CMS keeps each change in its History. The Product Hunt launch (13 December 2026) is there from the start. | `tests/insights.e2e.ts`, `apps/cms/tests/insights.test.ts` (CMS-INSIGHTS-003) |
 | INSIGHTS-007 | Days are calendar days end to end, never read as local time: in Los Angeles, Berlin and Auckland an annotation on 13 December reads "13 Dec 2026", its marker sits on the 13 Dec tick, the range header reads "10 Dec to 16 Dec 2026 (UTC)", and the data table has its row. | `tests/insights.e2e.ts`, `src/lib/format.test.ts` |
+| INSIGHTS-008 | On a fresh install (the website counted from 21 November, the update counter from 18 December, the last 30 days from 19 November), every KPI tile, the summary, the funnel and the blocks show the numbers of their counted days, labelled "21 Nov to 18 Dec 2026, US Pacific days; counting started 21 Nov" or "18 Dec 2026, UTC days; counting started 18 Dec", each with "No comparison: the previous period was before counting started." instead of a change; the files step is not drawn to scale against page views, and its rate covers only the day both were counted. | `tests/insights.e2e.ts`, `server/kpis.test.ts`, `server/api.test.ts` (INSIGHTS-API-003), `src/lib/format.test.ts` |
 
 ## Invariants
 
@@ -88,6 +99,9 @@ public placements and show exact campaign totals.
   across every table at once, which no block needs yet.
 
 - Unique downloads wait for PRD R3. Sources from `via` exist only from 18 December 2026; earlier untagged downloads stay Source unknown, and changes per source show only once both periods start on or after that day.
+- The clicks to files rate sets each US Pacific day against the UTC day of
+  the same date (an open issue); over only the days both were counted, a
+  short overlap gives that offset more weight than a whole month does.
 - The funnel cannot be split by channel: page views are not imported per source, and update checks carry none. Only download clicks are split by source; the page says so instead of estimating.
 - The update counter's contract (`server/counter.ts`) is checked against a fake;
   check it against the live counter when it ships.

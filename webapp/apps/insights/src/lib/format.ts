@@ -51,9 +51,27 @@ export const formatDay = (day: string, withYear = false) => {
   return `${date} ${months[month - 1]}${withYear ? ` ${year}` : ""}`;
 };
 
-/** 7 Dec to 13 Dec 2026 (or across years, both with theirs). */
+/** 7 Dec to 13 Dec 2026 (or across years, both with theirs); one day is 18 Dec 2026. */
 export const formatWindow = (window: { from: string; to: string } | null) => {
   if (!window) return "no days yet";
+  if (window.from === window.to) return formatDay(window.from, true);
   const sameYear = window.from.slice(0, 4) === window.to.slice(0, 4);
   return `${formatDay(window.from, !sameYear)} to ${formatDay(window.to, true)}`;
 };
+
+/** How many days a window holds. */
+export const countDays = (window: { from: string; to: string }) => Math.round((Date.parse(`${window.to}T00:00:00Z`) - Date.parse(`${window.from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/**
+ * The days a number covers, and where they sit in the period when counting
+ * started (or stopped) inside it: "21 Nov to 18 Dec 2026, US Pacific days;
+ * counting started 21 Nov". A clamped total never reads as the whole period.
+ */
+export function formatCounted(window: { from: string; to: string } | null, period: { from: string; to: string } | null, basis: string) {
+  if (!window) return basis;
+  const notes = [
+    ...(period && window.from > period.from ? [`counting started ${formatDay(window.from)}`] : []),
+    ...(period && window.to < period.to ? [`counted until ${formatDay(window.to)}`] : []),
+  ];
+  return `${formatWindow(window)}, ${basis}${notes.length ? `; ${notes.join(", ")}` : ""}`;
+}

@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -30,13 +30,67 @@ describe("week windows in UTC", () => {
     const aligned = align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-21", to: "2026-12-16" });
     expect(aligned).toEqual({
       current: { from: "2026-12-10", to: "2026-12-16" }, previous: { from: "2026-12-03", to: "2026-12-09" },
-      lagDays: 1, currentComplete: true, previousComplete: true,
+      lagDays: 1, counted: { from: "2026-12-10", to: "2026-12-16" }, previousCounted: { from: "2026-12-03", to: "2026-12-09" },
+      comparable: true, noComparison: null,
     });
-    // Stopped long ago: the range stays, and its days are not counted.
-    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-01", to: "2026-12-01" })).toMatchObject({ lagDays: 0, currentComplete: false });
-    // Counting started inside last week: last week is incomplete.
-    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-05", to: "2026-12-17" })).toMatchObject({ currentComplete: true, previousComplete: false });
+    // Stopped long ago: the range stays, and none of its days is counted.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-11-01", to: "2026-12-01" })).toMatchObject({ lagDays: 0, counted: null, comparable: false, noComparison: null });
+    // Counting started inside last week: last week has fewer counted days, so the weeks are not compared.
+    expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-05", to: "2026-12-17" })).toMatchObject({
+      counted: { from: "2026-12-11", to: "2026-12-17" }, previousCounted: { from: "2026-12-05", to: "2026-12-10" }, comparable: false,
+      noComparison: "No comparison: only 6 of the previous period's 7 days were counted.",
+    });
     expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: null, to: null })).toBeNull();
+  });
+});
+
+describe("a period that starts before counting began (production on 19 December 2026)", () => {
+  // The last 30 days are 19 Nov to 18 Dec; the website counted from 21 Nov, the update counter only 18 Dec.
+  const range = { from: "2026-11-19", to: "2026-12-18" };
+  const website = { from: "2026-11-21", to: "2026-12-18" };
+  const days = (from: string, to: string, value: (index: number) => number) =>
+    Array.from({ length: Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1 }, (_day, index) => ({ date: new Date(Date.parse(from) + index * 86_400_000).toISOString().slice(0, 10), value: value(index) }));
+
+  test("the total covers the counted days, is labelled with them, and is not compared with the uncounted period before", () => {
+    const aligned = align(range, website);
+    expect(aligned).toMatchObject({ current: range, counted: website, previousCounted: null, comparable: false, noComparison: "No comparison: the previous period was before counting started." });
+    const result = kpi(series(days("2026-11-21", "2026-12-18", () => 10), website), aligned);
+    expect(result).toMatchObject({ value: 280, previous: null, change: null, window: website, previousWindow: null, period: range, missing: null });
+    // The chart keeps the whole period: the two days before counting began are unknown, never 0.
+    expect(result.days).toHaveLength(30);
+    expect(result.days.slice(0, 3).map((day) => day.value)).toEqual([null, null, 10]);
+  });
+
+  test("installs are the average per counted day: one counted day is that day's number", () => {
+    const counter = { from: "2026-12-18", to: "2026-12-18" };
+    const result = kpi(series([{ date: "2026-12-18", value: 93 }], counter), align(range, counter), "average");
+    expect(result).toMatchObject({ value: 93, window: counter, period: range, change: null, noComparison: "No comparison: the previous period was before counting started." });
+  });
+
+  test("a source with no counted day in the period keeps the no-data state", () => {
+    const result = kpi(series([{ date: "2026-12-18", value: 93 }], { from: "2026-12-18", to: "2026-12-18" }),
+      align({ from: "2026-11-01", to: "2026-11-14" }, { from: "2026-12-18", to: "2026-12-18" }), "sum", "No numbers for these days yet.");
+    expect(result).toMatchObject({ value: null, window: null, missing: "No numbers for these days yet.", noComparison: null });
+  });
+
+  test("periods counted in full compare as before; one counted on fewer days is not compared, either way round", () => {
+    const full = kpi(series(days("2026-10-01", "2026-12-18", () => 10), { from: "2026-10-01", to: "2026-12-18" }), align(range, { from: "2026-10-01", to: "2026-12-18" }));
+    expect(full).toMatchObject({ value: 300, previous: 300, change: { delta: 0 }, window: range, previousWindow: { from: "2026-10-20", to: "2026-11-18" }, noComparison: null });
+    // Counting stopped on 10 December: 22 counted days against 30 before.
+    const stopped = align(range, { from: "2026-10-01", to: "2026-12-10" });
+    expect(stopped).toMatchObject({ counted: { from: "2026-11-19", to: "2026-12-10" }, comparable: false, noComparison: "No comparison: this period was counted on 22 days, the one before on 30." });
+  });
+
+  test("a funnel rate covers only the days both steps counted, from a base of 20", () => {
+    const clicks = series(days("2026-11-21", "2026-12-18", (index) => (index === 27 ? 40 : 10)), website);
+    const counter = { from: "2026-12-18", to: "2026-12-18" };
+    const files = series([{ date: "2026-12-18", value: 22 }], counter);
+    // 22 files against the 40 clicks of 18 December, not against all 310 clicks since 21 November.
+    expect(rateOver(clicks, website, files, counter)).toEqual({ perHundred: 55, window: counter, missing: null });
+    expect(rateOver(series([{ date: "2026-12-18", value: 12 }], website), website, files, counter)).toMatchObject({ perHundred: null, missing: "No rate: the step before is under 20" });
+    expect(rateOver(clicks, website, series([{ date: "2026-12-18", value: 3 }], counter), counter)).toMatchObject({ perHundred: null, missing: "No rate: this step is under 5" });
+    expect(rateOver(clicks, { from: "2026-11-21", to: "2026-12-10" }, files, counter)).toMatchObject({ perHundred: null, window: null, missing: "No rate: the two steps have no counted day in common" });
+    expect(rateOver(clicks, website, files, null)).toMatchObject({ perHundred: null, missing: "No rate: one of the two steps is not counted yet" });
   });
 });
 

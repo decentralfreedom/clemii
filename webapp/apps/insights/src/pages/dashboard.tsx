@@ -15,7 +15,7 @@ import { Summary } from "@/components/summary";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
-import { formatChange, formatDay, formatPercent, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
+import { countDays, formatChange, formatCounted, formatDay, formatPercent, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { dayBasisOf, metrics } from "@/lib/metrics";
 
@@ -28,11 +28,14 @@ const hiddenSeries = (stack: string): SeriesDef => ({ key: "hidden", label: "Hid
 const versionColor = (index: number, version: string) => (version === "other" ? "var(--series-other)" : `var(--series-${(index % 6) + 1})`);
 const versionLabel = (version: string) => (version === "other" ? "Other versions" : version.replace(/^0\.1\.0-alpha\./, "alpha "));
 
+/** A block's days: the source's counted days, with when counting started inside the period and how far it lags. */
 function windowText(status: Dashboard["website"]) {
   if (!status.window) return null;
   const lag = status.lagDays ? ` (ends ${status.lagDays} ${status.lagDays === 1 ? "day" : "days"} early: not counted yet)` : "";
-  return `${formatWindow(status.window)}, ${status.dayBasis} days${lag}`;
+  return `${formatCounted(status.window, status.period, `${status.dayBasis} days`)}${lag}`;
 }
+
+const sameWindow = (a: { from: string; to: string } | null, b: { from: string; to: string } | null) => Boolean(a && b && a.from === b.from && a.to === b.to);
 
 function ChangeCell({ change }: { change: Dashboard["sources"]["buckets"][number]["change"] }) {
   const formatted = formatChange(change);
@@ -99,15 +102,24 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
 function Funnel({ dashboard }: { dashboard: Dashboard }) {
   const steps = dashboard.funnel;
   const top = typeof steps[0]?.value === "number" ? steps[0].value : null;
+  const topDays = steps[0]?.window ? countDays(steps[0].window) : null;
+  // A step's days, and when counting started inside the period.
+  const stepDays = (step: Dashboard["funnel"][number]) => (step.window ? formatCounted(step.window, dashboard.kpis[step.id].period, dayBasisOf(step.source)) : "no days yet");
+  // A rate over fewer days than its steps' says which days.
+  const rateDays = (step: Dashboard["funnel"][number], index: number) => {
+    const days = step.fromPrevious?.window;
+    if (!days || (sameWindow(days, step.window) && sameWindow(days, steps[index - 1]?.window ?? null))) return "";
+    return ` · ${formatWindow(days)}, ${countDays(days) === 1 ? "the only day" : "the days"} both were counted`;
+  };
   // Where it leaks: the step with the fewest per 100 of the one before, among the rates that can be shown.
   const leak = steps.filter((step) => step.fromPrevious?.perHundred !== null && step.fromPrevious?.perHundred !== undefined)
     .sort((a, b) => a.fromPrevious!.perHundred! - b.fromPrevious!.perHundred!)[0];
   const before = leak ? steps[steps.indexOf(leak) - 1] : undefined;
   return (
-    <Block id="funnel" title="From visit to install" description="Each step's total over its own complete days, and how many reach the next."
+    <Block id="funnel" title="From visit to install" description="Each step's total over its own counted days, and how many reach the next."
       empty={steps.every((step) => step.value === null) ? "No numbers for these days yet." : null}
       limits="Steps count different things from different sources; no rate leads to installs."
-      more="Page views and clicks are counted on clemii.com (US Pacific days), files and installs by the update server (UTC days). A rate is shown only from a base of 20. Active installs are every Mac running clemii, so no rate leads to them. Only download clicks can be split by source (in Where downloads come from): page views are not imported per source, and an update check carries none.">
+      more="Page views and clicks are counted on clemii.com (US Pacific days), files and installs by the update server (UTC days). A rate is shown only from a base of 20, and only over the days both steps were counted, matched by date (a US Pacific day against a UTC day of the same date). A bar is drawn to scale only beside steps counted on as many days. Active installs are every Mac running clemii, so no rate leads to them. Only download clicks can be split by source (in Where downloads come from): page views are not imported per source, and an update check carries none.">
       {leak && before && (
         <p className="mb-4 rounded-lg bg-muted/60 px-3 py-2 text-[13px] leading-5" data-fact="leak">
           <span className="font-medium">The biggest drop:</span> from {before.label.toLowerCase()} to {leak.label.toLowerCase()}, <span className="tabular font-medium">{formatRate(leak.fromPrevious!.perHundred!)}</span> {leak.fromPrevious!.note.replace(/ \(.*\)$/, "")}.
@@ -125,30 +137,36 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
                 <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">Every Mac running clemii, average per day</span>
                 <span className="tabular text-right text-base font-semibold">{formatShown(step.value)}</span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {step.window ? `${formatWindow(step.window)}, ${dayBasisOf(step.source)}` : "no days yet"}</p>
+              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {stepDays(step)}</p>
             </li>
           );
-          const width = top && typeof step.value === "number" && index < 3 ? Math.max(1, Math.min(100, (step.value / top) * 100)) : null;
+          // Bars are to scale only between steps counted on as many days; otherwise a shorter count would read as a drop.
+          const toScale = step.window && topDays !== null && countDays(step.window) === topDays;
+          const width = top && typeof step.value === "number" && index < 3 && toScale ? Math.max(1, Math.min(100, (step.value / top) * 100)) : null;
           return (
             <li key={step.id} data-step={step.id}>
               {step.fromPrevious && (
                 <p className="my-1 flex items-center gap-2 py-0.5 text-[13px] text-muted-foreground sm:pl-[172px]">
                   <ArrowDown aria-hidden className="size-3.5 shrink-0" />
                   {step.fromPrevious.perHundred !== null
-                    ? <span><span className="tabular font-semibold text-foreground">{formatRate(step.fromPrevious.perHundred)}</span> {step.fromPrevious.note}</span>
-                    : <span>{step.fromPrevious.note.startsWith("No rate") ? step.fromPrevious.note
-                      : step.value === null || steps[index - 1]?.value === null ? "No rate: one of the two steps is not counted yet"
-                        : "No rate: the step before is under 20"}</span>}
+                    ? <span><span className="tabular font-semibold text-foreground">{formatRate(step.fromPrevious.perHundred)}</span> {step.fromPrevious.note}{rateDays(step, index)}</span>
+                    : <span>{step.fromPrevious.missing ?? step.fromPrevious.note}{step.fromPrevious.missing && rateDays(step, index)}</span>}
                 </p>
               )}
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[156px_minmax(0,1fr)_84px]">
                 <span className="text-sm font-medium">{step.label}</span>
-                <span className={cn("order-3 col-span-2 h-6 overflow-hidden rounded-[5px] sm:order-none sm:col-span-1", index < 3 && "bg-[var(--funnel-track)]")}>
-                  {width !== null && <span className="block h-full rounded-[5px] bg-[var(--series-1)]" style={{ width: `${width}%` }} />}
-                </span>
+                {index > 0 && typeof step.value === "number" && !toScale ? (
+                  <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1" data-not-to-scale>
+                    <span className="truncate">Not to scale: counted on other days than page views</span>
+                  </span>
+                ) : (
+                  <span className={cn("order-3 col-span-2 h-6 overflow-hidden rounded-[5px] sm:order-none sm:col-span-1", index < 3 && "bg-[var(--funnel-track)]")}>
+                    {width !== null && <span className="block h-full rounded-[5px] bg-[var(--series-1)]" style={{ width: `${width}%` }} />}
+                  </span>
+                )}
                 <span className="tabular text-right text-base font-semibold">{formatShown(step.value)}</span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {step.window ? `${formatWindow(step.window)}, ${dayBasisOf(step.source)}` : "no days yet"}</p>
+              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {stepDays(step)}</p>
             </li>
           );
         })}
@@ -172,7 +190,9 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
   return (
     <Block id="sources" title="Where downloads come from" description={windowText(dashboard.website) ?? undefined}
       empty={dashboard.website.status !== "ok" ? dashboard.website.message : null}
-      limits={<>Download clicks only: installs carry no source.{!comparable && <> Change per source: shown once both periods start on or after {formatDay(recordedSince, true)}.</>}</>}
+      limits={<>Download clicks only: installs carry no source.{!comparable && (dashboard.website.noComparison
+        ? <> {dashboard.website.noComparison}</>
+        : <> Change per source: shown once both periods start on or after {formatDay(recordedSince, true)}.</>)}</>}
       more={<>A download&apos;s source is its link&apos;s campaign tags, or else the site the visitor came from, which clemii.com passes to its download links (from {formatDay(recordedSince, true)}). A download without either that started on an article counts as Articles; the rest (earlier downloads, and visitors who ask not to be tracked) is Source unknown. The sources add up to the download clicks. A source with 1 to 4 shows as &lt;5, and more are hidden, smallest first, until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the clicks without giving a small count away. A share is shown only from 20 clicks.</>}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
         <TrendChart label="Downloads by source per day" rows={rows} series={series} annotations={dashboard.annotations} dayBasis="US Pacific" totalLabel="Download clicks" height={280} />
@@ -333,7 +353,7 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
 function Posts({ dashboard }: { dashboard: Dashboard }) {
   const { rows, window, message } = dashboard.posts;
   return (
-    <Block id="posts" title="Posts that bring downloads" description={window ? `${formatWindow(window)}, US Pacific days` : undefined} empty={rows.length ? null : message}
+    <Block id="posts" title="Posts that bring downloads" description={window ? formatCounted(window, dashboard.website.period, "US Pacific days") : undefined} empty={rows.length ? null : message}
       limits="Downloads that started on a post's pages, tagged or not."
       more="Page views from every source. A download from another page after reading a post counts for that page. Per 100 views is shown only from 20 page views.">
       <ol className="flex flex-col divide-y sm:hidden" aria-label="Posts, most downloads first">
