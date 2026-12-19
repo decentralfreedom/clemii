@@ -74,8 +74,11 @@ final class OnboardingFlowModel: ObservableObject {
     @Published var personaStatus: String?
     @Published var proofState: ProofState
     @Published var isCompletingSetup = false
+    /// OB-007: on by default, and applied only when the user finishes onboarding.
+    @Published var openAtLogin = true
 
     private weak var coordinator: DictationCoordinator?
+    private let loginItem: LoginItemService
     private let onFinish: () -> Void
     private let isUITest: Bool
     private var subscriptions = Set<AnyCancellable>()
@@ -95,10 +98,12 @@ final class OnboardingFlowModel: ObservableObject {
     init(
         coordinator: DictationCoordinator?,
         onFinish: @escaping () -> Void,
+        loginItem: LoginItemService = LoginItem.shared,
         isUITest: Bool = ProcessInfo.processInfo.arguments.contains("--onboarding-ui-test")
     ) {
         self.coordinator = coordinator
         self.onFinish = onFinish
+        self.loginItem = loginItem
         self.isUITest = isUITest
         personasEnabled = Settings.shared.llmProvider != .off
         proofState = Settings.shared.verifiedMessagesEnabled ? .on : .off
@@ -213,6 +218,9 @@ final class OnboardingFlowModel: ObservableObject {
 
     private func completeSetup() {
         guard !isCompletingSetup else { return }
+        if LoginItem.registersAfterOnboarding(openAtLogin: openAtLogin, status: loginItem.status) {
+            LoginItem.apply(.register, to: loginItem)
+        }
         withAnimation(.easeInOut(duration: 0.32)) {
             isCompletingSetup = true
         }
@@ -604,6 +612,18 @@ private struct ImmersiveOnboardingView: View {
                 .foregroundStyle(OnboardingPalette.muted.opacity(0.9))
                 .lineLimit(2)
             Spacer(minLength: 28)
+            if flow.page == .proof {
+                // OB-007: Apple asks apps to open at login only with the user's consent.
+                Toggle("Open clemii at login", isOn: $flow.openAtLogin)
+                    .toggleStyle(.switch)
+                    .tint(OnboardingPalette.go)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(OnboardingPalette.muted)
+                    .fixedSize()
+                    .padding(.trailing, 10)
+                    .accessibilityIdentifier("clemii.onboarding.openAtLogin")
+                    .transition(.opacity)
+            }
             Button("Back") { flow.goBack() }
                 .buttonStyle(.bordered)
                 .controlSize(.extraLarge)

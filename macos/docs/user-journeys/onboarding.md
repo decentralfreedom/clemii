@@ -23,6 +23,7 @@ The onboarding is a native four-step product demo, not a settings checklist. It 
 - Verified Messages records a signed trail for microphone capture, clemii composition, and refinement history. This is meaningful evidence of origin and history, not an absolute biological-identity guarantee or an AI-audio detector.
 - clemii never asks the user to invent, copy, or store a signing password. The signing private key never leaves the Mac.
 - Failure to enable Verified Messages never prevents onboarding completion, and no verification claim is shown after a failure.
+- clemii opens at login only with the user's consent: the last step offers **Open clemii at login**, on by default, and applies it only when the user chooses `Set up clemii` ([Open at login](open-at-login.md)).
 
 ## Journeys
 
@@ -50,6 +51,10 @@ Given the user continues from personas, when they reach `Proof it's really you`,
 
 Given proof is off, ready, or failed, when the user chooses `Set up clemii`, then clemii briefly gathers Voice, Personas, Proof, and Shortcuts into the clemii mark. The handoff confirms that the private workspace and Dashboard are ready on this Mac, teaches that clemii remains available from the menu bar, and then opens the Dashboard. Onboarding is marked complete, while Persona and Proof choices remain editable in clemii settings. The animation communicates local setup state and never implies that an online profile or cloud account is being generated.
 
+### OB-007 - Open clemii at login
+
+Given the user reaches `Proof it's really you`, then the footer shows the **Open clemii at login** switch, on by default, beside Back and `Set up clemii`. Changing it or going back changes nothing. When the user chooses `Set up clemii` with the switch on, clemii registers itself as a login item with `SMAppService.mainApp`; with it off, it does not (LOGIN-001).
+
 ## Test ownership
 
 | Journey | Automated coverage |
@@ -60,3 +65,4 @@ Given proof is off, ready, or failed, when the user chooses `Set up clemii`, the
 | OB-004 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.optionalCapabilities` |
 | OB-005 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.optionalCapabilities` |
 | OB-006 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.completionHandoff` |
+| OB-007 | `LoginItemTests.onboardingFinish` and `LoginItemTests.onboardingDecision` |
