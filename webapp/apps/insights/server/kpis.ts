@@ -198,7 +198,8 @@ export function kpi(data: Series, aligned: Aligned | null, mode: "sum" | "averag
     missing: current === null ? unavailable : null,
     noComparison: aligned.noComparison,
     days: suppressedDays(data, aligned.current),
-    previousDays: suppressedDays(data, aligned.previous),
+    // Not compared, not drawn: a partly counted period before would read as a comparison.
+    previousDays: aligned.comparable ? suppressedDays(data, aligned.previous) : daysOf(aligned.previous).map((date) => ({ date, value: null })),
   };
 }
 

@@ -38,7 +38,7 @@ export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
               ? <span className="leading-5" data-no-comparison>{kpi.noComparison ?? "No comparison yet."}</span>
               : <span className="tabular">vs {formatShown(kpi.previous)} before</span>}
           </span>
-          <span className="-mx-1 mt-3"><Sparkline days={kpi.days} previousDays={kpi.previousDays} compare={compare} /></span>
+          <span className="-mx-1 mt-3"><Sparkline days={kpi.days} previousDays={kpi.previousDays} compare={compare && kpi.previousWindow !== null} /></span>
         </>
       ) : (
         <span className="mt-1.5 flex flex-1 flex-col">

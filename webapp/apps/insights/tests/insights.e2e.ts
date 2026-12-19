@@ -163,6 +163,8 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
   await page.locator('[data-kpi="pageviews"]').click();
   await expect(page.locator('[data-block="metric"]')).toContainText("counting started");
   await expect(page.locator("[data-no-comparison]")).toHaveText(reason);
+  // Not compared, so no period before is drawn either.
+  await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
 });
 
 test("INSIGHTS-005 a new link with the CMS's rules, its short link copied, then archived", async ({ page, context, browserName }) => {

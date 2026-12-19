@@ -31,7 +31,7 @@ export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard
         </div>
       </header>
       <Block id="metric" title="Per day" description={formatCounted(kpi.window, kpi.period, basis)} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
-        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
+        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare && kpi.previousWindow !== null} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
           series={[{ key: "value", label: metric.title, color: "var(--series-1)", kind: "area", dashed: true }]} />
       </Block>
     </div>

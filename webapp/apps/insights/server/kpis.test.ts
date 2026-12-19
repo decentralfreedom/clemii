@@ -40,6 +40,11 @@ describe("week windows in UTC", () => {
       counted: { from: "2026-12-11", to: "2026-12-17" }, previousCounted: { from: "2026-12-05", to: "2026-12-10" }, comparable: false,
       noComparison: "No comparison: only 6 of the previous period's 7 days were counted.",
     });
+    // A period before that is not compared is not drawn either.
+    const partly = kpi(series([{ date: "2026-12-06", value: 30 }, { date: "2026-12-12", value: 40 }], { from: "2026-12-05", to: "2026-12-17" }),
+      align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-05", to: "2026-12-17" }));
+    expect(partly).toMatchObject({ value: 40, previous: null, change: null, previousWindow: null });
+    expect(partly.previousDays.map((day) => day.value)).toEqual([null, null, null, null, null, null, null]);
     expect(align({ from: "2026-12-11", to: "2026-12-17" }, { from: null, to: null })).toBeNull();
   });
 });
