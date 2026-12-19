@@ -65,17 +65,19 @@ whole. A link to "the current version" is a redirect, never a copy:
 `https://clemii.com/download` redirects (302, `no-store`) to the current release's
 DMG.
 
-The old link `/downloads/hush-latest.dmg` on `updates.clemii.com` and
-`updates.behu.sh` was such a copy until alpha 17. It is now a Cloudflare Redirect
-Rule in each zone (**Rules** > **Redirect Rules**, "Old download link: ..."):
-`http.host eq "<host>" and http.request.uri.path eq "/downloads/hush-latest.dmg"`,
-302 to `https://clemii.com/download?utm_source=<host>&utm_medium=legacy-link`,
-query string not kept. The website counts these downloads under that campaign,
-so they are not mistaken for downloads from a page. Redirect Rules run before
-Worker routes, so the update counter counts the versioned DMG the redirect ends
-at. The R2 object `downloads/hush-latest.dmg` from alpha 17 is no longer reached
-and no longer updated. To roll back, disable both rules; the stale object would
-then be served again, so upload the current DMG to that key first.
+The old links `/downloads/hush-latest.dmg` (a copy of each release until alpha
+17) and `/downloads/Hush-latest.dmg` (alpha 1, never updated) on
+`updates.clemii.com` and `updates.behu.sh` are a Cloudflare Redirect Rule in each
+zone (**Rules** > **Redirect Rules**, "Old download links: ..."):
+`http.host eq "<host>" and http.request.uri.path in {"/downloads/hush-latest.dmg"
+"/downloads/Hush-latest.dmg"}`, 302 to
+`https://clemii.com/download?utm_source=<host>&utm_medium=legacy-link`, query
+string not kept. The website counts these downloads under that campaign, so they
+are not mistaken for downloads from a page. Redirect Rules run before Worker
+routes, so the update counter counts the versioned DMG the redirect ends at. Both
+R2 objects were deleted on 2026-12-19; they were byte-identical copies of
+`clemii-0.1.0-alpha.17-build.26.dmg` and `Hush-0.1.0-alpha.1-build.10.dmg`. Do not
+disable the rules: the links would then answer 404.
 
 ### 2. Create a publishing token
 
