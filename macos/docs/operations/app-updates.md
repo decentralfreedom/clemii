@@ -192,6 +192,53 @@ done
 A plain `cf deploy` (without `--mode live`) does not remove attached routes: `cf`
 only sends the route list when it is not empty.
 
+#### Counting days in US Pacific time
+
+clemii reports every number in US Pacific time (America/Los_Angeles), like
+Google Search Console and the CMS's website imports. The counter counted UTC
+days from 2026-12-18; from **2026-12-23** a counting day is the US Pacific
+calendar day (23 hours when daylight saving time starts, 25 when it ends). The
+switch day **2026-12-22** starts at UTC midnight and ends at Pacific midnight
+(2026-12-23 08:00 UTC), so it lasts 32 hours; every request belongs to exactly
+one day and no date is both a UTC and a Pacific day. The constant is
+`PACIFIC_DAYS_SINCE` in `webapp/apps/updates-counter/src/days.ts`; the read
+endpoint returns it as `pacific_days_since`, with `time_zone`.
+
+Deploy the change while the routes are attached, so in live mode (a plain
+`cf deploy` would also make workers.dev pass requests to the origin again):
+
+```sh
+cd webapp/apps/updates-counter
+export CLOUDFLARE_ACCOUNT_ID=387428374dceb38775370c978247c61a
+./node_modules/.bin/cf deploy --mode live --dry-run   # still lists the six routes
+./node_modules/.bin/cf deploy --mode live
+```
+
+Deploy it before the switch day ends in UTC, **2026-12-23 00:00 UTC**
+(2026-12-22 16:00 in Los Angeles), and preferably before the switch day starts
+(2026-12-22 00:00 UTC). A day opened by the earlier deployment keeps working:
+its alarm only ever moves on to the day's new end. If it cannot be deployed in
+time, first move `PACIFIC_DAYS_SINCE` (and the dates in `tests/days.test.ts`,
+`tests/read-api.test.ts`, `tests/handler.test.ts` and the integration test) to a
+later day and run the checks again; never move it once it has passed, since the
+archive's rows before it are UTC days. Deploy Insights' matching change before
+2026-12-23 too, so it never labels a Pacific day as UTC.
+
+Then check the read endpoint:
+
+```sh
+curl -sS -H @"$HOME/.config/clemii/updates-counter.header" \
+  "https://clemii-updates-counter.<workers.dev subdomain>.workers.dev/v1/totals" |
+  jq '{partial_day, time_zone, pacific_days_since}'
+TZ=America/Los_Angeles date +%F
+```
+
+It shows `"America/Los_Angeles"` and `"2026-12-23"`. `partial_day` is today's UTC
+day until 2026-12-22, stays `2026-12-22` until 2026-12-23 08:00 UTC, and from
+then on equals the Pacific date printed by `date`. After 2026-12-23 08:02 UTC,
+the totals of 2026-12-22 are archived (no longer `partial_day`), and the update
+checks of the next days still arrive.
+
 ## Build-machine setup
 
 Install the AWS CLI once:

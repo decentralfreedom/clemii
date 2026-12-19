@@ -8,9 +8,11 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Miniflare, Response as MiniflareResponse, type Request as MiniflareRequest } from "miniflare";
+import { countingDay } from "../../src/days.ts";
 
 const TOKEN = "integration-token-0123456789abcdef";
 const IP = "203.0.113.42";
@@ -157,7 +159,14 @@ async function direct(path: string, headers: Record<string, string> = {}, method
   return { status: response.status, headers: headerSet(response.headers), body: new Uint8Array(await response.arrayBuffer()) };
 }
 
-async function totals(): Promise<{ partial_day: string; totals: { kind: string; version: string; count: number }[] }> {
+interface Totals {
+  partial_day: string;
+  time_zone: string;
+  pacific_days_since: string;
+  totals: { kind: string; version: string; count: number }[];
+}
+
+async function totals(): Promise<Totals> {
   const response = await mf.dispatchFetch(`${READ_HOST}/v1/totals`, { headers: { authorization: `Bearer ${TOKEN}` } });
   assert.equal(response.status, 200);
   return (await response.json()) as never;
@@ -235,6 +244,15 @@ describe("counting in workerd", () => {
     for (const total of later.totals) assert.deepEqual(Object.keys(total).sort(), ["count", "day", "kind", "version"]);
   });
 
+  test("the read endpoint names its day basis, and today is the counting day", async () => {
+    const before = countingDay(Date.now());
+    const data = await totals();
+    const after = countingDay(Date.now());
+    assert.equal(data.time_zone, "America/Los_Angeles");
+    assert.equal(data.pacific_days_since, "2026-12-23");
+    assert.ok(data.partial_day === before || data.partial_day === after);
+  });
+
   test("the read endpoint refuses a wrong token", async () => {
     const response = await mf.dispatchFetch(`${READ_HOST}/v1/totals`, { headers: { authorization: "Bearer nope" } });
     assert.equal(response.status, 401);
@@ -276,8 +294,21 @@ describe("counting in workerd", () => {
     }
   });
 
+  test("an alarm that fires before the day ends (one set by the UTC deployment) leaves the day open", async () => {
+    const { partial_day: today } = await totals();
+    const namespace = await mf.getDurableObjectNamespace("DAY_COUNTER");
+    const day = namespace.get(namespace.idFromName(today)) as unknown as { alarmFired(): Promise<void> };
+    await day.alarmFired();
+    const ip = "192.0.2.150";
+    const earlier = await totals();
+    await viaWorker("/alpha/appcast.xml", { "cf-connecting-ip": ip, "user-agent": "clemii/7.7.7 Sparkle/2.9.0" });
+    const later = await eventually(totals, (data) => data.totals.some((total) => total.version === "7.7.7"));
+    assert.equal(later.partial_day, earlier.partial_day);
+    assert.equal(later.totals.find((total) => total.version === "7.7.7")?.count, 1);
+  });
+
   test("at day end counting stops and the totals move to the archive", async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const { partial_day: today } = await totals();
     const checksOf = (data: Awaited<ReturnType<typeof totals>>) =>
       data.totals.find((total) => total.kind === "appcast_check" && total.version === "0.1.0")?.count;
     const checks = checksOf(await totals());
@@ -310,8 +341,65 @@ describe("counting in workerd", () => {
 
   test("the Worker logs no address or User-Agent", () => {
     const logged = workerLogs.join("\n");
-    for (const personal of [IP, "198.51.100.9", "192.0.2.77", "192.0.2.200", "Sparkle/", "Mozilla/5.0"]) {
+    for (const personal of [IP, "198.51.100.9", "192.0.2.77", "192.0.2.150", "192.0.2.200", "Sparkle/", "Mozilla/5.0"]) {
       assert.equal(logged.includes(personal), false);
+    }
+  });
+});
+
+describe("US Pacific days in workerd", () => {
+  // The unit tests run on Bun's time zone data; this runs src/days.ts in workerd,
+  // whose ICU data decides the day boundaries in production.
+  test("workerd finds the same Pacific midnights, daylight saving days and switch day", async () => {
+    const days = stripTypeScriptTypes(readFileSync(join(import.meta.dirname, "../../src/days.ts"), "utf8"));
+    const probe = new Miniflare({
+      workers: [
+        {
+          config: {
+            name: "days-probe",
+            compatibilityDate: "2026-12-01",
+            manifest: {
+              mainModule: "probe.js",
+              modulesRoot: import.meta.dirname,
+              modules: {
+                "days.js": { type: "esm", contents: days },
+                "probe.js": {
+                  type: "esm",
+                  contents: `import * as d from "./days.js";
+export default {
+  fetch() {
+    const at = (iso) => Date.parse(iso);
+    return Response.json({
+      winter: d.pacificMidnight("2027-01-15"),
+      summer: d.pacificMidnight("2027-07-15"),
+      springForward: d.countingDayEnd("2027-03-14") - d.countingDayEnd("2027-03-13"),
+      fallBack: d.countingDayEnd("2027-11-07") - d.countingDayEnd("2027-11-06"),
+      switchDay: d.countingDay(at("2026-12-23T07:59:59.999Z")),
+      firstPacific: d.countingDay(at("2026-12-23T08:00:00.000Z")),
+      switchLength: d.countingDayEnd("2026-12-22") - d.countingDayEnd("2026-12-21"),
+    });
+  },
+};`,
+                },
+              },
+            },
+          },
+        },
+      ],
+    } as never);
+    try {
+      const response = await probe.dispatchFetch("https://probe.example/");
+      assert.deepEqual(await response.json(), {
+        winter: Date.parse("2027-01-15T08:00:00.000Z"),
+        summer: Date.parse("2027-07-15T07:00:00.000Z"),
+        springForward: 23 * 3_600_000,
+        fallBack: 25 * 3_600_000,
+        switchDay: "2026-12-22",
+        firstPacific: "2026-12-23",
+        switchLength: 32 * 3_600_000,
+      });
+    } finally {
+      await probe.dispose();
     }
   });
 });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 
-import { classify, isDelivery, utcDay, type Countable } from "./classify.ts";
+import { classify, isDelivery, type Countable } from "./classify.ts";
+import { countingDay } from "./days.ts";
 
 /** How long counting may take in the background before it is given up. */
 export const COUNT_TIMEOUT_MS = 5_000;
@@ -85,7 +86,7 @@ export async function handle(request: Request, deps: HandlerDeps): Promise<Respo
     const countable = classify(url.pathname, userAgent);
     if (countable && isDelivery(request.method, response.status, request.headers.get("range"))) {
       const ip = request.headers.get("cf-connecting-ip") ?? "";
-      deps.waitUntil(count(deps, utcDay(arrived), countable, ip, userAgent));
+      deps.waitUntil(count(deps, countingDay(arrived), countable, ip, userAgent));
     }
   } catch (error) {
     deps.log(`updates-counter: counting skipped (${errorName(error)})`);

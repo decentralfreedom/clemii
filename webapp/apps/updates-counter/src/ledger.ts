@@ -45,7 +45,7 @@ async function sha256(text: string): Promise<string> {
 export const MAX_VISITORS_PER_DAY = 250_000;
 
 /**
- * One UTC day of counting, kept in that day's Durable Object.
+ * One day of counting (see `days.ts`), kept in that day's Durable Object.
  *
  * The salt and the visitor hashes live only in this object's memory: they are
  * never written to storage, so no backup or point-in-time recovery of the

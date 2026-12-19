@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Clemens Kressmann
 
 import { DurableObject } from "cloudflare:workers";
-import { dayEnd, type Countable } from "./classify.ts";
+import type { Countable } from "./classify.ts";
+import { dayEndAlarm } from "./days.ts";
 import { handle } from "./handler.ts";
 import { DayLedger, TotalsTable, type DailyTotal, type Total } from "./ledger.ts";
 import { readTotals } from "./read-api.ts";
@@ -16,11 +17,6 @@ export interface Env {
   READ_TOKEN?: string;
 }
 
-/**
- * The day's alarm fires this long after midnight UTC, so requests that arrived
- * before midnight finish counting first (waitUntil runs at most 30 seconds).
- */
-const DAY_END_GRACE_MS = 2 * 60_000;
 const ARCHIVE_RETRY_MS = 60 * 60_000;
 const TOTALS_STORE = "all";
 
@@ -43,9 +39,11 @@ function dayCounter(exports: unknown, day: string): DurableObjectStub<DayCounter
   return DayCounter.get(DayCounter.idFromName(day));
 }
 
-/** One Durable Object per UTC day: the salt and visitor hashes (in memory only) and the running totals. */
+/** One Durable Object per counting day: the salt and visitor hashes (in memory only) and the running totals. */
 export class DayCounter extends DurableObject<Env> {
   private readonly ledger: DayLedger;
+  /** Whether this instance has checked the alarm of a day opened before it started. */
+  private alarmChecked = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -55,7 +53,16 @@ export class DayCounter extends DurableObject<Env> {
 
   async record(day: string, countable: Countable, ip: string, userAgent: string): Promise<void> {
     // The day end is scheduled before anything is counted.
-    if (this.ledger.needsOpening()) await this.ctx.storage.setAlarm(dayEnd(day) + DAY_END_GRACE_MS);
+    if (this.ledger.needsOpening()) {
+      await this.ctx.storage.setAlarm(dayEndAlarm(day));
+      this.alarmChecked = true;
+    } else if (!this.alarmChecked && !this.ledger.isClosed()) {
+      // A day opened by an earlier deployment may carry an earlier day end (the
+      // switch day, opened while days were UTC days); move it to the day's end.
+      const alarm = await this.ctx.storage.getAlarm();
+      if (alarm === null || alarm < dayEndAlarm(day)) await this.ctx.storage.setAlarm(dayEndAlarm(day));
+      this.alarmChecked = true;
+    }
     await this.ledger.record(day, countable, ip, userAgent);
   }
 
@@ -64,6 +71,21 @@ export class DayCounter extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
+    await this.alarmFired();
+  }
+
+  /**
+   * What the day's alarm does. Reachable only through this Worker's own Durable
+   * Object namespace; the integration test calls it to fire an alarm early.
+   */
+  async alarmFired(): Promise<void> {
+    const day = this.ledger.day();
+    // An alarm set before the day's end moved (the switch to US Pacific days)
+    // only moves it on: a day ends at its own end, never earlier.
+    if (day !== null && !this.ledger.isClosed() && Date.now() < dayEndAlarm(day)) {
+      await this.ctx.storage.setAlarm(dayEndAlarm(day));
+      return;
+    }
     await this.endDay();
   }
 
