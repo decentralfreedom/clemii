@@ -56,6 +56,14 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(page.locator('[data-step="downloadClicks"]')).toContainText("per 100 page views");
   await expect(page.locator('[data-step="installs"]')).toContainText("No rate");
   await expect(page.locator('[data-block="funnel"] [data-fact="leak"]')).toContainText("The biggest drop: from page views to download clicks");
+  // Clicks are US Pacific days, files UTC days: no rate between them, and no bar of files drawn against page views.
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText("No rate: different day boundaries (US Pacific and UTC)");
+  await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("per 100 clicks");
+  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: UTC days, page views US Pacific days");
+  // Downloads to installs draws only UTC series; the clicks are a link away, on their own axis.
+  const deliveries = page.locator('[data-block="deliveries"]');
+  expect(await deliveries.locator('[aria-label="Series"] button').allTextContents()).toEqual(["Files downloaded", "Active installs"]);
+  await expect(deliveries.locator('[data-fact="clicks-elsewhere"]').getByRole("link", { name: "Where downloads come from" })).toHaveAttribute("href", "#sources");
   // Every block says what it cannot count.
   for (const block of ["funnel", "sources", "deliveries", "installs", "updates", "versions", "posts", "annotations"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
@@ -96,7 +104,7 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   // Each block has an address.
   await expect(page.locator("section#sources")).toHaveCount(1);
   // The annotations say what happened around them.
-  await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/Download clicks: [\d,<]+ (on the day|in the \d days from it), against/);
+  await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/Download clicks: [\d,<]+ (on the day|in the \d days from it), against [\d,<]+ (the day before|in the \d days before) \(US Pacific days\)/);
 
   // A tile opens its metric with the period before dashed over it.
   await pageviews.click();
@@ -171,7 +179,8 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
   // The funnel has its numbers; files are counted on other days than page views, so their bar is not drawn to scale.
   await expect(page.locator('[data-block="funnel"]')).not.toContainText("No numbers for these days yet.");
   await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toBeVisible();
-  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/the only day both were counted/);
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText("No rate: different day boundaries (US Pacific and UTC)");
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/UTC days; counting started/);
   await expect(page.locator('[data-block="sources"]')).toContainText(reason);
   await shot(page, "fresh-install");
   // The metric page: the whole period on the axis, the counted days in words.
@@ -242,7 +251,7 @@ test("INSIGHTS-006 the owner adds, edits and deletes an annotation, and it marks
   const block = page.locator('[data-block="annotations"]');
   const title = `Journey ${unique()}`.slice(0, 70);
   const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-  await block.getByLabel("Day (UTC)").first().fill(yesterday);
+  await block.getByLabel("Day", { exact: true }).first().fill(yesterday);
   await block.getByLabel("What happened").first().fill(title);
   await block.getByRole("button", { name: "Add annotation" }).click();
   await expect(block.getByRole("list", { name: "Annotations" })).toContainText(title);
@@ -264,7 +273,7 @@ for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckl
       const title = `Day check ${unique()} ${timezoneId.split("/")[1]}`.slice(0, 70);
       await signIn(page);
       const block = page.locator('[data-block="annotations"]');
-      await block.getByLabel("Day (UTC)").first().fill("2026-12-13");
+      await block.getByLabel("Day", { exact: true }).first().fill("2026-12-13");
       await block.getByLabel("What happened").first().fill(title);
       await block.getByRole("button", { name: "Add annotation" }).click();
       await expect(block.getByRole("listitem").filter({ hasText: title })).toContainText("13 Dec 2026");

@@ -105,7 +105,7 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     },
     funnel: funnel(k, website.series, counter.series, website.aligned, counter.aligned),
     sources: { ...website.sources, campaigns },
-    deliveries: deliveries(k, website.aligned, counter.aligned),
+    deliveries: deliveries(k, counter.aligned),
     installs: counter.installs,
     updates: counter.updates,
     versions: counter.versions,
@@ -236,21 +236,26 @@ function funnel(kpis: Record<"pageviews" | "downloadClicks" | "filesDelivered" |
   return [
     { id: "pageviews", label: "Page views", value: kpis.pageviews.value, source: "website", window: kpis.pageviews.window, basis: "Every page view on clemii.com (Umami)", fromPrevious: null },
     { id: "downloadClicks", label: "Download clicks", value: kpis.downloadClicks.value, source: "website", window: kpis.downloadClicks.window, basis: "Clicks on Download, repeats included",
-      fromPrevious: { ...rateOver(website.pageviews, websiteDays, website.downloads, websiteDays), note: "per 100 page views" } },
+      fromPrevious: { ...rateOver(website.pageviews, websiteDays, website.downloads, websiteDays, { base: "US Pacific", part: "US Pacific" }), note: "per 100 page views" } },
+    // Clicks are US Pacific days, files UTC days: no rate between them; each step keeps its own total and days.
     { id: "filesDelivered", label: "Files downloaded", value: kpis.filesDelivered.value, source: "counter", window: kpis.filesDelivered.window, basis: "The app's disk image from updates.clemii.com",
-      fromPrevious: { ...rateOver(website.downloads, websiteDays, counter.dmg, counterDays), note: "per 100 clicks (direct links to the file count too)" } },
+      fromPrevious: { ...rateOver(website.downloads, websiteDays, counter.dmg, counterDays, { base: "US Pacific", part: "UTC" }), note: "per 100 clicks (direct links to the file count too)" } },
     { id: "installs", label: "Active installs", value: kpis.installs.value, source: "counter", window: kpis.installs.window, basis: "Macs that checked for updates, average per counted day",
       fromPrevious: { perHundred: null, window: null, missing: null, note: "No rate: active installs are every Mac running clemii, not only new ones" } },
   ];
 }
 
-/** Clicks, files and installs per day, as their KPIs show them (already suppressed), so no chart shows a day the KPI hides. */
-function deliveries(kpis: { downloadClicks: Kpi; filesDelivered: Kpi; installs: Kpi }, websiteWindow: Aligned | null, counterWindow: Aligned | null) {
-  const window = counterWindow?.current ?? websiteWindow?.current;
+/**
+ * Files and installs per UTC day, as their KPIs show them (already suppressed),
+ * so no chart shows a day the KPI hides. Download clicks are US Pacific days,
+ * so they are never drawn on this axis: they have their own chart (sources).
+ */
+function deliveries(kpis: { filesDelivered: Kpi; installs: Kpi }, counterWindow: Aligned | null) {
+  const window = counterWindow?.current;
   if (!window) return [];
   const byDate = (kpi: Kpi) => new Map(kpi.days.map((day) => [day.date, day.value]));
-  const [clicks, dmg, installs] = [byDate(kpis.downloadClicks), byDate(kpis.filesDelivered), byDate(kpis.installs)];
-  return daysOf(window).map((date) => ({ date, dmg: dmg.get(date) ?? null, clicks: clicks.get(date) ?? null, installs: installs.get(date) ?? null }));
+  const [dmg, installs] = [byDate(kpis.filesDelivered), byDate(kpis.installs)];
+  return daysOf(window).map((date) => ({ date, dmg: dmg.get(date) ?? null, installs: installs.get(date) ?? null }));
 }
 
 async function postBlock(cms: CmsClient, aligned: Aligned | null): Promise<Dashboard["posts"]> {

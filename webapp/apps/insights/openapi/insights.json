@@ -152,9 +152,6 @@
                 "dmg": {
                   "$ref": "#/components/schemas/Shown"
                 },
-                "clicks": {
-                  "$ref": "#/components/schemas/Shown"
-                },
                 "installs": {
                   "$ref": "#/components/schemas/Shown"
                 }
@@ -162,10 +159,10 @@
               "required": [
                 "date",
                 "dmg",
-                "clicks",
                 "installs"
               ]
-            }
+            },
+            "description": "Files downloaded and active installs per UTC day; download clicks (US Pacific days) are never on this axis"
           },
           "installs": {
             "type": "object",
@@ -494,7 +491,7 @@
                 "pageviews"
               ]
             },
-            "description": "For each annotation in the website's period: the days from it on against as many days before it (US Pacific days)"
+            "description": "For each annotation in the website's period: the days from it on against as many days before it, on US Pacific days (the annotation's date read as a US Pacific day)"
           }
         },
         "required": [
@@ -866,7 +863,8 @@
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "Only between two steps of one day basis, from a base of 20"
                 },
                 "note": {
                   "type": "string"
