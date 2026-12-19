@@ -342,7 +342,7 @@ four places:
 2. **Website.** Write `published: false` until the immutable download is
    published and verified. The release workflow then opens the pull request that
    removes it, dates the notes the day they ship and runs `bun run releases:generate`
-   in `webapp/apps/web` (`cli.ts publish <version>` does the first two). Nothing
+   in `webapp/apps/web` and `webapp/apps/insights` (`cli.ts publish <version>` does the first two). Nothing
    else changes: the website's download checks read the newest release from the
    catalogue. The deploy lists the release at `/releases/<version>`.
 3. **GitHub** and 4. **Discord**, once the website lists the release. The release
@@ -533,8 +533,8 @@ CLEMII_RELEASE_DIRECTORY=artifacts/release-alpha15 \
 ```
 
 Then list the release (`bun src/cli.ts publish 0.1.0-alpha.15` in
-`webapp/packages/release-notes`, `bun run releases:generate` in `webapp/apps/web`,
-one pull request) and announce it with `announce-release.sh` once the website
+`webapp/packages/release-notes`, `bun run releases:generate` in `webapp/apps/web`
+and `webapp/apps/insights`, one pull request) and announce it with `announce-release.sh` once the website
 shows it. `build-dmg.sh` refuses to notarize a build without
 `CLEMII_RELEASE_TAG`, because the project file only holds development
 placeholders.
