@@ -2,6 +2,47 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.21",
+    "version": "0.1.0-alpha.21",
+    "build": 30,
+    "date": "2026-12-19",
+    "displayVersion": "0.1 alpha 21",
+    "displayDate": "19 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "Updates that wait for you, and clemii at login.",
+    "summary": "See when a new version is ready right in the menu bar, restart when it suits you, and have clemii start with your Mac.",
+    "image": "clemii-waving",
+    "sections": [
+      {
+        "label": "New",
+        "items": [
+          {
+            "title": "Update ready in the menu bar",
+            "detail": "When a new version has downloaded, a small dot appears on the clemii icon and the menu shows Restart to Update with the version. Click it to read what's new and restart into it."
+          },
+          {
+            "title": "Open clemii at login",
+            "detail": "Settings > General > Startup has an Open clemii at login switch, so clemii is ready after every restart. New installs choose it during setup, where it starts switched on."
+          }
+        ]
+      },
+      {
+        "label": "Improved",
+        "items": [
+          {
+            "title": "Never in the middle of a dictation",
+            "detail": "clemii never restarts for an update while you dictate, and it never opens an update window by itself. If you ignore the dot, the update installs the next time you quit clemii."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "If you already use clemii, Open at login stays off until you turn it on. You can change it any time in Settings or in System Settings > General > Login Items.",
+      "You'll see the update dot from the next version on, since this is the first version that has it."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.18",
     "version": "0.1.0-alpha.18",
     "build": 27,
