@@ -10,7 +10,7 @@ import { Flag, Laptop, Megaphone, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Dashboard } from "@/lib/api";
 import { countDays, describeChange, formatCounted, formatDay, formatPercent, formatShown, formatWindow } from "@/lib/format";
-import { latestCountedDay } from "@/lib/metrics";
+import { daysText, latestCountedDay } from "@/lib/metrics";
 
 const periodWord = (days: number) => (days === 1 ? "day" : `${days} days`);
 
@@ -85,7 +85,7 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
         <Fact id="installs" icon={<Laptop />}>
           {installs.value !== null
             ? <>
-                Active installs: <Strong>{formatShown(installs.value)}</Strong> a day on average{installsChange && <>, {installsChange}</>}{latestInstalls && <>, <Strong>{formatShown(latestInstalls.value)}</Strong> on {formatDay(latestInstalls.date)}</>} ({formatCounted(installs.window, installs.period, "UTC days")}).
+                Active installs: <Strong>{formatShown(installs.value)}</Strong> a day on average{installsChange && <>, {installsChange}</>}{latestInstalls && <>, <Strong>{formatShown(latestInstalls.value)}</Strong> on {formatDay(latestInstalls.date)}</>} ({formatCounted(installs.window, installs.period, daysText(counter, installs.window))}).
                 {updates.value !== null ? <> <Strong>{formatShown(updates.value)}</Strong> update downloads started. </> : " "}
               </>
             : <>{counter.message ?? installs.missing} </>}

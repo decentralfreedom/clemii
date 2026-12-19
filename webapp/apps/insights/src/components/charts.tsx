@@ -38,7 +38,8 @@ type Props = {
   compare?: boolean;
   height?: number;
   percent?: boolean;
-  dayBasis: string;
+  /** The hours each day runs on ("US Pacific", "UTC"), for the whole chart or per day when it crosses the update counter's switch. */
+  dayBasis: string | ((date: string) => string);
   /** A total row in the tooltip for stacked bars that add up to the day's number. */
   totalLabel?: string;
   /** The data table's own columns and rows, when they differ from the series. */
@@ -108,7 +109,7 @@ function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidd
 type TooltipItem = { dataKey: string; value: number | null; color: string; name: string; payload: ChartRow & { shown: ChartRow } };
 
 function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, totalLabel }: {
-  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: string; series: SeriesDef[]; all: SeriesDef[]; totalLabel?: string;
+  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: (date: string) => string; series: SeriesDef[]; all: SeriesDef[]; totalLabel?: string;
 }) {
   if (!active || !payload?.length || !label) return null;
   const row = payload[0]!.payload;
@@ -126,7 +127,7 @@ function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, 
     ? cells.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0) : null;
   return (
     <div className="min-w-48 rounded-lg border bg-background px-3 py-2.5 text-[13px] shadow-lg dark:bg-popover">
-      <p className="mb-1.5 text-xs text-muted-foreground"><span className="font-medium text-foreground">{formatDay(label, true)}</span> · {dayBasis}</p>
+      <p className="mb-1.5 text-xs text-muted-foreground"><span className="font-medium text-foreground">{formatDay(label, true)}</span> · {dayBasis(label)}</p>
       <div className="flex flex-col gap-1">
         {current.map(({ item, value }) => (
           <p key={item.key} className="flex items-center justify-between gap-5">
@@ -192,9 +193,13 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
   // Straight segments between the days that were counted: a dot on each while they are few, the hovered one ringed.
   const dot = (color: string) => (rows.length > 14 ? false : { r: 3, strokeWidth: 0, fill: color });
   const activeDot = (color: string) => ({ r: 4.5, strokeWidth: 2, stroke: "var(--card)", fill: color });
+  const basisOf = typeof dayBasis === "function" ? dayBasis : () => dayBasis;
+  // A chart across the update counter's switch names each day's hours in its table.
+  const mixed = new Set(rows.map((row) => basisOf(row.date))).size > 1;
+  const dayLabel = (date: string) => (mixed ? `${formatDay(date, true)} (${basisOf(date)})` : formatDay(date, true));
   const columns = table?.columns ?? ["Day", ...series.map((item) => item.label), ...(compare ? series.filter((item) => item.dashed).map((item) => `${item.label}, previous period`) : [])];
   const tableRows = table?.rows ?? rows.map((row) => ({
-    label: formatDay(row.date, true),
+    label: dayLabel(row.date),
     cells: [...series.map((item) => formatValue(row[item.key], percent)), ...(compare ? series.filter((item) => item.dashed).map((item) => formatValue(row[`previous:${item.key}`], percent)) : [])],
   }));
   return (
@@ -217,7 +222,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
               tickFormatter={(value: number) => (percent ? `${Math.round(value * 100)}%` : formatCompact(value))} />
             <Tooltip
               cursor={hasBars ? { fill: "var(--muted)", opacity: 0.6 } : { stroke: "var(--chart-crosshair)", strokeWidth: 1, strokeDasharray: "3 3" }}
-              content={<ChartTooltip percent={percent} dayBasis={dayBasis} series={visible} all={series} totalLabel={totalLabel} />}
+              content={<ChartTooltip percent={percent} dayBasis={basisOf} series={visible} all={series} totalLabel={totalLabel} />}
               isAnimationActive={false} allowEscapeViewBox={{ x: false, y: true }} offset={16} />
             {inRange.map((annotation) => (
               <ReferenceLine key={annotation.id} x={annotation.date} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="2 3" ifOverflow="extendDomain"

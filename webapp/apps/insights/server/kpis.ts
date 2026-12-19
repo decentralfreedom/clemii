@@ -16,7 +16,7 @@
 //   the source has counted) and is labelled with exactly those days. It is
 //   compared with the period before only like for like: when both were
 //   counted on the same number of days; otherwise the reason is given.
-import { addDays, daysBetween, daysOf, lengthOf, previousOf, type Day, type Window } from "./days";
+import { addDays, daysBetween, daysOf, lengthOf, previousOf, type Day, type DayBasis, type Window } from "./days";
 
 export const kAnonymity = 5;
 export const percentBase = 20;
@@ -393,9 +393,6 @@ export function perHundred(part: Shown, base: Shown): number | null {
 
 export type Rate = { perHundred: number | null; window: Window | null; missing: string | null };
 
-/** The day boundaries a source counts in: the website's are US Pacific days, the update counter's UTC days. */
-export type DayBasis = "US Pacific" | "UTC";
-
 /** Why there is no rate between a US Pacific step and a UTC step. */
 export const noRateAcrossDayBases = "No rate: different day boundaries (US Pacific and UTC)";
 
@@ -404,7 +401,10 @@ export const noRateAcrossDayBases = "No rate: different day boundaries (US Pacif
  * counted (their counted windows' overlap), from a base of 20 and a shown
  * part. Only within one day basis: a US Pacific day and the UTC day of the
  * same date are different hours, so a rate across the two would set one
- * against the other as if they were the same day; there is none.
+ * against the other as if they were the same day; there is none. The update
+ * counter's days are UTC days before its switch and US Pacific days from it
+ * (pacificPart), so a rate from website days to counter days covers only the
+ * counter's US Pacific days.
  */
 export function rateOver(base: Series, baseWindow: Window | null, part: Series, partWindow: Window | null, bases: { base: DayBasis; part: DayBasis }): Rate {
   if (bases.base !== bases.part) return { perHundred: null, window: null, missing: noRateAcrossDayBases };
@@ -417,6 +417,12 @@ export function rateOver(base: Series, baseWindow: Window | null, part: Series, 
     perHundred: perHundredValue, window,
     missing: perHundredValue !== null ? null : typeof bottom !== "number" || bottom < percentBase ? "No rate: the step before is under 20" : "No rate: this step is under 5",
   };
+}
+
+/** The US Pacific days of a counted window: from `pacificSince` on, or none when it has none (or every day is UTC). */
+export function pacificPart(window: Window | null, pacificSince: Day | null): Window | null {
+  if (!window || pacificSince === null || window.to < pacificSince) return null;
+  return { from: window.from > pacificSince ? window.from : pacificSince, to: window.to };
 }
 
 type Ranked = { id: SourceBucket; label: string; value: Shown; change: Change | null };

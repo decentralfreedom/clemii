@@ -120,7 +120,7 @@
                     "$ref": "#/components/schemas/Kpi"
                   },
                   {
-                    "description": "Update downloads started (ZIP and delta) per UTC day, summed; not installs"
+                    "description": "Update downloads started (ZIP and delta) per day, summed; not installs"
                   }
                 ]
               }
@@ -149,6 +149,24 @@
                   "type": "string",
                   "format": "date"
                 },
+                "dayBasis": {
+                  "type": "string",
+                  "enum": [
+                    "US Pacific",
+                    "UTC"
+                  ],
+                  "description": "The hours a day runs on: a US Pacific day, or a UTC day (the update counter before it switched to US Pacific days)"
+                },
+                "clicks": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Shown"
+                    },
+                    {
+                      "description": "Download clicks, only on the update counter's US Pacific days; null on its UTC days"
+                    }
+                  ]
+                },
                 "dmg": {
                   "$ref": "#/components/schemas/Shown"
                 },
@@ -158,11 +176,13 @@
               },
               "required": [
                 "date",
+                "dayBasis",
+                "clicks",
                 "dmg",
                 "installs"
               ]
             },
-            "description": "Files downloaded and active installs per UTC day; download clicks (US Pacific days) are never on this axis"
+            "description": "Files downloaded and active installs per update counter day, and download clicks on its US Pacific days only"
           },
           "installs": {
             "type": "object",
@@ -257,7 +277,7 @@
               "versions",
               "days"
             ],
-            "description": "Update downloads started (ZIP and delta) per UTC day, by the release they update to"
+            "description": "Update downloads started (ZIP and delta) per day, by the release they update to"
           },
           "versions": {
             "type": "object",
@@ -550,8 +570,18 @@
             "type": "string",
             "enum": [
               "US Pacific",
-              "UTC"
-            ]
+              "UTC",
+              "UTC, then US Pacific"
+            ],
+            "description": "The hours the period's days run on"
+          },
+          "pacificSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The source's first US Pacific day, when its days changed from UTC (the update counter); earlier days are UTC days. Null when every day is of dayBasis"
           },
           "window": {
             "allOf": [
@@ -634,6 +664,7 @@
           "status",
           "message",
           "dayBasis",
+          "pacificSince",
           "window",
           "previousWindow",
           "period",
@@ -849,6 +880,15 @@
                 }
               ]
             },
+            "dayBasis": {
+              "type": "string",
+              "enum": [
+                "US Pacific",
+                "UTC",
+                "UTC, then US Pacific"
+              ],
+              "description": "The hours the step's days run on"
+            },
             "basis": {
               "type": "string",
               "description": "What the step counts"
@@ -864,7 +904,7 @@
                     "number",
                     "null"
                   ],
-                  "description": "Only between two steps of one day basis, from a base of 20"
+                  "description": "Only over days of one day basis (US Pacific), from a base of 20"
                 },
                 "note": {
                   "type": "string"
@@ -905,6 +945,7 @@
             "value",
             "source",
             "window",
+            "dayBasis",
             "basis",
             "fromPrevious"
           ]
@@ -1552,7 +1593,7 @@
         "tags": [
           "Dashboard"
         ],
-        "description": "Every block of the dashboard for a range of complete UTC days and the period before it, from daily totals only.",
+        "description": "Every block of the dashboard for a range of complete US Pacific days and the period before it, from daily totals only. The update counter's days before its switch (counter.pacificSince) are UTC days.",
         "parameters": [
           {
             "schema": {
@@ -1564,10 +1605,10 @@
                 "custom"
               ],
               "default": "30d",
-              "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
+              "description": "The last 7, 30 or 90 complete US Pacific days, or custom with from and to"
             },
             "required": false,
-            "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to",
+            "description": "The last 7, 30 or 90 complete US Pacific days, or custom with from and to",
             "name": "range",
             "in": "query"
           },
@@ -1642,10 +1683,10 @@
                 "custom"
               ],
               "default": "30d",
-              "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to"
+              "description": "The last 7, 30 or 90 complete US Pacific days, or custom with from and to"
             },
             "required": false,
-            "description": "The last 7, 30 or 90 complete UTC days, or custom with from and to",
+            "description": "The last 7, 30 or 90 complete US Pacific days, or custom with from and to",
             "name": "range",
             "in": "query"
           },
@@ -2014,7 +2055,7 @@
         "tags": [
           "Annotations"
         ],
-        "description": "Marks a UTC day on every chart's time axis, such as a launch.",
+        "description": "Marks a day on every chart's time axis, such as a launch.",
         "requestBody": {
           "required": true,
           "content": {

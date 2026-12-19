@@ -3,21 +3,30 @@
 //
 // INSIGHTS-KPI: each rule behind the dashboard's numbers.
 import { describe, expect, test } from "bun:test";
-import { lastCompleteUtcDay, previousOf } from "./days";
+import { basisOn, basisOver, lastCompleteDay, pacificDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, noRateAcrossDayBases, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, noRateAcrossDayBases, pacificPart, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
-describe("week windows in UTC", () => {
-  test("the last complete day is yesterday in UTC, whatever the server's zone", () => {
-    expect(lastCompleteUtcDay(new Date("2026-12-18T00:30:00Z"))).toBe("2026-12-17");
-    expect(lastCompleteUtcDay(new Date("2026-12-18T23:59:59Z"))).toBe("2026-12-17");
-    // 00:30 in Berlin on the 19th is still the 18th in UTC.
-    expect(lastCompleteUtcDay(new Date("2026-12-19T00:30:00+01:00"))).toBe("2026-12-17");
+describe("week windows in US Pacific time", () => {
+  test("the last complete day is yesterday in Los Angeles, whatever the server's zone", () => {
+    // 08:30 UTC on the 18th is 00:30 on the 18th in Los Angeles (PST, UTC-8).
+    expect(lastCompleteDay(new Date("2026-12-18T08:30:00Z"))).toBe("2026-12-17");
+    // 07:59 UTC on the 18th is still the 17th there.
+    expect(lastCompleteDay(new Date("2026-12-18T07:59:59Z"))).toBe("2026-12-16");
+    // 00:30 in Berlin on the 19th is 15:30 on the 18th in Los Angeles.
+    expect(lastCompleteDay(new Date("2026-12-19T00:30:00+01:00"))).toBe("2026-12-17");
+    // Daylight saving time: Los Angeles is UTC-7 in summer, and the 23 and 25 hour days end at midnight too.
+    expect(pacificDay(new Date("2027-07-15T06:59:59Z"))).toBe("2027-07-14");
+    expect(pacificDay(new Date("2027-07-15T07:00:00Z"))).toBe("2027-07-15");
+    expect(pacificDay(new Date("2027-03-15T06:59:59Z"))).toBe("2027-03-14");
+    expect(pacificDay(new Date("2027-03-15T07:00:00Z"))).toBe("2027-03-15");
+    expect(pacificDay(new Date("2027-11-08T07:59:59Z"))).toBe("2027-11-07");
+    expect(pacificDay(new Date("2027-11-08T08:00:00Z"))).toBe("2027-11-08");
   });
 
-  test("this week is the last 7 complete UTC days, last week the 7 before", () => {
+  test("this week is the last 7 complete US Pacific days, last week the 7 before", () => {
     const week = presetRange("7d", new Date("2026-12-18T10:00:00Z"));
     expect(week).toEqual({ from: "2026-12-11", to: "2026-12-17" });
     expect(previousOf(week)).toEqual({ from: "2026-12-04", to: "2026-12-10" });
@@ -107,6 +116,33 @@ describe("a period that starts before counting began (production on 19 December 
     expect(rateOver(clicks, website, files, counter, { base: "US Pacific", part: "UTC" })).toEqual({ perHundred: null, window: null, missing: noRateAcrossDayBases });
     expect(rateOver(files, counter, clicks, website, { base: "UTC", part: "US Pacific" })).toEqual({ perHundred: null, window: null, missing: noRateAcrossDayBases });
     expect(noRateAcrossDayBases).toBe("No rate: different day boundaries (US Pacific and UTC)");
+  });
+});
+
+describe("the update counter's switch from UTC to US Pacific days", () => {
+  const since = "2026-12-23";
+
+  test("a day before the counter's first US Pacific day is a UTC day; a counter naming no basis counts UTC days only", () => {
+    expect(basisOn("2026-12-22", since)).toBe("UTC");
+    expect(basisOn("2026-12-23", since)).toBe("US Pacific");
+    expect(basisOn("2027-06-01", null)).toBe("UTC");
+    expect(basisOver({ from: "2026-12-16", to: "2026-12-22" }, since)).toBe("UTC");
+    expect(basisOver({ from: "2026-12-20", to: "2026-12-26" }, since)).toBe("UTC, then US Pacific");
+    expect(basisOver({ from: "2026-12-23", to: "2026-12-29" }, since)).toBe("US Pacific");
+  });
+
+  test("clicks to files covers only the counter's US Pacific days", () => {
+    expect(pacificPart({ from: "2026-12-20", to: "2026-12-26" }, since)).toEqual({ from: "2026-12-23", to: "2026-12-26" });
+    expect(pacificPart({ from: "2026-12-24", to: "2026-12-30" }, since)).toEqual({ from: "2026-12-24", to: "2026-12-30" });
+    expect(pacificPart({ from: "2026-12-16", to: "2026-12-22" }, since)).toBeNull();
+    expect(pacificPart({ from: "2026-12-24", to: "2026-12-30" }, null)).toBeNull();
+    expect(pacificPart(null, since)).toBeNull();
+    const clicks = series([{ date: "2026-12-21", value: 100 }, { date: "2026-12-23", value: 30 }, { date: "2026-12-24", value: 10 }], { from: "2026-12-20", to: "2026-12-26" });
+    const files = series([{ date: "2026-12-21", value: 90 }, { date: "2026-12-23", value: 6 }, { date: "2026-12-24", value: 4 }], { from: "2026-12-20", to: "2026-12-26" });
+    const week = { from: "2026-12-20", to: "2026-12-26" };
+    // 10 files per 40 clicks from the 23rd on; the UTC day of the 21st (90 files) is not set against Pacific clicks.
+    expect(rateOver(clicks, week, files, pacificPart(week, since), { base: "US Pacific", part: "US Pacific" }))
+      .toEqual({ perHundred: 25, window: { from: "2026-12-23", to: "2026-12-26" }, missing: null });
   });
 });
 

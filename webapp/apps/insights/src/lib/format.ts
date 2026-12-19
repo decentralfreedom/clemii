@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Clemens Kressmann
 //
 // How numbers and days read on the dashboard: the absolute number first, the
-// change second; "<5" as the server sends it; days in UTC words.
+// change second; "<5" as the server sends it; days as calendar dates, never
+// moved by the browser's time zone.
 import type { Dashboard, Shown } from "./api";
 
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });

@@ -9,13 +9,13 @@ import { TrendChart } from "@/components/charts";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
 import { formatChange, formatCounted, formatDay, formatShown, formatWindow } from "@/lib/format";
-import { dayBasisOf, latestCountedDay, metrics, type MetricId } from "@/lib/metrics";
+import { basisOn, daysText, latestCountedDay, metrics, sourceDays, type MetricId } from "@/lib/metrics";
 
 export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard: Dashboard; compare: boolean }) {
   const metric = metrics.find((item) => item.id === id)!;
   const kpi = dashboard.kpis[id];
   const change = formatChange(kpi.change);
-  const basis = dayBasisOf(metric.source);
+  const days = sourceDays(dashboard, metric.source);
   const latest = metric.latestDay ? latestCountedDay(kpi) : null;
   const rows = kpi.days.map((day, index) => ({ date: day.date, value: day.value, "previous:value": kpi.previousDays[index]?.value ?? null, previousDate: kpi.previousDays[index]?.date }));
   return (
@@ -36,8 +36,8 @@ export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard
           {kpi.value !== null && kpi.previous === null && kpi.noComparison && <span className="text-sm text-muted-foreground" data-no-comparison>{kpi.noComparison}</span>}
         </div>
       </header>
-      <Block id="metric" title="Per day" description={formatCounted(kpi.window, kpi.period, basis)} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
-        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare && kpi.previousWindow !== null} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
+      <Block id="metric" title="Per day" description={formatCounted(kpi.window, kpi.period, daysText(days, kpi.window))} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
+        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare && kpi.previousWindow !== null} annotations={dashboard.annotations} height={320} dayBasis={(date) => basisOn(days, date)}
           series={[{ key: "value", label: metric.title, color: "var(--series-1)", kind: "area", dashed: true }]} />
       </Block>
     </div>

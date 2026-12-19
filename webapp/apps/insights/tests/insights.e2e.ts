@@ -46,24 +46,39 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   const pageviews = page.locator('[data-kpi="pageviews"]');
   await expect(pageviews).toContainText(/^Page views[\s\S]*\d[\d,]*[\s\S]*vs [\d,]+ before[\s\S]*US Pacific days$/);
   await expect(page.locator('[data-kpi="installs"]')).toContainText("per day");
-  await expect(page.locator('[data-kpi="installs"]')).toContainText("UTC days");
+  // The fixture's update counter switched to US Pacific days 5 days before yesterday: its tiles name both.
+  await expect(page.locator('[data-kpi="installs"] [data-days]')).toHaveText(/^\d+ \w{3} to \d+ \w{3} 20\d\d, UTC days to \d+ \w{3}, US Pacific from \d+ \w{3}$/);
   // Active installs: the period's average per day and the latest counted day's own number.
   await expect(page.locator('[data-kpi="installs"] [data-latest-day]')).toHaveText(/^Latest day, \d+ \w{3}: [\d,]+$/);
-  await expect(page.locator('[data-kpi="updates"]')).toContainText(/^Updates[\s\S]*downloads started[\s\S]*\d[\s\S]*UTC days$/);
+  await expect(page.locator('[data-kpi="updates"]')).toContainText(/^Updates[\s\S]*downloads started[\s\S]*\d[\s\S]*UTC days to \d+ \w{3}, US Pacific from \d+ \w{3}$/);
   await expect(page.locator('[data-kpi="uniqueDownloads"]')).toContainText("Not counted yet");
   // Funnel order, every step named with its days.
   await expect(page.locator("[data-step]")).toHaveCount(4);
   await expect(page.locator('[data-step="downloadClicks"]')).toContainText("per 100 page views");
   await expect(page.locator('[data-step="installs"]')).toContainText("No rate");
   await expect(page.locator('[data-block="funnel"] [data-fact="leak"]')).toContainText("The biggest drop: from page views to download clicks");
-  // Clicks are US Pacific days, files UTC days: no rate between them, and no bar of files drawn against page views.
-  await expect(page.locator('[data-step="filesDelivered"]')).toContainText("No rate: different day boundaries (US Pacific and UTC)");
-  await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("per 100 clicks");
-  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: UTC days, page views US Pacific days");
-  // Downloads to installs draws only UTC series; the clicks are a link away, on their own axis.
+  // Clicks to files: a rate over the counter's US Pacific days only, never its UTC days; files partly UTC, so no bar against page views.
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/[\d.]+ per 100 clicks .* · \d+ \w{3} to \d+ \w{3} 20\d\d, the days both were counted/);
+  await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("No rate: different day boundaries");
+  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: partly UTC days");
+  // Downloads to installs: clicks join files and installs from the counter's first US Pacific day; its UTC days are named in the table.
   const deliveries = page.locator('[data-block="deliveries"]');
-  expect(await deliveries.locator('[aria-label="Series"] button').allTextContents()).toEqual(["Files downloaded", "Active installs"]);
+  expect(await deliveries.locator('[aria-label="Series"] button').allTextContents()).toEqual(["Download clicks", "Files downloaded", "Active installs"]);
+  await expect(deliveries.locator('[data-fact="clicks-elsewhere"]')).toContainText(/^Download clicks are drawn from \d+ \w{3}: before that, files and installs were counted on UTC days\./);
   await expect(deliveries.locator('[data-fact="clicks-elsewhere"]').getByRole("link", { name: "Where downloads come from" })).toHaveAttribute("href", "#sources");
+  // The tooltip names each day's hours: the first day of the range is a UTC day, the last a US Pacific day.
+  const plot = deliveries.locator(".recharts-wrapper").first();
+  await plot.scrollIntoViewIfNeeded();
+  const box = (await plot.boundingBox())!;
+  const tooltip = deliveries.locator(".recharts-tooltip-wrapper");
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.move(box.x + 52, box.y + box.height / 2);
+  await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · UTC/);
+  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+  await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · US Pacific/);
+  await expect(deliveries.locator("table")).toContainText("(UTC)");
+  await expect(deliveries.locator("table")).toContainText("(US Pacific)");
   // Every block says what it cannot count.
   for (const block of ["funnel", "sources", "deliveries", "installs", "updates", "versions", "posts", "annotations"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
@@ -154,6 +169,8 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   for (const block of ["deliveries", "installs", "updates", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
   await expect(page.locator('[data-kpi="pageviews"]')).toContainText("vs");
   await expect(page.locator('[data-source="counter"]')).toContainText(message);
+  // No counter answered, so no UTC days are claimed: its tiles name the reporting days.
+  await expect(page.locator('[data-kpi="installs"] [data-days]')).toHaveText("US Pacific days");
   await expect(page.locator('[data-block="summary"] [data-fact="installs"]')).toContainText(message);
   await shot(page, "no-data-yet");
 });
@@ -280,7 +297,7 @@ for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckl
 
       // A chart of 10 to 16 December: the range header, the axis, the marker and the list all say 13 December.
       await page.goto("/metrics/pageviews?range=custom&from=2026-12-10&to=2026-12-16");
-      await expect(page.getByText("10 Dec to 16 Dec 2026 (UTC)", { exact: false })).toBeVisible();
+      await expect(page.getByText("10 Dec to 16 Dec 2026 (US Pacific)", { exact: false })).toBeVisible();
       const chart = page.locator('[data-block="metric"]');
       await expect(chart.getByText(`13 Dec: ${title}`)).toBeVisible();
       const tick = chart.locator(".recharts-cartesian-axis-tick text").filter({ hasText: /^13 Dec$/ });

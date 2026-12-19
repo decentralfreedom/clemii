@@ -4,7 +4,7 @@
 // INSIGHTS-DAYS: a day is a calendar day end to end. Day strings are never
 // turned into a local time, so every label reads the same in any time zone.
 import { afterAll, describe, expect, test } from "bun:test";
-import { addDays, daysBetween, daysOf, lastCompleteUtcDay } from "../../server/days";
+import { addDays, daysBetween, daysOf, lastCompleteDay } from "../../server/days";
 import { presetRange } from "../../server/ranges";
 import { countDays, formatCounted, formatDay, formatWindow } from "./format";
 
@@ -25,8 +25,8 @@ describe.each(["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckland", "UTC"
     expect(addDays("2027-04-04", 1)).toBe("2027-04-05"); // New Zealand's
     expect(daysBetween("2026-12-11", "2026-12-17")).toBe(6);
     expect(daysOf({ from: "2026-12-11", to: "2026-12-13" })).toEqual(["2026-12-11", "2026-12-12", "2026-12-13"]);
-    // The same instant is 18 December in UTC whatever the server's zone: the range ends on the 17th.
-    expect(lastCompleteUtcDay(new Date("2026-12-18T10:00:00Z"))).toBe("2026-12-17");
+    // The same instant is 18 December in Los Angeles whatever the server's zone: the range ends on the 17th.
+    expect(lastCompleteDay(new Date("2026-12-18T10:00:00Z"))).toBe("2026-12-17");
     expect(presetRange("7d", new Date("2026-12-18T10:00:00Z"))).toEqual({ from: "2026-12-11", to: "2026-12-17" });
   });
 });

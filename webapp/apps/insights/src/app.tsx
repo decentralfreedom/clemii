@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 //
 // The page around every view: the header with the views, the date range
-// for every chart (last 7, 30 or 90 complete UTC days, or custom), the
+// for every chart (last 7, 30 or 90 complete US Pacific days, or custom), the
 // comparison with the period before, appearance and sign-out.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CalendarRange, Link2, LogOut, Monitor, Moon, Sun } from "lucide-react";
@@ -45,7 +45,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <form onSubmit={submit} className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">Complete UTC days, at most a year.</p>
+          <p className="text-sm text-muted-foreground">Complete US Pacific days, at most a year.</p>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1"><Label htmlFor="range-from">From</Label><Input id="range-from" type="date" required value={from} max={to || yesterday()} onChange={(event) => setFrom(event.target.value)} /></div>
             <div className="flex flex-col gap-1"><Label htmlFor="range-to">To</Label><Input id="range-to" type="date" required value={to} min={from} max={yesterday()} onChange={(event) => setTo(event.target.value)} /></div>
@@ -189,7 +189,7 @@ export function App() {
         </div>
         {dashboard.data && (path === "/" || metric) && (
           <p className="-mt-2 text-[13px] text-muted-foreground">
-            {formatWindow(dashboard.data.range)} (UTC), against {formatWindow(dashboard.data.range.previous)}. Each block names its own days.
+            {formatWindow(dashboard.data.range)} (US Pacific), against {formatWindow(dashboard.data.range.previous)}. Each block names its own days.
           </p>
         )}
         {!known ? <EmptyState message="There is no such page. Use Dashboard or Links above." />
