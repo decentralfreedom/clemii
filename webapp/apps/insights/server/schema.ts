@@ -15,8 +15,11 @@ const change = z.object({ delta: z.number(), percent: z.number().nullable().desc
 
 export const kpiSchema = z.object({
   value: shownSchema, previous: shownSchema, change,
-  window: window.nullable(), previousWindow: window.nullable(),
+  window: window.nullable().describe("The days the value covers: the period's counted days"),
+  previousWindow: window.nullable().describe("The days the previous value covers; null when the periods are not compared"),
+  period: window.nullable().describe("The whole period, which days covers; wider than window when counting started or stopped inside it"),
   missing: z.string().nullable().describe("Why there is no number"),
+  noComparison: z.string().nullable().describe("Why there is a number but no comparison: the periods were counted on different numbers of days"),
   days: z.array(z.object({ date: day, value: shownSchema })),
   previousDays: z.array(z.object({ date: day, value: shownSchema })),
 }).openapi("Kpi");
@@ -25,7 +28,10 @@ const sourceStatus = z.object({
   status: z.enum(["ok", "no_data", "not_configured", "error"]),
   message: z.string().nullable(),
   dayBasis: z.enum(["US Pacific", "UTC"]),
-  window: window.nullable(), previousWindow: window.nullable(),
+  window: window.nullable().describe("The period's counted days, which the blocks sum"),
+  previousWindow: window.nullable().describe("The previous period's counted days, when it compares like for like"),
+  period: window.nullable().describe("The whole period the charts show"),
+  noComparison: z.string().nullable().describe("Why the periods are not compared"),
   lagDays: z.number().int().describe("How many days the window ends before the range, because the source has not counted them yet"),
   coverage: z.object({ from: day.nullable(), to: day.nullable() }),
 }).openapi("SourceStatus");
@@ -50,7 +56,11 @@ export const dashboardSchema = z.object({
     id: z.enum(["pageviews", "downloadClicks", "filesDelivered", "installs"]), label: z.string(), value: shownSchema,
     source: z.enum(["website", "counter"]), window: window.nullable().describe("The step's own complete days"),
     basis: z.string().describe("What the step counts"),
-    fromPrevious: z.object({ perHundred: z.number().nullable(), note: z.string() }).nullable(),
+    fromPrevious: z.object({
+      perHundred: z.number().nullable(), note: z.string(),
+      window: window.nullable().describe("The days the rate covers: those both steps counted"),
+      missing: z.string().nullable().describe("Why there is no rate"),
+    }).nullable(),
   })).openapi("Funnel"),
   sources: z.object({
     buckets: z.array(z.object({

@@ -9,7 +9,7 @@
 import { Flag, Laptop, Megaphone, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Dashboard } from "@/lib/api";
-import { describeChange, formatDay, formatPercent, formatShown, formatWindow } from "@/lib/format";
+import { countDays, describeChange, formatCounted, formatDay, formatPercent, formatShown, formatWindow } from "@/lib/format";
 
 const periodWord = (days: number) => (days === 1 ? "day" : `${days} days`);
 
@@ -25,11 +25,13 @@ function Fact({ icon, children, id }: { icon: ReactNode; children: ReactNode; id
 const Strong = ({ children }: { children: ReactNode }) => <span className="tabular font-medium text-foreground">{children}</span>;
 
 export function Summary({ dashboard }: { dashboard: Dashboard }) {
-  const { kpis, sources, website, counter, range } = dashboard;
+  const { kpis, sources, website, counter } = dashboard;
   const clicks = kpis.downloadClicks;
   const views = kpis.pageviews;
   const installs = kpis.installs;
-  const days = periodWord(range.days);
+  // The days the clicks were counted on, which is the period unless counting started inside it.
+  const days = periodWord(clicks.window ? countDays(clicks.window) : 0);
+  const clamped = Boolean(clicks.window && clicks.period && (clicks.window.from !== clicks.period.from || clicks.window.to !== clicks.period.to));
   const clicksChange = describeChange(clicks.change);
   const viewsChange = describeChange(views.change);
   const installsChange = describeChange(installs.change);
@@ -50,7 +52,14 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
             ? <>Download clicks are {clicksChange} against the previous {days}: {formatShown(clicks.value)} against {formatShown(clicks.previous)}.</>
             : clicksChange
               ? <>Download clicks held level against the previous {days}: {formatShown(clicks.value)}.</>
-              : <>{formatShown(clicks.value)} download clicks in these {days}; there is no previous period to compare yet.</>}
+              : clamped
+                ? <>{formatShown(clicks.value)} download clicks in the {days} counted, {formatWindow(clicks.window)}.</>
+                : <>{formatShown(clicks.value)} download clicks in these {days}.</>}
+        {clicks.value !== null && !clicksChange && (
+          <span className="mt-0.5 block text-sm leading-6 font-normal tracking-normal text-muted-foreground" data-fact="no-comparison">
+            {clicks.noComparison ?? "No change shown: a period under 5 is not compared."}
+          </span>
+        )}
       </p>
       <ul className="mt-3 grid gap-x-8 gap-y-1.5 lg:grid-cols-2">
         {website.status === "ok" && (
@@ -67,12 +76,12 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
         {views.value !== null && (
           <Fact id="pageviews" icon={<TrendingUp />}>
             Page views: <Strong>{formatShown(views.value)}</Strong>{viewsChange && <>, {viewsChange}</>}.
-            {website.window && <> Website numbers are {formatWindow(website.window)}, US Pacific days.</>}
+            {website.window && <> Website numbers are {formatCounted(website.window, website.period, "US Pacific days")}.</>}
           </Fact>
         )}
         <Fact id="installs" icon={<Laptop />}>
           {installs.value !== null
-            ? <>Active installs: <Strong>{formatShown(installs.value)}</Strong> a day{installsChange && <>, {installsChange}</>} ({installs.window ? formatWindow(installs.window) : ""}, UTC days). </>
+            ? <>Active installs: <Strong>{formatShown(installs.value)}</Strong> a day{installsChange && <>, {installsChange}</>} ({formatCounted(installs.window, installs.period, "UTC days")}). </>
             : <>{counter.message ?? installs.missing} </>}
           Installs cannot be split by source: an update check carries none.
         </Fact>

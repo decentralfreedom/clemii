@@ -22,17 +22,27 @@ const wobble = (seed: number) => {
  */
 const launchOffset = -4;
 
-export function fixtureTimeline(now: Date) {
+/**
+ * Which days each source has counted, as offsets from yesterday. The default
+ * has every range's days; `freshStart` is a new install as production first
+ * ran it: the website counted from 27 days before yesterday (no lag), the
+ * update counter only yesterday, so the last 30 days start before both.
+ */
+export type FixtureCoverage = { websiteFrom: number; websiteTo: number; countingFrom: number };
+export const fullCoverage: FixtureCoverage = { websiteFrom: -120, websiteTo: -1, countingFrom: -40 };
+export const freshStart: FixtureCoverage = { websiteFrom: -27, websiteTo: 0, countingFrom: 0 };
+
+export function fixtureTimeline(now: Date, coverage: FixtureCoverage = fullCoverage) {
   const yesterday = lastCompleteUtcDay(now);
   const day = (offset: number) => addDays(yesterday, offset);
   return {
     yesterday,
     /** The launch: the spike in every chart. */
     launch: day(launchOffset),
-    websiteFrom: day(-120),
-    /** The CMS imports US Pacific days: one day behind UTC's yesterday. */
-    websiteTo: day(-1),
-    countingSince: day(-40),
+    websiteFrom: day(coverage.websiteFrom),
+    /** The CMS imports US Pacific days: by default one day behind UTC's yesterday. */
+    websiteTo: day(coverage.websiteTo),
+    countingSince: day(coverage.countingFrom),
     releases: [
       { version: "0.1.0-alpha.12", build: 20, date: day(-60) },
       { version: "0.1.0-alpha.13", build: 21, date: day(-26) },
@@ -44,12 +54,12 @@ export function fixtureTimeline(now: Date) {
 
 export type FakeCmsState = ReturnType<typeof fakeCmsState>;
 
-export function fakeCmsState(now: Date) {
-  const time = fixtureTimeline(now);
+export function fakeCmsState(now: Date, coverage: FixtureCoverage = fullCoverage) {
+  const time = fixtureTimeline(now, coverage);
   const days: Array<{ date: Day; pageviews: number; downloads: number }> = [];
   const pageTypes: Array<{ date: Day; pageType: "home" | "post" | "release" | "other"; pageviews: number; downloads: number }> = [];
   const tagged: Array<{ date: Day; pageType: "home" | "post" | "release" | "other"; channel: string; source: string; medium: string; campaign: string; content: string; downloads: number }> = [];
-  for (let offset = -120; offset <= -1; offset++) {
+  for (let offset = coverage.websiteFrom; offset <= coverage.websiteTo; offset++) {
     const date = time.day(offset);
     const sinceLaunch = offset - launchOffset;
     const boost = sinceLaunch === 0 ? 14 : sinceLaunch > 0 ? 1 + 3 / (sinceLaunch + 0.5) : 1;
@@ -216,10 +226,10 @@ export function fakeCms(state: FakeCmsState, tokens = { read: "read-token", link
 }
 
 /** The update counter's daily totals: installs grow and move to each release over a few days. */
-export function fakeCounter(now: Date, token = "counter-token") {
-  const time = fixtureTimeline(now);
+export function fakeCounter(now: Date, token = "counter-token", coverage: FixtureCoverage = fullCoverage) {
+  const time = fixtureTimeline(now, coverage);
   const rows: Array<{ day: Day; kind: string; version: string; count: number }> = [];
-  for (let offset = -40; offset <= 0; offset++) {
+  for (let offset = coverage.countingFrom; offset <= 0; offset++) {
     const day = time.day(offset);
     const installs = Math.round(24 + (40 + offset) * 0.6 + (offset >= launchOffset ? (offset - launchOffset + 1) * 9 : 0) + 4 * wobble(offset));
     // The share on each release, rising over about a week after it ships.

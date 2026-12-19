@@ -35,7 +35,7 @@ export const metrics: Array<{ id: MetricId; title: string; unit?: string; source
   },
   {
     id: "installs", title: "Active installs", unit: "per day", source: "counter",
-    counts: "Macs that checked for updates, once per Mac per day, as an average per day.",
+    counts: "Macs that checked for updates, once per Mac per day, as an average per counted day.",
     limits: "Macs running clemii, new and old alike; no source.",
     more: "Only Macs where clemii ran and reached the update server; installs with automatic update checks off are not seen; several Macs behind one network address on one day can count as one; a reinstall looks like a new install. Days are never linked, so a period is an average of days, not people. An update check carries no source, so installs cannot be split by channel.",
   },

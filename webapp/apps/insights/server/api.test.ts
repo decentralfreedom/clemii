@@ -5,7 +5,7 @@
 // fake CMS and counter (tests/fixtures.ts) over their real HTTP contracts.
 import { beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, type FakeCmsState } from "../tests/fixtures";
+import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, freshStart, fullCoverage, type FakeCmsState, type FixtureCoverage } from "../tests/fixtures";
 import { createApp } from "./app";
 import { httpCmsClient } from "./cms";
 import { loadConfig } from "./config";
@@ -23,11 +23,11 @@ const cookie = (value = encodeSession(config.sessionSecret, owner, Date.now(), D
 
 let state: FakeCmsState;
 let app: ReturnType<typeof createApp>;
-const build = (counter = true) => {
-  state = fakeCmsState(now);
+const build = (counter = true, coverage: FixtureCoverage = fullCoverage) => {
+  state = fakeCmsState(now, coverage);
   const cms = fakeCms(state);
-  const counterApp = fakeCounter(now);
-  const time = fixtureTimeline(now);
+  const counterApp = fakeCounter(now, "counter-token", coverage);
+  const time = fixtureTimeline(now, coverage);
   app = createApp({
     config,
     sources: {
@@ -221,6 +221,42 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     // Newest first, as in every chart and table.
     expect(json.installs.versions.slice(0, 3)).toEqual(["0.1.0-alpha.14", "0.1.0-alpha.13", "0.1.0-alpha.12"]);
     expect(json.annotations.map((row: { title: string }) => row.title)).toContain("Product Hunt launch");
+  });
+
+  test("a fresh install: the last 30 days start before counting began, and every number covers its counted days, uncompared", async () => {
+    build(true, freshStart);
+    const time = fixtureTimeline(now, freshStart);
+    const { status, json } = await call("GET", "/api/v1/dashboard?range=30d");
+    expect(status).toBe(200);
+    expect(dashboardSchema.safeParse(json).success).toBe(true);
+    const period = { from: time.day(-29), to: time.yesterday };
+    const website = { from: time.day(-27), to: time.yesterday };
+    const counter = { from: time.yesterday, to: time.yesterday };
+    const reason = "No comparison: the previous period was before counting started.";
+    expect(json.website).toMatchObject({ status: "ok", window: website, period, previousWindow: null, noComparison: reason });
+    expect(json.counter).toMatchObject({ status: "ok", window: counter, period, previousWindow: null, noComparison: reason });
+    const sum = (key: "pageviews" | "downloads") => state.days.reduce((total, row) => total + row[key], 0);
+    expect(json.kpis.pageviews).toMatchObject({ value: sum("pageviews"), previous: null, change: null, window: website, period, missing: null, noComparison: reason });
+    expect(json.kpis.downloadClicks).toMatchObject({ value: sum("downloads"), window: website, noComparison: reason });
+    expect(json.kpis.filesDelivered).toMatchObject({ window: counter, noComparison: reason });
+    expect(typeof json.kpis.filesDelivered.value).toBe("number");
+    expect(json.kpis.installs).toMatchObject({ window: counter, noComparison: reason });
+    // Days before counting began stay unknown in the charts.
+    expect(json.kpis.pageviews.days.slice(0, 2).map((day: { value: unknown }) => day.value)).toEqual([null, null]);
+    // The sources add up to the clicks over the same counted days; no change per source.
+    const shownSources = json.sources.buckets.reduce((total: number, bucket: { value: unknown }) => total + (typeof bucket.value === "number" ? bucket.value : 0), 0);
+    expect(shownSources).toBeLessThanOrEqual(json.kpis.downloadClicks.value);
+    expect(json.sources.buckets.every((bucket: { change: unknown; previous: unknown }) => bucket.change === null && bucket.previous === null)).toBe(true);
+    expect(json.sources.campaigns.every((row: { change: unknown; previous: unknown }) => row.change === null && row.previous === null)).toBe(true);
+    // Clicks to files only over yesterday, the one day both counted.
+    const files = json.funnel.find((step: { id: string }) => step.id === "filesDelivered");
+    expect(files.fromPrevious.window).toEqual(counter);
+    const clicksYesterday = state.days.find((row) => row.date === time.yesterday)!.downloads;
+    // The base is that one day's clicks, so the rule of 20 applies to them, not to the 28 days' clicks.
+    if (clicksYesterday >= 20) expect(files.fromPrevious.perHundred).toBe(Math.round((json.kpis.filesDelivered.value / clicksYesterday) * 1000) / 10);
+    else expect(files.fromPrevious).toMatchObject({ perHundred: null, missing: "No rate: the step before is under 20" });
+    expect(json.kpis.downloadClicks.value).toBeGreaterThanOrEqual(20);
+    expect(json.posts.window).toEqual(website);
   });
 
   test("without the counter: its blocks say no data yet, the website's still show", async () => {

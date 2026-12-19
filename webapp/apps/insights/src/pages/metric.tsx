@@ -8,7 +8,7 @@ import { Block } from "@/components/block";
 import { TrendChart } from "@/components/charts";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
-import { formatChange, formatShown, formatWindow } from "@/lib/format";
+import { formatChange, formatCounted, formatShown, formatWindow } from "@/lib/format";
 import { dayBasisOf, metrics, type MetricId } from "@/lib/metrics";
 
 export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard: Dashboard; compare: boolean }) {
@@ -27,10 +27,11 @@ export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard
           {metric.unit && kpi.value !== null && <span className="text-muted-foreground">{metric.unit}</span>}
           {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
           {kpi.previous !== null && <span className="text-sm text-muted-foreground">vs {formatShown(kpi.previous)} {kpi.previousWindow ? `from ${formatWindow(kpi.previousWindow)}` : "before"}</span>}
+          {kpi.value !== null && kpi.previous === null && kpi.noComparison && <span className="text-sm text-muted-foreground" data-no-comparison>{kpi.noComparison}</span>}
         </div>
       </header>
-      <Block id="metric" title="Per day" description={kpi.window ? `${formatWindow(kpi.window)}, ${basis}` : basis} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
-        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
+      <Block id="metric" title="Per day" description={formatCounted(kpi.window, kpi.period, basis)} empty={kpi.value === null && !kpi.days.length ? kpi.missing : null} limits={metric.limits} more={metric.more}>
+        <TrendChart label={`${metric.title} per day`} rows={rows} compare={compare && kpi.previousWindow !== null} annotations={dashboard.annotations} height={320} dayBasis={basis.replace(" days", "")}
           series={[{ key: "value", label: metric.title, color: "var(--series-1)", kind: "area", dashed: true }]} />
       </Block>
     </div>

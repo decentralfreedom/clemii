@@ -6,7 +6,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { addDays, daysBetween, daysOf, lastCompleteUtcDay } from "../../server/days";
 import { presetRange } from "../../server/ranges";
-import { formatDay, formatWindow } from "./format";
+import { countDays, formatCounted, formatDay, formatWindow } from "./format";
 
 const original = process.env.TZ;
 afterAll(() => { process.env.TZ = original; });
@@ -28,5 +28,19 @@ describe.each(["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckland", "UTC"
     // The same instant is 18 December in UTC whatever the server's zone: the range ends on the 17th.
     expect(lastCompleteUtcDay(new Date("2026-12-18T10:00:00Z"))).toBe("2026-12-17");
     expect(presetRange("7d", new Date("2026-12-18T10:00:00Z"))).toEqual({ from: "2026-12-11", to: "2026-12-17" });
+  });
+});
+
+describe("counted days", () => {
+  test("a number is labelled with exactly the days it covers, and says when counting started inside the period", () => {
+    const period = { from: "2026-11-19", to: "2026-12-18" };
+    expect(formatCounted({ from: "2026-11-21", to: "2026-12-18" }, period, "US Pacific days")).toBe("21 Nov to 18 Dec 2026, US Pacific days; counting started 21 Nov");
+    // One day reads as one day, not "18 Dec to 18 Dec".
+    expect(formatWindow({ from: "2026-12-18", to: "2026-12-18" })).toBe("18 Dec 2026");
+    expect(formatCounted({ from: "2026-12-18", to: "2026-12-18" }, period, "UTC days")).toBe("18 Dec 2026, UTC days; counting started 18 Dec");
+    expect(formatCounted(period, period, "UTC days")).toBe("19 Nov to 18 Dec 2026, UTC days");
+    expect(formatCounted({ from: "2026-11-19", to: "2026-12-10" }, period, "UTC days")).toBe("19 Nov to 10 Dec 2026, UTC days; counted until 10 Dec");
+    expect(formatCounted(null, period, "UTC days")).toBe("UTC days");
+    expect(countDays({ from: "2026-11-21", to: "2026-12-18" })).toBe(28);
   });
 });

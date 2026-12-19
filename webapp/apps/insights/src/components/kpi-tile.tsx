@@ -8,7 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { Sparkline } from "@/components/charts";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Kpi } from "@/lib/api";
-import { formatChange, formatShown, formatWindow } from "@/lib/format";
+import { formatChange, formatCounted, formatShown } from "@/lib/format";
 import { AppLink } from "@/lib/router";
 
 export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
@@ -34,9 +34,11 @@ export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
           </span>
           <span className="mt-1 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
             {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
-            <span className="tabular">{kpi.previous === null ? "no previous period yet" : `vs ${formatShown(kpi.previous)} before`}</span>
+            {kpi.previous === null
+              ? <span className="leading-5" data-no-comparison>{kpi.noComparison ?? "No comparison yet."}</span>
+              : <span className="tabular">vs {formatShown(kpi.previous)} before</span>}
           </span>
-          <span className="-mx-1 mt-3"><Sparkline days={kpi.days} previousDays={kpi.previousDays} compare={compare} /></span>
+          <span className="-mx-1 mt-3"><Sparkline days={kpi.days} previousDays={kpi.previousDays} compare={compare && kpi.previousWindow !== null} /></span>
         </>
       ) : (
         <span className="mt-1.5 flex flex-1 flex-col">
@@ -44,7 +46,7 @@ export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
           <span className="mt-1 text-[13px] leading-5 text-muted-foreground" role="status">{kpi.missing}</span>
         </span>
       )}
-      <span className="mt-auto pt-2.5 text-xs text-muted-foreground">{kpi.window ? `${formatWindow(kpi.window)}, ${dayBasis}` : dayBasis}</span>
+      <span className="mt-auto pt-2.5 text-xs text-balance text-muted-foreground" data-days>{formatCounted(kpi.window, kpi.period, dayBasis)}</span>
     </AppLink>
   );
 }

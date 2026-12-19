@@ -135,6 +135,38 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   await shot(page, "no-data-yet");
 });
 
+test("INSIGHTS-008 a period that starts before counting began shows its counted days, labelled, without a comparison", async ({ page, baseURL }) => {
+  // The fresh install (tests/fixtures.ts, freshStart): the website counted from 27 days before yesterday, the counter only yesterday.
+  const fresh = baseURL!.replace(/:(\d+)$/, (_match, port: string) => `:${Number(port) + 2}`);
+  await page.goto(`${fresh}/__e2e/sign-in`);
+  const reason = "No comparison: the previous period was before counting started.";
+  await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
+  for (const id of ["pageviews", "downloadClicks", "filesDelivered", "installs"]) {
+    const tile = page.locator(`[data-kpi="${id}"]`);
+    // A number, never the dash, with why it is not compared and exactly the days it covers.
+    await expect(tile.locator(".tabular").first()).toHaveText(/^[\d,]+$/);
+    await expect(tile.locator("[data-no-comparison]")).toHaveText(reason);
+    await expect(tile.locator("[data-days]")).toHaveText(id === "pageviews" || id === "downloadClicks"
+      ? /^\d+ \w{3} to \d+ \w{3} 20\d\d, US Pacific days; counting started \d+ \w{3}$/
+      : /^\d+ \w{3} 20\d\d, UTC days; counting started \d+ \w{3}$/);
+  }
+  const summary = page.locator('[data-block="summary"]');
+  await expect(summary.locator('[data-fact="headline"]')).toContainText(/^[\d,]+ download clicks in the 28 days counted, \d+ \w{3} to \d+ \w{3} 20\d\d\./);
+  await expect(summary.locator('[data-fact="no-comparison"]')).toHaveText(reason);
+  // The funnel has its numbers; files are counted on other days than page views, so their bar is not drawn to scale.
+  await expect(page.locator('[data-block="funnel"]')).not.toContainText("No numbers for these days yet.");
+  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toBeVisible();
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/the only day both were counted/);
+  await expect(page.locator('[data-block="sources"]')).toContainText(reason);
+  await shot(page, "fresh-install");
+  // The metric page: the whole period on the axis, the counted days in words.
+  await page.locator('[data-kpi="pageviews"]').click();
+  await expect(page.locator('[data-block="metric"]')).toContainText("counting started");
+  await expect(page.locator("[data-no-comparison]")).toHaveText(reason);
+  // Not compared, so no period before is drawn either.
+  await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
+});
+
 test("INSIGHTS-005 a new link with the CMS's rules, its short link copied, then archived", async ({ page, context, browserName }) => {
   if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "/links");

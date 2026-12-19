@@ -505,7 +505,8 @@
                 "type": [
                   "object",
                   "null"
-                ]
+                ],
+                "description": "The period's counted days, which the blocks sum"
               }
             ]
           },
@@ -518,9 +519,31 @@
                 "type": [
                   "object",
                   "null"
-                ]
+                ],
+                "description": "The previous period's counted days, when it compares like for like"
               }
             ]
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The whole period the charts show"
+              }
+            ]
+          },
+          "noComparison": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the periods are not compared"
           },
           "lagDays": {
             "type": "integer",
@@ -556,6 +579,8 @@
           "dayBasis",
           "window",
           "previousWindow",
+          "period",
+          "noComparison",
           "lagDays",
           "coverage"
         ]
@@ -581,7 +606,8 @@
                 "type": [
                   "object",
                   "null"
-                ]
+                ],
+                "description": "The days the value covers: the period's counted days"
               }
             ]
           },
@@ -594,7 +620,22 @@
                 "type": [
                   "object",
                   "null"
-                ]
+                ],
+                "description": "The days the previous value covers; null when the periods are not compared"
+              }
+            ]
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Window"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The whole period, which days covers; wider than window when counting started or stopped inside it"
               }
             ]
           },
@@ -604,6 +645,13 @@
               "null"
             ],
             "description": "Why there is no number"
+          },
+          "noComparison": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there is a number but no comparison: the periods were counted on different numbers of days"
           },
           "days": {
             "type": "array",
@@ -650,7 +698,9 @@
           "change",
           "window",
           "previousWindow",
+          "period",
           "missing",
+          "noComparison",
           "days",
           "previousDays"
         ]
@@ -760,11 +810,34 @@
                 },
                 "note": {
                   "type": "string"
+                },
+                "window": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Window"
+                    },
+                    {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The days the rate covers: those both steps counted"
+                    }
+                  ]
+                },
+                "missing": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why there is no rate"
                 }
               },
               "required": [
                 "perHundred",
-                "note"
+                "note",
+                "window",
+                "missing"
               ]
             }
           },
