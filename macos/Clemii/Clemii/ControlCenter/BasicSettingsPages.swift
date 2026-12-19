@@ -14,6 +14,8 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     private let modeButton = NSPopUpButton()
     private var modeRow: ControlCenterKeyValueRow?
     private var handsFreeRow: ControlCenterKeyValueRow?
+    private var globeKeyRow: ControlCenterKeyValueRow?
+    private let globeKeyButton = NSButton(title: "Open Settings", target: nil, action: nil)
     private let shortcutsButton = NSButton(title: "Show All…", target: nil, action: nil)
     private let languageButton = NSPopUpButton()
     private let switchToWhisperButton = NSButton()
@@ -37,6 +39,31 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// DR-006: shown only while a short fn tap still reaches the macOS Globe key action.
+    static let globeKeySubtitle = "A quick fn tap also opens the macOS emoji picker. Allow Accessibility so clemii keeps the tap, or set “Press 🌐 key to” to Do Nothing in Keyboard settings."
+
+    static func showsGlobeKeyNotice(fnUsageType: Int?) -> Bool {
+        let settings = Settings.shared
+        return GlobeKeyEcho.needsSettingsNotice(
+            shortcuts: [settings.hotkey, settings.handsFreeHotkey, settings.personaHotkey, settings.composeHotkey],
+            accessibilityGranted: PermissionsChecker.isAccessibilityGranted,
+            fnUsageType: fnUsageType
+        )
+    }
+
+    /// The Globe key setting, read when General appears or clemii becomes active again.
+    private var lastFnUsageType: Int?
+
+    private func refreshGlobeKeyNotice(fnUsageType: Int?) {
+        lastFnUsageType = fnUsageType
+        globeKeyRow?.isHidden = !Self.showsGlobeKeyNotice(fnUsageType: fnUsageType)
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        refreshGlobeKeyNotice(fnUsageType: GlobeKeyEcho.currentFnUsageType())
+    }
 
     override func loadView() {
         super.loadView()
@@ -65,6 +92,13 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
             subtitle: "Starts dictation in any app.",
             trailing: hotkeyControl
         ))
+        let globeKeyRow = ControlCenterKeyValueRow(
+            title: "Quick fn taps",
+            subtitle: Self.globeKeySubtitle,
+            trailing: globeKeyButton
+        )
+        self.globeKeyRow = globeKeyRow
+        rows.addArrangedSubview(globeKeyRow)
         let modeRow = ControlCenterKeyValueRow(
             title: "Recording mode",
             subtitle: Settings.shared.hotkeyMode.explanation,
@@ -191,6 +225,17 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         modeButton.target = self
         modeButton.action = #selector(modeChanged(_:))
 
+        globeKeyButton.bezelStyle = .rounded
+        globeKeyButton.setAccessibilityIdentifier("clemii.general.globeKeySettings")
+        globeKeyButton.target = self
+        globeKeyButton.action = #selector(openGlobeKeySettings(_:))
+        globeKeyRow?.setAccessibilityIdentifier("clemii.general.globeKeyNotice")
+        // Accessibility is granted in System Settings, so look again when clemii comes back.
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshGlobeKeyNotice(fnUsageType: GlobeKeyEcho.currentFnUsageType()) }
+            .store(in: &subscriptions)
+
         shortcutsButton.bezelStyle = .rounded
         shortcutsButton.setAccessibilityIdentifier("clemii.general.showShortcuts")
         shortcutsButton.target = self
@@ -238,11 +283,24 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
 
     @objc private func showShortcuts(_ sender: Any?) { onShowShortcuts() }
 
+    /// Accessibility lets clemii keep the tap; the App Store build cannot have it, so it
+    /// opens Keyboard settings, where the Globe key can be set to Do Nothing.
+    @objc private func openGlobeKeySettings(_ sender: Any?) {
+        #if APP_STORE
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+        #else
+        PermissionsChecker.openAccessibilitySettings()
+        #endif
+    }
+
     private func refresh() {
         let mode = Settings.shared.hotkeyMode
         modeButton.selectItem(at: Settings.HotkeyMode.allCases.firstIndex(of: mode) ?? 0)
         modeRow?.subtitle = mode.explanation
         handsFreeRow?.subtitle = Self.handsFreeSubtitle()
+        refreshGlobeKeyNotice(fnUsageType: lastFnUsageType)
         languageButton.selectItem(at: LanguageOption.popular.firstIndex { $0.code == Settings.shared.language } ?? 0)
         qualityButton.selectItem(at: Settings.TranscriptionQuality.allCases.firstIndex(of: Settings.shared.transcriptionQuality) ?? 1)
         let engine = SpeechEngine.engine(for: Settings.shared.modelID)
