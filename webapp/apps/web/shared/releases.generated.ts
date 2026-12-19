@@ -2,6 +2,33 @@
 // Add or change a release there (macos/release-notes/README.md), then regenerate.
 export const releaseNotes = [
   {
+    "slug": "0.1.0-alpha.18",
+    "version": "0.1.0-alpha.18",
+    "build": 27,
+    "date": "2026-12-19",
+    "displayVersion": "0.1 alpha 18",
+    "displayDate": "19 December 2026",
+    "channel": "Private alpha",
+    "visibility": "private",
+    "title": "A quick fn tap no longer opens the emoji picker.",
+    "summary": "Start and stop dictation with a quick tap on fn, and the macOS emoji picker stays closed.",
+    "image": "clemii-presenting",
+    "sections": [
+      {
+        "label": "Fixed",
+        "items": [
+          {
+            "title": "No more emoji picker on a quick fn tap",
+            "detail": "With fn as your dictation key, a quick tap to start or stop a recording also opened the macOS emoji picker. clemii now keeps that tap to itself, so only your dictation starts and stops. fn with another key, such as fn and E for emoji, works as before."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "clemii keeps the tap through Accessibility, the same permission it already uses to insert your text. Without it, General shows a Quick fn taps note with a button that opens the right settings, or you can set “Press 🌐 key to” to Do Nothing in Keyboard settings."
+    ]
+  },
+  {
     "slug": "0.1.0-alpha.17",
     "version": "0.1.0-alpha.17",
     "build": 26,

@@ -59,5 +59,10 @@ export const releases: ReadonlyArray<{ version: string; build: number; date: str
     "version": "0.1.0-alpha.17",
     "build": 26,
     "date": "2026-12-19"
+  },
+  {
+    "version": "0.1.0-alpha.18",
+    "build": 27,
+    "date": "2026-12-19"
   }
 ];
