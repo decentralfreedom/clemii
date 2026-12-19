@@ -124,15 +124,18 @@ means Sparkle's `SPUStandardUserDriverDelegate` gentle-reminder API.
 
 What this shows:
 
-- **Silent download plus install on quit is common** for apps that choose it
-  (superwhisper, Wispr Flow, Stats, iTerm2's users). clemii already does it.
+- **Silent download is common; when to install varies.** iTerm2 users who opt
+  in, and probably superwhisper (its macOS timing is not documented), install on
+  quit. Wispr Flow restarts itself once the user is idle; Stats exits and
+  relaunches at once. clemii already downloads silently and installs on quit.
 - **The well-kept menu-bar apps tell the user in the menu bar**, not with a
   window: Rectangle changes its menu item, Loop changes its menu item and adds a
   dot, superwhisper and Wispr Flow remind from the menu bar. Ice uses a
   notification, which needs permission.
-- **Only the dictation apps guard recording.** Wispr Flow documents it in
-  detail. VoiceInk, the open-source dictation app, has no guard. Among the
-  open-source apps only Loop limits installs to an idle moment.
+- **Only the closed-source dictation apps document a recording guard**:
+  Wispr Flow in detail, superwhisper for Windows. VoiceInk, the open-source
+  dictation app, has none. Among the open-source apps only Loop limits
+  installs to an idle moment.
 - **Nobody needs a first-launch prompt.** Most apps predefine
   `SUEnableAutomaticChecks`, as clemii does. Sparkle would otherwise ask on the
   second launch
@@ -141,7 +144,8 @@ What this shows:
   `allowedChannelsForUpdater:` on one feed.
 
 Unverified items: Rectangle's exact Sparkle version (no `Package.resolved`
-committed); superwhisper's macOS install timing; MonitorControl's beta channel
+committed) and its "off by default" automatic checks (read from code, not
+observed in a running app); superwhisper's macOS install timing; MonitorControl's beta channel
 at runtime (its delegate may be released because Sparkle holds it weakly).
 
 ## Recommended flow
@@ -155,7 +159,9 @@ at runtime (its delegate may be released because Sparkle holds it weakly).
    listening, transcribing, error).
 3. **The user looks.** In the menu-bar panel, **Check for Updates...** is
    replaced by **Restart to Update** with the new version, for example
-   "0.1.0-alpha.19".
+   "0.1.0-alpha.19". If the update is not downloaded yet (a tester turned off
+   automatic downloads in Sparkle's window, or installing needs
+   authorization), the row reads **Update Available...** instead.
 4. **The user chooses the moment.** Clicking the row opens Sparkle's standard
    window with the release notes and **Install and Relaunch**. The user can
    also close it and carry on.
@@ -222,9 +228,14 @@ recording only).
    clemii shows a dot on the menu-bar icon within one second.
 3. **R3 - Dot in every state.** The dot is visible in every menu-bar icon state
    and in Light and Dark menu bars, and has an accessibility label that
-   includes "update ready".
-4. **R4 - Panel row.** While an update is ready, the panel row reads **Restart
-   to Update** with the version; otherwise **Check for Updates...**.
+   includes "update ready". The menu-bar assets are template images, so the
+   dot is composited into the image (or drawn as a separate layer) to keep
+   its colour.
+4. **R4 - Panel row.** While a downloaded update waits (Sparkle stage
+   downloaded or installing), the panel row reads **Restart to Update** with
+   the version. While a found update is not downloaded yet (stage not
+   downloaded), it reads **Update Available...**. Otherwise it reads **Check
+   for Updates...**.
 5. **R5 - Standard window on request only.** Clicking **Restart to Update**
    opens Sparkle's standard window with release notes and **Install and
    Relaunch**.
