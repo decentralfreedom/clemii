@@ -51,7 +51,9 @@ a total that is shown (the days of a KPI, the sources of a period or a day,
 the versions of a day) are a row: beside each `<5`, more counts show as
 `hidden`, smallest first, until the hidden ones are two or more and add up to
 5 or more, so the total minus the rest never gives a small count back
-(complementary suppression). Stacked bars draw the hidden ones together, so
+(complementary suppression). A day whose total is hidden or `<5` in its
+period's row shows none of its parts (versions, sources) as a number, so
+they cannot add it back up; a latest day that is hidden is left out. Stacked bars draw the hidden ones together, so
 a bar reaches its day's total. Lines are straight between counted days, with
 a dot on each; a day without numbers is a gap. Email links reach one reader
 each, so their clicks and downloads follow the `<5` rule; other links are

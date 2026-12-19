@@ -58,6 +58,17 @@ export function suppressRow(values: Array<number | null>): Shown[] {
   return row;
 }
 
+/**
+ * The parts of a day (its versions, its sources) under the day's total as
+ * shown. The days are suppressed together across the period, the parts per
+ * day: when the day's total is hidden or "<5", its parts must not add it
+ * back up, so every part that is a number above 0 becomes "hidden" too.
+ */
+export function partsUnder(total: Shown, parts: Shown[]): Shown[] {
+  if (total === null || typeof total === "number") return parts;
+  return parts.map((part) => (typeof part === "number" && part > 0 ? "hidden" : part));
+}
+
 /** A count for a chart: the number, or null when unknown or hidden. */
 export const toPlot = (value: Shown) => (typeof value === "number" ? value : null);
 

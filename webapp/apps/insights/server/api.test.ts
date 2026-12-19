@@ -236,6 +236,29 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     // Newest first, then other (a build outside the catalog and a name the counter could not read).
     expect(json.updates.versions).toEqual(["0.1.0-alpha.14", "0.1.0-alpha.13", "other"]);
     // Each day's versions add up to its total, or fall short by two or more hidden ones.
+    // A day whose total is hidden or <5 shows no version as a number above 0: they would add the total back up.
+    for (const block of [json.updates, json.installs] as Array<{ days: Array<{ total: unknown; byVersion: Record<string, unknown> }> }>) {
+      for (const day of block.days.filter((item) => typeof item.total === "string")) {
+        expect(Object.values(day.byVersion).filter((value) => typeof value === "number" && value > 0)).toEqual([]);
+      }
+    }
+    // The day before yesterday 3 updates, yesterday 40, all to one release: yesterday's 40 is hidden to protect the 3, and so is its one version.
+    const time2 = fixtureTimeline(now);
+    const single = createApp({
+      config,
+      sources: {
+        cms: httpCmsClient(config.cms.url, config.cms.tokens, ((url: URL, init?: RequestInit) => fakeCms(fakeCmsState(now)).request(url.toString(), init)) as typeof fetch),
+        counter: { daily: async () => ({ countingSince: time2.day(-1), days: [
+          { day: time2.day(-1), kind: "delta" as const, version: "23-21", count: 3 },
+          { day: time2.yesterday, kind: "delta" as const, version: "23-21", count: 40 },
+        ] }) },
+        releases: time2.releases,
+      },
+      signIn: async () => ({ id: 1, login: "owner" }),
+    });
+    const small = await (await single.request(`${origin}/api/v1/dashboard?range=7d`, { headers: { cookie: cookie() } })).json() as { kpis: { updates: { value: unknown } }; updates: { days: Array<{ date: string; total: unknown; byVersion: Record<string, unknown> }> } };
+    expect(small.kpis.updates.value).toBe(43);
+    expect(small.updates.days.slice(-2).map((day) => [day.total, day.byVersion["0.1.0-alpha.14"]])).toEqual([["<5", "<5"], ["hidden", "hidden"]]);
     for (const day of json.updates.days as Array<{ total: unknown; byVersion: Record<string, unknown>; hidden: number }>) {
       if (typeof day.total !== "number") continue;
       const values = Object.values(day.byVersion);

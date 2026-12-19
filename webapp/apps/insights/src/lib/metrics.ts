@@ -52,11 +52,15 @@ export const metrics: Array<{
   },
 ];
 
-/** A KPI's last counted day and its number as the server sent it (already suppressed), or null when none was counted. */
+/**
+ * A KPI's last counted day and its number as the server sent it (already
+ * suppressed, so possibly "<5"), or null when none was counted or the day is
+ * hidden to protect a smaller one: "Latest day: hidden" would read as a fault.
+ */
 export function latestCountedDay(kpi: Dashboard["kpis"]["installs"]) {
   if (!kpi.window) return null;
   const day = kpi.days.find((item) => item.date === kpi.window!.to);
-  return day ? { date: day.date, value: day.value } : null;
+  return day && day.value !== null && day.value !== "hidden" ? { date: day.date, value: day.value } : null;
 }
 
 export const dayBasisOf =(source: "website" | "counter") => (source === "website" ? "US Pacific days" : "UTC days");

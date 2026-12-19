@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -133,6 +133,17 @@ describe("rows that add up to a shown total", () => {
     const result = kpi(series(rows, { from: "2026-12-01", to: "2026-12-17" }), align({ from: "2026-12-11", to: "2026-12-17" }, { from: "2026-12-01", to: "2026-12-17" }));
     expect(result.value).toBe(51);
     expect(result.days.slice(0, 3).map((day) => day.value)).toEqual([40, "<5", "hidden"]);
+  });
+
+  test("a day hidden in the period's row hides its parts too, so they cannot add it back up", () => {
+    // Days of 3 and 40 updates, 43 in all: the 40 is hidden to protect the 3, so its one version's 40 must not show either.
+    const days = suppressRow([3, 40]);
+    expect(days).toEqual(["<5", "hidden"]);
+    expect(partsUnder(days[1]!, suppressRow([40, 0]))).toEqual(["hidden", 0]);
+    expect(partsUnder(days[0]!, suppressRow([3, 0]))).toEqual(["<5", 0]);
+    // A shown day keeps its parts as its own row suppressed them.
+    expect(partsUnder(51, suppressRow([47, 4]))).toEqual(["hidden", "<5"]);
+    expect(partsUnder(null, [null, null])).toEqual([null, null]);
   });
 });
 

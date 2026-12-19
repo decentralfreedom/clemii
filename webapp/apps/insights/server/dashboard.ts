@@ -8,7 +8,7 @@ import type { CmsClient, CmsDaily, CmsLink } from "./cms";
 import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
-  align, change, impactAround, installsByVersion, updatesByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, perHundred, rateOver, series, shareOf, shown,
+  align, change, impactAround, installsByVersion, updatesByVersion, kAnonymity, partsUnder, kpi, leadingSources, maxLagDays, noKpi, perHundred, rateOver, series, shareOf, shown,
   sourceBuckets, sourcesComparable, sourcesRecorded, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Series, type Shown, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
@@ -69,8 +69,8 @@ function versionRows(byDay: Map<Day, Map<string, number>>, total: Series, window
   const days = (shownKpi: Kpi) => {
     const dayTotals = new Map(shownKpi.days.map((day) => [day.date, day.value]));
     return window ? daysOf(window).map((date) => {
-      const row = suppressRow(dayRow(date));
       const dayTotal = dayTotals.get(date) ?? null;
+      const row = partsUnder(dayTotal, suppressRow(dayRow(date)));
       return { date, total: dayTotal, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])), hidden: hiddenRest(dayTotal, row) };
     }) : [];
   };
@@ -153,7 +153,7 @@ function websiteBlocks(daily: CmsDaily | null, failure: string | null, range: Wi
     };
   });
   const days = aligned ? daysOf(aligned.current).map((date) => {
-    const values = suppressRow(counted.map((id) => bucketSeries(id).on(date)));
+    const values = partsUnder(dayClicks.get(date) ?? null, suppressRow(counted.map((id) => bucketSeries(id).on(date))));
     return { date, values: Object.fromEntries(counted.map((id, index) => [id, values[index]!])), hidden: hiddenRest(dayClicks.get(date) ?? null, values) };
   }) : [];
   return {
