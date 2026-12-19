@@ -10,6 +10,7 @@ This document defines the user-visible contract for recording a dictation: how t
 - Both shortcuts are Carbon hot keys (`RegisterEventHotKey`), the same no-permission mechanism as the Compose and persona shortcuts. A registered hot key is consumed, so the Space of fn Space never reaches the focused app.
 - Escape cancels a running dictation: the audio, its copy on disk and its text are thrown away and nothing is inserted. clemii registers Escape (and fn Escape, for hold to talk on fn) only while a dictation records, so Escape reaches other apps at every other time.
 - The assistant chord (fn ⌃) never starts, finishes or inserts a dictation, in either press order.
+- While fn alone is a clemii shortcut and clemii has Accessibility, a short fn tap belongs to clemii: macOS does not also run the "Press 🌐 key to" action (emoji picker, input source, Dictation). clemii drops only the Globe key event (key code 179) that a Globe keyboard sends after a short lone fn tap, from a session event tap on its own thread. fn's modifier changes, fn combinations, Escape, fn E and ⌃⌘ Space are untouched. Without Accessibility, General says so and points to the fix. clemii never changes the user's Keyboard setting.
 - A held or pressed dictation records for at most 2 minutes, so a stuck key or a lost key release cannot record forever. A hands-free dictation records for at most 10 minutes.
 - Reaching the limit never throws audio away. clemii stops listening, transcribes everything said until then and inserts it, exactly as if the key had been released.
 - A key release that arrives after the limit does nothing more.
@@ -38,6 +39,10 @@ Given a dictation records (held, pressed or hands-free), when the user presses E
 
 Given General is open, the Recording mode pop-up offers "Hold to talk" and "Press to start, press to stop". The row explains the chosen mode in one sentence, and the Hands-free shortcut row below names the limit and the keys that finish or cancel.
 
+### DR-006 - Tap fn without opening the emoji picker
+
+Given fn is the dictation shortcut in "Press to start, press to stop" and "Press 🌐 key to" is Show Emoji & Symbols, when the user taps fn quickly to start and again to stop, then the dictation starts and finishes and the Character Viewer never opens. The same holds for a quick tap in hold to talk. fn E and ⌃⌘ Space still open the emoji picker. When clemii lacks Accessibility, General shows a "Quick fn taps" row: "A quick tap on fn also opens the macOS emoji picker. Allow Accessibility so clemii keeps the tap, or set “Press 🌐 key to” to Do Nothing in Keyboard settings." with an Open Settings button. The row is hidden when Accessibility is granted, when no clemii shortcut is fn alone, or when the Globe key is already set to Do Nothing.
+
 ## Test ownership
 
 | Journey | Coverage |
@@ -46,4 +51,5 @@ Given General is open, the Recording mode pop-up offers "Hold to talk" and "Pres
 | DR-002 | `RecordingJournalTests` (round trip, crash-cut file, active recording excluded, discard, limit, test isolation); manual journey: a partial recording in `Recordings/` appears in History as Recovered after launch |
 | DR-003 | `DictationGestureTests` (fn Space while holding fn in both modes, the finishing fn ignores its Space, a separate hands-free shortcut starts and finishes, the dictation key finishes hands-free, a recording ended at the cap resets), `KeyboardShortcutRegistryTests.carbonFunctionMask`; Carbon swallowing of fn Space verified with a posted fn Space into TextEdit (see the PR); manual journey with a real keyboard; HUD screenshot via `--preview-native-hud-glass --hud-hands-free` |
 | DR-004 | `DictationGestureTests.escapeCancels`, `DictationGestureTests.assistantChordNeverDictates`; manual journey: Escape during a dictation inserts nothing and leaves no file in `Recordings/` |
+| DR-006 | `GlobeKeyEchoTests` (only key code 179 key-down and key-up are dropped; fn's flags change, Escape, Space, E pass; suppression only for fn alone while listening with Accessibility; the Settings notice rules); a posted key code 179 opened the Character Viewer without the tap and did not with it (synthetic HID events, see the PR); manual journey with a real Apple keyboard |
 | DR-005 | `KeyboardShortcutsJourneyTests.testRecordingModeIsAnExplicitChoice`, `DictationGestureTests.storedModes` |

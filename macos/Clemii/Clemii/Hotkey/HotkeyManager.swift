@@ -36,6 +36,8 @@ final class HotkeyManager {
     private var modifierMonitor: Any?
     private var modifierLocalMonitor: Any?
     private var isHeld = false
+    /// Keeps a short fn tap from also opening the macOS emoji picker (DR-006).
+    private let globeKeySuppressor = GlobeKeySuppressor()
 
     /// Registry mapping a Carbon hotkey id to its `HotkeyManager`. Carbon handlers are
     /// `@convention(c)`, so they can't capture `self`; we look it up from the id passed
@@ -75,6 +77,7 @@ final class HotkeyManager {
             if onAssistantChord != nil { installModifierMonitor() }
         case .modifierOnly:
             installModifierMonitor()
+            updateGlobeKeySuppression()
         }
         Self.log.info("HotkeyManager.start kind=\(String(describing: self.combo.kind), privacy: .public) combo=\(self.combo.displayName, privacy: .public)")
     }
@@ -88,6 +91,19 @@ final class HotkeyManager {
         if let m = modifierLocalMonitor { NSEvent.removeMonitor(m); modifierLocalMonitor = nil }
         isHeld = false
         assistantChord = AssistantChordState()
+        globeKeySuppressor.stop()
+    }
+
+    /// While fn alone is this shortcut, a short fn tap belongs to clemii, not to the macOS
+    /// Globe key action. Accessibility granted after launch takes effect at the next fn press.
+    private func updateGlobeKeySuppression() {
+        let granted = PermissionsChecker.isAccessibilityGranted
+        if GlobeKeyEcho.shouldSuppress(combo: combo, isListening: modifierMonitor != nil,
+                                       accessibilityGranted: granted) {
+            globeKeySuppressor.startIfPossible(accessibilityGranted: granted)
+        } else {
+            globeKeySuppressor.stop()
+        }
     }
 
     deinit {
@@ -195,6 +211,8 @@ final class HotkeyManager {
     // Carbon doesn't know how to register a "modifier alone" as a hotkey, so for fn,
     // right Option or right Shift we keep an `NSEvent` flagsChanged monitor. These don't
     // require Input Monitoring: modifier flag changes are observable by every app.
+    // A monitor cannot consume events, so for fn alone `GlobeKeySuppressor` also drops the
+    // Globe key event of a short tap, with the Accessibility permission auto-paste uses.
 
     private func installModifierMonitor() {
         let mask: NSEvent.EventTypeMask = [.flagsChanged]
@@ -224,6 +242,7 @@ final class HotkeyManager {
         let pressed = solo.isPressed(in: event)
         if pressed && !isHeld {
             isHeld = true
+            if solo == .fn, !globeKeySuppressor.isRunning { updateGlobeKeySuppression() }
             onPress?()
         } else if !pressed && isHeld {
             isHeld = false
