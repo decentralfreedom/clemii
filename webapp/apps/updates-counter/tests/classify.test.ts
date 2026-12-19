@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 
 import { describe, expect, test } from "bun:test";
-import { classify, dayEnd, isDelivery, utcDay, versionFromAgent } from "../src/classify.ts";
+import { classify, isDelivery, versionFromAgent } from "../src/classify.ts";
 
 describe("User-Agent parsing", () => {
   test("reads the version Sparkle sends for clemii", () => {
@@ -129,13 +129,5 @@ describe("deliveries", () => {
     expect(isDelivery("GET", 404, null)).toBe(false);
     expect(isDelivery("GET", 416, "bytes=0-")).toBe(false);
     expect(isDelivery("GET", 500, null)).toBe(false);
-  });
-});
-
-describe("UTC days", () => {
-  test("a day runs from midnight to midnight UTC", () => {
-    expect(utcDay(Date.parse("2026-12-18T23:59:59.999Z"))).toBe("2026-12-18");
-    expect(utcDay(Date.parse("2026-12-19T00:00:00.000Z"))).toBe("2026-12-19");
-    expect(dayEnd("2026-12-31")).toBe(Date.parse("2027-01-01T00:00:00.000Z"));
   });
 });

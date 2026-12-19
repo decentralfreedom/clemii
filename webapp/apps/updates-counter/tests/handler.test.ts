@@ -92,6 +92,22 @@ describe("passthrough", () => {
     expect(calls[0]?.day).toBe("2026-12-18");
   });
 
+  test("from 20 December 2026 counts the US Pacific day the request arrived", async () => {
+    const { calls, counterFor } = recorder();
+    // 07:30 UTC on the 24th is 23:30 on the 23rd in Los Angeles.
+    let clock = Date.parse("2026-12-21T07:59:59.900Z");
+    const { deps, pending } = setup(counterFor, {
+      now: () => clock,
+      fetch: async () => {
+        clock = Date.parse("2026-12-21T08:00:00.100Z");
+        return new Response("x");
+      },
+    });
+    await handle(updateCheck(), deps);
+    await Promise.all(pending);
+    expect(calls[0]?.day).toBe("2026-12-20");
+  });
+
   test("does not count what it does not recognise, and still passes it through", async () => {
     const { calls, counterFor } = recorder();
     const { deps, pending, origin } = setup(counterFor);

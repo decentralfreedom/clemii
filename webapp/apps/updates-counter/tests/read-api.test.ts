@@ -56,11 +56,27 @@ describe("read endpoint auth", () => {
       from: "2026-12-01",
       to: "2026-12-18",
       partial_day: "2026-12-18",
+      time_zone: "America/Los_Angeles",
+      pacific_days_since: "2026-12-20",
       totals: [
         { day: "2026-12-17", kind: "appcast_check", version: "0.1.0", count: 12 },
         { day: "2026-12-18", kind: "dmg", version: "latest", count: 3 },
       ],
     });
+  });
+
+  test("marks today as the US Pacific day once days are Pacific, and the switch day as today until it ends", async () => {
+    const at = async (now: string) => {
+      const response = await readTotals(get("/v1/totals?from=2026-12-01&to=2027-01-31", `Bearer ${TOKEN}`), deps({ now: () => Date.parse(now) }));
+      return ((await response.json()) as { partial_day: string }).partial_day;
+    };
+    expect(await at("2026-12-18T23:59:00Z")).toBe("2026-12-18");
+    expect(await at("2026-12-19T00:00:00Z")).toBe("2026-12-19");
+    // The switch day runs on until Pacific midnight, 08:00 UTC on the 20th.
+    expect(await at("2026-12-20T07:59:00Z")).toBe("2026-12-19");
+    expect(await at("2026-12-20T08:00:00Z")).toBe("2026-12-20");
+    // 05:00 UTC on 2 January is still 1 January in Los Angeles.
+    expect(await at("2027-01-02T05:00:00Z")).toBe("2027-01-01");
   });
 
   test("defaults to the last 30 days and validates the range", async () => {

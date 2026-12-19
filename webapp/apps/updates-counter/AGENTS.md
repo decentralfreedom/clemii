@@ -15,6 +15,9 @@ and invariants are in `docs/user-journeys/update-counting.md`; read it first.
   to storage (Durable Object storage keeps a 30-day recovery history), never log
   request data (`console.*` takes fixed messages only), and never turn on Workers
   Logs, traces or Logpush in `cloudflare.config.ts`.
+- **Days are US Pacific days** (`src/days.ts`), from `PACIFIC_DAYS_SINCE`
+  (2026-12-20) on; earlier days are UTC days. Never move that date once it has
+  passed, and never give one date two kinds of day.
 - **Stored is only** day, kind (`appcast_check`, `zip`, `delta`, `dmg`), version, count.
   A new field, kind or free-text value needs the owner's approval and the
   privacy policy (section 7, `apps/web/src/legal/LegalPages.tsx`) first.

@@ -91,13 +91,3 @@ export function isDelivery(method: string, status: number, range: string | null)
   if (range !== null && !/^bytes=0-/.test(range.trim())) return false;
   return true;
 }
-
-/** The UTC day of an instant, "YYYY-MM-DD". */
-export function utcDay(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
-}
-
-/** The instant a UTC day ends (the next day's midnight), in milliseconds. */
-export function dayEnd(day: string): number {
-  return Date.parse(`${day}T00:00:00.000Z`) + 86_400_000;
-}

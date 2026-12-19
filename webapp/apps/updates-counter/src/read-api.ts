@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 
-import { utcDay } from "./classify.ts";
+import { addDays, countingDay, isDay, PACIFIC_DAYS_SINCE, TIME_ZONE } from "./days.ts";
 import type { DailyTotal, Total } from "./ledger.ts";
 
 export interface ReadDeps {
@@ -13,7 +13,6 @@ export interface ReadDeps {
   live(day: string): Promise<Total[]>;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 366;
 const DAY_MS = 86_400_000;
 
@@ -45,15 +44,13 @@ function bearer(request: Request): string | null {
   return match ? match[1]! : null;
 }
 
-function validDay(value: string): boolean {
-  if (!DAY.test(value)) return false;
-  const instant = Date.parse(`${value}T00:00:00Z`);
-  return !Number.isNaN(instant) && utcDay(instant) === value;
-}
-
 /**
  * GET /v1/totals?from=YYYY-MM-DD&to=YYYY-MM-DD with "Authorization: Bearer <token>".
  * Returns daily totals only. Today's totals are still running and are marked.
+ *
+ * Days from `pacific_days_since` on are US Pacific days (`time_zone`); earlier
+ * days are UTC days, the last of them the switch day, which runs from UTC
+ * midnight to the first Pacific midnight (32 hours). See `days.ts`.
  */
 export async function readTotals(request: Request, deps: ReadDeps): Promise<Response> {
   const url = new URL(request.url);
@@ -66,10 +63,10 @@ export async function readTotals(request: Request, deps: ReadDeps): Promise<Resp
     return json(401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="updates-counter"' });
   }
 
-  const today = utcDay(deps.now());
+  const today = countingDay(deps.now());
   const to = url.searchParams.get("to") ?? today;
-  const from = url.searchParams.get("from") ?? utcDay(Date.parse(`${to}T00:00:00Z`) - 29 * DAY_MS);
-  if (!validDay(from) || !validDay(to) || from > to) return json(400, { error: "invalid_range" });
+  const from = url.searchParams.get("from") ?? (isDay(to) ? addDays(to, -29) : to);
+  if (!isDay(from) || !isDay(to) || from > to) return json(400, { error: "invalid_range" });
   if ((Date.parse(to) - Date.parse(from)) / DAY_MS + 1 > MAX_DAYS) return json(400, { error: "range_too_long" });
 
   const totals: DailyTotal[] = await deps.archived(from, to);
@@ -77,5 +74,12 @@ export async function readTotals(request: Request, deps: ReadDeps): Promise<Resp
   if (partialDay !== null) {
     for (const total of await deps.live(partialDay)) totals.push({ day: partialDay, ...total });
   }
-  return json(200, { from, to, partial_day: partialDay, totals });
+  return json(200, {
+    from,
+    to,
+    partial_day: partialDay,
+    time_zone: TIME_ZONE,
+    pacific_days_since: PACIFIC_DAYS_SINCE,
+    totals,
+  });
 }
