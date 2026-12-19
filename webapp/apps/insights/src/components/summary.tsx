@@ -93,7 +93,7 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
         </Fact>
         {latest && (
           <Fact id="annotation" icon={<Flag />}>
-            <Strong>{latest.annotation!.title}</Strong> ({formatDay(latest.annotation!.date)}): {formatShown(latest.impact.downloadClicks!.after.value)} download clicks in the {periodWord(latest.impact.downloadClicks!.days)} from it, against {formatShown(latest.impact.downloadClicks!.before.value)} in the {periodWord(latest.impact.downloadClicks!.days)} before{latest.impact.downloadClicks!.change && <>, {describeChange(latest.impact.downloadClicks!.change)}</>}.
+            <Strong>{latest.annotation!.title}</Strong> ({formatDay(latest.annotation!.date)}): {formatShown(latest.impact.downloadClicks!.after.value)} download clicks in the {periodWord(latest.impact.downloadClicks!.days)} from it, against {formatShown(latest.impact.downloadClicks!.before.value)} in the {periodWord(latest.impact.downloadClicks!.days)} before{latest.impact.downloadClicks!.change && <>, {describeChange(latest.impact.downloadClicks!.change)}</>} (US Pacific days).
           </Fact>
         )}
       </ul>

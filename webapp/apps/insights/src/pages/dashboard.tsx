@@ -83,19 +83,21 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
         <Posts dashboard={dashboard} />
         <Block id="annotations" title="Annotations" description="Launches, posts and shares, marked on every chart; the download clicks before and after each."
           limits="Before and after is a comparison, not proof of cause."
-          more="The same number of days on each side, from the annotation's day on (at most 7, as many as were counted), on the website's US Pacific days. Annotations are stored in the CMS; each change is in its History under the Insights token, and in Insights' log with your GitHub login.">
+          more="The same number of days on each side, from the annotation's day on (at most 7, as many as were counted), on the website's US Pacific days: the annotation's day is read as the US Pacific day of that date. Annotations are stored in the CMS; each change is in its History under the Insights token, and in Insights' log with your GitHub login.">
           <Annotations annotations={dashboard.annotations} impacts={dashboard.impacts} />
         </Block>
       </div>
 
-      <Block id="deliveries" title="Downloads to installs" description={windowText(counter) ?? windowText(website) ?? undefined}
+      <Block id="deliveries" title="Downloads to installs" description={windowText(counter) ?? undefined}
         empty={counter.status !== "ok" ? counter.message : null}
         limits="Active installs are every Mac running clemii, not only new ones."
-        more="New installs cannot be told apart from Macs that were already counted, so a rise after files are downloaded is the closest sign of new ones. Download clicks are US Pacific days, files and installs UTC days.">
-        <TrendChart label="Download clicks, files downloaded and active installs" dayBasis="UTC; clicks US Pacific" annotations={dashboard.annotations}
-          rows={dashboard.deliveries.map((day) => ({ date: day.date, clicks: day.clicks, dmg: day.dmg, installs: day.installs }))}
+        more="New installs cannot be told apart from Macs that were already counted, so a rise after files are downloaded is the closest sign of new ones. Files and installs are counted on UTC days, download clicks on US Pacific days, which start and end at other hours; so the clicks are never drawn on this axis or divided into files, and have their own chart in Where downloads come from.">
+        <p className="mb-3 text-[13px] text-muted-foreground" data-fact="clicks-elsewhere">
+          Download clicks are counted on US Pacific days, so they have their own chart: <a href="#sources" className="text-foreground underline decoration-border-strong underline-offset-2 hover:decoration-foreground">Where downloads come from</a>.
+        </p>
+        <TrendChart label="Files downloaded and active installs" dayBasis="UTC" annotations={dashboard.annotations}
+          rows={dashboard.deliveries.map((day) => ({ date: day.date, dmg: day.dmg, installs: day.installs }))}
           series={[
-            { key: "clicks", label: "Download clicks", color: "var(--series-1)", kind: "line" },
             { key: "dmg", label: "Files downloaded", color: "var(--series-2)", kind: "line" },
             { key: "installs", label: "Active installs", color: "var(--series-3)", kind: "line" },
           ]} />
@@ -130,8 +132,8 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
   return (
     <Block id="funnel" title="From visit to install" description="Each step's total over its own counted days, and how many reach the next."
       empty={steps.every((step) => step.value === null) ? "No numbers for these days yet." : null}
-      limits="Steps count different things from different sources; no rate leads to installs."
-      more="Page views and clicks are counted on clemii.com (US Pacific days), files and installs by the update server (UTC days). A rate is shown only from a base of 20, and only over the days both steps were counted, matched by date (a US Pacific day against a UTC day of the same date). A bar is drawn to scale only beside steps counted on as many days. Active installs are every Mac running clemii, so no rate leads to them. Only download clicks can be split by source (in Where downloads come from): page views are not imported per source, and an update check carries none.">
+      limits="Steps count different things from different sources; no rate crosses from US Pacific to UTC days or leads to installs."
+      more="Page views and clicks are counted on clemii.com (US Pacific days), files and installs by the update server (UTC days). A US Pacific day and the UTC day of the same date are different hours, so there is no rate from clicks to files and their bars are not drawn against each other: each step shows its own total and days. A rate between steps of one source is shown only from a base of 20, and only over the days both steps were counted. A bar is drawn to scale only beside steps of the same source counted on as many days. Active installs are every Mac running clemii, so no rate leads to them. Only download clicks can be split by source (in Where downloads come from): page views are not imported per source, and an update check carries none.">
       {leak && before && (
         <p className="mb-4 rounded-lg bg-muted/60 px-3 py-2 text-[13px] leading-5" data-fact="leak">
           <span className="font-medium">The biggest drop:</span> from {before.label.toLowerCase()} to {leak.label.toLowerCase()}, <span className="tabular font-medium">{formatRate(leak.fromPrevious!.perHundred!)}</span> {leak.fromPrevious!.note.replace(/ \(.*\)$/, "")}.
@@ -152,8 +154,9 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
               <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {stepDays(step)}</p>
             </li>
           );
-          // Bars are to scale only between steps counted on as many days; otherwise a shorter count would read as a drop.
-          const toScale = step.window && topDays !== null && countDays(step.window) === topDays;
+          // Bars are to scale only between steps of page views' day basis counted on as many days; otherwise a shorter count, or other hours, would read as a drop.
+          const sameBasis = step.source === steps[0]?.source;
+          const toScale = sameBasis && step.window && topDays !== null && countDays(step.window) === topDays;
           const width = top && typeof step.value === "number" && index < 3 && toScale ? Math.max(1, Math.min(100, (step.value / top) * 100)) : null;
           return (
             <li key={step.id} data-step={step.id}>
@@ -169,7 +172,7 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
                 <span className="text-sm font-medium">{step.label}</span>
                 {index > 0 && typeof step.value === "number" && !toScale ? (
                   <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1" data-not-to-scale>
-                    <span className="truncate">Not to scale: counted on other days than page views</span>
+                    <span className="truncate">{sameBasis ? "Not to scale: counted on other days than page views" : "Not to scale: UTC days, page views US Pacific days"}</span>
                   </span>
                 ) : (
                   <span className={cn("order-3 col-span-2 h-6 overflow-hidden rounded-[5px] sm:order-none sm:col-span-1", index < 3 && "bg-[var(--funnel-track)]")}>

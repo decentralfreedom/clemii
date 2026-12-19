@@ -57,7 +57,7 @@ export const dashboardSchema = z.object({
     source: z.enum(["website", "counter"]), window: window.nullable().describe("The step's own complete days"),
     basis: z.string().describe("What the step counts"),
     fromPrevious: z.object({
-      perHundred: z.number().nullable(), note: z.string(),
+      perHundred: z.number().nullable().describe("Only between two steps of one day basis, from a base of 20"), note: z.string(),
       window: window.nullable().describe("The days the rate covers: those both steps counted"),
       missing: z.string().nullable().describe("Why there is no rate"),
     }).nullable(),
@@ -78,7 +78,7 @@ export const dashboardSchema = z.object({
     campaigns: z.array(z.object({ source: z.string(), medium: z.string(), campaign: z.string(), content: z.string(), link: z.string().nullable(), downloads: shownSchema, previous: shownSchema, change }))
       .describe("Tagged links (with medium or campaign) and referring sites (source only), most downloads first"),
   }).openapi("Sources"),
-  deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
+  deliveries: z.array(z.object({ date: day, dmg: shownSchema, installs: shownSchema })).describe("Files downloaded and active installs per UTC day; download clicks (US Pacific days) are never on this axis"),
   installs: z.object({
     versions: z.array(z.string()).describe("The versions with the most installs, newest first, then other"),
     days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
@@ -102,7 +102,7 @@ export const dashboardSchema = z.object({
   }),
   annotations: z.array(annotationSchema),
   impacts: z.array(z.object({ annotationId: z.string(), downloadClicks: impact, pageviews: impact }))
-    .describe("For each annotation in the website's period: the days from it on against as many days before it (US Pacific days)"),
+    .describe("For each annotation in the website's period: the days from it on against as many days before it, on US Pacific days (the annotation's date read as a US Pacific day)"),
 }).openapi("Dashboard");
 export type Dashboard = z.infer<typeof dashboardSchema>;
 

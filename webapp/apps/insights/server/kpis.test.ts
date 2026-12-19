@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, noRateAcrossDayBases, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -87,15 +87,26 @@ describe("a period that starts before counting began (production on 19 December 
   });
 
   test("a funnel rate covers only the days both steps counted, from a base of 20", () => {
-    const clicks = series(days("2026-11-21", "2026-12-18", (index) => (index === 27 ? 40 : 10)), website);
+    const pacific = { base: "US Pacific", part: "US Pacific" } as const;
+    const views = series(days("2026-11-21", "2026-12-18", (index) => (index === 27 ? 40 : 10)), website);
+    const lastDay = { from: "2026-12-18", to: "2026-12-18" };
+    const clicks = series([{ date: "2026-12-18", value: 22 }], lastDay);
+    // 22 clicks against the 40 page views of 18 December, not against all 310 page views since 21 November.
+    expect(rateOver(views, website, clicks, lastDay, pacific)).toEqual({ perHundred: 55, window: lastDay, missing: null });
+    expect(rateOver(series([{ date: "2026-12-18", value: 12 }], website), website, clicks, lastDay, pacific)).toMatchObject({ perHundred: null, missing: "No rate: the step before is under 20" });
+    expect(rateOver(views, website, series([{ date: "2026-12-18", value: 3 }], lastDay), lastDay, pacific)).toMatchObject({ perHundred: null, missing: "No rate: this step is under 5" });
+    expect(rateOver(views, { from: "2026-11-21", to: "2026-12-10" }, clicks, lastDay, pacific)).toMatchObject({ perHundred: null, window: null, missing: "No rate: the two steps have no counted day in common" });
+    expect(rateOver(views, website, clicks, null, pacific)).toMatchObject({ perHundred: null, missing: "No rate: one of the two steps is not counted yet" });
+  });
+
+  test("no rate between a US Pacific step and a UTC step, whatever their numbers", () => {
+    const clicks = series(days("2026-11-21", "2026-12-18", () => 40), website);
     const counter = { from: "2026-12-18", to: "2026-12-18" };
     const files = series([{ date: "2026-12-18", value: 22 }], counter);
-    // 22 files against the 40 clicks of 18 December, not against all 310 clicks since 21 November.
-    expect(rateOver(clicks, website, files, counter)).toEqual({ perHundred: 55, window: counter, missing: null });
-    expect(rateOver(series([{ date: "2026-12-18", value: 12 }], website), website, files, counter)).toMatchObject({ perHundred: null, missing: "No rate: the step before is under 20" });
-    expect(rateOver(clicks, website, series([{ date: "2026-12-18", value: 3 }], counter), counter)).toMatchObject({ perHundred: null, missing: "No rate: this step is under 5" });
-    expect(rateOver(clicks, { from: "2026-11-21", to: "2026-12-10" }, files, counter)).toMatchObject({ perHundred: null, window: null, missing: "No rate: the two steps have no counted day in common" });
-    expect(rateOver(clicks, website, files, null)).toMatchObject({ perHundred: null, missing: "No rate: one of the two steps is not counted yet" });
+    // Same date, other hours: 18 December in Los Angeles is not 18 December in UTC.
+    expect(rateOver(clicks, website, files, counter, { base: "US Pacific", part: "UTC" })).toEqual({ perHundred: null, window: null, missing: noRateAcrossDayBases });
+    expect(rateOver(files, counter, clicks, website, { base: "UTC", part: "US Pacific" })).toEqual({ perHundred: null, window: null, missing: noRateAcrossDayBases });
+    expect(noRateAcrossDayBases).toBe("No rate: different day boundaries (US Pacific and UTC)");
   });
 });
 

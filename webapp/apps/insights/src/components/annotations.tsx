@@ -54,7 +54,7 @@ function AnnotationForm({ initial, submitLabel, onSubmit, onCancel, busy }: {
   );
 }
 
-/** Download clicks before and after an annotation: the same days on each side, from its day on. */
+/** Download clicks before and after an annotation: the same days on each side, from its day on, on US Pacific days (the website's). */
 function ImpactLine({ impact }: { impact: Dashboard["impacts"][number]["downloadClicks"] }) {
   if (!impact) return null;
   const change = formatChange(impact.change);
@@ -62,7 +62,7 @@ function ImpactLine({ impact }: { impact: Dashboard["impacts"][number]["download
   const before = impact.days === 1 ? "the day before" : `in the ${impact.days} days before`;
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-impact>
-      <span>Download clicks: <span className="tabular font-medium text-foreground">{formatShown(impact.after.value)}</span> {after}, against <span className="tabular font-medium text-foreground">{formatShown(impact.before.value)}</span> {before}</span>
+      <span>Download clicks: <span className="tabular font-medium text-foreground">{formatShown(impact.after.value)}</span> {after}, against <span className="tabular font-medium text-foreground">{formatShown(impact.before.value)}</span> {before} (US Pacific days)</span>
       {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
     </p>
   );

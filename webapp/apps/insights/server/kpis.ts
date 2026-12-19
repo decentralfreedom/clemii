@@ -393,13 +393,21 @@ export function perHundred(part: Shown, base: Shown): number | null {
 
 export type Rate = { perHundred: number | null; window: Window | null; missing: string | null };
 
+/** The day boundaries a source counts in: the website's are US Pacific days, the update counter's UTC days. */
+export type DayBasis = "US Pacific" | "UTC";
+
+/** Why there is no rate between a US Pacific step and a UTC step. */
+export const noRateAcrossDayBases = "No rate: different day boundaries (US Pacific and UTC)";
+
 /**
  * One funnel step per 100 of the step before, over only the days both steps
  * counted (their counted windows' overlap), from a base of 20 and a shown
- * part. Matched by date: a website day is a US Pacific day and a counter day
- * a UTC day, so a rate across the two mixes them, as each such rate has.
+ * part. Only within one day basis: a US Pacific day and the UTC day of the
+ * same date are different hours, so a rate across the two would set one
+ * against the other as if they were the same day; there is none.
  */
-export function rateOver(base: Series, baseWindow: Window | null, part: Series, partWindow: Window | null): Rate {
+export function rateOver(base: Series, baseWindow: Window | null, part: Series, partWindow: Window | null, bases: { base: DayBasis; part: DayBasis }): Rate {
+  if (bases.base !== bases.part) return { perHundred: null, window: null, missing: noRateAcrossDayBases };
   const window = overlap(baseWindow, partWindow);
   if (!window) return { perHundred: null, window: null, missing: baseWindow && partWindow ? "No rate: the two steps have no counted day in common" : "No rate: one of the two steps is not counted yet" };
   const bottom = shown(base.sum(window));
