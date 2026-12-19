@@ -249,7 +249,7 @@ describe("counting in workerd", () => {
     const data = await totals();
     const after = countingDay(Date.now());
     assert.equal(data.time_zone, "America/Los_Angeles");
-    assert.equal(data.pacific_days_since, "2026-12-23");
+    assert.equal(data.pacific_days_since, "2026-12-20");
     assert.ok(data.partial_day === before || data.partial_day === after);
   });
 
@@ -374,9 +374,9 @@ export default {
       summer: d.pacificMidnight("2027-07-15"),
       springForward: d.countingDayEnd("2027-03-14") - d.countingDayEnd("2027-03-13"),
       fallBack: d.countingDayEnd("2027-11-07") - d.countingDayEnd("2027-11-06"),
-      switchDay: d.countingDay(at("2026-12-23T07:59:59.999Z")),
-      firstPacific: d.countingDay(at("2026-12-23T08:00:00.000Z")),
-      switchLength: d.countingDayEnd("2026-12-22") - d.countingDayEnd("2026-12-21"),
+      switchDay: d.countingDay(at("2026-12-20T07:59:59.999Z")),
+      firstPacific: d.countingDay(at("2026-12-20T08:00:00.000Z")),
+      switchLength: d.countingDayEnd("2026-12-19") - d.countingDayEnd("2026-12-18"),
     });
   },
 };`,
@@ -394,8 +394,8 @@ export default {
         summer: Date.parse("2027-07-15T07:00:00.000Z"),
         springForward: 23 * 3_600_000,
         fallBack: 25 * 3_600_000,
-        switchDay: "2026-12-22",
-        firstPacific: "2026-12-23",
+        switchDay: "2026-12-19",
+        firstPacific: "2026-12-20",
         switchLength: 32 * 3_600_000,
       });
     } finally {

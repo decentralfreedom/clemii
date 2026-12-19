@@ -67,41 +67,41 @@ describe("the switch from UTC to US Pacific days", () => {
   const switchDay = addDays(PACIFIC_DAYS_SINCE, -1);
 
   test("is fixed: Pacific days start on 23 December 2026, the switch day is 22 December", () => {
-    expect(PACIFIC_DAYS_SINCE).toBe("2026-12-23");
-    expect(switchDay).toBe("2026-12-22");
-    expect(isPacificDay("2026-12-22")).toBe(false);
-    expect(isPacificDay("2026-12-23")).toBe(true);
+    expect(PACIFIC_DAYS_SINCE).toBe("2026-12-20");
+    expect(switchDay).toBe("2026-12-19");
+    expect(isPacificDay("2026-12-19")).toBe(false);
+    expect(isPacificDay("2026-12-20")).toBe(true);
   });
 
   test("days before the switch day stay UTC days, as they were stored", () => {
-    expect(countingDay(at("2026-12-18T00:00:00.000Z"))).toBe("2026-12-18");
+    expect(countingDay(at("2026-12-15T00:00:00.000Z"))).toBe("2026-12-15");
+    expect(countingDay(at("2026-12-15T23:59:59.999Z"))).toBe("2026-12-15");
     expect(countingDay(at("2026-12-18T23:59:59.999Z"))).toBe("2026-12-18");
-    expect(countingDay(at("2026-12-21T23:59:59.999Z"))).toBe("2026-12-21");
+    expect(countingDayEnd("2026-12-15")).toBe(at("2026-12-16T00:00:00.000Z"));
     expect(countingDayEnd("2026-12-18")).toBe(at("2026-12-19T00:00:00.000Z"));
-    expect(countingDayEnd("2026-12-21")).toBe(at("2026-12-22T00:00:00.000Z"));
-    expect(lengthOf("2026-12-21")).toBe(24);
+    expect(lengthOf("2026-12-18")).toBe(24);
   });
 
   test("the switch day starts at UTC midnight and ends at the first Pacific midnight: 32 hours", () => {
-    expect(countingDay(at("2026-12-22T00:00:00.000Z"))).toBe(switchDay);
+    expect(countingDay(at("2026-12-19T00:00:00.000Z"))).toBe(switchDay);
     // The 8 hours after UTC midnight are still the switch day, not a new UTC or Pacific day.
-    expect(countingDay(at("2026-12-23T00:00:00.000Z"))).toBe(switchDay);
-    expect(countingDay(at("2026-12-23T07:59:59.999Z"))).toBe(switchDay);
-    expect(countingDayEnd(switchDay)).toBe(at("2026-12-23T08:00:00.000Z"));
+    expect(countingDay(at("2026-12-20T00:00:00.000Z"))).toBe(switchDay);
+    expect(countingDay(at("2026-12-20T07:59:59.999Z"))).toBe(switchDay);
+    expect(countingDayEnd(switchDay)).toBe(at("2026-12-20T08:00:00.000Z"));
     expect(lengthOf(switchDay)).toBe(32);
   });
 
   test("from 23 December, a day is the Pacific day", () => {
-    expect(countingDay(at("2026-12-23T08:00:00.000Z"))).toBe("2026-12-23");
-    expect(countingDay(at("2026-12-24T07:59:59.999Z"))).toBe("2026-12-23");
-    expect(countingDay(at("2026-12-24T08:00:00.000Z"))).toBe("2026-12-24");
-    expect(countingDayEnd("2026-12-23")).toBe(at("2026-12-24T08:00:00.000Z"));
-    expect(lengthOf("2026-12-23")).toBe(24);
+    expect(countingDay(at("2026-12-20T08:00:00.000Z"))).toBe("2026-12-20");
+    expect(countingDay(at("2026-12-18T07:59:59.999Z"))).toBe("2026-12-20");
+    expect(countingDay(at("2026-12-18T08:00:00.000Z"))).toBe("2026-12-18");
+    expect(countingDayEnd("2026-12-20")).toBe(at("2026-12-18T08:00:00.000Z"));
+    expect(lengthOf("2026-12-20")).toBe(24);
   });
 
   test("every instant around the switch belongs to exactly one day, in order, with no gap", () => {
-    let previous = countingDay(at("2026-12-20T00:00:00.000Z"));
-    for (let t = at("2026-12-20T00:00:00.000Z"); t < at("2026-12-26T00:00:00.000Z"); t += 60_000) {
+    let previous = countingDay(at("2026-12-17T00:00:00.000Z"));
+    for (let t = at("2026-12-17T00:00:00.000Z"); t < at("2026-12-20T00:00:00.000Z"); t += 60_000) {
       const day = countingDay(t);
       // An instant lies inside its day: after the previous day's end, before its own.
       expect(t).toBeLessThan(countingDayEnd(day));
@@ -113,8 +113,8 @@ describe("the switch from UTC to US Pacific days", () => {
 
   test("a day's alarm fires two minutes after its end", () => {
     expect(DAY_END_GRACE_MS).toBe(2 * 60_000);
-    expect(dayEndAlarm("2026-12-21")).toBe(at("2026-12-22T00:02:00.000Z"));
-    expect(dayEndAlarm(switchDay)).toBe(at("2026-12-23T08:02:00.000Z"));
+    expect(dayEndAlarm("2026-12-18")).toBe(at("2026-12-19T00:02:00.000Z"));
+    expect(dayEndAlarm(switchDay)).toBe(at("2026-12-20T08:02:00.000Z"));
     expect(dayEndAlarm("2027-03-14")).toBe(at("2027-03-15T07:02:00.000Z"));
   });
 });

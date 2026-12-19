@@ -22,7 +22,7 @@ export const TIME_ZONE = "America/Los_Angeles";
  * deployed: deploy before the switch day ends in UTC (midnight UTC at the start
  * of this date), or move it later. Never change it after it has passed.
  */
-export const PACIFIC_DAYS_SINCE = "2026-12-23";
+export const PACIFIC_DAYS_SINCE = "2026-12-20";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;

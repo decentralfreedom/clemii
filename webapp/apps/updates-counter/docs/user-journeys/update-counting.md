@@ -47,21 +47,21 @@ same bytes, headers, status and speed as without counting.
     `clemii23-22.delta`: build 23, updating from 22), or `other`.
 - A day is the US Pacific calendar day (America/Los_Angeles, the time zone of
   every clemii report): midnight to midnight in Los Angeles, 23 hours when
-  daylight saving time starts and 25 when it ends. Days before 2026-12-23
+  daylight saving time starts and 25 when it ends. Days before 2026-12-20
   (`PACIFIC_DAYS_SINCE` in `src/days.ts`) were counted as UTC days and stay so.
-  The switch day 2026-12-22 runs from UTC midnight to the first Pacific midnight
-  (2026-12-23 08:00 UTC), 32 hours, so every request belongs to exactly one day
+  The switch day 2026-12-19 runs from UTC midnight to the first Pacific midnight
+  (2026-12-20 08:00 UTC), 32 hours, so every request belongs to exactly one day
   and no date is both a UTC and a Pacific day.
 - `GET /v1/totals?from=YYYY-MM-DD&to=YYYY-MM-DD` on the Worker's workers.dev
   address, with `Authorization: Bearer <READ_TOKEN>`, returns daily totals; the
   current day is marked as `partial_day`. The answer names the day basis:
-  `time_zone` (`America/Los_Angeles`) and `pacific_days_since` (`2026-12-23`).
+  `time_zone` (`America/Los_Angeles`) and `pacific_days_since` (`2026-12-20`).
   A day on or after `pacific_days_since` is a US Pacific day; an earlier day is
   a UTC day, and the day before it is the 32-hour switch day:
 
   ```json
-  { "from": "2026-12-18", "to": "2026-12-24", "partial_day": "2026-12-24",
-    "time_zone": "America/Los_Angeles", "pacific_days_since": "2026-12-23",
+  { "from": "2026-12-18", "to": "2026-12-21", "partial_day": "2026-12-21",
+    "time_zone": "America/Los_Angeles", "pacific_days_since": "2026-12-20",
     "totals": [{ "day": "2026-12-18", "kind": "appcast_check", "version": "0.1.0", "count": 12 }] }
   ```
 
@@ -116,8 +116,8 @@ checked by hand after the routes are attached (`app-updates.md`).
 - This departs from the PRD (`docs/explanation/privacy-first-usage-counts.md`,
   section 3.1), which stores totals "per UTC day": by the owner's decision of
   2026-12-19, clemii reports in one time zone, US Pacific, so counter days and
-  website days match. Days before 2026-12-23 stay UTC days, and the switch day
-  2026-12-22 is 32 hours long; its salt lives for those 32 hours.
+  website days match. Days before 2026-12-20 stay UTC days, and the switch day
+  2026-12-19 is 32 hours long; its salt lives for those 32 hours.
 
 - Deduplication works only while the day's Durable Object stays in memory. It
   leaves memory after 70 to 140 seconds without requests
