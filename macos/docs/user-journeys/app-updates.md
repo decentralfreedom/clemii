@@ -5,7 +5,9 @@
 clemii checks a dedicated HTTPS update origin in the background, once a day while
 it runs. A tester can also request a check from the menu-bar panel, or turn the
 automatic check off in Settings > About. Every downloaded update must pass
-Sparkle's EdDSA verification before it can replace the installed app.
+Sparkle's EdDSA verification before it can replace the installed app. A ready
+update shows quietly in the menu bar and installs when the tester chooses, or
+the next time clemii quits; clemii never opens an update window by itself.
 
 ## Journey IDs
 
@@ -19,7 +21,9 @@ Sparkle's EdDSA verification before it can replace the installed app.
    `clemii/0.1.0-alpha.17 (26) Sparkle/2.9.5`.
 3. Sparkle downloads the matching update in the background.
 4. Sparkle verifies its EdDSA signature before extraction.
-5. The tester controls when clemii relaunches into the update.
+5. The update installs the next time clemii quits, including at logout or
+   restart. Until then the menu bar shows that it is ready (UPDATE-05), and the
+   tester can restart into it from there at a moment they choose.
 
 ### UPDATE-02 - Manual update check
 
@@ -47,6 +51,33 @@ Sparkle's EdDSA verification before it can replace the installed app.
    no longer counted. **Check for Updates...** in the menu bar still works.
 4. Turning the switch on again resumes the daily check.
 
+### UPDATE-05 - Restart into a ready update
+
+1. Sparkle downloads and verifies an update in the background (UPDATE-01).
+   Within a second a small dot appears on the clemii menu-bar icon. It stays in
+   every icon state (idle, listening, processing, error), and the icon's
+   accessibility label then ends in "update ready".
+2. In the menu-bar panel, **Check for Updates...** reads **Restart to Update**,
+   with the new version, such as `0.1.0-alpha.19`, on the right. If the update
+   is found but not downloaded yet (automatic downloads turned off in Sparkle's
+   window, or the install needs authorization), the row reads
+   **Update Available...** instead.
+3. Selecting the row opens Sparkle's standard window with the release notes and
+   **Install and Relaunch**. Closing it keeps the update for the next quit.
+   **Skip This Version** removes the dot and the row.
+4. **Install and Relaunch** quits clemii, installs the update and opens the new
+   version, which shows no dot.
+5. While clemii records, transcribes, polishes or inserts text, or runs an
+   onboarding practice or vocabulary sample, the row is disabled and reads
+   **Restart after dictation** (**Update after dictation** for an update that is
+   not downloaded yet). A relaunch requested anyway waits until the text is
+   inserted.
+6. If the tester ignores the dot, no update window ever opens by itself, not
+   even a week later or for a critical update. The update installs the next time
+   clemii quits.
+7. With **Check for updates automatically** off (UPDATE-04), scheduled checks do
+   not run, so no dot appears from them. **Check for Updates...** still works.
+
 ## Identity invariants
 
 - `CFBundleIdentifier` remains `com.decentralfreedom.clemii` across every channel.
@@ -60,6 +91,11 @@ Sparkle's EdDSA verification before it can replace the installed app.
   must not change the app ID, appcast URL, or Sparkle public key.
 - Automatic checks and downloads may run in the background, but clemii never
   forces an active dictation session to restart.
+- clemii implements Sparkle's gentle reminders (`SPUStandardUserDriverDelegate`)
+  and keeps Sparkle in charge of installing on quit
+  (`willInstallUpdateOnQuit` returns false). A scheduled check never opens a
+  window or activates clemii. The ready state is kept in memory only; it adds no
+  request, header or permission.
 - An update check carries nothing but the User-Agent: no system profile
   (`SUEnableSystemProfiling` stays unset), no extra headers or feed parameters.
 - The switch is Sparkle's own `automaticallyChecksForUpdates` setting
@@ -76,3 +112,4 @@ Sparkle's EdDSA verification before it can replace the installed app.
 | UPDATE-02 | `AppUpdateJourneyTests.testTesterCanRequestAnUpdateFromTheMenuBar` |
 | UPDATE-03 | `InstallerLayoutChecks`, `check_dmg_layout.py` on the real DMG; Finder composition and installed-app launch reviewed manually |
 | UPDATE-04 | `AppUpdateJourneyTests.testTesterCanTurnOffAutomaticUpdateChecks`, `AutomaticUpdateChecksSettingTests` |
+| UPDATE-05 | `UpdateReadyTests`, `AppUpdateJourneyTests.testReadyUpdateShowsInTheMenuBarAndOpensOnRequest` (Debug `--update-ready-ui-test`); the real download, Sparkle window, install on quit and postponed relaunch are checked by hand with an older signed build |

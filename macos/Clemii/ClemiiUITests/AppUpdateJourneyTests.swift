@@ -17,6 +17,37 @@ final class AppUpdateJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["OK"].exists)
     }
 
+    /// UPDATE-05. Debug builds never start Sparkle, so a launch argument puts the menu bar
+    /// into the state Sparkle reports when an update is downloaded and waits for quit.
+    func testReadyUpdateShowsInTheMenuBarAndOpensOnRequest() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-didCompleteOnboarding", "YES",
+            "--update-ready-ui-test",
+            "--update-ui-test",
+        ]
+        app.launch()
+
+        let icon = app.statusItems["clemii.menuBar"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 5), "clemii shows no menu-bar icon")
+        XCTAssertTrue(
+            (icon.label as String).contains("update ready"),
+            "The menu-bar icon does not say that an update is ready"
+        )
+        XCTAssertFalse(app.dialogs.firstMatch.exists, "clemii opened an update window by itself")
+
+        icon.click()
+        let row = app.descendants(matching: .any)["clemii.menu.update"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "The panel shows no update row")
+        XCTAssertEqual(row.label, "Restart to Update")
+        row.click()
+
+        XCTAssertTrue(
+            app.staticTexts["clemii updates are ready"].waitForExistence(timeout: 5),
+            "Restart to Update did not open the native update window"
+        )
+    }
+
     /// UPDATE-04. The preview keeps the setting in memory, so the journey never turns
     /// off the automatic checks of a clemii installed on this Mac.
     func testTesterCanTurnOffAutomaticUpdateChecks() throws {
