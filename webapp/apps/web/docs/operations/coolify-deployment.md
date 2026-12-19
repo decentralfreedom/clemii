@@ -12,8 +12,9 @@ Local hush is then available at `http://127.0.0.1:3000`. Development signing key
 
 The release manifest in `shared/releases.ts` points website download buttons to
 the exact immutable DMG for the current build. Each release increments its
-version or build identity before publishing. The stable `hush-latest.dmg` alias
-remains a compatibility pointer only and is never used by the website. The
+version or build identity before publishing. The old `hush-latest.dmg` link is
+a redirect to `/download`, never used by the website
+([app-updates.md](../../../../../macos/docs/operations/app-updates.md#1-create-the-bucket)). The
 update subdomain points directly to the public Cloudflare R2 bucket and does not
 route large artifacts through Coolify.
 
@@ -22,20 +23,11 @@ instead of linking to an old build. Add the next release only after its
 notarization, installation check, and public artifact verification are complete.
 The manifest is the only source for download URLs; Compose does not override it.
 
-Configure one Cloudflare Cache Rule for the mutable release pointers:
-
-```text
-Hostname equals updates.behu.sh
-AND URI Path is in
-  /downloads/hush-latest.dmg
-  /alpha/appcast.xml
-```
-
-Set **Cache eligibility** to **Bypass cache**. The publisher also writes these
-two objects with `Cache-Control: no-store`. Versioned DMGs and Sparkle archives
-keep one-year immutable caching. This separation lets the stable button and
-update feed change immediately without giving up CDN caching for large release
-artifacts.
+The update feed `appcast.xml` is the only file that changes under a fixed name;
+the publisher writes it with `Cache-Control: no-store`, which Cloudflare does not
+cache, so no Cache Rule is needed. Versioned DMGs and Sparkle archives keep
+one-year immutable caching. `/download` answers with `Cache-Control: no-store`,
+so download buttons reach a new release as soon as the website deploys it.
 
 If port 3000 is already used by the native development server, choose another host port without changing the container contract:
 

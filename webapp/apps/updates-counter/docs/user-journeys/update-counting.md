@@ -39,7 +39,10 @@ same bytes, headers, status and speed as without counting.
     is validated, not stored), `0.1.0` from today's form, `hush-0.1.0`, or `other`
     when it does not match the fixed Sparkle pattern;
   - `zip` and `dmg` with the release from the file name
-    (`0.1.0-alpha.14-build.23`), `latest` for `hush-latest.dmg`, or `other`;
+    (`0.1.0-alpha.14-build.23`), `latest` for `hush-latest.dmg`, or `other`
+    (since 2026-12-19 `hush-latest.dmg` is a Redirect Rule that runs before the
+    Worker, so `latest` stays at 0 and the redirected download counts as its
+    release);
   - `delta` with the build pair from the file name (`23-22` for
     `clemii23-22.delta`: build 23, updating from 22), or `other`.
 - `GET /v1/totals?from=YYYY-MM-DD&to=YYYY-MM-DD` on the Worker's workers.dev
