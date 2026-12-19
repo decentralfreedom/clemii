@@ -180,9 +180,24 @@ final class AssistantJourneyTests: XCTestCase {
             return
         }
         if !clickEscape {
+            // The first reply of a conversation says it is AI before the receipt, and the fixture
+            // voice takes four seconds for each. Completed work fades three seconds after the
+            // receipt has been spoken, so wait for the speech bubble to show and close it first.
+            let speech = app.staticTexts["clemii.companion.speech"]
+            let receipt = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Your draft is updated. I've checked the text."),
+                object: speech)
+            guard XCTWaiter.wait(for: [receipt], timeout: 10) == .completed else {
+                XCTFail("clemii should say the draft is updated, got: \(speech.exists ? String(describing: speech.value) : "no speech")")
+                return
+            }
+            let spoken = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: speech)
+            guard XCTWaiter.wait(for: [spoken], timeout: 6) == .completed else {
+                XCTFail("The speech bubble should close with playback")
+                return
+            }
             let faded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
                 object: app.descendants(matching: .any)["clemii.companion.cursor"])
-            guard XCTWaiter.wait(for: [faded], timeout: 10) == .completed else {
+            guard XCTWaiter.wait(for: [faded], timeout: 5) == .completed else {
                 XCTFail("The completed cursor should fade while retaining conversation")
                 return
             }

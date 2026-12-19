@@ -208,7 +208,7 @@ struct ClemiiSelectionEditorStateTests {
         #expect(!ClemiiSelectionEditorViewController.needsMoreThanTwoLines("", width: 450))
     }
 
-    @Test("The Compose shortcut resumes a hidden draft only for the same app with nothing selected")
+    @Test("The Compose shortcut resumes a hidden draft only in the same app with nothing new selected")
     func hiddenDraftGivesWayToANewSelection() {
         func context(
             pid: pid_t,
@@ -249,6 +249,33 @@ struct ClemiiSelectionEditorStateTests {
                 destination: .exactRange(location: 0, length: 5, expectedText: "Hello")
             )
         ), "Any new selection starts a new sheet")
+
+        let message = ClemiiSelectionContext.Destination.exactRange(
+            location: 0, length: 30, expectedText: "Can you test it before Friday?"
+        )
+        let reopened = context(pid: 10, app: "TextEdit", destination: message, origin: .recentClemiiOutput)
+        #expect(ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: reopened,
+            requested: context(pid: 10, app: "TextEdit", destination: message, origin: .recentClemiiOutput)
+        ), "The message the sheet was opened for, still selected, brings back its draft")
+        #expect(!ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: reopened,
+            requested: context(
+                pid: 10,
+                app: "TextEdit",
+                destination: .exactRange(location: 40, length: 30, expectedText: "Can you test it before Friday?"),
+                origin: .recentClemiiOutput
+            )
+        ), "Another clemii message opens a new sheet")
+        #expect(!ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: reopened,
+            requested: context(pid: 20, app: "Safari", destination: message, origin: .recentClemiiOutput)
+        ), "The same text in another app opens a new sheet")
+        let selection = ClemiiSelectionContext.Destination.exactRange(location: 0, length: 5, expectedText: "Hello")
+        #expect(ClemiiSelectionEditor.resumesHiddenDraft(
+            hidden: context(pid: 10, app: "TextEdit", destination: selection),
+            requested: context(pid: 10, app: "TextEdit", destination: selection)
+        ), "A draft started on a selection comes back while that selection stays")
     }
 
     @Test("Before clemii is the text the first AI change started from")
