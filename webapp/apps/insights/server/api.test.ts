@@ -223,6 +223,29 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     expect(json.annotations.map((row: { title: string }) => row.title)).toContain("Product Hunt launch");
   });
 
+  test("updates per day: ZIPs and deltas by the release they update to, DMGs apart", async () => {
+    const time = fixtureTimeline(now);
+    const { json } = await call("GET", "/api/v1/dashboard?range=30d");
+    const answer = await fakeCounter(now).request(`/v1/totals?from=${time.day(-29)}&to=${time.yesterday}`, { headers: { authorization: "Bearer counter-token" } });
+    const { totals } = await answer.json() as { totals: Array<{ kind: string; count: number }> };
+    const sum = (kinds: string[]) => totals.filter((row) => kinds.includes(row.kind)).reduce((total, row) => total + row.count, 0);
+    // Every ZIP and delta, and no DMG: a disk image is a new install or a reinstall, not an update.
+    expect(sum(["delta"])).toBeGreaterThan(0);
+    expect(json.kpis.updates).toMatchObject({ value: sum(["zip", "delta"]), window: { from: time.day(-29), to: time.yesterday } });
+    expect(json.kpis.filesDelivered.value).toBe(sum(["dmg"]));
+    // Newest first, then other (a build outside the catalog and a name the counter could not read).
+    expect(json.updates.versions).toEqual(["0.1.0-alpha.14", "0.1.0-alpha.13", "other"]);
+    // Each day's versions add up to its total, or fall short by two or more hidden ones.
+    for (const day of json.updates.days as Array<{ total: unknown; byVersion: Record<string, unknown>; hidden: number }>) {
+      if (typeof day.total !== "number") continue;
+      const values = Object.values(day.byVersion);
+      const shownSum = values.reduce<number>((total, value) => total + (typeof value === "number" ? value : 0), 0);
+      const hidden = values.filter((value) => typeof value === "string").length;
+      if (hidden) expect({ hidden: hidden >= 2, adds: shownSum + day.hidden }).toEqual({ hidden: true, adds: day.total });
+      else expect(shownSum).toBe(day.total);
+    }
+  });
+
   test("a fresh install: the last 30 days start before counting began, and every number covers its counted days, uncompared", async () => {
     build(true, freshStart);
     const time = fixtureTimeline(now, freshStart);
@@ -265,6 +288,8 @@ describe("INSIGHTS-API-003 the dashboard", () => {
     expect(json.counter).toMatchObject({ status: "not_configured", message: "No data yet: counting starts when the update counter is live." });
     expect(json.kpis.installs).toMatchObject({ value: null, missing: "No data yet: counting starts when the update counter is live." });
     expect(json.kpis.filesDelivered.value).toBeNull();
+    expect(json.kpis.updates).toMatchObject({ value: null, missing: "No data yet: counting starts when the update counter is live." });
+    expect(json.updates.days).toEqual([]);
     expect(json.versions.releases.every((release: { to50: { status: string } }) => release.to50.status === "no_data")).toBe(true);
     expect(typeof json.kpis.pageviews.value).toBe("number");
   });

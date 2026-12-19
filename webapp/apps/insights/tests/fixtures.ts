@@ -233,8 +233,8 @@ export function fakeCounter(now: Date, token = "counter-token", coverage: Fixtur
     const day = time.day(offset);
     const installs = Math.round(24 + (40 + offset) * 0.6 + (offset >= launchOffset ? (offset - launchOffset + 1) * 9 : 0) + 4 * wobble(offset));
     // The share on each release, rising over about a week after it ships.
-    const adoption = (release: Release) => {
-      const age = offset - daysBetween(time.yesterday, release.date);
+    const adoption = (release: Release, at = offset) => {
+      const age = at - daysBetween(time.yesterday, release.date);
       return age < 0 ? 0 : 1 / (1 + Math.exp(-(age - 3) * 0.9));
     };
     const on14 = adoption(time.releases[2]!);
@@ -246,7 +246,19 @@ export function fakeCounter(now: Date, token = "counter-token", coverage: Fixtur
     }
     const dmg = Math.round((offset === launchOffset ? 120 : offset > launchOffset ? 22 : 7) + 4 * wobble(offset + 3));
     rows.push({ day, kind: "dmg", version: "0.1.0-alpha.14", count: dmg });
-    rows.push({ day, kind: "zip", version: "0.1.0-alpha.14", count: Math.round(installs * 0.1) });
+    // Update downloads as the counter names them: a ZIP by its file name, a delta by its build pair (to-from).
+    // The Macs that move to a release that day, most by delta, some by the full ZIP, a few retries.
+    for (const [index, release] of time.releases.entries()) {
+      const moving = Math.max(0, Math.round(installs * (adoption(release) - adoption(release, offset - 1)) * 2));
+      if (!moving) continue;
+      const previous = time.releases[index - 1] ?? release;
+      const deltas = Math.round(moving * 0.7);
+      if (deltas) rows.push({ day, kind: "delta", version: `${release.build}-${previous.build}`, count: deltas });
+      if (moving - deltas) rows.push({ day, kind: "zip", version: `${release.version}-build.${release.build}`, count: moving - deltas });
+    }
+    // A build the catalog does not hold and a name the counter could not read: both count as Other versions.
+    if (offset % 5 === 0) rows.push({ day, kind: "delta", version: "22-21", count: 2 });
+    if (offset % 7 === 0) rows.push({ day, kind: "zip", version: "other", count: 1 });
   }
   const app = new Hono();
   // The counter's read API (apps/updates-counter src/read-api.ts): at most 366 days, today marked as partial.

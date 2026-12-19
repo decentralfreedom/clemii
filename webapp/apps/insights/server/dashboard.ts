@@ -8,7 +8,7 @@ import type { CmsClient, CmsDaily, CmsLink } from "./cms";
 import type { CounterClient, CounterDaily } from "./counter";
 import { addDays, daysOf, lastCompleteUtcDay, lengthOf, previousOf, type Day, type Window } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, perHundred, rateOver, series, shareOf, shown,
+  align, change, impactAround, installsByVersion, updatesByVersion, kAnonymity, kpi, leadingSources, maxLagDays, noKpi, perHundred, rateOver, series, shareOf, shown,
   sourceBuckets, sourcesComparable, sourcesRecorded, sourcesRecordedSince, suppressRow, sourceLabels, sourcesOfDay, updateSpeed, type Aligned, type Coverage, type Kpi, type Release, type Series, type Shown, type SourceBucket,
 } from "./kpis";
 import type { Dashboard } from "./schema";
@@ -42,6 +42,41 @@ function hiddenRest(total: Shown | number | null, row: Shown[]) {
   if (typeof total !== "number" || !row.some((value) => value === "<5" || value === "hidden")) return 0;
   return Math.max(0, total - row.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0));
 }
+/**
+ * A daily total split by version: the versions with the most over the period
+ * are drawn (at most drawnVersions), newest first so every chart and table
+ * lists them in one order, and the rest are Other. Each day is a row
+ * suppressed together, as its parts add up to the day's total, which is shown.
+ */
+function versionRows(byDay: Map<Day, Map<string, number>>, total: Series, window: Window | undefined, releases: Release[]) {
+  const totals = new Map<string, number>();
+  for (const [date, versions] of byDay) {
+    if (!window || date < window.from || date > window.to) continue;
+    for (const [version, count] of versions) totals.set(version, (totals.get(version) ?? 0) + count);
+  }
+  const buildOf = (version: string) => releases.find((release) => release.version === version)?.build ?? -1;
+  const drawn = [...totals].filter(([version, count]) => version !== "other" && count > 0).sort((a, b) => b[1] - a[1]).slice(0, drawnVersions)
+    .map(([version]) => version).sort((a, b) => buildOf(b) - buildOf(a));
+  const columns = [...drawn, "other"];
+  /** A day's counts per drawn version and Other; unknown when the day was not counted. */
+  const dayRow = (date: Day) => {
+    if (total.on(date) === null) return columns.map(() => null);
+    const versions = byDay.get(date) ?? new Map<string, number>();
+    const other = [...versions].filter(([version]) => !drawn.includes(version)).reduce((sum, [, count]) => sum + count, 0);
+    return columns.map((version) => (version === "other" ? other : versions.get(version) ?? 0));
+  };
+  /** Every day of the period with its total as the KPI shows it (already suppressed) and its versions suppressed as a row. */
+  const days = (shownKpi: Kpi) => {
+    const dayTotals = new Map(shownKpi.days.map((day) => [day.date, day.value]));
+    return window ? daysOf(window).map((date) => {
+      const row = suppressRow(dayRow(date));
+      const dayTotal = dayTotals.get(date) ?? null;
+      return { date, total: dayTotal, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])), hidden: hiddenRest(dayTotal, row) };
+    }) : [];
+  };
+  return { columns, dayRow, days };
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Unknown error");
 
 export async function buildDashboard(sources: Sources, range: Window, now: Date): Promise<Dashboard> {
@@ -65,13 +100,14 @@ export async function buildDashboard(sources: Sources, range: Window, now: Date)
     website: website.status,
     counter: counter.status,
     kpis: {
-      pageviews: k.pageviews, downloadClicks: k.downloadClicks, filesDelivered: k.filesDelivered, installs: k.installs,
+      pageviews: k.pageviews, downloadClicks: k.downloadClicks, filesDelivered: k.filesDelivered, installs: k.installs, updates: k.updates,
       uniqueDownloads: noKpi("Not counted yet: unique downloads at clemii.com/download come with the website's next counting step."),
     },
     funnel: funnel(k, website.series, counter.series, website.aligned, counter.aligned),
     sources: { ...website.sources, campaigns },
     deliveries: deliveries(k, website.aligned, counter.aligned),
     installs: counter.installs,
+    updates: counter.updates,
     versions: counter.versions,
     posts,
     annotations: shownAnnotations,
@@ -154,31 +190,16 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
   const empty = message ?? "No numbers for these days yet.";
   const byDay = installsByVersion(checks.map((row) => ({ day: row.day, version: row.version, count: row.count })), releases);
   const window = aligned?.current;
-  // The versions drawn: most installs over the period first.
-  const totals = new Map<string, number>();
-  for (const [date, versions] of byDay) {
-    if (!window || date < window.from || date > window.to) continue;
-    for (const [version, count] of versions) totals.set(version, (totals.get(version) ?? 0) + count);
-  }
-  // The versions with the most installs over the period are drawn, newest first, so every chart and table lists them in one order.
-  const buildOf = (version: string) => releases.find((release) => release.version === version)?.build ?? -1;
-  const drawn = [...totals].filter(([version]) => version !== "other").sort((a, b) => b[1] - a[1]).slice(0, drawnVersions)
-    .map(([version]) => version).sort((a, b) => buildOf(b) - buildOf(a));
-  const columns = [...drawn, "other"];
-  /** A day's installs per drawn version and Other, suppressed as a row: they add up to the day's total, which is shown. */
-  const dayRow = (date: Day) => {
-    if (installs.on(date) === null) return columns.map(() => null);
-    const versions = byDay.get(date) ?? new Map<string, number>();
-    const other = [...versions].filter(([version]) => !drawn.includes(version)).reduce((sum, [, count]) => sum + count, 0);
-    return columns.map((version) => (version === "other" ? other : versions.get(version) ?? 0));
-  };
+  const byVersion = versionRows(byDay, installs, window, releases);
+  const columns = byVersion.columns;
+  const dayRow = byVersion.dayRow;
   const installsKpi = kpi(installs, aligned, "average", empty);
-  const dayTotals = new Map(installsKpi.days.map((day) => [day.date, day.value]));
-  const installDays = window ? daysOf(window).map((date) => {
-    const row = suppressRow(dayRow(date));
-    const total = dayTotals.get(date) ?? null;
-    return { date, total, byVersion: Object.fromEntries(columns.map((version, index) => [version, row[index]!])), hidden: hiddenRest(total, row) };
-  }) : [];
+  const installDays = byVersion.days(installsKpi);
+  // Update downloads started: ZIP and delta, by the release they update to. DMGs are new installs or reinstalls, not updates.
+  const updateRows = (daily?.days ?? []).flatMap((row) => (row.kind === "zip" || row.kind === "delta" ? [{ ...row, kind: row.kind }] : []));
+  const updates = series(updateRows.map((row) => ({ date: row.day, value: row.count })), coverage);
+  const updatesKpi = kpi(updates, aligned, "sum", empty);
+  const updatesBy = versionRows(updatesByVersion(updateRows, releases), updates, window, releases);
   // Shares only of the counts that are shown: a hidden count's share would give it back.
   const shares = window ? daysOf(window).flatMap((date) => {
     const counts = dayRow(date);
@@ -196,8 +217,9 @@ function counterBlocks(sources: Sources, daily: CounterDaily | null, failure: st
     aligned,
     status: status("UTC", state, message, aligned, coverage),
     series: { dmg },
-    kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: installsKpi },
+    kpis: { filesDelivered: kpi(dmg, aligned, "sum", empty), installs: installsKpi, updates: updatesKpi },
     installs: { versions: columns, days: installDays },
+    updates: { versions: updatesBy.columns, days: updatesBy.days(updatesKpi) },
     versions: { shares, releases: speed },
   };
 }

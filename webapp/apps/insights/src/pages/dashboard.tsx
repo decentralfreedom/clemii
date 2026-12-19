@@ -4,8 +4,8 @@
 // The dashboard, in the order a marketer asks: the period in short, the
 // headline KPIs against the period before, the funnel and where it leaks,
 // where downloads come from (sources, campaigns, posts), the annotations with
-// their before and after, then files against installs, installs over time,
-// and versions and update speed.
+// their before and after, then files against installs, active installs and
+// update downloads per day, and versions and update speed.
 import { ArrowDown, Crown } from "lucide-react";
 import { Block } from "@/components/block";
 import { TrendChart, type ChartRow, type SeriesDef } from "@/components/charts";
@@ -17,7 +17,7 @@ import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
 import { countDays, formatChange, formatCounted, formatDay, formatPercent, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { dayBasisOf, metrics } from "@/lib/metrics";
+import { dayBasisOf, latestCountedDay, metrics } from "@/lib/metrics";
 
 /** Sources take the categorical slots in the order they are stacked, so neighbours are a checked pair (index.css). */
 export const sourceColors: Record<string, string> = {
@@ -26,6 +26,15 @@ export const sourceColors: Record<string, string> = {
 /** The part of a stacked bar whose counts are hidden (two or more, together 5 or more), so a bar still reaches its day's total. */
 const hiddenSeries = (stack: string): SeriesDef => ({ key: "hidden", label: "Hidden together", color: "var(--series-hidden)", kind: "bar", stack });
 const versionColor = (index: number, version: string) => (version === "other" ? "var(--series-other)" : `var(--series-${(index % 6) + 1})`);
+/**
+ * One colour per version in every chart: the order of Installs over time
+ * (newest first), then versions only update downloads have, so a release
+ * keeps its colour from installs to shares to updates.
+ */
+function versionColors(dashboard: Dashboard) {
+  const order = [...dashboard.installs.versions, ...dashboard.updates.versions].filter((version, index, all) => version !== "other" && all.indexOf(version) === index);
+  return (version: string) => versionColor(order.includes(version) ? order.indexOf(version) : order.length, version);
+}
 const versionLabel = (version: string) => (version === "other" ? "Other versions" : version.replace(/^0\.1\.0-alpha\./, "alpha "));
 
 /** A block's days: the source's counted days, with when counting started inside the period and how far it lags. */
@@ -53,9 +62,10 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
           <h2 id="kpis-title" className="text-[15px] font-semibold tracking-tight">Against the previous period</h2>
           <p className="text-xs text-muted-foreground">Numbers first, then the change; a percentage only from a base of 20; 1 to 4 shows as &lt;5.</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {metrics.map((metric) => (
-            <KpiTile key={metric.id} id={metric.id} title={metric.title} unit={metric.unit} kpi={kpis[metric.id]} dayBasis={dayBasisOf(metric.source)} href={href(`/metrics/${metric.id}`)} compare={compare} />
+            <KpiTile key={metric.id} id={metric.id} title={metric.title} unit={metric.unit} kpi={kpis[metric.id]} dayBasis={dayBasisOf(metric.source)} href={href(`/metrics/${metric.id}`)} compare={compare}
+              latest={metric.latestDay ? latestCountedDay(kpis[metric.id]) : undefined} />
           ))}
         </div>
         {(website.message || counter.message) && (
@@ -78,20 +88,22 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
         </Block>
       </div>
 
+      <Block id="deliveries" title="Downloads to installs" description={windowText(counter) ?? windowText(website) ?? undefined}
+        empty={counter.status !== "ok" ? counter.message : null}
+        limits="Active installs are every Mac running clemii, not only new ones."
+        more="New installs cannot be told apart from Macs that were already counted, so a rise after files are downloaded is the closest sign of new ones. Download clicks are US Pacific days, files and installs UTC days.">
+        <TrendChart label="Download clicks, files downloaded and active installs" dayBasis="UTC; clicks US Pacific" annotations={dashboard.annotations}
+          rows={dashboard.deliveries.map((day) => ({ date: day.date, clicks: day.clicks, dmg: day.dmg, installs: day.installs }))}
+          series={[
+            { key: "clicks", label: "Download clicks", color: "var(--series-1)", kind: "line" },
+            { key: "dmg", label: "Files downloaded", color: "var(--series-2)", kind: "line" },
+            { key: "installs", label: "Active installs", color: "var(--series-3)", kind: "line" },
+          ]} />
+      </Block>
+
       <div className="grid gap-4 xl:grid-cols-2">
-        <Block id="deliveries" title="Downloads to installs" description={windowText(counter) ?? windowText(website) ?? undefined}
-          empty={counter.status !== "ok" ? counter.message : null}
-          limits="Active installs are every Mac running clemii, not only new ones."
-          more="New installs cannot be told apart from Macs that were already counted, so a rise after files are downloaded is the closest sign of new ones. Download clicks are US Pacific days, files and installs UTC days.">
-          <TrendChart label="Download clicks, files downloaded and active installs" dayBasis="UTC; clicks US Pacific" annotations={dashboard.annotations}
-            rows={dashboard.deliveries.map((day) => ({ date: day.date, clicks: day.clicks, dmg: day.dmg, installs: day.installs }))}
-            series={[
-              { key: "clicks", label: "Download clicks", color: "var(--series-1)", kind: "line" },
-              { key: "dmg", label: "Files downloaded", color: "var(--series-2)", kind: "line" },
-              { key: "installs", label: "Active installs", color: "var(--series-3)", kind: "line" },
-            ]} />
-        </Block>
         <Installs dashboard={dashboard} />
+        <Updates dashboard={dashboard} />
       </div>
 
       <Versions dashboard={dashboard} />
@@ -260,25 +272,61 @@ function Sources({ dashboard }: { dashboard: Dashboard }) {
   );
 }
 
-function Installs({ dashboard }: { dashboard: Dashboard }) {
-  const { versions, days } = dashboard.installs;
-  // Versions as stacked bars under the day's total as a line: a hidden count leaves the bars short of the line instead of breaking a shape.
+/**
+ * A daily total split by version: versions as stacked bars under the day's
+ * total as a line, so a hidden count leaves the bars short of the line
+ * instead of breaking a shape. The table has every day's total first.
+ */
+function PerDayByVersion({ dashboard, data, label, totalLabel }: { dashboard: Dashboard; data: Dashboard["installs"]; label: string; totalLabel: string }) {
+  const { versions, days } = data;
+  const colorOf = versionColors(dashboard);
   const series: SeriesDef[] = [
-    ...versions.map((version, index): SeriesDef => ({ key: version, label: versionLabel(version), color: versionColor(index, version), kind: "bar", stack: "versions" })),
+    ...versions.map((version): SeriesDef => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "versions" })),
     ...(days.some((day) => day.hidden) ? [hiddenSeries("versions")] : []),
     { key: "total", label: "All versions", color: "var(--foreground)", kind: "line" },
   ];
   return (
+    <TrendChart label={label} annotations={dashboard.annotations} dayBasis="UTC"
+      rows={days.map((day) => ({ date: day.date, ...day.byVersion, hidden: day.hidden || null, total: day.total }))} series={series}
+      table={{
+        columns: ["Day", totalLabel, ...versions.map(versionLabel)],
+        rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [formatShown(day.total), ...versions.map((version) => formatShown(day.byVersion[version]))] })),
+      }} />
+  );
+}
+
+function Installs({ dashboard }: { dashboard: Dashboard }) {
+  const latest = latestCountedDay(dashboard.kpis.installs);
+  return (
     <Block id="installs" title="Installs over time" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
-      limits="Macs that checked for updates each UTC day, by version; no source."
-      more="Versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5, and more are hidden until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the day's total. A day without numbers is a gap, never drawn across. An update check carries no source, so installs cannot be split by channel.">
-      <TrendChart label="Active installs per day, by version" annotations={dashboard.annotations} dayBasis="UTC"
-        rows={days.map((day) => ({ date: day.date, ...day.byVersion, hidden: day.hidden || null, total: day.total }))} series={series}
-        table={{
-          columns: ["Day", "All versions", ...versions.map(versionLabel)],
-          rows: days.map((day) => ({ label: formatDay(day.date, true), cells: [formatShown(day.total), ...versions.map((version) => formatShown(day.byVersion[version]))] })),
-        }} />
+      limits="Active Macs each UTC day, by version; before alpha 17 a Mac checks only when asked."
+      more="A Mac counts on a day when clemii checked for updates that day; days are never linked, so the same Mac counts again the next day. Before alpha 17 clemii checked only when someone chose Check for Updates…, so Macs on older versions are mostly missing until they update (release notes of 0.1.0-alpha.17); every release before alpha 17 reports 0.1.0, so its Macs are Other versions. Versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5, and more are hidden until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the day's total. A day without numbers is a gap, never drawn across. An update check carries no source, so installs cannot be split by channel.">
+      {latest && (
+        <p className="mb-3 text-[13px] text-muted-foreground" data-fact="latest-installs">
+          Latest day, {formatDay(latest.date)}: <span className="tabular font-semibold text-foreground">{formatShown(latest.value)}</span> active installs; on average <span className="tabular font-semibold text-foreground">{formatShown(dashboard.kpis.installs.value)}</span> a day.
+        </p>
+      )}
+      <PerDayByVersion dashboard={dashboard} data={dashboard.installs} label="Active installs per day, by version" totalLabel="Active installs" />
+    </Block>
+  );
+}
+
+function Updates({ dashboard }: { dashboard: Dashboard }) {
+  const kpi = dashboard.kpis.updates;
+  const latest = latestCountedDay(kpi);
+  return (
+    <Block id="updates" title="Updates per day" description={windowText(dashboard.counter) ?? undefined}
+      empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
+      limits="Update downloads started (ZIP or delta), by the version they update to; not installs."
+      more="An update download counts when the update server delivers the full ZIP or a delta from its first byte, so a resumed download counts once; a retry or a repeat counts again, and within a day repeats from one Mac are merged only while the counter's memory of the day holds (minutes), so read it as an upper bound. A download started is not an install. A ZIP's version comes from its file name, a delta's from the build it updates to; builds outside the release catalog, and files the counter could not read, are Other. The disk image (DMG) from clemii.com is a new install or a reinstall and counts under Files downloaded. 1 to 4 shows as <5, and hidden counts follow the same rule as installs.">
+      {kpi.value !== null && (
+        <p className="mb-3 text-[13px] text-muted-foreground" data-fact="updates-total">
+          {latest && <>Latest day, {formatDay(latest.date)}: <span className="tabular font-semibold text-foreground">{formatShown(latest.value)}</span> update downloads started; </>}
+          <span className="tabular font-semibold text-foreground">{formatShown(kpi.value)}</span> over the {countDays(kpi.window!) === 1 ? "day" : `${countDays(kpi.window!)} days`} counted.
+        </p>
+      )}
+      <PerDayByVersion dashboard={dashboard} data={dashboard.updates} label="Update downloads started per day, by the version they update to" totalLabel="Update downloads" />
     </Block>
   );
 }
@@ -296,7 +344,7 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
   const order = dashboard.installs.versions;
   const seen = new Set(shares.flatMap((day) => Object.keys(day.shares)));
   const versions = [...order.filter((version) => seen.has(version)), ...[...seen].filter((version) => !order.includes(version))];
-  const colorOf = (version: string) => versionColor(order.includes(version) ? order.indexOf(version) : order.length + versions.indexOf(version), version);
+  const colorOf = versionColors(dashboard);
   const series: SeriesDef[] = [
     ...versions.map((version): SeriesDef => ({ key: version, label: versionLabel(version), color: colorOf(version), kind: "bar", stack: "shares" })),
     ...(shares.some((day) => day.hidden) ? [hiddenSeries("shares")] : []),

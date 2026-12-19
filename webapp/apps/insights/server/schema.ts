@@ -51,7 +51,7 @@ export const dashboardSchema = z.object({
   generatedAt: z.iso.datetime(),
   website: sourceStatus,
   counter: sourceStatus,
-  kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema }),
+  kpis: z.object({ pageviews: kpiSchema, downloadClicks: kpiSchema, uniqueDownloads: kpiSchema, filesDelivered: kpiSchema, installs: kpiSchema, updates: kpiSchema.describe("Update downloads started (ZIP and delta) per UTC day, summed; not installs") }),
   funnel: z.array(z.object({
     id: z.enum(["pageviews", "downloadClicks", "filesDelivered", "installs"]), label: z.string(), value: shownSchema,
     source: z.enum(["website", "counter"]), window: window.nullable().describe("The step's own complete days"),
@@ -80,9 +80,13 @@ export const dashboardSchema = z.object({
   }).openapi("Sources"),
   deliveries: z.array(z.object({ date: day, dmg: shownSchema, clicks: shownSchema, installs: shownSchema })),
   installs: z.object({
-    versions: z.array(z.string()).describe("The versions drawn, most installs first; the rest are Other"),
+    versions: z.array(z.string()).describe("The versions with the most installs, newest first, then other"),
     days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
   }),
+  updates: z.object({
+    versions: z.array(z.string()).describe("The release versions drawn, newest first, then other: what the update downloads update to"),
+    days: z.array(z.object({ date: day, total: shownSchema, byVersion: z.record(z.string(), shownSchema), hidden: z.number().int().describe("What the day's hidden versions add up to (two or more of them, together 5 or more)") })),
+  }).describe("Update downloads started (ZIP and delta) per UTC day, by the release they update to"),
   versions: z.object({
     shares: z.array(z.object({ date: day, shares: z.record(z.string(), z.number()), hidden: z.number().describe("The share of the day's hidden versions together") })).describe("Per day with at least 5 installs: the share of each version whose count is shown, and of the hidden ones together"),
     releases: z.array(z.object({

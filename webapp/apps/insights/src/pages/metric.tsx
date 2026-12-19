@@ -8,14 +8,15 @@ import { Block } from "@/components/block";
 import { TrendChart } from "@/components/charts";
 import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
-import { formatChange, formatCounted, formatShown, formatWindow } from "@/lib/format";
-import { dayBasisOf, metrics, type MetricId } from "@/lib/metrics";
+import { formatChange, formatCounted, formatDay, formatShown, formatWindow } from "@/lib/format";
+import { dayBasisOf, latestCountedDay, metrics, type MetricId } from "@/lib/metrics";
 
 export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard: Dashboard; compare: boolean }) {
   const metric = metrics.find((item) => item.id === id)!;
   const kpi = dashboard.kpis[id];
   const change = formatChange(kpi.change);
   const basis = dayBasisOf(metric.source);
+  const latest = metric.latestDay ? latestCountedDay(kpi) : null;
   const rows = kpi.days.map((day, index) => ({ date: day.date, value: day.value, "previous:value": kpi.previousDays[index]?.value ?? null, previousDate: kpi.previousDays[index]?.date }));
   return (
     <div className="flex flex-col gap-5">
@@ -25,6 +26,11 @@ export function MetricPage({ id, dashboard, compare }: { id: MetricId; dashboard
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-2">
           <span className="tabular text-[40px] leading-none font-semibold tracking-tight">{formatShown(kpi.value)}</span>
           {metric.unit && kpi.value !== null && <span className="text-muted-foreground">{metric.unit}</span>}
+          {latest && kpi.value !== null && (
+            <span className="border-l pl-3 text-muted-foreground" data-latest-day>
+              Latest day, {formatDay(latest.date)}: <span className="tabular font-semibold text-foreground">{formatShown(latest.value)}</span>
+            </span>
+          )}
           {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
           {kpi.previous !== null && <span className="text-sm text-muted-foreground">vs {formatShown(kpi.previous)} {kpi.previousWindow ? `from ${formatWindow(kpi.previousWindow)}` : "before"}</span>}
           {kpi.value !== null && kpi.previous === null && kpi.noComparison && <span className="text-sm text-muted-foreground" data-no-comparison>{kpi.noComparison}</span>}

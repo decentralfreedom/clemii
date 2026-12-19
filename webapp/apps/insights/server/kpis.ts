@@ -267,6 +267,32 @@ export function installsByVersion(rows: VersionDay[], releases: Release[]) {
   return days;
 }
 
+/**
+ * The release an update download brings a Mac to, matched by build number
+ * (builds only ever increase): a ZIP's file name ends in its build
+ * (`0.1.0-alpha.17-build.26`), a delta names the build it updates to first
+ * (`26-23`: to 26 from 23). Builds released as hush carry a `hush-` prefix. A
+ * build the release catalog does not hold, `other` or anything else is
+ * undefined, and counts as Other versions.
+ */
+export function updateTargetOf(kind: "zip" | "delta", version: string, releases: Release[]) {
+  const name = version.startsWith("hush-") ? version.slice(5) : version;
+  const build = kind === "zip" ? /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[a-z]{1,10}\.\d{1,4})?-build\.(\d{1,6})$/.exec(name)?.[1] : /^(\d{1,6})-\d{1,6}$/.exec(name)?.[1];
+  return build === undefined ? undefined : releases.find((release) => release.build === Number(build));
+}
+
+/** Per day, each catalog version's update downloads (ZIP and delta) by the release they update to; the rest are summed as "other". */
+export function updatesByVersion(rows: Array<VersionDay & { kind: "zip" | "delta" }>, releases: Release[]) {
+  const days = new Map<Day, Map<string, number>>();
+  for (const row of rows) {
+    const name = updateTargetOf(row.kind, row.version, releases)?.version ?? "other";
+    const day = days.get(row.day) ?? new Map<string, number>();
+    day.set(name, (day.get(name) ?? 0) + row.count);
+    days.set(row.day, day);
+  }
+  return days;
+}
+
 /** The share of a day's installs on a release or a newer one (by build); null when the day has fewer than 5 installs, or the part on it or the rest is 1 to 4. */
 export function shareOnOrNewer(day: Map<string, number> | undefined, release: Release, releases: Release[], protect = true) {
   if (!day) return null;

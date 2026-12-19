@@ -7,7 +7,7 @@
 import { test } from "@playwright/test";
 
 const folder = process.env.INSIGHTS_SCREENSHOTS;
-const pages = { dashboard: "/", "dashboard-7-days": "/?range=7d", metric: "/metrics/downloadClicks", installs: "/metrics/installs", links: "/links" };
+const pages = { dashboard: "/", "dashboard-7-days": "/?range=7d", metric: "/metrics/downloadClicks", installs: "/metrics/installs", updates: "/metrics/updates", links: "/links" };
 
 for (const scheme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {

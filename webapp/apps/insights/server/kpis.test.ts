@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -216,6 +216,42 @@ describe("update speed (fixture)", () => {
     const small = installsByVersion([{ day: "2026-12-11", version: "0.1.0-alpha.14", count: 3 }, { day: "2026-12-11", version: "9.9.9", count: 1 }], releases);
     expect([...small.get("2026-12-11")!]).toEqual([["0.1.0-alpha.14", 3], ["other", 1]]);
     expect(updateSpeed(releases[2]!, small, releases, "2026-12-11", "2026-12-11").to50.status).toBe("no_data");
+  });
+});
+
+describe("update downloads by the release they update to", () => {
+  const releases: Release[] = [
+    { version: "0.1.0-alpha.13", build: 22, date: "2026-12-03" },
+    { version: "0.1.0-alpha.14", build: 23, date: "2026-12-10" },
+    { version: "0.1.0-alpha.17", build: 26, date: "2026-12-19" },
+  ];
+  const target = (kind: "zip" | "delta", version: string) => updateTargetOf(kind, version, releases)?.version;
+
+  test("a ZIP by the build in its file name, a delta by the build it updates to", () => {
+    expect(target("zip", "0.1.0-alpha.17-build.26")).toBe("0.1.0-alpha.17");
+    expect(target("zip", "hush-0.1.0-alpha.13-build.22")).toBe("0.1.0-alpha.13");
+    expect(target("zip", "0.1.0-build.23")).toBe("0.1.0-alpha.14");
+    expect(target("delta", "26-23")).toBe("0.1.0-alpha.17");
+    expect(target("delta", "hush-23-22")).toBe("0.1.0-alpha.14");
+  });
+
+  test("a build the catalog does not hold, other and anything malformed match no release", () => {
+    expect(target("zip", "0.1.0-alpha.16-build.24")).toBeUndefined();
+    expect(target("delta", "25-23")).toBeUndefined();
+    for (const version of ["other", "0.1.0-alpha.17", "26", "26-", "latest", "0.1.0-alpha.17-build.26.zip"]) {
+      expect(target("zip", version)).toBeUndefined();
+      expect(target("delta", version)).toBeUndefined();
+    }
+  });
+
+  test("ZIPs and deltas of a day add up per release; the rest is other", () => {
+    const byDay = updatesByVersion([
+      { day: "2026-12-19", kind: "delta", version: "26-23", count: 12 },
+      { day: "2026-12-19", kind: "zip", version: "0.1.0-alpha.17-build.26", count: 3 },
+      { day: "2026-12-19", kind: "delta", version: "25-23", count: 2 },
+      { day: "2026-12-19", kind: "zip", version: "other", count: 1 },
+    ], releases);
+    expect([...byDay.get("2026-12-19")!]).toEqual([["0.1.0-alpha.17", 15], ["other", 3]]);
   });
 });
 

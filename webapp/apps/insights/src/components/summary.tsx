@@ -10,6 +10,7 @@ import { Flag, Laptop, Megaphone, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Dashboard } from "@/lib/api";
 import { countDays, describeChange, formatCounted, formatDay, formatPercent, formatShown, formatWindow } from "@/lib/format";
+import { latestCountedDay } from "@/lib/metrics";
 
 const periodWord = (days: number) => (days === 1 ? "day" : `${days} days`);
 
@@ -29,6 +30,8 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
   const clicks = kpis.downloadClicks;
   const views = kpis.pageviews;
   const installs = kpis.installs;
+  const latestInstalls = latestCountedDay(installs);
+  const updates = kpis.updates;
   // The days the clicks were counted on, which is the period unless counting started inside it.
   const days = periodWord(clicks.window ? countDays(clicks.window) : 0);
   const clamped = Boolean(clicks.window && clicks.period && (clicks.window.from !== clicks.period.from || clicks.window.to !== clicks.period.to));
@@ -81,7 +84,10 @@ export function Summary({ dashboard }: { dashboard: Dashboard }) {
         )}
         <Fact id="installs" icon={<Laptop />}>
           {installs.value !== null
-            ? <>Active installs: <Strong>{formatShown(installs.value)}</Strong> a day{installsChange && <>, {installsChange}</>} ({formatCounted(installs.window, installs.period, "UTC days")}). </>
+            ? <>
+                Active installs: <Strong>{formatShown(installs.value)}</Strong> a day on average{installsChange && <>, {installsChange}</>}{latestInstalls && <>, <Strong>{formatShown(latestInstalls.value)}</Strong> on {formatDay(latestInstalls.date)}</>} ({formatCounted(installs.window, installs.period, "UTC days")}).
+                {updates.value !== null ? <> <Strong>{formatShown(updates.value)}</Strong> update downloads started. </> : " "}
+              </>
             : <>{counter.message ?? installs.missing} </>}
           Installs cannot be split by source: an update check carries none.
         </Fact>
