@@ -8,17 +8,19 @@
 //   GET <INSIGHTS_COUNTER_URL>/v1/totals?from=YYYY-MM-DD&to=YYYY-MM-DD   (at most 366 days)
 //   Authorization: Bearer <INSIGHTS_COUNTER_TOKEN>
 //   200 { "from": "…", "to": "…", "partial_day": "YYYY-MM-DD" | null,
-//         "totals": [{ "day": "YYYY-MM-DD", "kind": "appcast_check" | "zip" | "dmg", "version": "0.1.0-alpha.14", "count": 12 }] }
+//         "totals": [{ "day": "YYYY-MM-DD", "kind": "appcast_check" | "zip" | "delta" | "dmg", "version": "0.1.0-alpha.14", "count": 12 }] }
 //
 // Daily totals per UTC day only: appcast_check counts the installs that
 // checked for updates that day (deduplicated within the day), zip the update
-// archives and dmg the disk images delivered, per app version. A day without a
+// archives (version from the file name, "0.1.0-alpha.17-build.26"), delta the
+// delta updates (the build pair, "26-23": to build 26 from 23) and dmg the
+// disk images delivered. A range request counts once, at byte 0. A day without a
 // row had none; the day still being counted (partial_day) is left out. Rows of
 // other kinds are ignored, so the counter can add kinds.
 import { z } from "zod";
 import { addDays, type Day } from "./days";
 
-export const counterKinds = ["appcast_check", "zip", "dmg"] as const;
+export const counterKinds = ["appcast_check", "zip", "delta", "dmg"] as const;
 export type CounterKind = (typeof counterKinds)[number];
 export type CounterRow = { day: Day; kind: CounterKind; version: string; count: number };
 export type CounterDaily = { countingSince: Day | null; days: CounterRow[] };

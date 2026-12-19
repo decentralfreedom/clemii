@@ -37,15 +37,19 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(summary.locator('[data-fact="sources"]')).toContainText(/^No source is named yet: sources are recorded from 18 Dec 2026/);
   await expect(page.locator('[data-block="sources"] [aria-label="Most download clicks"]')).toHaveCount(0);
   await expect(summary.locator('[data-fact="installs"]')).toContainText("Installs cannot be split by source");
+  await expect(summary.locator('[data-fact="installs"]')).toContainText(/a day on average, .* on \d+ \w{3} .*update downloads started/);
   await expect(summary.locator('[data-fact="annotation"]')).toContainText("Product Hunt launch");
   await expect(summary).toContainText("Limits.");
   const tiles = page.locator("[data-kpi]");
-  await expect(tiles).toHaveCount(5);
-  expect(await tiles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kpi")))).toEqual(["pageviews", "downloadClicks", "uniqueDownloads", "filesDelivered", "installs"]);
+  await expect(tiles).toHaveCount(6);
+  expect(await tiles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kpi")))).toEqual(["pageviews", "downloadClicks", "uniqueDownloads", "filesDelivered", "installs", "updates"]);
   const pageviews = page.locator('[data-kpi="pageviews"]');
   await expect(pageviews).toContainText(/^Page views[\s\S]*\d[\d,]*[\s\S]*vs [\d,]+ before[\s\S]*US Pacific days$/);
   await expect(page.locator('[data-kpi="installs"]')).toContainText("per day");
   await expect(page.locator('[data-kpi="installs"]')).toContainText("UTC days");
+  // Active installs: the period's average per day and the latest counted day's own number.
+  await expect(page.locator('[data-kpi="installs"] [data-latest-day]')).toHaveText(/^Latest day, \d+ \w{3}: [\d,]+$/);
+  await expect(page.locator('[data-kpi="updates"]')).toContainText(/^Updates[\s\S]*downloads started[\s\S]*\d[\s\S]*UTC days$/);
   await expect(page.locator('[data-kpi="uniqueDownloads"]')).toContainText("Not counted yet");
   // Funnel order, every step named with its days.
   await expect(page.locator("[data-step]")).toHaveCount(4);
@@ -53,7 +57,7 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(page.locator('[data-step="installs"]')).toContainText("No rate");
   await expect(page.locator('[data-block="funnel"] [data-fact="leak"]')).toContainText("The biggest drop: from page views to download clicks");
   // Every block says what it cannot count.
-  for (const block of ["funnel", "sources", "deliveries", "installs", "versions", "posts", "annotations"]) {
+  for (const block of ["funnel", "sources", "deliveries", "installs", "updates", "versions", "posts", "annotations"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
   }
   await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText(/\d/);
@@ -64,6 +68,16 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
     const names = await page.locator(`[data-block="${block}"] [aria-label="Series"] button`).allTextContents();
     expect(names.slice(0, 3)).toEqual(["alpha 14", "alpha 13", "alpha 12"]);
   }
+  // Updates per day: by the version they update to, in the same order and colours, DMGs apart, each day's total in the table.
+  const updates = page.locator('[data-block="updates"]');
+  await expect(updates).toContainText("Update downloads started (ZIP or delta), by the version they update to; not installs.");
+  expect((await updates.locator('[aria-label="Series"] button').allTextContents()).slice(0, 3)).toEqual(["alpha 14", "alpha 13", "Other versions"]);
+  const colour = (block: string, name: string) => page.locator(`[data-block="${block}"] [aria-label="Series"]`).getByRole("button", { name }).locator("span").first().evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(await colour("updates", "alpha 13")).toBe(await colour("installs", "alpha 13"));
+  await expect(updates.locator('[data-fact="updates-total"]')).toHaveText(/^Latest day, \d+ \w{3}: ([\d,]+|<5) update downloads started; [\d,]+ over the 30 days counted\.$/);
+  await updates.getByText("Show the data").click();
+  await expect(updates.locator("table thead")).toContainText("Update downloads");
+  await expect(page.locator('[data-block="installs"] [data-fact="latest-installs"]')).toContainText(/^Latest day, \d+ \w{3}: [\d,]+ active installs; on average [\d,]+ a day\.$/);
   await shot(page, "dashboard");
 
   // A legend entry hides and shows its series; the numbers are a table away.
@@ -128,7 +142,8 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   const message = "No data yet: counting starts when the update counter is live.";
   await expect(page.locator('[data-kpi="installs"]')).toContainText(message);
   await expect(page.locator('[data-kpi="filesDelivered"]')).toContainText(message);
-  for (const block of ["deliveries", "installs", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
+  await expect(page.locator('[data-kpi="updates"]')).toContainText(message);
+  for (const block of ["deliveries", "installs", "updates", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
   await expect(page.locator('[data-kpi="pageviews"]')).toContainText("vs");
   await expect(page.locator('[data-source="counter"]')).toContainText(message);
   await expect(page.locator('[data-block="summary"] [data-fact="installs"]')).toContainText(message);
@@ -141,10 +156,10 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
   await page.goto(`${fresh}/__e2e/sign-in`);
   const reason = "No comparison: the previous period was before counting started.";
   await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
-  for (const id of ["pageviews", "downloadClicks", "filesDelivered", "installs"]) {
+  for (const id of ["pageviews", "downloadClicks", "filesDelivered", "installs", "updates"]) {
     const tile = page.locator(`[data-kpi="${id}"]`);
-    // A number, never the dash, with why it is not compared and exactly the days it covers.
-    await expect(tile.locator(".tabular").first()).toHaveText(/^[\d,]+$/);
+    // A number (or <5), never the dash, with why it is not compared and exactly the days it covers.
+    await expect(tile.locator(".tabular").first()).toHaveText(/^([\d,]+|<5)$/);
     await expect(tile.locator("[data-no-comparison]")).toHaveText(reason);
     await expect(tile.locator("[data-days]")).toHaveText(id === "pageviews" || id === "downloadClicks"
       ? /^\d+ \w{3} to \d+ \w{3} 20\d\d, US Pacific days; counting started \d+ \w{3}$/

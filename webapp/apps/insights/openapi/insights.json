@@ -113,6 +113,16 @@
               },
               "installs": {
                 "$ref": "#/components/schemas/Kpi"
+              },
+              "updates": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Kpi"
+                  },
+                  {
+                    "description": "Update downloads started (ZIP and delta) per UTC day, summed; not installs"
+                  }
+                ]
               }
             },
             "required": [
@@ -120,7 +130,8 @@
               "downloadClicks",
               "uniqueDownloads",
               "filesDelivered",
-              "installs"
+              "installs",
+              "updates"
             ]
           },
           "funnel": {
@@ -164,7 +175,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The versions drawn, most installs first; the rest are Other"
+                "description": "The versions with the most installs, newest first, then other"
               },
               "days": {
                 "type": "array",
@@ -202,6 +213,54 @@
               "versions",
               "days"
             ]
+          },
+          "updates": {
+            "type": "object",
+            "properties": {
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The release versions drawn, newest first, then other: what the update downloads update to"
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Shown"
+                    },
+                    "byVersion": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Shown"
+                      }
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "description": "What the day's hidden versions add up to (two or more of them, together 5 or more)"
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "total",
+                    "byVersion",
+                    "hidden"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "versions",
+              "days"
+            ],
+            "description": "Update downloads started (ZIP and delta) per UTC day, by the release they update to"
           },
           "versions": {
             "type": "object",
@@ -448,6 +507,7 @@
           "sources",
           "deliveries",
           "installs",
+          "updates",
           "versions",
           "posts",
           "annotations",

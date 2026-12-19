@@ -7,12 +7,14 @@
 import { ChevronRight } from "lucide-react";
 import { Sparkline } from "@/components/charts";
 import { TrendBadge } from "@/components/ui/trend-badge";
-import type { Kpi } from "@/lib/api";
-import { formatChange, formatCounted, formatShown } from "@/lib/format";
+import type { Kpi, Shown } from "@/lib/api";
+import { formatChange, formatCounted, formatDay, formatShown } from "@/lib/format";
 import { AppLink } from "@/lib/router";
 
-export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
+export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare, latest }: {
   id: string; title: string; kpi: Kpi; unit?: string; dayBasis: string; href: string; compare: boolean;
+  /** For a daily number averaged over the period: its last counted day. */
+  latest?: { date: string; value: Shown } | null;
 }) {
   const change = formatChange(kpi.change);
   const hasNumber = kpi.value !== null;
@@ -32,6 +34,11 @@ export function KpiTile({ id, title, kpi, unit, dayBasis, href, compare }: {
             <span className="tabular text-[30px] leading-9 font-semibold tracking-tight">{formatShown(kpi.value)}</span>
             {unit && <span className="text-[13px] text-muted-foreground">{unit}</span>}
           </span>
+          {latest && (
+            <span className="text-[13px] text-muted-foreground" data-latest-day>
+              Latest day, {formatDay(latest.date)}: <span className="tabular font-medium text-foreground">{formatShown(latest.value)}</span>
+            </span>
+          )}
           <span className="mt-1 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
             {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
             {kpi.previous === null

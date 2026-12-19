@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { lastCompleteUtcDay, previousOf } from "./days";
 import {
-  align, change, impactAround, installsByVersion, kpi, leadingSources, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updateSpeed, type Release,
+  align, change, impactAround, installsByVersion, kpi, leadingSources, partsUnder, perHundred, rateOver, series, shareOf, shown, sourcesComparable, sourcesOfDay, sourcesRecorded, suppressRow, updatesByVersion, updateSpeed, updateTargetOf, type Release,
 } from "./kpis";
 import { presetRange } from "./ranges";
 
@@ -134,6 +134,17 @@ describe("rows that add up to a shown total", () => {
     expect(result.value).toBe(51);
     expect(result.days.slice(0, 3).map((day) => day.value)).toEqual([40, "<5", "hidden"]);
   });
+
+  test("a day hidden in the period's row hides its parts too, so they cannot add it back up", () => {
+    // Days of 3 and 40 updates, 43 in all: the 40 is hidden to protect the 3, so its one version's 40 must not show either.
+    const days = suppressRow([3, 40]);
+    expect(days).toEqual(["<5", "hidden"]);
+    expect(partsUnder(days[1]!, suppressRow([40, 0]))).toEqual(["hidden", 0]);
+    expect(partsUnder(days[0]!, suppressRow([3, 0]))).toEqual(["<5", 0]);
+    // A shown day keeps its parts as its own row suppressed them.
+    expect(partsUnder(51, suppressRow([47, 4]))).toEqual(["hidden", "<5"]);
+    expect(partsUnder(null, [null, null])).toEqual([null, null]);
+  });
 });
 
 describe("the change to the previous period", () => {
@@ -216,6 +227,42 @@ describe("update speed (fixture)", () => {
     const small = installsByVersion([{ day: "2026-12-11", version: "0.1.0-alpha.14", count: 3 }, { day: "2026-12-11", version: "9.9.9", count: 1 }], releases);
     expect([...small.get("2026-12-11")!]).toEqual([["0.1.0-alpha.14", 3], ["other", 1]]);
     expect(updateSpeed(releases[2]!, small, releases, "2026-12-11", "2026-12-11").to50.status).toBe("no_data");
+  });
+});
+
+describe("update downloads by the release they update to", () => {
+  const releases: Release[] = [
+    { version: "0.1.0-alpha.13", build: 22, date: "2026-12-03" },
+    { version: "0.1.0-alpha.14", build: 23, date: "2026-12-10" },
+    { version: "0.1.0-alpha.17", build: 26, date: "2026-12-19" },
+  ];
+  const target = (kind: "zip" | "delta", version: string) => updateTargetOf(kind, version, releases)?.version;
+
+  test("a ZIP by the build in its file name, a delta by the build it updates to", () => {
+    expect(target("zip", "0.1.0-alpha.17-build.26")).toBe("0.1.0-alpha.17");
+    expect(target("zip", "hush-0.1.0-alpha.13-build.22")).toBe("0.1.0-alpha.13");
+    expect(target("zip", "0.1.0-build.23")).toBe("0.1.0-alpha.14");
+    expect(target("delta", "26-23")).toBe("0.1.0-alpha.17");
+    expect(target("delta", "hush-23-22")).toBe("0.1.0-alpha.14");
+  });
+
+  test("a build the catalog does not hold, other and anything malformed match no release", () => {
+    expect(target("zip", "0.1.0-alpha.16-build.24")).toBeUndefined();
+    expect(target("delta", "25-23")).toBeUndefined();
+    for (const version of ["other", "0.1.0-alpha.17", "26", "26-", "latest", "0.1.0-alpha.17-build.26.zip"]) {
+      expect(target("zip", version)).toBeUndefined();
+      expect(target("delta", version)).toBeUndefined();
+    }
+  });
+
+  test("ZIPs and deltas of a day add up per release; the rest is other", () => {
+    const byDay = updatesByVersion([
+      { day: "2026-12-19", kind: "delta", version: "26-23", count: 12 },
+      { day: "2026-12-19", kind: "zip", version: "0.1.0-alpha.17-build.26", count: 3 },
+      { day: "2026-12-19", kind: "delta", version: "25-23", count: 2 },
+      { day: "2026-12-19", kind: "zip", version: "other", count: 1 },
+    ], releases);
+    expect([...byDay.get("2026-12-19")!]).toEqual([["0.1.0-alpha.17", 15], ["other", 3]]);
   });
 });
 
