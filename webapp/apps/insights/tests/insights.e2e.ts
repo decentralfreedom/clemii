@@ -251,7 +251,7 @@ test("INSIGHTS-006 the owner adds, edits and deletes an annotation, and it marks
   const block = page.locator('[data-block="annotations"]');
   const title = `Journey ${unique()}`.slice(0, 70);
   const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-  await block.getByLabel("Day (UTC)").first().fill(yesterday);
+  await block.getByLabel("Day", { exact: true }).first().fill(yesterday);
   await block.getByLabel("What happened").first().fill(title);
   await block.getByRole("button", { name: "Add annotation" }).click();
   await expect(block.getByRole("list", { name: "Annotations" })).toContainText(title);
@@ -273,7 +273,7 @@ for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckl
       const title = `Day check ${unique()} ${timezoneId.split("/")[1]}`.slice(0, 70);
       await signIn(page);
       const block = page.locator('[data-block="annotations"]');
-      await block.getByLabel("Day (UTC)").first().fill("2026-12-13");
+      await block.getByLabel("Day", { exact: true }).first().fill("2026-12-13");
       await block.getByLabel("What happened").first().fill(title);
       await block.getByRole("button", { name: "Add annotation" }).click();
       await expect(block.getByRole("listitem").filter({ hasText: title })).toContainText("13 Dec 2026");
