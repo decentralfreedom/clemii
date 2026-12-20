@@ -11,7 +11,7 @@ Pull request CI does not build or test the native app. The merge queue builds it
 - A change to `Packages/ClemiiProvenance`: `swift test --package-path Packages/ClemiiProvenance`
 - A change to the service contract: start the sibling `webapp` server, then run `CLEMII_PROVENANCE_E2E_BASE_URL=http://127.0.0.1:3000 swift test --package-path Packages/ClemiiProvenance --filter enrollsAndPublishesWithHonoService`
 
-Leave the other unit tests to the merge queue and the Release build to the release. Run them locally only for a change that reaches across the app (project settings, `Package.resolved`, shared app infrastructure) or to diagnose a queue failure.
+Leave the other unit tests and the Release compile to the merge queue. Run them locally only for a change that reaches across the app (project settings, `Package.resolved`, shared app infrastructure) or to diagnose a queue failure.
 
 Use Swift Testing for domain and integration tests. Use XCTest UI automation for complete macOS user journeys. Never commit Swift OpenAPI generated sources from build directories.
 
