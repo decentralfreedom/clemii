@@ -50,7 +50,7 @@ export function HowWeCount({ dashboard }: { dashboard: Dashboard }) {
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 text-[13px] leading-5 text-muted-foreground" data-how-we-count>
           <Section title="Days">
             <p>Every number is reported on US Pacific days (America/Los_Angeles), complete days only: the last one is yesterday in Los Angeles.</p>
-            {counterDays && <p data-counter-days>{counterDays} The app&apos;s tiles and blocks name such days in their info.</p>}
+            {counterDays && <p data-counter-days>{counterDays} The app&apos;s numbers and panels name such days in their info.</p>}
             {website.lagDays > 0 && website.window && <p>The website&apos;s numbers end {website.lagDays} {website.lagDays === 1 ? "day" : "days"} early, on {formatDay(website.window.to)}: its last days are not imported yet. The period before moves back alike.</p>}
             {counter.lagDays > 0 && counter.window && <p>The app&apos;s numbers end {counter.lagDays} {counter.lagDays === 1 ? "day" : "days"} early, on {formatDay(counter.window.to)}: its last days are not counted yet.</p>}
           </Section>
@@ -73,12 +73,11 @@ export function HowWeCount({ dashboard }: { dashboard: Dashboard }) {
           <Section title="Rules for every number">
             <ul className="flex list-disc flex-col gap-1.5 pl-4" data-rules>
               <li>The app&apos;s numbers and the website&apos;s are separate counts, never linked: a download click is not an install, and installs cannot be split by source (an update check carries none).</li>
-              <li>Numbers first, then the change against the period before, only when both periods were counted on as many days; otherwise a number reads &quot;Not compared&quot; and its info says why.</li>
+              <li>Numbers first, then the change against the period before, only when both periods were counted on as many days; otherwise a number shows no change and its info says why.</li>
               <li>A percentage only from a base of 20.</li>
               <li>Any count from 1 to 4 shows as &lt;5. Beside it, more counts of a row show as hidden, smallest first, so a small count cannot be worked out from a total.</li>
               <li>A day a source did not count is unknown, never 0: a gap in a chart. A number counted on fewer days than the period says which days.</li>
-              <li>The summary&apos;s sentences are numbers from the tiles and blocks, with their limits.</li>
-            </ul>
+                          </ul>
           </Section>
         </div>
         <div className="flex justify-end border-t px-5 py-3">

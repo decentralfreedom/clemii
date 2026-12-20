@@ -58,12 +58,10 @@ function AnnotationForm({ initial, submitLabel, onSubmit, onCancel, busy }: {
 function ImpactLine({ impact }: { impact: Dashboard["impacts"][number]["downloadClicks"] }) {
   if (!impact) return null;
   const change = formatChange(impact.change);
-  const after = impact.days === 1 ? "on the day" : `in the ${impact.days} days from it`;
-  const before = impact.days === 1 ? "the day before" : `in the ${impact.days} days before`;
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-impact>
-      <span>Download clicks: <span className="tabular font-medium text-foreground">{formatShown(impact.after.value)}</span> {after}, against <span className="tabular font-medium text-foreground">{formatShown(impact.before.value)}</span> {before} (US Pacific days)</span>
-      {change && <TrendBadge direction={change.direction} value={change.percent ? `${change.delta} · ${change.percent}` : change.delta} />}
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground" data-impact>
+      <span><span className="tabular font-medium text-foreground">{formatShown(impact.after.value)}</span> vs <span className="tabular font-medium text-foreground">{formatShown(impact.before.value)}</span> clicks, {impact.days === 1 ? "1 day" : `${impact.days} days`} each side</span>
+      {change && <TrendBadge direction={change.direction} value={change.percent ?? change.delta} />}
     </p>
   );
 }
@@ -81,7 +79,7 @@ export function Annotations({ annotations, impacts = [] }: { annotations: Annota
     <div className="flex flex-col gap-4">
       <AnnotationForm key={create.isSuccess ? create.data?.id : "new"} initial={{ date: today(), title: "" }} submitLabel="Add annotation" busy={create.isPending} onSubmit={(value) => create.mutate(value)} />
       {sorted.length ? (
-        <ul className="flex flex-col divide-y" aria-label="Annotations">
+        <ul className="flex flex-col divide-y divide-panel-ring" aria-label="Annotations">
           {sorted.map((annotation) => (
             <li key={annotation.id} className="py-2.5">
               {editing === annotation.id ? (

@@ -3,7 +3,7 @@
 //
 // The headline KPIs: the website's in funnel order, then the app's (files,
 // active installs, update downloads); the dashboard shows the app's first. What each counts, from which source and over which
-// days, and its limits (short, then in full), in the words the tiles, the
+// days, and its limits (short, then in full), in the words the headline numbers, the
 // metric pages and the journey document use.
 import type { Dashboard } from "./api";
 import { formatDay } from "./format";
@@ -12,9 +12,9 @@ export type MetricId = keyof Dashboard["kpis"];
 
 export const metrics: Array<{
   id: MetricId; title: string; unit?: string; source: "website" | "counter"; counts: string; limits: string; more: string;
-  /** A daily number averaged over the period: the tile and page also show its latest counted day. */
+  /** A daily number averaged over the period: the dashboard and its page also show its latest counted day. */
   latestDay?: boolean;
-  /** Not counted yet: the dashboard leaves its tile out instead of showing an empty one. */
+  /** Not counted yet: the dashboard leaves its number out instead of showing an empty one. */
   hideWhenEmpty?: boolean;
 }> = [
   {

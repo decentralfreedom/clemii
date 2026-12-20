@@ -47,7 +47,7 @@ describe("counted days", () => {
 
 describe("short day notes", () => {
   const period = { from: "2026-11-19", to: "2026-12-18" };
-  test("a tile notes only the days that differ from the period", () => {
+  test("a headline number notes only the days that differ from the period", () => {
     expect(clampNote(period, period)).toBeNull();
     expect(clampNote(null, period)).toBeNull();
     expect(clampNote({ from: "2026-11-21", to: "2026-12-18" }, period)).toBe("From 21 Nov");

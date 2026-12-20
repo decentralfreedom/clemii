@@ -78,7 +78,7 @@ export function formatCounted(window: { from: string; to: string } | null, perio
 }
 
 /**
- * The short note a tile shows when its number covers fewer days than the
+ * The short note a headline number shows when it covers fewer days than the
  * period ("From 21 Nov", "To 10 Dec", "21 Nov to 10 Dec"), so a clamped total
  * never reads as the whole period; null when it covers every day.
  */
