@@ -288,8 +288,20 @@ describe("blog content pipeline", () => {
     expect(errors).toContain("only one [!TLDR] summary is allowed");
   });
 
-  test("reserves the editorial policy slug in each language", async () => {
-    const errors = await errorsFor({ "en/editorial-policy.md": article({ slug: "editorial-policy" }) });
+  test("reserves the trust page slugs in each language", async () => {
+    const errors = await errorsFor({
+      "en/editorial-policy.md": article({ slug: "editorial-policy" }),
+      "en/how-we-compare.md": article({ slug: "how-we-compare", keyword: "how we compare" }),
+      "de/so-wird-verglichen.md": article({ slug: "so-wird-verglichen", lang: "de", keyword: "so wird verglichen" }),
+    });
     expect(errors).toContain('slug "editorial-policy" is reserved for the editorial policy');
+    expect(errors).toContain('slug "how-we-compare" is reserved for the How we compare page');
+    expect(errors).toContain('slug "so-wird-verglichen" is reserved for the How we compare page');
+  });
+
+  test("lets articles link to the trust pages of their language", async () => {
+    const body = validBody.replace("The answer comes first.", "See [how we compare](/blog/how-we-compare) and the [policy](/blog/editorial-policy).");
+    const errors = await errorsFor({ "en/dictate-without-cloud.md": article({}, body) });
+    expect(errors).not.toContain("does not resolve");
   });
 });

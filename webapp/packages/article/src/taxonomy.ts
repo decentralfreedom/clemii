@@ -32,10 +32,27 @@ export function blogPath(lang: BlogLanguage, slug?: string) {
   return slug ? `${base}/${slug}` : base;
 }
 
-/** The editorial policy lives under each blog; its slug is reserved for articles. */
-export const editorialPolicySlugs: Record<BlogLanguage, string> = { en: "editorial-policy", de: "redaktionelle-richtlinien" };
+/**
+ * The blog's trust pages live under each blog. Articles may link to them, and
+ * their slugs are reserved, so no article can take one.
+ */
+export const blogPolicySlugs = {
+  editorial: { en: "editorial-policy", de: "redaktionelle-richtlinien" },
+  howWeCompare: { en: "how-we-compare", de: "so-wird-verglichen" },
+} as const satisfies Record<string, Record<BlogLanguage, string>>;
+export type BlogPolicyPage = keyof typeof blogPolicySlugs;
+export const blogPolicyPages = Object.keys(blogPolicySlugs) as BlogPolicyPage[];
+
+export function blogPolicyPath(page: BlogPolicyPage, lang: BlogLanguage) {
+  return blogPath(lang, blogPolicySlugs[page][lang]);
+}
+/** The editorial policy: how articles are researched, written and corrected. */
 export function editorialPolicyPath(lang: BlogLanguage) {
-  return blogPath(lang, editorialPolicySlugs[lang]);
+  return blogPolicyPath("editorial", lang);
+}
+/** How we compare: how comparison articles are researched and what the blog measures itself. */
+export function howWeComparePath(lang: BlogLanguage) {
+  return blogPolicyPath("howWeCompare", lang);
 }
 
 /**

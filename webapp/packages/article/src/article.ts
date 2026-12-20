@@ -14,12 +14,15 @@ import type { BlogAuthorId } from "./authors.ts";
 import { chartLanguage, parseChart, renderChart, type Chart } from "./chart.ts";
 import { codeHighlighter, codeLanguage, highlightCode } from "./highlight.ts";
 import { faqHeadings, isLink, isTldr, parseMarkdown, sitePathOf, sourcesHeadings, tldrMarker, tldrTitles, type MdNode } from "./markdown.ts";
-import { blogPath, editorialPolicySlugs, type BlogClusterId, type BlogLanguage } from "./taxonomy.ts";
+import { blogPath, blogPolicyPages, blogPolicySlugs, type BlogClusterId, type BlogLanguage, type BlogPolicyPage } from "./taxonomy.ts";
 import type { FrontMatter, ParsedArticle } from "./file.ts";
 
 export * from "./file.ts";
 
 export type TocEntry = { id: string; text: string };
+
+/** How validation names a trust page whose slug an article tried to take. */
+const policyNames: Record<BlogPolicyPage, string> = { editorial: "the editorial policy", howWeCompare: "the How we compare page" };
 
 /**
  * The version of the cover design: a digest of the website's cover template and renderer
@@ -212,7 +215,8 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
   const tree = parseMarkdown(body);
   const knownPaths = context.knownPaths;
 
-  if (front.slug === editorialPolicySlugs[lang]) problems.push(`slug "${front.slug}" is reserved for the editorial policy`);
+  const policy = blogPolicyPages.find((page) => blogPolicySlugs[page][lang] === front.slug);
+  if (policy) problems.push(`slug "${front.slug}" is reserved for ${policyNames[policy]}`);
   const headings: Array<{ depth: number; text: string }> = [];
   const imageNodes: MdNode[] = [];
   const charts = new Map<MdNode, Chart>();

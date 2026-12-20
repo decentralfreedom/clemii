@@ -2,7 +2,7 @@
 // Copyright 2026 Clemens Kressmann
 import { legalConfig } from "./legal.ts";
 import { releaseImagePath, releases, releasePath } from "./releases.ts";
-import { editorialPolicyPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { editorialPolicyPath, howWeComparePath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { blogCopy } from "./blog.ts";
 import { blogPosts } from "./blog-posts.generated.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
@@ -175,6 +175,7 @@ export const landingPaths = ["/", "/de"];
 /** Site paths that exist independently of the blog (blog articles may link to them). */
 // Blog pages exist only for languages with at least one published article, so
 // an empty blog is never served or indexed.
+const blogLanguagesWithPosts = (["en", "de"] as BlogLanguage[]).filter((lang) => blogPosts.some((post) => post.lang === lang));
 for (const lang of ["en", "de"] as BlogLanguage[]) {
   const articles = blogPosts.filter((post) => post.lang === lang);
   if (!articles.length) continue;
@@ -193,10 +194,14 @@ for (const lang of ["en", "de"] as BlogLanguage[]) {
       },
     };
   }
-  sitePages[editorialPolicyPath(lang)] = {
-    title: copy.editorialTitle, description: copy.editorialDescription,
-    canonicalPath: editorialPolicyPath(lang), indexable: true, language: lang,
-  };
+  // The trust pages say the same in both languages, so each names the other
+  // as its alternate once both blogs exist (else the alternate would be a 404).
+  const policyPage = (pathOf: (lang: BlogLanguage) => string, title: string, description: string): PageMetadata => ({
+    title, description, canonicalPath: pathOf(lang), indexable: true, language: lang,
+    ...(blogLanguagesWithPosts.length === 2 ? { alternatePaths: { en: pathOf("en"), de: pathOf("de") } } : {}),
+  });
+  sitePages[editorialPolicyPath(lang)] = policyPage(editorialPolicyPath, copy.editorialTitle, copy.editorialDescription);
+  sitePages[howWeComparePath(lang)] = policyPage(howWeComparePath, copy.howWeCompareTitle, copy.howWeCompareDescription);
   for (const author of new Set(articles.map((post) => post.author))) {
     // build-blog rejects unknown authors; this only skips stale generated data
     // while the generator itself imports this module to regenerate it.

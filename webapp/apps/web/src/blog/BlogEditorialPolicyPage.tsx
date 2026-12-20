@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { editorialPolicyPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { editorialPolicyPath, howWeComparePath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
-import { DocumentMetadata } from "../components/DocumentMetadata";
-import { Footer } from "../layout/Footer";
-import { BlogArrow, BlogHeader } from "./BlogArticlePage";
-import { BlogDownloadBand } from "./BlogDownloadBand";
-import "./blog.css";
-
-type Section = { heading: string; body: string[] };
+import { BlogPolicyLayout, type PolicySection } from "./BlogPolicyLayout";
 
 // How articles are made. Every statement here describes a step the blog
 // pipeline or the hush-seo skill actually enforces; keep them in sync.
-const policy: Record<BlogLanguage, { lead: string; sections: Section[] }> = {
+const policy: Record<BlogLanguage, { lead: string; sections: PolicySection[] }> = {
   en: {
     lead: "How we research, test, write and correct the articles on the clemii blog.",
     sections: [
@@ -26,6 +20,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: Section[] }> = {
       { heading: "How we test", body: [
         "When an article says we tested something, we ran it ourselves, and the article names the Mac, the macOS version and the date. When a step relies only on documentation, the article says so.",
         "Screenshots come from our own test Mac, cropped to what matters, with nothing personal left in them.",
+        <p>How comparison articles are researched, from vendor pages to public user feedback, is explained on <a href={howWeComparePath("en")}>How we compare</a>.</p>,
       ] },
       { heading: "How we use AI", body: [
         "AI tools help with research and drafting. Before an article is published, the author checks every claim, step and number against the sources and is responsible for the result. We do not publish unreviewed AI text.",
@@ -54,6 +49,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: Section[] }> = {
       { heading: "Wie getestet wird", body: [
         "Steht in einem Artikel, dass etwas getestet wurde, lief der Test auf eigener Hardware; der Artikel nennt Mac, macOS-Version und Datum. Beruht ein Schritt nur auf Dokumentation, steht das im Artikel.",
         "Screenshots stammen vom eigenen Test-Mac, zugeschnitten auf das Wesentliche und ohne persönliche Daten.",
+        <p>Wie Vergleichsartikel recherchiert werden, von Herstellerseiten bis zu öffentlichen Nutzerstimmen, steht unter <a href={howWeComparePath("de")}>So wird verglichen</a>.</p>,
       ] },
       { heading: "Wie KI genutzt wird", body: [
         "KI-Werkzeuge helfen bei Recherche und Entwurf. Vor der Veröffentlichung prüft der Autor jede Aussage, jeden Schritt und jede Zahl anhand der Quellen und verantwortet das Ergebnis. Ungeprüfte KI-Texte werden nicht veröffentlicht.",
@@ -75,29 +71,7 @@ export function BlogEditorialPolicyPage({ lang }: { lang: BlogLanguage }) {
   const copy = blogCopy[lang];
   const content = policy[lang];
   return (
-    <div className="min-h-screen bg-canvas text-ink" lang={lang}>
-      <DocumentMetadata title={copy.editorialTitle} description={content.lead} canonicalPath={editorialPolicyPath(lang)} language={lang} />
-      <BlogHeader lang={lang} />
-      <main className="blog-article-main">
-        {/* Same layout as an article: the way back sits in the left margin. */}
-        <article className="blog-article blog-policy" aria-labelledby="policy-title">
-          <a className="blog-back" href={copy.indexPath}><BlogArrow direction="back" />{copy.allArticles}</a>
-          <header className="blog-article-header">
-            <h1 id="policy-title">{copy.editorialHeading}</h1>
-            <p className="blog-policy-lead">{content.lead}</p>
-          </header>
-          <div className="blog-body blog-prose">
-            {content.sections.map((section) => (
-              <section key={section.heading}>
-                <h2>{section.heading}</h2>
-                {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-              </section>
-            ))}
-          </div>
-        </article>
-      </main>
-      <BlogDownloadBand lang={lang} />
-      <Footer />
-    </div>
+    <BlogPolicyLayout lang={lang} title={copy.editorialTitle} heading={copy.editorialHeading} lead={content.lead}
+      canonicalPath={editorialPolicyPath(lang)} sections={content.sections} />
   );
 }
