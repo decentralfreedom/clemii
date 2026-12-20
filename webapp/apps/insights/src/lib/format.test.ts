@@ -50,10 +50,10 @@ describe("short day notes", () => {
   test("a headline number notes only the days that differ from the period", () => {
     expect(clampNote(period, period)).toBeNull();
     expect(clampNote(null, period)).toBeNull();
-    expect(clampNote({ from: "2026-11-21", to: "2026-12-18" }, period)).toBe("From 21 Nov");
+    expect(clampNote({ from: "2026-11-21", to: "2026-12-18" }, period)).toBe("21 Nov to 18 Dec");
+    expect(clampNote({ from: "2026-12-17", to: "2026-12-18" }, period)).toBe("17 to 18 Dec");
     expect(clampNote({ from: "2026-12-18", to: "2026-12-18" }, period)).toBe("Only 18 Dec");
-    expect(clampNote({ from: "2026-11-19", to: "2026-12-10" }, period)).toBe("To 10 Dec");
-    expect(clampNote({ from: "2026-11-21", to: "2026-12-10" }, period)).toBe("21 Nov to 10 Dec");
+    expect(clampNote({ from: "2026-11-19", to: "2026-12-10" }, period)).toBe("19 Nov to 10 Dec");
   });
   test("the header names the latest counted day, and the source that lags behind it", () => {
     expect(freshness("2026-12-19", "2026-12-19")).toBe("Data to 19 Dec");

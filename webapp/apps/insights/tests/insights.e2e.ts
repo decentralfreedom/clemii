@@ -85,6 +85,8 @@ test("INSIGHTS-002 the dashboard: headline numbers over one chart, their caveats
   // Choosing another number redraws the chart with it; update downloads have their versions in the table.
   await page.locator('[data-kpi="updates"]').getByRole("button", { name: /^Updates/ }).click();
   await expect(chart).toHaveAttribute("data-chart", "updates");
+  // Days of 1 to 4 are drawn as a soft band up to 5, never left out of the chart.
+  await expect(chart.locator('[data-legend="under"]')).toHaveText("Under 5");
   await expect(installs.getByRole("button", { name: /^Active installs/ })).toHaveAttribute("aria-pressed", "false");
   await chart.getByRole("button", { name: "Show the data" }).click();
   await expect(page.getByRole("dialog", { name: "Updates per day" }).locator("table thead")).toContainText(/Update downloads.*alpha 14/);
@@ -208,7 +210,7 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
     // A number (or <5), never the dash, without a change, with a short note of its days; its info says exactly which and why it is not compared.
     await expect(stat.locator("[data-value]")).toHaveText(/^([\d,]+|<5)$/);
     await expect(stat.locator('[class*="trend-badge"]')).toHaveCount(0);
-    await expect(stat.locator("[data-clamp]")).toHaveText(id === "pageviews" || id === "downloadClicks" ? /^From \d+ \w{3}$/ : /^Only \d+ \w{3}$/);
+    await expect(stat.locator("[data-clamp]")).toHaveText(id === "pageviews" || id === "downloadClicks" ? /^(\d+|\d+ \w{3}) to \d+ \w{3}$/ : /^Only \d+ \w{3}$/);
     await stat.getByRole("button", { name: /^About / }).click();
     const about = page.getByRole("dialog", { name: /^About / });
     await expect(about.locator("[data-no-comparison-reason]")).toHaveText(reason);
@@ -238,6 +240,36 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
   await expect(page.locator("[data-no-comparison]")).toHaveText(reason);
   // Not compared, so no period before is drawn either.
   await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
+});
+
+test("INSIGHTS-010 the update counter's first two days, one under 5 and one hidden, still read and show", async ({ page, baseURL }) => {
+  // tests/fixtures.ts, sparseStart: 3 Macs the first day, 23 the second, as production showed them on 20 December 2026.
+  const sparse = baseURL!.replace(/:(\d+)$/, (_match, port: string) => `:${Number(port) + 3}`);
+  await page.goto(`${sparse}/__e2e/sign-in`);
+  // The latest day is hidden, so the number is the average, said so, over the two days counted.
+  const installs = page.locator('[data-kpi="installs"]');
+  await expect(installs.locator("[data-value]")).toHaveText("13");
+  await expect(installs.locator("[data-unit]")).toHaveText("avg per day");
+  await expect(installs.locator("[data-latest-day]")).toHaveCount(0);
+  await expect(installs.locator("[data-clamp]")).toHaveText(/^(\d+|\d+ \w{3}) to \d+ \w{3}$/);
+  await installs.getByRole("button", { name: "About Active installs" }).click();
+  await expect(page.getByRole("dialog", { name: "About Active installs" }).locator("[data-latest-reason]")).toContainText("is hidden, so that a count under 5");
+  await page.keyboard.press("Escape");
+  // Two days are no chart: they are shown as numbers, never as an empty axis.
+  const chart = page.locator("#main-chart");
+  await expect(chart).toHaveAttribute("data-chart", "installs");
+  const days = chart.locator("[data-sparse] [data-day]");
+  await expect(days).toHaveCount(2);
+  await expect(days.nth(0)).toContainText(/\(UTC\)Under 5$/);
+  await expect(days.nth(1)).toContainText(/\(UTC\)Hidden$/);
+  await expect(chart.locator(".recharts-wrapper")).toHaveCount(0);
+  // The numbers are still a table away, as the server sent them.
+  await chart.getByRole("button", { name: "Show the data" }).click();
+  const data = page.getByRole("dialog", { name: "Active installs per day" });
+  await expect(data.locator("table")).toContainText("<5");
+  await expect(data.locator("table")).toContainText("hidden");
+  await page.keyboard.press("Escape");
+  await shot(page, "two-install-days");
 });
 
 test("INSIGHTS-005 a new link with the CMS's rules, its short link copied, then archived", async ({ page, context, browserName }) => {
