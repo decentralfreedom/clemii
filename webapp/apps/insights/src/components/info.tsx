@@ -29,7 +29,7 @@ export function InfoPopover({ label, children, className, trigger, align = "star
         </button>
       </PopoverTrigger>
       <PopoverContent align={align} collisionPadding={16} aria-label={label}
-        className="flex max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-32px))] flex-col gap-2 overflow-y-auto p-4 text-[13px] leading-5 text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground">
+        className="flex max-h-[min(520px,var(--radix-popover-content-available-height))] w-[min(360px,calc(100vw-32px))] flex-col gap-2 overflow-y-auto p-4 text-[13px] leading-5 text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground">
         {children}
       </PopoverContent>
     </Popover>

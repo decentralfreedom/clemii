@@ -128,7 +128,7 @@ test("INSIGHTS-002 the dashboard: the period in short, the app's and the website
   await updates.getByRole("button", { name: "Show the data" }).click();
   await expect(page.getByRole("dialog", { name: /^Update downloads started per day/ }).locator("table thead")).toContainText("Update downloads");
   await page.keyboard.press("Escape");
-  await expect(page.locator('[data-block="installs"] [data-fact="latest-installs"]')).toContainText(/^Latest day, \d+ \w{3}: [\d,]+ active installs; on average [\d,]+ a day\.$/);
+  await expect(page.locator('[data-block="installs"] [data-fact="latest-installs"]')).toContainText(/^Latest day, \d+ \w{3}: [\d,]+ active installs; avg\. per day [\d,]+\.$/);
   await shot(page, "dashboard");
 
   // A legend entry hides and shows its series; the numbers are a table away.

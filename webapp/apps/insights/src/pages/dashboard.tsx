@@ -359,7 +359,7 @@ function Installs({ dashboard }: { dashboard: Dashboard }) {
       more={`A Mac counts on a day when clemii checked for updates that day; days are never linked, so the same Mac counts again the next day. Before alpha 17 clemii checked only when someone chose Check for Updates…, so Macs on older versions are mostly missing until they update (release notes of 0.1.0-alpha.17); every release before alpha 17 reports 0.1.0, so its Macs are Other versions. Versions outside the release catalog are Other. A version with 1 to 4 installs that day shows as <5, and more are hidden until the hidden ones are two or more adding up to 5 or more; they are drawn together as Hidden together, so the bars reach the day's total. A day without numbers is a gap, never drawn across. An update check carries no source, so installs cannot be split by channel. ${counterDaysText(dashboard.counter)}`}>
       {latest && (
         <p className="mb-3 text-[13px] text-muted-foreground" data-fact="latest-installs">
-          Latest day, {formatDay(latest.date)}: <span className="tabular font-semibold text-foreground">{formatShown(latest.value)}</span> active installs; on average <span className="tabular font-semibold text-foreground">{formatShown(dashboard.kpis.installs.value)}</span> a day.
+          Latest day, {formatDay(latest.date)}: <span className="tabular font-semibold text-foreground">{formatShown(latest.value)}</span> active installs; avg. per day <span className="tabular font-semibold text-foreground">{formatShown(dashboard.kpis.installs.value)}</span>.
         </p>
       )}
       <PerDayByVersion dashboard={dashboard} data={dashboard.installs} label="Active installs per day, by version" totalLabel="Active installs" />
