@@ -183,8 +183,9 @@ final class ClemiiSelectionEditor {
     ) async -> ClemiiSelectionEdit? {
         if continuation != nil {
             // A sheet put away by clicking elsewhere comes back with its draft intact, but only
-            // for the same app and when nothing new is selected. Otherwise the shortcut means
-            // this app and this selection, so the hidden draft gives way to a new sheet.
+            // for the same app and when nothing new is selected, or the same selection is still
+            // there. Otherwise the shortcut means this app and this selection, so the hidden
+            // draft gives way to a new sheet.
             if let hidden = editorViewController?.context,
                Self.resumesHiddenDraft(hidden: hidden, requested: context) {
                 windowController?.window?.makeKeyAndOrderFront(nil)
@@ -237,8 +238,12 @@ final class ClemiiSelectionEditor {
         hidden: ClemiiSelectionContext,
         requested: ClemiiSelectionContext
     ) -> Bool {
-        guard requested.origin == .newDraft,
-              requested.processIdentifier == hidden.processIdentifier else { return false }
+        guard requested.processIdentifier == hidden.processIdentifier else { return false }
+        // The selection the sheet was opened for, still selected, is nothing new.
+        if requested.origin == hidden.origin,
+           requested.destination == hidden.destination,
+           requested.originalText == hidden.originalText { return true }
+        guard requested.origin == .newDraft else { return false }
         if case .exactRange = requested.destination { return false }
         return true
     }
