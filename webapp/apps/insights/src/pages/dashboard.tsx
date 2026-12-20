@@ -265,33 +265,37 @@ const shareLeftOut = "that day the installs on it, or on older versions, were 1 
 
 const milestoneText = (milestone: Dashboard["versions"]["releases"][number]["to50"]) =>
   milestone.status === "reached" ? `${milestone.days} ${milestone.days === 1 ? "day" : "days"}`
-    : milestone.status === "not_yet" ? "not yet" : milestone.status === "before_counting" ? "before counting" : "no data";
+    : milestone.status === "not_yet" ? "not yet" : milestone.status === "before_counting" ? "earlier" : "no data";
 
 function UpdateSpeed({ dashboard }: { dashboard: Dashboard }) {
   const { releases } = dashboard.versions;
-  const cell = "tabular w-14 text-right whitespace-nowrap";
+  // One grid for the header and every row, so the columns line up and the release keeps its room.
+  const row = "grid grid-cols-[minmax(4.5rem,1fr)_repeat(2,4.5rem)] items-center gap-x-3 sm:grid-cols-[minmax(4.5rem,1fr)_repeat(3,3.5rem)_repeat(2,4.5rem)]";
+  const cell = "tabular text-right whitespace-nowrap";
   return (
     <Block id="update-speed" title="Update speed" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : releases.length ? null : "No release in these days yet."}
       limits="Share of active installs on a release or newer, and the days until half and nine in ten are."
-      more={`Day 1, 3 and 7 are days after the release day; a newer version counts as on it. A share shown as – was left out: ${shareLeftOut} Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day.`}>
-      <div className="flex items-center justify-between gap-3 pb-1.5 text-xs font-medium text-muted-foreground" aria-hidden>
+      more={`Day 1, 3 and 7 are days after the release day; a newer version counts as on it. A share shown as – was left out: ${shareLeftOut} Days to 50% and 90% count from the release day; 'earlier' means it was reached before the counter's first day.`}>
+      <div className={cn(row, "pb-1.5 text-xs font-medium text-muted-foreground")} aria-hidden>
         <span>Release</span>
-        <span className="flex gap-2"><span className={cn(cell, "hidden sm:inline")}>Day 1</span><span className={cn(cell, "hidden sm:inline")}>Day 3</span><span className={cn(cell, "hidden sm:inline")}>Day 7</span><span className={cn(cell, "w-[108px]")}>To 50%</span><span className={cn(cell, "w-[108px]")}>To 90%</span></span>
+        <span className={cn(cell, "hidden sm:inline")}>Day 1</span><span className={cn(cell, "hidden sm:inline")}>Day 3</span><span className={cn(cell, "hidden sm:inline")}>Day 7</span>
+        <span className={cell}>To 50%</span><span className={cell}>To 90%</span>
       </div>
       <ul className="flex flex-col" aria-label="Releases, newest first">
         {releases.map((release) => (
-          <li key={release.version} data-release={release.version} className="flex h-10 items-center justify-between gap-3 border-b border-panel-ring text-sm last:border-0">
-            <span className="min-w-0 truncate"><span className="font-medium">{versionLabel(release.version)}</span> <span className="text-xs text-muted-foreground">{formatDay(release.date)}</span></span>
-            <span className="flex shrink-0 gap-2">
-              {(["d1", "d3", "d7"] as const).map((key) => (
-                <span key={key} className={cn(cell, "hidden sm:inline")}>
-                  {release.shares[key] === null ? <span title={`Left out: ${shareLeftOut}`} className="cursor-help text-muted-foreground">–</span> : formatShare(release.shares[key])}
-                </span>
-              ))}
-              <span className={cn(cell, "w-[108px]")}>{milestoneText(release.to50)}</span>
-              <span className={cn(cell, "w-[108px]")}>{milestoneText(release.to90)}</span>
+          <li key={release.version} data-release={release.version} className={cn(row, "min-h-11 border-b border-panel-ring py-1.5 text-sm last:border-0")}>
+            <span className="grid min-w-0 leading-tight">
+              <span className="truncate font-medium">{versionLabel(release.version)}</span>
+              <span className="truncate text-xs text-muted-foreground">{formatDay(release.date)}</span>
             </span>
+            {(["d1", "d3", "d7"] as const).map((key) => (
+              <span key={key} className={cn(cell, "hidden sm:inline")}>
+                {release.shares[key] === null ? <span title={`Left out: ${shareLeftOut}`} className="cursor-help text-muted-foreground">–</span> : formatShare(release.shares[key])}
+              </span>
+            ))}
+            <span className={cell}>{milestoneText(release.to50)}</span>
+            <span className={cell}>{milestoneText(release.to90)}</span>
           </li>
         ))}
       </ul>

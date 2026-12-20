@@ -8,7 +8,7 @@
 // Four instances: PORT with the update counter, PORT + 1 without it ("no
 // data yet"), PORT + 2 a fresh install (fixtures.ts, freshStart): the website
 // counted from 27 days before yesterday, the counter only yesterday; PORT + 3
-// the counter's first two days as production showed them (fixtures.ts,
+// the counter's first two days in the shape production showed them (fixtures.ts,
 // sparseStart). GET /__e2e/sign-in signs the browser in as the owner; that route
 // exists only in this test server, never in the app (server/app.ts).
 import { mkdtemp } from "node:fs/promises";

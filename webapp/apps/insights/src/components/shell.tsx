@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// The frame around every view: a sidebar with the views and the appearance
-// on a wide screen, a top bar with a menu that slides over the page on a
-// phone (it never pushes the page), and the account menu (the signed-in
-// GitHub login and Sign out; Insights has one owner and no sign-up).
-import { LayoutDashboard, Link2, LogOut, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+// The frame around every view: a sidebar with the views on a wide screen, a
+// top bar with a menu that slides over the page on a phone (it never pushes
+// the page), and, at the bottom of either, the account menu like the CMS's
+// (the signed-in GitHub login, the appearance and Sign out; Insights has one
+// owner and no sign-up).
+import { Check, ChevronsUpDown, LayoutDashboard, Link2, LogOut, Menu, Monitor, Moon, Sun, X } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 const themeIcons: Record<ThemeMode, typeof Sun> = { light: Sun, dark: Moon, system: Monitor };
 const themeNames: Record<ThemeMode, string> = { light: "Light", dark: "Dark", system: "System" };
-const nextTheme: Record<ThemeMode, ThemeMode> = { system: "light", light: "dark", dark: "system" };
+const themeOrder: ThemeMode[] = ["light", "dark", "system"];
 
 const focusRing = "focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden";
 
@@ -47,24 +48,13 @@ function Nav({ path, query, onNavigate }: { path: string; query: string; onNavig
   );
 }
 
-function ThemeButton() {
-  const [theme, setTheme] = useThemeMode();
-  const Icon = themeIcons[theme];
-  return (
-    <button type="button" onClick={() => setTheme(nextTheme[theme])} aria-label={`Appearance: ${theme}. Change it.`}
-      className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground", focusRing)}>
-      <Icon aria-hidden className="size-4" />{themeNames[theme]}
-    </button>
-  );
-}
-
 /** The sidebar on a wide screen. */
-export function Sidebar({ path, query }: { path: string; query: string }) {
+export function Sidebar({ path, query, login }: { path: string; query: string; login?: string }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-panel-ring px-4 py-5 lg:flex">
       <AppLink href={`/${query}`} className={cn("mb-7 rounded-md px-1.5", focusRing)}><Logo /></AppLink>
       <Nav path={path} query={query} />
-      <div className="mt-auto"><ThemeButton /></div>
+      <div className="mt-auto"><AccountMenu login={login} /></div>
     </aside>
   );
 }
@@ -85,17 +75,17 @@ export function TopBar({ path, query, login }: { path: string; query: string; lo
             <DialogClose asChild><button type="button" aria-label="Close the menu" className={cn("flex size-9 items-center justify-center rounded-lg hover:bg-row-hover", focusRing)}><X aria-hidden className="size-4" /></button></DialogClose>
           </div>
           <Nav path={path} query={query} onNavigate={() => setOpen(false)} />
-          <div className="mt-auto"><ThemeButton /></div>
+          <div className="mt-auto"><AccountMenu login={login} /></div>
         </DialogContent>
       </Dialog>
       <AppLink href={`/${query}`} className={cn("rounded-md", focusRing)}><Logo /></AppLink>
-      <div className="ml-auto"><AccountMenu login={login} /></div>
     </header>
   );
 }
 
-/** Who is signed in, and Sign out. */
-export function AccountMenu({ login, className }: { login?: string; className?: string }) {
+/** Who is signed in, the appearance and Sign out, at the foot of the sidebar like the CMS's user menu. */
+export function AccountMenu({ login }: { login?: string }) {
+  const [theme, setTheme] = useThemeMode();
   const signOut = async () => {
     await api.signOut().catch(() => undefined);
     window.location.assign("/");
@@ -104,19 +94,36 @@ export function AccountMenu({ login, className }: { login?: string; className?: 
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" aria-label={login ? `Account: @${login}` : "Account"}
-          className={cn("flex h-9 items-center gap-2 rounded-full pr-1 pl-1 text-sm text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground sm:pr-3", focusRing, className)}>
-          <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background uppercase">{login?.[0] ?? "?"}</span>
-          {login && <span className="hidden sm:inline">@{login}</span>}
+          className={cn("flex h-12 w-full items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-row-hover", focusRing)}>
+          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background uppercase">{login?.[0] ?? "?"}</span>
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <span className="truncate text-sm font-semibold">{login ?? "Owner"}</span>
+            <span className="truncate text-xs text-muted-foreground">Owner, via GitHub</span>
+          </span>
+          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-56 p-1.5">
+      <PopoverContent side="top" align="start" sideOffset={8} className="w-[var(--radix-popover-trigger-width)] min-w-56 p-1.5">
         <div className="px-2.5 pt-1.5 pb-2">
+          <p className="truncate text-sm font-semibold">{login ?? "Owner"}</p>
           <p className="text-xs text-muted-foreground">Signed in with GitHub</p>
-          <p className="truncate text-sm font-medium">{login ? `@${login}` : "Owner"}</p>
         </div>
-        <button type="button" onClick={signOut} className={cn("flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-sm hover:bg-row-hover", focusRing)}>
-          <LogOut aria-hidden className="size-4" />Sign out
-        </button>
+        <div role="group" aria-label="Appearance" className="border-t border-panel-ring py-1">
+          {themeOrder.map((option) => {
+            const Icon = themeIcons[option];
+            return (
+              <button key={option} type="button" aria-pressed={theme === option} onClick={() => setTheme(option)}
+                className={cn("flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-sm hover:bg-row-hover", focusRing)}>
+                <Icon aria-hidden className="size-4" />{themeNames[option]}{theme === option && <Check aria-hidden className="ml-auto size-4" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="border-t border-panel-ring pt-1">
+          <button type="button" onClick={signOut} className={cn("flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-sm hover:bg-row-hover", focusRing)}>
+            <LogOut aria-hidden className="size-4" />Sign out
+          </button>
+        </div>
       </PopoverContent>
     </Popover>
   );

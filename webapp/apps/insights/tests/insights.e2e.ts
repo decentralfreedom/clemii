@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// INSIGHTS-001 to 007 (docs/user-journeys/insights.md) on desktop, phone and
+// INSIGHTS-001 to 011 (docs/user-journeys/insights.md) on desktop, phone and
 // WebKit. With INSIGHTS_SCREENSHOTS=<folder>, each journey also saves what it saw.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -243,7 +243,7 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
 });
 
 test("INSIGHTS-010 the update counter's first two days, one under 5 and one hidden, still read and show", async ({ page, baseURL }) => {
-  // tests/fixtures.ts, sparseStart: 3 Macs the first day, 23 the second, as production showed them on 20 December 2026.
+  // tests/fixtures.ts, sparseStart: a made-up 3 Macs the first day and 23 the second, in the shape production showed on 20 December 2026.
   const sparse = baseURL!.replace(/:(\d+)$/, (_match, port: string) => `:${Number(port) + 3}`);
   await page.goto(`${sparse}/__e2e/sign-in`);
   // The latest day is hidden, so the number is the average, said so, over the two days counted.
@@ -381,3 +381,20 @@ for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckl
     });
   });
 }
+
+test("INSIGHTS-011 the account menu sits at the foot of the sidebar: the GitHub login, the appearance and Sign out", async ({ page, isMobile }) => {
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  // Not in the header: on a phone it is at the foot of the menu that slides over the page.
+  await expect(page.locator("main").getByRole("button", { name: /^Account/ })).toHaveCount(0);
+  if (isMobile) await page.getByRole("button", { name: "Open the menu" }).click();
+  const frame = isMobile ? page.getByRole("dialog") : page.locator("aside");
+  await frame.getByRole("button", { name: /^Account/ }).click();
+  await expect(page.getByText("Signed in with GitHub")).toBeVisible();
+  await shot(page, "account-menu");
+  await page.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+});
