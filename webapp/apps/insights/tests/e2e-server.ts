@@ -5,9 +5,11 @@
 // (bun run dev): the real app over HTTPS with a throwaway certificate, so
 // the __Host- session cookie behaves as on insights.clemii.com, reading the
 // fake CMS and counter of tests/fixtures.ts over their HTTP contracts.
-// Three instances: PORT with the update counter, PORT + 1 without it ("no
+// Four instances: PORT with the update counter, PORT + 1 without it ("no
 // data yet"), PORT + 2 a fresh install (fixtures.ts, freshStart): the website
-// counted from 27 days before yesterday, the counter only yesterday. GET /__e2e/sign-in signs the browser in as the owner; that route
+// counted from 27 days before yesterday, the counter only yesterday; PORT + 3
+// the counter's first two days as production showed them (fixtures.ts,
+// sparseStart). GET /__e2e/sign-in signs the browser in as the owner; that route
 // exists only in this test server, never in the app (server/app.ts).
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,7 +21,7 @@ import { loadConfig } from "../server/config";
 import { httpCounterClient } from "../server/counter";
 import { startSession } from "../server/session";
 import { testEnvironment } from "../server/testing";
-import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, freshStart, fullCoverage, type FixtureCoverage } from "./fixtures";
+import { fakeCms, fakeCmsState, fakeCounter, fixtureTimeline, freshStart, fullCoverage, sparseStart, type FixtureCoverage } from "./fixtures";
 
 const port = Number(process.env.PORT ?? 4320);
 const now = new Date();
@@ -57,9 +59,10 @@ function instance(at: number, withCounter: boolean, coverage: FixtureCoverage = 
     distDir,
   }));
   Bun.serve({ port: at, fetch: app.fetch, tls });
-  console.info(`clemii Insights journeys on https://localhost:${at}${withCounter ? "" : " (no update counter)"}${coverage === freshStart ? " (fresh install)" : ""}`);
+  console.info(`clemii Insights journeys on https://localhost:${at}${withCounter ? "" : " (no update counter)"}${coverage === freshStart ? " (fresh install)" : ""}${coverage === sparseStart ? " (two install days)" : ""}`);
 }
 
 instance(port, true);
 instance(port + 1, false);
 instance(port + 2, true, freshStart);
+instance(port + 3, true, sparseStart);

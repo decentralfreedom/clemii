@@ -6,7 +6,7 @@
 // with the fake CMS and counter of tests/fixtures.ts.
 import { defineConfig, devices } from "@playwright/test";
 
-// Another port (INSIGHTS_E2E_PORT) lets two checkouts run their journeys at once; the instance without the counter is the next port, the fresh install the one after.
+// Another port (INSIGHTS_E2E_PORT) lets two checkouts run their journeys at once; the instance without the counter is the next port, the fresh install the one after, two install days the next.
 const port = Number(process.env.INSIGHTS_E2E_PORT ?? 4320);
 
 export default defineConfig({

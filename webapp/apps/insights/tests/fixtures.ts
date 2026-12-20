@@ -33,9 +33,18 @@ const launchOffset = -4;
  * same whenever it runs; null is a counter that names no basis (every day UTC,
  * as before its switch). The default switches inside the last 7 days.
  */
-export type FixtureCoverage = { websiteFrom: number; websiteTo: number; countingFrom: number; pacificFrom: number | null };
+export type FixtureCoverage = {
+  websiteFrom: number; websiteTo: number; countingFrom: number; pacificFrom: number | null;
+  /** Installs as production first counted them: two days, the first 1 to 4 (so "<5"), the second hidden beside it. */
+  sparseInstalls?: boolean;
+};
 export const fullCoverage: FixtureCoverage = { websiteFrom: -120, websiteTo: -1, countingFrom: -40, pacificFrom: -5 };
 export const freshStart: FixtureCoverage = { websiteFrom: -27, websiteTo: 0, countingFrom: 0, pacificFrom: null };
+/**
+ * The update counter's first two days, as production showed them on 20 December 2026: UTC days (its switch
+ * is today), 3 Macs the first day and 23 the second, so the days read "<5" and "hidden" and the average 13.
+ */
+export const sparseStart: FixtureCoverage = { websiteFrom: -28, websiteTo: 0, countingFrom: -1, pacificFrom: 1, sparseInstalls: true };
 /** Every counter day a US Pacific day, as once the switch is behind every range. */
 export const allPacific: FixtureCoverage = { ...fullCoverage, pacificFrom: -200 };
 
@@ -249,7 +258,8 @@ export function fakeCounter(now: Date, token = "counter-token", coverage: Fixtur
     const on13 = adoption(time.releases[1]!) * (1 - on14);
     const counts = { "0.1.0-alpha.14": Math.round(installs * on14), "0.1.0-alpha.13": Math.round(installs * on13) };
     const rest = installs - counts["0.1.0-alpha.14"] - counts["0.1.0-alpha.13"];
-    for (const [version, count] of Object.entries({ ...counts, "0.1.0-alpha.12": Math.max(0, rest - 2), "0.1.0-alpha.9": Math.min(2, Math.max(0, rest)) })) {
+    const sparse = offset === -1 ? { "0.1.0-alpha.9": 3 } : { "0.1.0-alpha.14": 2, "0.1.0-alpha.13": 3, "0.1.0-alpha.9": 18 };
+    for (const [version, count] of Object.entries(coverage.sparseInstalls ? sparse : { ...counts, "0.1.0-alpha.12": Math.max(0, rest - 2), "0.1.0-alpha.9": Math.min(2, Math.max(0, rest)) })) {
       if (count > 0) rows.push({ day, kind: "appcast_check", version, count });
     }
     const dmg = Math.round((offset === launchOffset ? 120 : offset > launchOffset ? 22 : 7) + 4 * wobble(offset + 3));

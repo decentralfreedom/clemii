@@ -30,6 +30,9 @@ function Stat({ dashboard, id, selected, onSelect }: { dashboard: Dashboard; id:
   const kpi = dashboard.kpis[id];
   const days = sourceDays(dashboard, metric.source);
   const latest = metric.latestDay ? latestCountedDay(kpi) : null;
+  // A daily number whose latest day is hidden shows its average, and says so; the latest day's state is in the info.
+  const latestDay = metric.latestDay && kpi.window ? kpi.days.find((day) => day.date === kpi.window!.to) : undefined;
+  const averageOnly = Boolean(metric.latestDay && !latest);
   const change = formatChange(kpi.change);
   const clamp = clampNote(kpi.window, kpi.period);
   const hasNumber = kpi.value !== null;
@@ -41,7 +44,10 @@ function Stat({ dashboard, id, selected, onSelect }: { dashboard: Dashboard; id:
         <span className={cn("pr-6 text-[13px] leading-5 font-medium text-muted-foreground", selected && "text-foreground")}>{metric.title}</span>
         {hasNumber ? (
           <>
-            <span className="tabular mt-1 text-[28px] leading-9 font-semibold tracking-tight" data-value>{formatShown(latest ? latest.value : kpi.value)}</span>
+            <span className="mt-1 flex items-baseline gap-1.5">
+              <span className="tabular text-[28px] leading-9 font-semibold tracking-tight" data-value>{formatShown(latest ? latest.value : kpi.value)}</span>
+              {averageOnly && <span className="text-xs text-muted-foreground" data-unit>avg per day</span>}
+            </span>
             <span className="mt-1 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               {latest && <span className="tabular" data-latest-day>{formatDay(latest.date)}{basisOn(days, latest.date) === "UTC" ? " (UTC)" : ""} · avg <span className="text-foreground">{formatShown(kpi.value)}</span></span>}
               {change && <TrendBadge direction={change.direction} value={change.percent ?? change.delta} />}
@@ -54,6 +60,7 @@ function Stat({ dashboard, id, selected, onSelect }: { dashboard: Dashboard; id:
         <p className="text-sm font-medium text-foreground">{metric.title}</p>
         <p>{metric.counts}</p>
         {latest && <p><strong>Shown.</strong> The latest counted day, {formatDay(latest.date)}; the average per day over the period is {formatShown(kpi.value)}.</p>}
+        {averageOnly && hasNumber && latestDay && <p data-latest-reason><strong>Shown.</strong> The average per day over the days counted. The latest day, {formatDay(latestDay.date)}, is {latestDay.value === "hidden" ? "hidden, so that a count under 5 on another day cannot be worked out from the average" : "not counted"}.</p>}
         <p><strong>Days.</strong> <span data-days>{formatCounted(kpi.window, kpi.period, daysText(days, kpi.window))}</span></p>
         {hasNumber && kpi.previous !== null && <p><strong>Before.</strong> <span className="tabular">{formatShown(kpi.previous)}</span>{latest ? " a day on average" : ""} in the previous period.</p>}
         {hasNumber && kpi.previous === null && kpi.noComparison && <p data-no-comparison-reason>{kpi.noComparison}</p>}
