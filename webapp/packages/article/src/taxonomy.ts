@@ -38,7 +38,7 @@ export function blogPath(lang: BlogLanguage, slug?: string) {
  */
 export const blogPolicySlugs = {
   editorial: { en: "editorial-policy", de: "redaktionelle-richtlinien" },
-  howWeTest: { en: "how-we-test", de: "so-testen-wir" },
+  howWeTest: { en: "how-we-test", de: "so-wird-getestet" },
 } as const satisfies Record<string, Record<BlogLanguage, string>>;
 export type BlogPolicyPage = keyof typeof blogPolicySlugs;
 export const blogPolicyPages = Object.keys(blogPolicySlugs) as BlogPolicyPage[];

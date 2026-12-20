@@ -22,7 +22,7 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
         ["Measured", "Word error rate, and time from the end of speech to text"],
         ["Settings", "Defaults, with app version and plan noted"],
         ["Facts", "Only from the vendor's own pages, with the retrieval date"],
-        ["Re-checked", "Every 3 months for comparisons and pricing"],
+        ["Re-checked", "Every 3 months for comparisons and pricing, shown as the Updated date"],
         ["Paid placement", "None, and no affiliate links"],
       ],
     },
@@ -35,7 +35,7 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
         <ul>
           <li><strong>The same audio for every app.</strong> We play the same set of English and German recordings into each app on one test Mac through a virtual audio input, so every app hears exactly the same speech.</li>
           <li><strong>Default settings.</strong> Each app runs with its default settings unless the article says otherwise. We note the app version and the plan we used: free, trial or paid.</li>
-          <li><strong>Accuracy.</strong> We compare each app's text with a transcript of the recordings that was checked by hand, and report the word error rate: the share of words the app got wrong, left out or added. Lower is better.</li>
+          <li><strong>Accuracy.</strong> We compare each app's text with a transcript of the recordings that was checked by hand, and report the word error rate: the share of words the app got wrong, left out or added. Lower is better. It uses the same text normalisation as our speech model benchmarks, described below.</li>
           <li><strong>Speed.</strong> We measure the time from the end of speech until the text appears in the text field.</li>
         </ul>,
       ] },
@@ -56,7 +56,7 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
         "Each test article names the Mac model, the macOS version, the version of every app or model and the test date, so you can tell whether a result still applies to you.",
       ] },
       { heading: "How often we re-check", body: [
-        "Apps change quickly. We re-check comparisons and pricing articles every three months, and they show when they were last checked. When a re-check changes a result, a price or a recommendation, we update the article.",
+        "Apps change quickly. We re-check comparisons and pricing articles every three months and set their Updated date at each re-check, so the date shows when they were last checked. When a re-check changes a result, a price or a recommendation, we correct the article too.",
       ] },
       { heading: "What plays no part", body: [
         <ul>
@@ -85,7 +85,7 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
         ["Gemessen", "Wortfehlerrate und Zeit vom Ende der Sprache bis zum Text"],
         ["Einstellungen", "Standardeinstellungen, mit App-Version und Tarif"],
         ["Fakten", "Nur von den Seiten des Herstellers, mit Abrufdatum"],
-        ["Nachgeprüft", "Alle 3 Monate bei Vergleichen und Preisen"],
+        ["Nachgeprüft", "Alle 3 Monate bei Vergleichen und Preisen, sichtbar am Datum der Aktualisierung"],
         ["Bezahlte Platzierung", "Keine, auch keine Affiliate-Links"],
       ],
     },
@@ -93,17 +93,17 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
       { heading: "Worum es geht", body: [
         <p>Vergleicht ein Artikel im clemii Blog Diktier-Apps für den Mac oder die Sprachmodelle dahinter, erklärt diese Seite, wie dabei getestet wird, damit sich jedes Ergebnis einordnen lässt. Wie Artikel allgemein recherchiert, geschrieben und korrigiert werden, steht in den <a href={editorialPolicyPath("de")}>redaktionellen Richtlinien</a>.</p>,
       ] },
-      { heading: "So vergleichen wir Diktier-Apps", body: [
+      { heading: "So werden Diktier-Apps verglichen", body: [
         "Ob zwei Apps gegeneinander antreten oder viele in einem Test: Jede App durchläuft dasselbe Protokoll.",
         <ul>
           <li><strong>Dasselbe Audio für jede App.</strong> Dieselben englischen und deutschen Aufnahmen laufen auf einem Test-Mac über einen virtuellen Audioeingang in jede App. So hört jede App exakt dieselbe Sprache.</li>
           <li><strong>Standardeinstellungen.</strong> Jede App läuft mit ihren Standardeinstellungen, sofern der Artikel nichts anderes sagt. App-Version und genutzter Tarif (kostenlos, Testphase oder bezahlt) werden notiert.</li>
-          <li><strong>Genauigkeit.</strong> Der Text jeder App wird mit einem von Hand geprüften Transkript der Aufnahmen verglichen. Daraus ergibt sich die Wortfehlerrate: der Anteil der Wörter, die falsch erkannt, ausgelassen oder hinzugefügt wurden. Niedriger ist besser.</li>
+          <li><strong>Genauigkeit.</strong> Der Text jeder App wird mit einem von Hand geprüften Transkript der Aufnahmen verglichen. Daraus ergibt sich die Wortfehlerrate: der Anteil der Wörter, die falsch erkannt, ausgelassen oder hinzugefügt wurden. Niedriger ist besser. Dabei gilt dieselbe Textnormalisierung wie bei den Benchmarks der Sprachmodelle, die weiter unten beschrieben sind.</li>
           <li><strong>Tempo.</strong> Gemessen wird die Zeit vom Ende der Sprache, bis der Text im Textfeld steht.</li>
         </ul>,
       ] },
-      { heading: "So messen wir Sprachmodelle", body: [
-        "Artikel über Sprachmodelle wie Whisper und Parakeet zitieren unsere offenen Benchmarks. Sie nutzen öffentliche Testdaten, damit jeder sie wiederholen kann:",
+      { heading: "So werden Sprachmodelle gemessen", body: [
+        "Artikel über Sprachmodelle wie Whisper und Parakeet zitieren die offenen Benchmarks von clemii. Sie nutzen öffentliche Testdaten, damit jeder sie wiederholen kann:",
         <ul>
           <li><strong>Daten:</strong> die ersten 100 englischen und die ersten 100 deutschen Clips aus dem Test-Split des FLEURS-Datensatzes von Google, also sauber vorgelesene Sprache.</li>
           <li><strong>Genauigkeit:</strong> Wortfehlerrate, berechnet mit der Open-Source-Bibliothek jiwer, nach derselben Textnormalisierung für jedes Modell: Unicode-Normalisierung, Kleinschreibung, Satzzeichen außer Apostrophen entfernt, Zahlen unverändert.</li>
@@ -119,19 +119,19 @@ const content: Record<BlogLanguage, { lead: string; summary: { label: string; it
         "Jeder Testartikel nennt Mac-Modell, macOS-Version, die Version jeder App und jedes Modells und das Testdatum. So lässt sich einschätzen, ob ein Ergebnis noch gilt.",
       ] },
       { heading: "Wie oft nachgeprüft wird", body: [
-        "Apps ändern sich schnell. Vergleiche und Preisartikel werden alle drei Monate erneut geprüft und zeigen, wann sie zuletzt geprüft wurden. Ändert sich dabei ein Ergebnis, ein Preis oder eine Empfehlung, wird der Artikel aktualisiert.",
+        "Apps ändern sich schnell. Vergleiche und Preisartikel werden alle drei Monate erneut geprüft, und bei jeder Prüfung wird ihr Aktualisierungsdatum gesetzt. So zeigt das Datum, wann zuletzt geprüft wurde. Ändert sich dabei ein Ergebnis, ein Preis oder eine Empfehlung, wird auch der Artikel korrigiert.",
       ] },
       { heading: "Was keine Rolle spielt", body: [
         <ul>
-          <li>Werbeaussagen, ob vom Hersteller oder von uns. Ein Ergebnis ist, was gemessen wurde.</li>
+          <li>Werbeaussagen, ob vom Hersteller oder von clemii selbst. Ein Ergebnis ist, was gemessen wurde.</li>
           <li>Geld. Es gibt keine Affiliate-Partnerschaften und keine bezahlten Platzierungen.</li>
-          <li>Ob eine App von uns ist. clemii durchläuft denselben Test wie jede andere App.</li>
+          <li>Ob eine App aus dem eigenen Haus stammt. clemii durchläuft denselben Test wie jede andere App.</li>
         </ul>,
       ] },
-      { heading: "clemii in unseren Tests", body: [
+      { heading: "clemii in den Tests", body: [
         "clemii stammt von denselben Leuten, die diesen Blog schreiben. Deshalb gelten für clemii dieselben Aufnahmen und Messungen wie für jede andere App, und seine Grenzen stehen neben seinen Ergebnissen: clemii ist eine Alpha-Version, braucht einen Mac mit Apple Silicon und macOS 15 oder neuer, und es gibt keine App für Windows oder das iPhone.",
       ] },
-      { heading: "Grenzen unserer Tests", body: [
+      { heading: "Grenzen der Tests", body: [
         "Getestet wird auf einem Mac mit eigenen Aufnahmen. Mit anderer Stimme, anderem Akzent, Mikrofon oder Raum, mit anderen Einstellungen oder auf einem anderen Mac können die Ergebnisse abweichen. FLEURS besteht aus sauber vorgelesener Sprache: Besprechungen, starke Akzente und Hintergrundgeräusche schneiden schlechter ab.",
       ] },
       { heading: "Fehler melden", body: [

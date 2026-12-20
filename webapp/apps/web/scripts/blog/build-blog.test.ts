@@ -292,11 +292,11 @@ describe("blog content pipeline", () => {
     const errors = await errorsFor({
       "en/editorial-policy.md": article({ slug: "editorial-policy" }),
       "en/how-we-test.md": article({ slug: "how-we-test", keyword: "how we test" }),
-      "de/so-testen-wir.md": article({ slug: "so-testen-wir", lang: "de", keyword: "so testen wir" }),
+      "de/so-wird-getestet.md": article({ slug: "so-wird-getestet", lang: "de", keyword: "so wird getestet" }),
     });
     expect(errors).toContain('slug "editorial-policy" is reserved for the editorial policy');
     expect(errors).toContain('slug "how-we-test" is reserved for the How we test page');
-    expect(errors).toContain('slug "so-testen-wir" is reserved for the How we test page');
+    expect(errors).toContain('slug "so-wird-getestet" is reserved for the How we test page');
   });
 
   test("lets articles link to the trust pages of their language", async () => {

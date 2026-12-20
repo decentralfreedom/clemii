@@ -49,7 +49,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: PolicySection[] }> 
       { heading: "Wie getestet wird", body: [
         "Steht in einem Artikel, dass etwas getestet wurde, lief der Test auf eigener Hardware; der Artikel nennt Mac, macOS-Version und Datum. Beruht ein Schritt nur auf Dokumentation, steht das im Artikel.",
         "Screenshots stammen vom eigenen Test-Mac, zugeschnitten auf das Wesentliche und ohne persönliche Daten.",
-        <p>Das vollständige Protokoll, von den Aufnahmen bis zur Messung von Genauigkeit und Tempo, steht unter <a href={howWeTestPath("de")}>So testen wir</a>.</p>,
+        <p>Das vollständige Protokoll, von den Aufnahmen bis zur Messung von Genauigkeit und Tempo, steht unter <a href={howWeTestPath("de")}>So wird getestet</a>.</p>,
       ] },
       { heading: "Wie KI genutzt wird", body: [
         "KI-Werkzeuge helfen bei Recherche und Entwurf. Vor der Veröffentlichung prüft der Autor jede Aussage, jeden Schritt und jede Zahl anhand der Quellen und verantwortet das Ergebnis. Ungeprüfte KI-Texte werden nicht veröffentlicht.",
