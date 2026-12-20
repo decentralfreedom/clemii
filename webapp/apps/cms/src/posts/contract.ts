@@ -20,7 +20,7 @@
 // one with a time never goes live before them.
 import { frontMatterSchema, renderArticle, type BlogPost, type FrontMatter } from "@clemii/article";
 import { authorPath } from "@clemii/article/authors";
-import { blogPath, editorialPolicyPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
+import { blogPath, blogPolicyPages, blogPolicyPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadMedia, type Cms } from "../media/service";
 import { postGoLivePlans, posts } from "../db/schema";
@@ -45,9 +45,9 @@ export type PendingLink = {
 /** A linked post this one waits for: the time it goes live, or null when that is once the owner approves it. */
 export type LinkWait = { slug: string; at: Date | null };
 
-/** The site paths a post of a language may link to: the site's pages, its blog index and policy, and the given posts with their authors. */
+/** The site paths a post of a language may link to: the site's pages, its blog index and trust pages, and the given posts with their authors. */
 export function sitePaths(lang: BlogLanguage, live: Iterable<{ slug: string; author: string }>) {
-  const paths = new Set<string>([...linkableSitePaths, blogPath(lang), editorialPolicyPath(lang)]);
+  const paths = new Set<string>([...linkableSitePaths, blogPath(lang), ...blogPolicyPages.map((page) => blogPolicyPath(page, lang))]);
   for (const post of live) {
     paths.add(blogPath(lang, post.slug));
     paths.add(authorPath(lang, post.author as Parameters<typeof authorPath>[1]));

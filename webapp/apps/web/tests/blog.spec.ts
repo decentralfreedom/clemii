@@ -274,6 +274,34 @@ test("BLOG-013 explains the editorial policy, linked from the footer", async ({ 
   expect(await (await request.get("/sitemap.xml")).text()).toContain("/blog/editorial-policy");
 });
 
+test("BLOG-018 explains how we test, linked from the footer and the editorial policy", async ({ page, request }) => {
+  await page.goto(article);
+  await page.locator("footer").getByRole("link", { name: "How we test" }).click();
+  await expect(page).toHaveURL(/\/blog\/how-we-test$/);
+  await expect(page.getByRole("heading", { level: 1, name: "How we test" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "The protocol at a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "How we compare dictation apps" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "What plays no part" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "benchmarks folder on GitHub" }))
+    .toHaveAttribute("href", "https://github.com/decentralfreedom/clemii/tree/main/benchmarks");
+  await expect(page.getByRole("link", { name: "hello@clemii.com" })).toHaveAttribute("href", "mailto:hello@clemii.com");
+  // Both blogs exist in the fixtures, so the English and German pages name each other.
+  await expect(page.locator('link[rel="alternate"][hreflang="de"]')).toHaveAttribute("href", "https://clemii.com/de/blog/so-testen-wir");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://clemii.com/blog/how-we-test");
+  await page.getByRole("link", { name: "editorial policy", exact: true }).click();
+  await expect(page).toHaveURL(/\/blog\/editorial-policy$/);
+  await page.getByRole("link", { name: "How we test", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/blog\/how-we-test$/);
+
+  await page.goto("/de/blog/so-testen-wir");
+  await expect(page.getByRole("heading", { level: 1, name: "So testen wir" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Was keine Rolle spielt" })).toBeVisible();
+  await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", "https://clemii.com/blog/how-we-test");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("<loc>https://clemii.com/blog/how-we-test</loc>");
+  expect(sitemap).toContain("<loc>https://clemii.com/de/blog/so-testen-wir</loc>");
+});
+
 test("BLOG-014 copies a command from a code block with one click", async ({ page, browserName }) => {
   if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(article);

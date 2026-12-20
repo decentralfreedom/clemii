@@ -10,7 +10,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArticle, renderArticle, type ArticleContext, type BlogPost, type ParsedArticle } from "@clemii/article";
 import { authorPath } from "@clemii/article/authors";
-import { blogLanguages, blogPath, editorialPolicyPath } from "@clemii/article/taxonomy";
+import { blogLanguages, blogPath, blogPolicyPages, blogPolicyPath } from "@clemii/article/taxonomy";
 
 export const coverTemplatePath = join(import.meta.dir, "cover-template.html");
 
@@ -60,7 +60,7 @@ export async function buildBlog(contentDir: string, staticPaths: Iterable<string
     knownPaths.add(blogPath(front.lang, front.slug));
     knownPaths.add(blogPath(front.lang));
     knownPaths.add(authorPath(front.lang, front.author));
-    knownPaths.add(editorialPolicyPath(front.lang));
+    for (const page of blogPolicyPages) knownPaths.add(blogPolicyPath(page, front.lang));
   }
 
   const keywords = new Map<string, string>();
