@@ -41,8 +41,8 @@ export type FixtureCoverage = {
 export const fullCoverage: FixtureCoverage = { websiteFrom: -120, websiteTo: -1, countingFrom: -40, pacificFrom: -5 };
 export const freshStart: FixtureCoverage = { websiteFrom: -27, websiteTo: 0, countingFrom: 0, pacificFrom: null };
 /**
- * The update counter's first two days, as production showed them on 20 December 2026: UTC days (its switch
- * is today), 3 Macs the first day and 23 the second, so the days read "<5" and "hidden" and the average 13.
+ * The update counter's first two days, in the shape production showed them on 20 December 2026: UTC days (its switch
+ * is today), a made-up 3 Macs the first day and 23 the second (the real counts stay hidden), so the days read "<5" and "hidden" and the average 13.
  */
 export const sparseStart: FixtureCoverage = { websiteFrom: -28, websiteTo: 0, countingFrom: -1, pacificFrom: 1, sparseInstalls: true };
 /** Every counter day a US Pacific day, as once the switch is behind every range. */

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/block";
 import { PeriodLine } from "@/components/how-we-count";
-import { AccountMenu, Sidebar, TopBar } from "@/components/shell";
+import { Sidebar, TopBar } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -141,7 +141,7 @@ export function App() {
   return (
     <div className="min-h-dvh bg-page text-foreground lg:pl-[232px]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2">Skip to the numbers</a>
-      <Sidebar path={path} query={query} />
+      <Sidebar path={path} query={query} login={me.data?.login} />
       <TopBar path={path} query={query} login={me.data?.login} />
       <main id="main" className={cn("mx-auto flex max-w-[1280px] flex-col gap-6 px-4 pt-5 pb-12 transition-opacity sm:px-8 sm:pt-7", dashboard.isPlaceholderData && "opacity-60")} aria-busy={dashboard.isFetching || undefined}>
         <div className="flex flex-col gap-1.5">
@@ -153,7 +153,6 @@ export function App() {
             ) : <h1 className="text-2xl leading-8 font-semibold tracking-tight">{links ? "Links" : "Dashboard"}</h1>}
             <div className="flex flex-wrap items-center gap-2">
               <RangeBar range={range} compare={compare} path={path} />
-              <AccountMenu login={me.data?.login} className="hidden lg:flex" />
             </div>
           </div>
           {dashboard.data && (path === "/" || metric) && <PeriodLine dashboard={dashboard.data} compare={compare} />}
