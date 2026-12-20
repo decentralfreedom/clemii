@@ -22,7 +22,7 @@ import sharp from "sharp";
 import { authorPath, blogAuthors } from "@clemii/article/authors";
 import { siteOrigin } from "../../shared/origin";
 import { type BlogImageOutput, type BlogPost } from "@clemii/article";
-import { blogLanguages, blogPath, editorialPolicyPath, howWeTestPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
+import { blogLanguages, blogPath, editorialPolicyPath, howWeComparePath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
 import { buildBlog } from "./build-blog";
 import { renderCovers } from "./render-covers";
 
@@ -73,7 +73,7 @@ const languagesWithPosts = blogLanguages.filter((lang) => posts.some((post) => p
 const routeLines = [
   ...languagesWithPosts.map((lang) => `    createRoute({ getParentRoute: () => parent, path: ${literal(blogPath(lang))}, component: () => <BlogIndexPage lang=${literal(lang)} /> }),`),
   ...languagesWithPosts.map((lang) => `    createRoute({ getParentRoute: () => parent, path: ${literal(editorialPolicyPath(lang))}, component: () => <BlogEditorialPolicyPage lang=${literal(lang)} /> }),`),
-  ...languagesWithPosts.map((lang) => `    createRoute({ getParentRoute: () => parent, path: ${literal(howWeTestPath(lang))}, component: () => <BlogHowWeTestPage lang=${literal(lang)} /> }),`),
+  ...languagesWithPosts.map((lang) => `    createRoute({ getParentRoute: () => parent, path: ${literal(howWeComparePath(lang))}, component: () => <BlogHowWeComparePage lang=${literal(lang)} /> }),`),
   ...posts.map((post) => `    createRoute({ getParentRoute: () => parent, path: ${literal(post.path)}, component: lazyRouteComponent(() => import(${literal(`./${moduleName(post)}`)}), "Article") }),`),
   // One profile page per author and language they have published in.
   ...[...new Set(posts.map((post) => `${post.lang} ${post.author}`))].map((key) => {
@@ -85,7 +85,7 @@ outputs.set(`${generatedDir}/routes.generated.tsx`, routeLines.length
   ? `${header}import { createRoute, lazyRouteComponent, type AnyRoute } from "@tanstack/react-router";
 import { BlogAuthorPage } from "../BlogAuthorPage";
 import { BlogEditorialPolicyPage } from "../BlogEditorialPolicyPage";
-import { BlogHowWeTestPage } from "../BlogHowWeTestPage";
+import { BlogHowWeComparePage } from "../BlogHowWeComparePage";
 import { BlogIndexPage } from "../BlogIndexPage";
 
 /** Blog routes exist only for languages with at least one published article. */

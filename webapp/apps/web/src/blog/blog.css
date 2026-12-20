@@ -248,7 +248,7 @@ a:hover .blog-arrow-forward .blog-arrow-head, a:focus-visible .blog-arrow-forwar
 .blog-policy-summary { margin: 0 0 2.4em; padding: 22px 24px 8px; border-radius: 16px; background: #fff; border: 1px solid rgb(0 0 0 / 0.08); box-shadow: 0 1px 2px rgb(0 0 0 / 0.03); }
 .blog-policy-summary .blog-policy-summary-label { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); }
 .blog-policy-summary dl { margin: 0; }
-.blog-policy-summary dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: 4px 20px; padding: 12px 0; border-top: 1px solid rgb(0 0 0 / 0.07); font-size: 16px; line-height: 1.5; }
+.blog-policy-summary dl > div { display: grid; grid-template-columns: 13rem 1fr; gap: 4px 20px; padding: 12px 0; border-top: 1px solid rgb(0 0 0 / 0.07); font-size: 16px; line-height: 1.5; }
 .blog-policy-summary dl > div:first-child { border-top: 0; }
 .blog-policy-summary dt { font-weight: 600; color: var(--color-ink); }
 .blog-policy-summary dd { margin: 0; color: #2b2c29; }

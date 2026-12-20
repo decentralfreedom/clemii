@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { editorialPolicyPath, howWeTestPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { editorialPolicyPath, howWeComparePath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
 import { BlogPolicyLayout, type PolicySection } from "./BlogPolicyLayout";
 
@@ -20,7 +20,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: PolicySection[] }> 
       { heading: "How we test", body: [
         "When an article says we tested something, we ran it ourselves, and the article names the Mac, the macOS version and the date. When a step relies only on documentation, the article says so.",
         "Screenshots come from our own test Mac, cropped to what matters, with nothing personal left in them.",
-        <p>The full protocol, from the recordings to how we measure accuracy and speed, is on <a href={howWeTestPath("en")}>How we test</a>.</p>,
+        <p>How comparison articles are researched, from vendor pages to public user feedback, is explained on <a href={howWeComparePath("en")}>How we compare</a>.</p>,
       ] },
       { heading: "How we use AI", body: [
         "AI tools help with research and drafting. Before an article is published, the author checks every claim, step and number against the sources and is responsible for the result. We do not publish unreviewed AI text.",
@@ -49,7 +49,7 @@ const policy: Record<BlogLanguage, { lead: string; sections: PolicySection[] }> 
       { heading: "Wie getestet wird", body: [
         "Steht in einem Artikel, dass etwas getestet wurde, lief der Test auf eigener Hardware; der Artikel nennt Mac, macOS-Version und Datum. Beruht ein Schritt nur auf Dokumentation, steht das im Artikel.",
         "Screenshots stammen vom eigenen Test-Mac, zugeschnitten auf das Wesentliche und ohne persönliche Daten.",
-        <p>Das vollständige Protokoll, von den Aufnahmen bis zur Messung von Genauigkeit und Tempo, steht unter <a href={howWeTestPath("de")}>So wird getestet</a>.</p>,
+        <p>Wie Vergleichsartikel recherchiert werden, von Herstellerseiten bis zu öffentlichen Nutzerstimmen, steht unter <a href={howWeComparePath("de")}>So wird verglichen</a>.</p>,
       ] },
       { heading: "Wie KI genutzt wird", body: [
         "KI-Werkzeuge helfen bei Recherche und Entwurf. Vor der Veröffentlichung prüft der Autor jede Aussage, jeden Schritt und jede Zahl anhand der Quellen und verantwortet das Ergebnis. Ungeprüfte KI-Texte werden nicht veröffentlicht.",

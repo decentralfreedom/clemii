@@ -1,7 +1,7 @@
 import { Logo } from "../components/Logo";
 import { communityURL } from "./Header";
 import { blogPosts } from "../../shared/blog-posts.generated";
-import { editorialPolicyPath, howWeTestPath } from "@clemii/article/taxonomy";
+import { editorialPolicyPath, howWeComparePath } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
 import { aboutPaths, type SiteLanguage } from "../../shared/site";
 import { legalConfig } from "../../shared/legal";
@@ -32,7 +32,7 @@ export function Footer() {
               <a className="transition hover:text-ink" href={communityURL} target="_blank" rel="noopener noreferrer">{m.nav_community()}</a>
               {hasBlog && <a className="transition hover:text-ink" href={blogCopy[language].indexPath}>{m.footer_blog()}</a>}
               {hasBlog && <a className="transition hover:text-ink" href={editorialPolicyPath(language)}>{m.footer_editorial()}</a>}
-              {hasBlog && <a className="transition hover:text-ink" href={howWeTestPath(language)}>{m.footer_how_we_test()}</a>}
+              {hasBlog && <a className="transition hover:text-ink" href={howWeComparePath(language)}>{m.footer_how_we_compare()}</a>}
               <a className="transition hover:text-ink" href={`mailto:${legalConfig.operator.email}`}>{m.footer_contact()}</a>
             </div>
           </nav>

@@ -38,7 +38,7 @@ export function blogPath(lang: BlogLanguage, slug?: string) {
  */
 export const blogPolicySlugs = {
   editorial: { en: "editorial-policy", de: "redaktionelle-richtlinien" },
-  howWeTest: { en: "how-we-test", de: "so-wird-getestet" },
+  howWeCompare: { en: "how-we-compare", de: "so-wird-verglichen" },
 } as const satisfies Record<string, Record<BlogLanguage, string>>;
 export type BlogPolicyPage = keyof typeof blogPolicySlugs;
 export const blogPolicyPages = Object.keys(blogPolicySlugs) as BlogPolicyPage[];
@@ -50,9 +50,9 @@ export function blogPolicyPath(page: BlogPolicyPage, lang: BlogLanguage) {
 export function editorialPolicyPath(lang: BlogLanguage) {
   return blogPolicyPath("editorial", lang);
 }
-/** How we test: the protocol behind the blog's measurements and comparisons. */
-export function howWeTestPath(lang: BlogLanguage) {
-  return blogPolicyPath("howWeTest", lang);
+/** How we compare: how comparison articles are researched and what the blog measures itself. */
+export function howWeComparePath(lang: BlogLanguage) {
+  return blogPolicyPath("howWeCompare", lang);
 }
 
 /**

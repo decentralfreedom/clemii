@@ -2,7 +2,7 @@
 // Copyright 2026 Clemens Kressmann
 import { legalConfig } from "./legal.ts";
 import { releaseImagePath, releases, releasePath } from "./releases.ts";
-import { editorialPolicyPath, howWeTestPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { editorialPolicyPath, howWeComparePath, type BlogLanguage } from "@clemii/article/taxonomy";
 import { blogCopy } from "./blog.ts";
 import { blogPosts } from "./blog-posts.generated.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
@@ -201,7 +201,7 @@ for (const lang of ["en", "de"] as BlogLanguage[]) {
     ...(blogLanguagesWithPosts.length === 2 ? { alternatePaths: { en: pathOf("en"), de: pathOf("de") } } : {}),
   });
   sitePages[editorialPolicyPath(lang)] = policyPage(editorialPolicyPath, copy.editorialTitle, copy.editorialDescription);
-  sitePages[howWeTestPath(lang)] = policyPage(howWeTestPath, copy.howWeTestTitle, copy.howWeTestDescription);
+  sitePages[howWeComparePath(lang)] = policyPage(howWeComparePath, copy.howWeCompareTitle, copy.howWeCompareDescription);
   for (const author of new Set(articles.map((post) => post.author))) {
     // build-blog rejects unknown authors; this only skips stale generated data
     // while the generator itself imports this module to regenerate it.

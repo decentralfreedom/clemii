@@ -22,7 +22,7 @@ export * from "./file.ts";
 export type TocEntry = { id: string; text: string };
 
 /** How validation names a trust page whose slug an article tried to take. */
-const policyNames: Record<BlogPolicyPage, string> = { editorial: "the editorial policy", howWeTest: "the How we test page" };
+const policyNames: Record<BlogPolicyPage, string> = { editorial: "the editorial policy", howWeCompare: "the How we compare page" };
 
 /**
  * The version of the cover design: a digest of the website's cover template and renderer
