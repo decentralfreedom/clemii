@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// The headline KPIs: the five in funnel order, then update downloads beside
-// the installed base. What each counts, from which source and over which
+// The headline KPIs: the website's in funnel order, then the app's (files,
+// active installs, update downloads); the dashboard shows the app's first. What each counts, from which source and over which
 // days, and its limits (short, then in full), in the words the tiles, the
 // metric pages and the journey document use.
 import type { Dashboard } from "./api";
@@ -14,6 +14,8 @@ export const metrics: Array<{
   id: MetricId; title: string; unit?: string; source: "website" | "counter"; counts: string; limits: string; more: string;
   /** A daily number averaged over the period: the tile and page also show its latest counted day. */
   latestDay?: boolean;
+  /** Not counted yet: the dashboard leaves its tile out instead of showing an empty one. */
+  hideWhenEmpty?: boolean;
 }> = [
   {
     id: "pageviews", title: "Page views", source: "website",
@@ -28,7 +30,7 @@ export const metrics: Array<{
     more: "Repeated clicks count again (up to 5 a minute), and a link checker counts unless Umami knows it as a bot.",
   },
   {
-    id: "uniqueDownloads", title: "Unique downloads", source: "website",
+    id: "uniqueDownloads", title: "Unique downloads", source: "website", hideWhenEmpty: true,
     counts: "Downloads at clemii.com/download, the same visitor on the same day once.",
     limits: "Not counted yet.",
     more: "It needs the daily-salted count at clemii.com/download, the website's next counting step.",
@@ -43,7 +45,7 @@ export const metrics: Array<{
     id: "installs", title: "Active installs", unit: "per day on average", source: "counter", latestDay: true,
     counts: "Macs that checked for updates, once per Mac per day: each day's total, and the period's average per counted day.",
     limits: "Macs running clemii, new and old alike; before alpha 17 only after a manual check.",
-    more: "Before alpha 17 (19 December 2026) clemii looked for updates only when someone chose Check for Updates…, so most Macs on older versions are not seen until they update; from alpha 17 clemii checks once a day by itself (release notes of 0.1.0-alpha.17). Only Macs where clemii ran and reached the update server; installs with automatic update checks off are not seen; several Macs behind one network address on one day can count as one; a reinstall looks like a new install. Days are never linked, so a period is an average of days, not people. An update check carries no source, so installs cannot be split by channel.",
+    more: "Deduplicated per day: a Mac counts once a day, and days are never linked, so the period's figure is an average of days, not people. Builds before alpha 17 (19 December 2026) check only when someone chooses Check for Updates…, so Macs on them are missing until they update; from alpha 17 clemii checks once a day by itself (release notes of 0.1.0-alpha.17). Several Macs behind one network on one version count once; a Mac that changes network on a day can count twice. Only Macs where clemii ran and reached the update server are seen, and a reinstall looks like a new install. An update check carries no source, so installs cannot be split by channel.",
   },
   {
     id: "updates", title: "Updates", unit: "downloads started", source: "counter",

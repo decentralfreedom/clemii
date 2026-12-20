@@ -9,6 +9,7 @@ import { ArrowLeft, CalendarRange, Link2, LogOut, Monitor, Moon, Sun } from "luc
 import { toast } from "sonner";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/block";
+import { PeriodLine } from "@/components/how-we-count";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -137,13 +138,20 @@ function DashboardSkeleton() {
         <div className={cn(bar, "mt-3 h-6 w-3/4")} />
         <div className="mt-4 grid gap-2 lg:grid-cols-2">{[0, 1, 2, 3].map((key) => <div key={key} className={cn(bar, "h-4", key % 2 ? "w-4/6" : "w-5/6")} />)}</div>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
-        {[0, 1, 2, 3, 4].map((key) => (
-          <div key={key} className="flex h-[192px] flex-col rounded-xl border bg-card px-4 pt-4 pb-3">
-            <div className={cn(bar, "h-3 w-20")} />
-            <div className={cn(bar, "mt-3 h-8 w-24")} />
-            <div className={cn(bar, "mt-2 h-4 w-28")} />
-            <div className={cn(bar, "mt-auto h-10 w-full opacity-60")} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {[[2, 1, 1], [1, 1]].map((group, index) => (
+          <div key={index}>
+            <div className={cn(bar, "mb-2.5 h-4 w-24")} />
+            <div className={cn("grid gap-3", index ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-4")}>
+              {group.map((span, key) => (
+                <div key={key} className={cn("flex h-[176px] flex-col rounded-xl border bg-card px-4 pt-4 pb-3", span === 2 && "col-span-2")}>
+                  <div className={cn(bar, "h-3 w-20")} />
+                  <div className={cn(bar, "mt-3 h-8 w-24")} />
+                  <div className={cn(bar, "mt-2 h-4 w-28")} />
+                  <div className={cn(bar, "mt-auto h-10 w-full opacity-60")} />
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -188,9 +196,7 @@ export function App() {
           <RangeBar range={range} compare={compare} path={path} />
         </div>
         {dashboard.data && (path === "/" || metric) && (
-          <p className="-mt-2 text-[13px] text-muted-foreground">
-            {formatWindow(dashboard.data.range)} (US Pacific), against {formatWindow(dashboard.data.range.previous)}. Each block names its own days.
-          </p>
+          <PeriodLine dashboard={dashboard.data} compare={compare} />
         )}
         {!known ? <EmptyState message="There is no such page. Use Dashboard or Links above." />
           : links ? <LinksPage range={range} />

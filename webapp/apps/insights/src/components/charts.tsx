@@ -6,11 +6,13 @@
 // the previous period as a dashed line, annotations on the time axis, a
 // legend whose entries show and hide their series, and one tooltip per day
 // that lists every series, value first. Every chart has its numbers as a
-// table under "Show the data" (and as a CSV file of that table), and its
-// annotations as text, so nothing is only a picture.
+// table under "Show the data" (a dialog, and a CSV file of that table), and
+// its annotations as text, so nothing is only a picture.
 import { useId, useState, useSyncExternalStore } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronRight, Download } from "lucide-react";
+import { Download, Table2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Annotation, Shown } from "@/lib/api";
 import { csvName, downloadCsv, toCsv } from "@/lib/csv";
@@ -259,18 +261,26 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
   );
 }
 
-/** Every number of a chart, closed until asked for, and the same table as a CSV file. */
+/**
+ * Every number of a chart, in a dialog over the page (so the page never grows
+ * or shifts), and the same table as a CSV file.
+ */
 export function DataTable({ label, columns, rows, summary = "Show the data" }: { label: string; columns: string[]; rows: Array<{ label: string; cells: string[] }>; summary?: string }) {
   const save = () => downloadCsv(csvName(label), toCsv(columns, rows.map((row) => [row.label, ...row.cells])));
   return (
-    <details className="data group text-[13px]">
-      <summary className="inline-flex items-center gap-1 rounded-md py-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-        <ChevronRight aria-hidden className="chevron size-3.5 transition-transform" />{summary}
-      </summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <div className="max-h-80 overflow-auto rounded-md border">
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" className="inline-flex items-center gap-1 self-start rounded-md py-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
+          <Table2 aria-hidden className="size-3.5" />{summary}
+        </button>
+      </DialogTrigger>
+      <DialogContent className="flex max-h-[84vh] max-w-[min(960px,calc(100vw-32px))] flex-col gap-4 rounded-lg p-5" aria-describedby={undefined}>
+        <DialogHeader className="pr-8 text-left">
+          <DialogTitle className="text-base leading-6">{label}</DialogTitle>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-auto rounded-md border text-[13px]">
           <Table>
-            <TableHeader className="sticky top-0 z-10 bg-background">
+            <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
               <TableRow>{columns.map((column, index) => <TableHead key={column} scope="col" className={cn("h-9 text-xs whitespace-nowrap", index > 0 && "text-right")}>{column}</TableHead>)}</TableRow>
             </TableHeader>
             <TableBody>
@@ -283,12 +293,15 @@ export function DataTable({ label, columns, rows, summary = "Show the data" }: {
             </TableBody>
           </Table>
         </div>
-        <button type="button" onClick={save}
-          className="inline-flex items-center gap-1.5 self-start rounded-md py-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-          <Download aria-hidden className="size-3.5" />Download as CSV
-        </button>
-      </div>
-    </details>
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" onClick={save}
+            className="inline-flex items-center gap-1.5 rounded-md py-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
+            <Download aria-hidden className="size-3.5" />Download as CSV
+          </button>
+          <DialogClose asChild><Button variant="outline" size="sm">Close</Button></DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

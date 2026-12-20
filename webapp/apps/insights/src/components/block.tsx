@@ -3,10 +3,12 @@
 //
 // One block of the dashboard: a heading, what it counts and over which days,
 // its content or why there is none yet, and its limits, always in words:
-// the short version in view, the detail one click away. Each block has an
-// address (#id), so a link can open the page at it.
+// the short version in view, the detail in a popover one click away, so the
+// page never grows or shifts. Each block has an address (#id), so a link
+// can open the page at it.
 import type { ReactNode } from "react";
 import { Info, Link2 } from "lucide-react";
+import { InfoPopover } from "@/components/info";
 import { cn } from "@/lib/utils";
 
 export function Block({ id, title, description, limits, more, empty, actions, children, className }: {
@@ -29,20 +31,10 @@ export function Block({ id, title, description, limits, more, empty, actions, ch
       </header>
       <div className="flex min-w-0 flex-1 flex-col px-4 pt-4 sm:px-5">{empty ? <EmptyState message={empty} /> : children}</div>
       <div className="mx-4 mt-4 mb-3.5 border-t pt-3 text-[13px] leading-5 text-muted-foreground sm:mx-5">
-        {more ? (
-          <details className="data group/limits">
-            <summary className="flex cursor-pointer gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-              <Info aria-hidden className="mt-[3px] size-3.5 shrink-0" />
-              <span><span className="font-medium text-foreground">Limits.</span> {limits} <span className="whitespace-nowrap text-foreground underline decoration-border-strong underline-offset-2 hover:decoration-foreground"><span className="group-open/limits:hidden">More</span><span className="hidden group-open/limits:inline">Less</span></span></span>
-            </summary>
-            <p className="mt-1.5 pl-[22px]">{more}</p>
-          </details>
-        ) : (
-          <p className="flex gap-2">
-            <Info aria-hidden className="mt-[3px] size-3.5 shrink-0" />
-            <span><span className="font-medium text-foreground">Limits.</span> {limits}</span>
-          </p>
-        )}
+        <p className="flex gap-2">
+          <Info aria-hidden className="mt-[3px] size-3.5 shrink-0" />
+          <span><span className="font-medium text-foreground">Limits.</span> {limits}{more && <> <InfoPopover label={`More about the limits of ${title}`} trigger="More"><p>{more}</p></InfoPopover></>}</span>
+        </p>
       </div>
     </section>
   );

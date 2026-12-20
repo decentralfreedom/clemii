@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Clemens Kressmann
 //
 // The dashboard, in the order a marketer asks: the period in short, the
-// headline KPIs against the period before, the funnel and where it leaks,
+// headline KPIs in two groups that are never linked (the app first, led by
+// active installs, then the website) against the period before, the funnel and where it leaks,
 // where downloads come from (sources, campaigns, posts), the annotations with
 // their before and after, then files against installs, active installs and
 // update downloads per day, and versions and update speed.
@@ -17,7 +18,7 @@ import { TrendBadge } from "@/components/ui/trend-badge";
 import type { Dashboard } from "@/lib/api";
 import { countDays, formatChange, formatCounted, formatDay, formatPercent, formatRate, formatShare, formatShown, formatWindow } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { basisOn, counterDaysText, daysText, latestCountedDay, metrics, sourceDays } from "@/lib/metrics";
+import { basisOn, counterDaysText, daysText, latestCountedDay, metrics, sourceDays, type MetricId } from "@/lib/metrics";
 
 /** Sources take the categorical slots in the order they are stacked, so neighbours are a checked pair (index.css). */
 export const sourceColors: Record<string, string> = {
@@ -52,26 +53,23 @@ function ChangeCell({ change }: { change: Dashboard["sources"]["buckets"][number
 }
 
 export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboard; compare: boolean; href: (path: string) => string }) {
-  const { website, counter, kpis } = dashboard;
+  const { website, counter } = dashboard;
   return (
     <div className="flex flex-col gap-4">
       <Summary dashboard={dashboard} />
 
-      <section aria-labelledby="kpis-title">
-        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="kpis-title" className="text-[15px] font-semibold tracking-tight">Against the previous period</h2>
-          <p className="text-xs text-muted-foreground">Numbers first, then the change; a percentage only from a base of 20; 1 to 4 shows as &lt;5.</p>
+      <section aria-label="Key numbers" className="flex flex-col gap-2.5">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <TileGroup id="app" title="The app" note="From the update server" dashboard={dashboard} ids={["installs", "updates", "filesDelivered"]} compare={compare} href={href}
+            className="grid-cols-2 lg:grid-cols-4" />
+          <TileGroup id="website" title="The website" note="From clemii.com" dashboard={dashboard} ids={["pageviews", "downloadClicks", "uniqueDownloads"]} compare={compare} href={href}
+            className="grid-cols-2" />
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {metrics.map((metric) => (
-            <KpiTile key={metric.id} id={metric.id} title={metric.title} unit={metric.unit} kpi={kpis[metric.id]} dayBasis={daysText(sourceDays(dashboard, metric.source), kpis[metric.id].window)} href={href(`/metrics/${metric.id}`)} compare={compare}
-              latest={metric.latestDay ? latestCountedDay(kpis[metric.id]) : undefined} />
-          ))}
-        </div>
+        <p className="text-[13px] text-muted-foreground" data-fact="separate">The app and the website are separate counts, not linked: a download click is not an install.</p>
         {(website.message || counter.message) && (
-          <ul className="mt-2.5 flex flex-col gap-1 text-[13px] text-muted-foreground" aria-label="Sources">
+          <ul className="flex flex-col gap-1 text-[13px] text-muted-foreground" aria-label="Sources">
             {website.message && <li data-source="website">Website: {website.message}</li>}
-            {counter.message && <li data-source="counter">Installs and files: {counter.message}</li>}
+            {counter.message && <li data-source="counter">App: {counter.message}</li>}
           </ul>
         )}
       </section>
@@ -100,6 +98,33 @@ export function DashboardPage({ dashboard, compare, href }: { dashboard: Dashboa
   );
 }
 
+/** One labelled group of KPI tiles; a tile not counted yet (Unique downloads) is left out, not drawn empty. */
+function TileGroup({ id, title, note, dashboard, ids, compare, href, className }: {
+  id: string; title: string; note: string; dashboard: Dashboard; ids: MetricId[]; compare: boolean; href: (path: string) => string; className: string;
+}) {
+  const shown = ids.map((metricId) => metrics.find((metric) => metric.id === metricId)!)
+    .filter((metric) => !(metric.hideWhenEmpty && dashboard.kpis[metric.id].value === null));
+  return (
+    <div role="group" aria-labelledby={`${id}-group-title`} data-group={id} className="flex min-w-0 flex-col">
+      <div className="mb-2 flex items-baseline gap-2">
+        <h2 id={`${id}-group-title`} className="text-[15px] font-semibold tracking-tight">{title}</h2>
+        <span className="text-[13px] text-muted-foreground">{note}</span>
+      </div>
+      <div className={cn("grid flex-1 gap-3", className)}>
+        {shown.map((metric) => {
+          const kpi = dashboard.kpis[metric.id];
+          const days = sourceDays(dashboard, metric.source);
+          const latest = metric.latestDay ? latestCountedDay(kpi) : undefined;
+          return (
+            <KpiTile key={metric.id} metric={metric} kpi={kpi} dayBasis={daysText(days, kpi.window)} href={href(`/metrics/${metric.id}`)} compare={compare}
+              latest={latest} latestBasis={latest ? basisOn(days, latest.date) : undefined} lead={metric.id === "installs"} />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Clicks, files and installs on one axis, but clicks only on the update
  * counter's US Pacific days: its days before the switch are UTC days, which
@@ -118,8 +143,8 @@ function Deliveries({ dashboard }: { dashboard: Dashboard }) {
       {utc > 0 && (
         <p className="mb-3 text-[13px] text-muted-foreground" data-fact="clicks-elsewhere">
           {pacific.length
-            ? <>Download clicks are drawn from {formatDay(pacific[0]!.date)}: before that, files and installs were counted on UTC days. Every day&apos;s clicks: {link}.</>
-            : <>Files and installs on these days were counted on UTC days, download clicks on US Pacific days, so the clicks have their own chart: {link}.</>}
+            ? <>Download clicks from {formatDay(pacific[0]!.date)}, the app&apos;s first US Pacific day. Every day&apos;s clicks: {link}.</>
+            : <>No download clicks here: the app&apos;s days are UTC days. Every day&apos;s clicks: {link}.</>}
         </p>
       )}
       <TrendChart label={pacific.length ? "Download clicks, files downloaded and active installs" : "Files downloaded and active installs"} dayBasis={(date) => basisOn(counter, date)} annotations={dashboard.annotations}
@@ -135,10 +160,18 @@ function Deliveries({ dashboard }: { dashboard: Dashboard }) {
 
 function Funnel({ dashboard }: { dashboard: Dashboard }) {
   const steps = dashboard.funnel;
+  // Active installs are the installed base, not a step: shown apart, with no rate leading to them.
+  const chain = steps.filter((step) => step.id !== "installs");
+  const base = steps.find((step) => step.id === "installs");
   const top = typeof steps[0]?.value === "number" ? steps[0].value : null;
   const topDays = steps[0]?.window ? countDays(steps[0].window) : null;
   // A step's days, and when counting started inside the period.
   const stepDays = (step: Dashboard["funnel"][number]) => (step.window ? formatCounted(step.window, dashboard.kpis[step.id].period, daysText(sourceDays(dashboard, step.source), step.window)) : "no days yet");
+  // A step names its days only when they are not the page's (all of the period, on US Pacific days).
+  const stepNote = (step: Dashboard["funnel"][number]) => {
+    const period = dashboard.kpis[step.id].period;
+    return step.dayBasis === "US Pacific" && step.window && sameWindow(step.window, period) ? "" : `, ${stepDays(step)}`;
+  };
   // A rate over fewer days than its steps' says which days.
   const rateDays = (step: Dashboard["funnel"][number], index: number) => {
     const days = step.fromPrevious?.window;
@@ -146,13 +179,13 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
     return ` · ${formatWindow(days)}, ${countDays(days) === 1 ? "the only day" : "the days"} both were counted`;
   };
   // Where it leaks: the step with the fewest per 100 of the one before, among the rates that can be shown.
-  const leak = steps.filter((step) => step.fromPrevious?.perHundred !== null && step.fromPrevious?.perHundred !== undefined)
+  const leak = chain.filter((step) => step.fromPrevious?.perHundred !== null && step.fromPrevious?.perHundred !== undefined)
     .sort((a, b) => a.fromPrevious!.perHundred! - b.fromPrevious!.perHundred!)[0];
   const before = leak ? steps[steps.indexOf(leak) - 1] : undefined;
   return (
     <Block id="funnel" title="From visit to install" description="Each step's total over its own counted days, and how many reach the next."
       empty={steps.every((step) => step.value === null) ? "No numbers for these days yet." : null}
-      limits="Steps count different things from different sources; no rate uses the update server's UTC days or leads to installs."
+      limits="Steps count different things from different sources."
       more={`Every step is counted on US Pacific days. ${counterDaysText(dashboard.counter)} No rate and no bar sets a UTC day against clicks. A rate is shown only from a base of 20, and only over the US Pacific days both steps were counted. A bar is drawn to scale only beside steps counted on as many US Pacific days. Active installs are every Mac running clemii, so no rate leads to them. Only download clicks can be split by source (in Where downloads come from): page views are not imported per source, and an update check carries none.`}>
       {leak && before && (
         <p className="mb-4 rounded-lg bg-muted/60 px-3 py-2 text-[13px] leading-5" data-fact="leak">
@@ -160,20 +193,7 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
         </p>
       )}
       <ol className="flex flex-col">
-        {steps.map((step, index) => {
-          if (step.id === "installs") return (
-            <li key={step.id} data-step={step.id} className="mt-3 border-t border-dashed pt-3">
-              <p className="mb-2 flex items-center gap-2 text-[13px] text-muted-foreground sm:pl-[172px]">
-                {step.fromPrevious?.note ?? "No rate"}
-              </p>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[156px_minmax(0,1fr)_84px]">
-                <span className="text-sm font-medium">{step.label}<span className="block text-xs font-normal text-muted-foreground">Installed base, not a funnel step</span></span>
-                <span className="order-3 col-span-2 flex h-6 items-center rounded-[5px] border border-dashed px-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">Every Mac running clemii, average per day</span>
-                <span className="tabular text-right text-base font-semibold">{formatShown(step.value)}</span>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {stepDays(step)}</p>
-            </li>
-          );
+        {chain.map((step, index) => {
           // Bars are to scale only between steps counted on as many US Pacific days; otherwise a shorter count, or other hours, would read as a drop.
           const pacific = step.dayBasis === "US Pacific";
           const toScale = pacific && step.window && topDays !== null && countDays(step.window) === topDays;
@@ -201,11 +221,21 @@ function Funnel({ dashboard }: { dashboard: Dashboard }) {
                 )}
                 <span className="tabular text-right text-base font-semibold">{formatShown(step.value)}</span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}, {stepDays(step)}</p>
+              <p className="mt-1 text-xs text-muted-foreground sm:pl-[172px]">{step.basis}{stepNote(step)}</p>
             </li>
           );
         })}
       </ol>
+      {base && (
+        <div data-step="installs" className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-dashed px-3 py-2.5">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">{base.label}, avg. per day</span>
+            <span className="block text-xs text-muted-foreground">Installed base, not a step: every Mac running clemii, so no rate leads here.</span>
+            {stepNote(base) && <span className="block text-xs text-muted-foreground">{stepDays(base)}</span>}
+          </span>
+          <span className="tabular text-base font-semibold">{formatShown(base.value)}</span>
+        </div>
+      )}
     </Block>
   );
 }
@@ -378,7 +408,7 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
     <Block id="versions" title="Versions and update speed" description={windowText(dashboard.counter) ?? undefined}
       empty={dashboard.counter.status !== "ok" ? dashboard.counter.message : null}
       limits="Shares of each day's active installs; nobody is followed from one version to the next."
-      more="Days with fewer than 5 installs are left out, and a count hidden in Installs over time has no share. A newer version counts as on a release; a share at day 1, 3 or 7 is left out when the installs on it or on older versions are 1 to 4. Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day.">
+      more="Days with fewer than 5 installs are left out, and a count hidden in Installs over time has no share. A newer version counts as on a release; a share at day 1, 3 or 7 is left out when the installs on it or on older versions are 1 to 4. Days to 50% and 90% count from the release day; 'before counting' means it was reached before the counter's first day. A share shown as – was left out: that day the installs on it, or on older versions, were 1 to 4, or fewer than 5 installs checked in, or the day is not counted yet.">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <TrendChart label="Share of installs per version, per day" percent annotations={dashboard.annotations} dayBasis={(date) => basisOn(dashboard.counter, date)}
           rows={shares.map((day) => ({ date: day.date, ...Object.fromEntries(versions.map((version) => [version, day.shares[version] ?? 0])), hidden: day.hidden || null }))} series={series} />
@@ -416,7 +446,6 @@ function Versions({ dashboard }: { dashboard: Dashboard }) {
               ))}
             </TableBody>
           </Table>
-          <p className="hidden text-xs text-muted-foreground sm:block">– {shareLeftOut}</p>
         </div>
       </div>
     </Block>
