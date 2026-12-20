@@ -3,14 +3,16 @@
 //
 // The dashboard's charts, drawn with Recharts (already pinned for the CMS
 // admin's analytics): trends as lines, areas or stacked bars over days, with
-// the previous period as a dashed line, annotations on the time axis, a
-// legend whose entries show and hide their series, and one tooltip per day
-// that lists every series, value first. Every chart has its numbers as a
-// table under "Show the data" (and as a CSV file of that table), and its
-// annotations as text, so nothing is only a picture.
+// the previous period as a dashed line, annotations as small markers on the
+// time axis (named in the tooltip), a legend whose entries show and hide
+// their series, and one tooltip per day that lists every series, value first. Every chart has its numbers as a
+// table under "Show the data" (a dialog, and a CSV file of that table), and
+// its annotations as text, so nothing is only a picture.
 import { useId, useState, useSyncExternalStore } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronRight, Download } from "lucide-react";
+import { Download, Table2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Annotation, Shown } from "@/lib/api";
 import { csvName, downloadCsv, toCsv } from "@/lib/csv";
@@ -55,14 +57,9 @@ const plotRows = (rows: ChartRow[]) => rows.map((row) => ({
   shown: row,
 }));
 
-/** An annotation on the time axis: a numbered marker above its day; the list under the chart names it, so labels never collide. */
-function AnnotationMarker({ x, y, number }: { x: number; y: number; number: number }) {
-  return (
-    <g>
-      <circle cx={x} cy={y - 11} r={9} fill="var(--foreground)" stroke="var(--card)" strokeWidth={2} />
-      <text x={x} y={y - 11} textAnchor="middle" dominantBaseline="central" fontSize={10.5} fontWeight={600} fill="var(--background)" className="tabular">{number}</text>
-    </g>
-  );
+/** An annotation on the time axis: a small marker above its day; the tooltip names it, so labels never collide. */
+function AnnotationMarker({ x, y }: { x: number; y: number }) {
+  return <circle cx={x} cy={y - 6} r={3.5} fill="var(--foreground)" fillOpacity={0.55} stroke="var(--panel)" strokeWidth={1.5} />;
 }
 
 /** A series' key: a short stroke for a line, a rounded square for bars and areas, hatching for the hidden part. */
@@ -108,8 +105,8 @@ function Legend({ series, hidden, toggle, compare }: { series: SeriesDef[]; hidd
 
 type TooltipItem = { dataKey: string; value: number | null; color: string; name: string; payload: ChartRow & { shown: ChartRow } };
 
-function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, totalLabel }: {
-  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: (date: string) => string; series: SeriesDef[]; all: SeriesDef[]; totalLabel?: string;
+function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, totalLabel, annotations = [] }: {
+  active?: boolean; payload?: TooltipItem[]; label?: string; percent?: boolean; dayBasis: (date: string) => string; series: SeriesDef[]; all: SeriesDef[]; totalLabel?: string; annotations?: Annotation[];
 }) {
   if (!active || !payload?.length || !label) return null;
   const row = payload[0]!.payload;
@@ -126,8 +123,11 @@ function ChartTooltip({ active, payload, label, percent, dayBasis, series, all, 
   const total = totalLabel && covered && cells.some((value) => typeof value === "number")
     ? cells.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0) : null;
   return (
-    <div className="min-w-48 rounded-lg border bg-background px-3 py-2.5 text-[13px] shadow-lg dark:bg-popover">
+    <div className="max-w-72 min-w-48 rounded-lg bg-surface-elevated-2 px-3 py-2.5 text-[13px] shadow-lg ring-1 ring-panel-ring">
       <p className="mb-1.5 text-xs text-muted-foreground"><span className="font-medium text-foreground">{formatDay(label, true)}</span> · {dayBasis(label)}</p>
+      {annotations.filter((annotation) => annotation.date === label).map((annotation) => (
+        <p key={annotation.id} className="mb-1.5 flex items-center gap-1.5 text-xs text-foreground" data-tooltip-annotation><span aria-hidden className="size-1.5 rounded-full bg-foreground/60" />{annotation.title}</p>
+      ))}
       <div className="flex flex-col gap-1">
         {current.map(({ item, value }) => (
           <p key={item.key} className="flex items-center justify-between gap-5">
@@ -208,25 +208,31 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
       <div role="img" aria-label={`${label}. The numbers are in the table below.`} style={{ height }}
         className="-ml-1 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-surface]:outline-hidden">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={plotRows(rows)} margin={{ top: inRange.length ? 26 : 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
+          <ComposedChart data={plotRows(rows)} margin={{ top: inRange.length ? 16 : 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
             {/* The hatching of "Hidden together": texture, not a colour, so it never reads as a series. Recharts draws only its own children and plain defs. */}
             <defs>
               <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <rect width="6" height="6" fill="var(--series-hidden)" />
                 <line x1="0" y1="0" x2="0" y2="6" stroke="var(--series-other)" strokeWidth="2.5" />
               </pattern>
+              {series.filter((item) => item.kind === "area" && !item.stack).map((item) => (
+                <linearGradient key={item.key} id={`${patternId}-${item.key}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={item.color} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={item.color} stopOpacity={0.02} />
+                </linearGradient>
+              ))}
             </defs>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} tickMargin={8} minTickGap={8} />
+            <XAxis dataKey="date" ticks={ticks} tickFormatter={(day: string) => formatDay(day)} tickLine={false} axisLine={false} tickMargin={10} minTickGap={8} />
             <YAxis width={40} tickLine={false} axisLine={false} allowDecimals={percent} domain={percent ? [0, 1] : [0, "auto"]} tickMargin={6} tickCount={5}
               tickFormatter={(value: number) => (percent ? `${Math.round(value * 100)}%` : formatCompact(value))} />
             <Tooltip
               cursor={hasBars ? { fill: "var(--muted)", opacity: 0.6 } : { stroke: "var(--chart-crosshair)", strokeWidth: 1, strokeDasharray: "3 3" }}
-              content={<ChartTooltip percent={percent} dayBasis={basisOf} series={visible} all={series} totalLabel={totalLabel} />}
+              content={<ChartTooltip percent={percent} dayBasis={basisOf} series={visible} all={series} totalLabel={totalLabel} annotations={inRange} />}
               isAnimationActive={false} allowEscapeViewBox={{ x: false, y: true }} offset={16} />
             {inRange.map((annotation) => (
-              <ReferenceLine key={annotation.id} x={annotation.date} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="2 3" ifOverflow="extendDomain"
-                label={(props: { viewBox?: { x?: number; y?: number } }) => <AnnotationMarker x={props.viewBox?.x ?? 0} y={props.viewBox?.y ?? 0} number={inRange.indexOf(annotation) + 1} />} />
+              <ReferenceLine key={annotation.id} x={annotation.date} stroke="var(--foreground)" strokeOpacity={0.18} strokeDasharray="2 3" ifOverflow="extendDomain"
+                label={(props: { viewBox?: { x?: number; y?: number } }) => <AnnotationMarker x={props.viewBox?.x ?? 0} y={props.viewBox?.y ?? 0} />} />
             ))}
             {compare && visible.filter((item) => item.dashed).map((item) => (
               <Line key={`previous:${item.key}`} dataKey={`previous:${item.key}`} name={`${item.label}, previous period`} type="linear" stroke="var(--series-previous)" strokeWidth={1.5}
@@ -237,7 +243,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
                 fill={item.key === "hidden" ? `url(#${patternId})` : item.color} stroke="var(--card)" strokeWidth={item.stack ? 1.5 : 0}
                 radius={topOfStack.get(item.stack ?? item.key) === item.key ? [4, 4, 0, 0] : 0} />
               : item.kind === "area"
-                ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="linear" stroke={item.color} fill={item.color} fillOpacity={item.stack ? 0.55 : 0.1}
+                ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="linear" stroke={item.color} fill={item.stack ? item.color : `url(#${patternId}-${item.key})`} fillOpacity={item.stack ? 0.55 : 1}
                   strokeWidth={2} dot={dot(item.color)} activeDot={activeDot(item.color)} connectNulls={false} isAnimationActive={false} />
                 : <Line key={item.key} dataKey={item.key} name={item.label} type="linear" stroke={item.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
                   dot={dot(item.color)} activeDot={activeDot(item.color)} connectNulls={false} isAnimationActive={false} />)}
@@ -245,32 +251,40 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
         </ResponsiveContainer>
       </div>
       {inRange.length > 0 && (
-        <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground" aria-label="Annotations on this chart">
-          {inRange.map((annotation, index) => (
-            <li key={annotation.id} className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="tabular inline-flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] leading-none font-semibold text-background">{index + 1}</span>
-              <span><span className="tabular">{formatDay(annotation.date)}</span>: <span className="text-foreground">{annotation.title}</span></span>
-            </li>
-          ))}
+        <ol className="sr-only" aria-label="Annotations on this chart">
+          {inRange.map((annotation) => <li key={annotation.id}>{formatDay(annotation.date)}: {annotation.title}</li>)}
         </ol>
       )}
-      <DataTable label={label} columns={columns} rows={tableRows} />
+      <div><DataTable label={label} columns={columns} rows={tableRows} /></div>
     </figure>
   );
 }
 
-/** Every number of a chart, closed until asked for, and the same table as a CSV file. */
-export function DataTable({ label, columns, rows, summary = "Show the data" }: { label: string; columns: string[]; rows: Array<{ label: string; cells: string[] }>; summary?: string }) {
+/**
+ * Every number of a chart, in a dialog over the page (so the page never grows
+ * or shifts), and the same table as a CSV file.
+ */
+export function DataTable({ label, columns, rows, summary = "Show the data", compact }: {
+  label: string; columns: string[]; rows: Array<{ label: string; cells: string[] }>; summary?: string;
+  /** Only the icon, for a panel's header. */
+  compact?: boolean;
+}) {
   const save = () => downloadCsv(csvName(label), toCsv(columns, rows.map((row) => [row.label, ...row.cells])));
   return (
-    <details className="data group text-[13px]">
-      <summary className="inline-flex items-center gap-1 rounded-md py-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-        <ChevronRight aria-hidden className="chevron size-3.5 transition-transform" />{summary}
-      </summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <div className="max-h-80 overflow-auto rounded-md border">
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" aria-label={compact ? summary : undefined} title={compact ? summary : undefined}
+          className={cn("inline-flex shrink-0 items-center gap-1 rounded-md text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden", compact ? "size-8 justify-center hover:bg-row-hover" : "py-1")}>
+          <Table2 aria-hidden className={compact ? "size-4" : "size-3.5"} />{!compact && summary}
+        </button>
+      </DialogTrigger>
+      <DialogContent className="flex max-h-[84vh] max-w-[min(960px,calc(100vw-32px))] flex-col gap-4 rounded-lg p-5" aria-describedby={undefined}>
+        <DialogHeader className="pr-8 text-left">
+          <DialogTitle className="text-base leading-6">{label}</DialogTitle>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-auto rounded-md border text-[13px]">
           <Table>
-            <TableHeader className="sticky top-0 z-10 bg-background">
+            <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
               <TableRow>{columns.map((column, index) => <TableHead key={column} scope="col" className={cn("h-9 text-xs whitespace-nowrap", index > 0 && "text-right")}>{column}</TableHead>)}</TableRow>
             </TableHeader>
             <TableBody>
@@ -283,36 +297,14 @@ export function DataTable({ label, columns, rows, summary = "Show the data" }: {
             </TableBody>
           </Table>
         </div>
-        <button type="button" onClick={save}
-          className="inline-flex items-center gap-1.5 self-start rounded-md py-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-          <Download aria-hidden className="size-3.5" />Download as CSV
-        </button>
-      </div>
-    </details>
-  );
-}
-
-/** A tile's small trend: the period as a soft area and, dashed, the one before. Decorative; the tile states the numbers. */
-export function Sparkline({ days, previousDays, compare, color = "var(--series-1)", height = 40 }: { days: Array<{ value: Shown }>; previousDays?: Array<{ value: Shown }>; compare: boolean; color?: string; height?: number }) {
-  const gradientId = `spark-${useId().replace(/:/g, "")}`;
-  const plot = (value: Shown | undefined) => (typeof value === "number" ? value : null);
-  const rows = days.map((day, index) => ({ index, value: plot(day.value), previous: plot(previousDays?.[index]?.value) }));
-  if (!rows.some((row) => row.value !== null)) return <div aria-hidden style={{ height }} />;
-  return (
-    <div aria-hidden style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 3, right: 1, bottom: 1, left: 1 }}>
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.18} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <YAxis hide domain={[0, "auto"]} />
-          {compare && previousDays && <Line dataKey="previous" stroke="var(--series-previous)" strokeWidth={1.25} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls={false} />}
-          <Area dataKey="value" type="linear" stroke={color} strokeWidth={1.75} fill={`url(#${gradientId})`} dot={false} isAnimationActive={false} connectNulls={false} />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" onClick={save}
+            className="inline-flex items-center gap-1.5 rounded-md py-1 text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
+            <Download aria-hidden className="size-3.5" />Download as CSV
+          </button>
+          <DialogClose asChild><Button variant="outline" size="sm">Close</Button></DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

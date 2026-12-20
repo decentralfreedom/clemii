@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// The page around every view: the header with the views, the date range
+// The page around every view: the sidebar (components/shell.tsx), the date range
 // for every chart (last 7, 30 or 90 complete US Pacific days, or custom), the
 // comparison with the period before, appearance and sign-out.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CalendarRange, Link2, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { ArrowLeft, CalendarRange, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/block";
+import { PeriodLine } from "@/components/how-we-count";
+import { AccountMenu, Sidebar, TopBar } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +20,6 @@ import { api, ApiError, type Range } from "@/lib/api";
 import { formatWindow } from "@/lib/format";
 import { metrics, type MetricId } from "@/lib/metrics";
 import { AppLink, compareFrom, navigate, rangeFrom, rangeQuery, useLocation } from "@/lib/router";
-import { useThemeMode, type ThemeMode } from "@/lib/theme-mode";
 import { cn } from "@/lib/utils";
 import { DashboardPage } from "@/pages/dashboard";
 import { LinksPage } from "@/pages/links";
@@ -89,66 +90,29 @@ function RangeBar({ range, compare, path }: { range: Range; compare: boolean; pa
   );
 }
 
-const themeIcons: Record<ThemeMode, typeof Sun> = { light: Sun, dark: Moon, system: Monitor };
-const nextTheme: Record<ThemeMode, ThemeMode> = { system: "light", light: "dark", dark: "system" };
-
-function Header({ path, query, login }: { path: string; query: string; login?: string }) {
-  const [theme, setTheme] = useThemeMode();
-  const ThemeIcon = themeIcons[theme];
-  const signOut = async () => {
-    await api.signOut().catch(() => undefined);
-    window.location.assign("/");
-  };
-  const tab = (href: string, label: string, active: boolean) => (
-    <AppLink href={`${href}${query}`} aria-current={active ? "page" : undefined}
-      className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden", active && "bg-muted text-foreground")}>
-      {label}
-    </AppLink>
-  );
-  return (
-    <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6">
-        <AppLink href={`/${query}`} className="flex items-center gap-2 rounded-md font-semibold tracking-tight focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-          <svg aria-hidden viewBox="0 0 32 32" className="size-6"><rect width="32" height="32" rx="7" className="fill-foreground" /><g fill="#30cf43"><rect x="7" y="17" width="4.5" height="9" rx="1.2" /><rect x="13.75" y="12" width="4.5" height="14" rx="1.2" /><rect x="20.5" y="7" width="4.5" height="19" rx="1.2" /></g></svg>
-          <span>Insights</span>
-        </AppLink>
-        <nav aria-label="Views" className="flex items-center gap-1">
-          {tab("/", "Dashboard", path === "/" || path.startsWith("/metrics/"))}
-          {tab("/links", "Links", path === "/links")}
-        </nav>
-        <div className="ml-auto flex items-center gap-1">
-          {login && <span className="hidden text-sm text-muted-foreground sm:inline">@{login}</span>}
-          <Button variant="ghost" size="icon-sm" onClick={() => setTheme(nextTheme[theme])} aria-label={`Appearance: ${theme}. Change it.`} title={`Appearance: ${theme}`}><ThemeIcon /></Button>
-          <Button variant="ghost" size="icon-sm" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut /></Button>
-        </div>
-      </div>
-    </header>
-  );
-}
-
 /** The dashboard's shape while it loads: the same blocks, so nothing jumps when the numbers arrive. */
 function DashboardSkeleton() {
   const bar = "shimmer rounded";
+  const panel = "rounded-xl bg-panel shadow-xs ring-1 ring-panel-ring";
   return (
-    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading the dashboard">
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading the dashboard">
       <span className="sr-only" role="status">Loading the dashboard…</span>
-      <div className="rounded-xl border bg-card px-4 py-4 sm:px-5">
-        <div className={cn(bar, "h-3 w-16")} />
-        <div className={cn(bar, "mt-3 h-6 w-3/4")} />
-        <div className="mt-4 grid gap-2 lg:grid-cols-2">{[0, 1, 2, 3].map((key) => <div key={key} className={cn(bar, "h-4", key % 2 ? "w-4/6" : "w-5/6")} />)}</div>
+      <div className={cn(panel, "p-2")}>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          {[0, 1, 2, 3, 4].map((key) => (
+            <div key={key} className="flex flex-col gap-2.5 px-3 py-3"><div className={cn(bar, "h-3 w-24")} /><div className={cn(bar, "h-8 w-20")} /></div>
+          ))}
+        </div>
+        <div className={cn(bar, "m-3 h-72 opacity-60")} />
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
-        {[0, 1, 2, 3, 4].map((key) => (
-          <div key={key} className="flex h-[192px] flex-col rounded-xl border bg-card px-4 pt-4 pb-3">
-            <div className={cn(bar, "h-3 w-20")} />
-            <div className={cn(bar, "mt-3 h-8 w-24")} />
-            <div className={cn(bar, "mt-2 h-4 w-28")} />
-            <div className={cn(bar, "mt-auto h-10 w-full opacity-60")} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        {[0, 1].map((key) => (
+          <div key={key} className={cn(panel, "p-5")}>
+            <div className={cn(bar, "h-4 w-32")} />
+            <div className="mt-5 flex flex-col gap-2.5">{[90, 60, 40, 25, 10].map((width) => <div key={width} className={cn(bar, "h-8")} style={{ width: `${width}%` }} />)}</div>
           </div>
         ))}
       </div>
-      <div className="h-80 rounded-xl border bg-card p-5"><div className={cn(bar, "h-4 w-40")} /><div className="mt-6 flex flex-col gap-5">{[100, 8, 7, 0].map((width, key) => <div key={key} className={cn(bar, "h-6")} style={{ width: `${Math.max(width, 4)}%` }} />)}</div></div>
-      <div className="h-96 rounded-xl border bg-card p-5"><div className={cn(bar, "h-4 w-48")} /><div className={cn(bar, "mt-6 h-64 w-full opacity-60")} /></div>
     </div>
   );
 }
@@ -175,23 +139,25 @@ export function App() {
   if (typeof document !== "undefined") document.title = `${title ?? "Not found"} · clemii Insights`;
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="min-h-dvh bg-page text-foreground lg:pl-[232px]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2">Skip to the numbers</a>
-      <Header path={path} query={query} login={me.data?.login} />
-      <main id="main" className={cn("mx-auto flex max-w-[1400px] flex-col gap-4 px-4 py-5 transition-opacity sm:px-6 sm:py-6", dashboard.isPlaceholderData && "opacity-60")} aria-busy={dashboard.isFetching || undefined}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {metric ? (
-            <AppLink href={`/${query}`} className="inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
-              <ArrowLeft aria-hidden className="size-4" /> Dashboard
-            </AppLink>
-          ) : <h1 className="text-[22px] leading-8 font-semibold tracking-tight">{links ? "Links" : "Dashboard"}</h1>}
-          <RangeBar range={range} compare={compare} path={path} />
+      <Sidebar path={path} query={query} />
+      <TopBar path={path} query={query} login={me.data?.login} />
+      <main id="main" className={cn("mx-auto flex max-w-[1280px] flex-col gap-6 px-4 pt-5 pb-12 transition-opacity sm:px-8 sm:pt-7", dashboard.isPlaceholderData && "opacity-60")} aria-busy={dashboard.isFetching || undefined}>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            {metric ? (
+              <AppLink href={`/${query}`} className="inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus-ring/25 focus-visible:outline-hidden">
+                <ArrowLeft aria-hidden className="size-4" /> Dashboard
+              </AppLink>
+            ) : <h1 className="text-2xl leading-8 font-semibold tracking-tight">{links ? "Links" : "Dashboard"}</h1>}
+            <div className="flex flex-wrap items-center gap-2">
+              <RangeBar range={range} compare={compare} path={path} />
+              <AccountMenu login={me.data?.login} className="hidden lg:flex" />
+            </div>
+          </div>
+          {dashboard.data && (path === "/" || metric) && <PeriodLine dashboard={dashboard.data} compare={compare} />}
         </div>
-        {dashboard.data && (path === "/" || metric) && (
-          <p className="-mt-2 text-[13px] text-muted-foreground">
-            {formatWindow(dashboard.data.range)} (US Pacific), against {formatWindow(dashboard.data.range.previous)}. Each block names its own days.
-          </p>
-        )}
         {!known ? <EmptyState message="There is no such page. Use Dashboard or Links above." />
           : links ? <LinksPage range={range} />
             : dashboard.isPending ? <DashboardSkeleton />

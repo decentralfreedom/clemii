@@ -76,3 +76,26 @@ export function formatCounted(window: { from: string; to: string } | null, perio
   ];
   return `${formatWindow(window)}, ${basis}${notes.length ? `; ${notes.join(", ")}` : ""}`;
 }
+
+/**
+ * The short note a headline number shows when it covers fewer days than the
+ * period ("From 21 Nov", "To 10 Dec", "21 Nov to 10 Dec"), so a clamped total
+ * never reads as the whole period; null when it covers every day.
+ */
+export function clampNote(window: { from: string; to: string } | null, period: { from: string; to: string } | null) {
+  if (!window || !period) return null;
+  const late = window.from > period.from;
+  const early = window.to < period.to;
+  if (late && early) return `${formatDay(window.from)} to ${formatDay(window.to)}`;
+  if (late) return window.from === window.to ? `Only ${formatDay(window.from)}` : `From ${formatDay(window.from)}`;
+  if (early) return `To ${formatDay(window.to)}`;
+  return null;
+}
+
+/** The last day each source has counted, in one phrase for the page header: "Data to 19 Dec" or "Data to 19 Dec; website to 18 Dec". */
+export function freshness(website: string | null | undefined, counter: string | null | undefined) {
+  const latest = [website, counter].filter((day): day is string => Boolean(day)).sort().at(-1);
+  if (!latest) return null;
+  if (website && counter && website !== counter) return `Data to ${formatDay(latest)}; ${website < counter ? "website" : "app"} to ${formatDay(website < counter ? website : counter)}`;
+  return `Data to ${formatDay(latest)}`;
+}

@@ -25,104 +25,75 @@ test("INSIGHTS-001 signed out, Insights shows only the GitHub sign-in and gives 
   expect(await (await request.get("/api/v1/dashboard")).json()).toEqual({ error: { code: "unauthorized", message: "Sign in first." } });
 });
 
-test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order against the period before, each opening its own page", async ({ page }) => {
+test("INSIGHTS-002 the dashboard: headline numbers over one chart, their caveats behind info buttons, each opening its own page", async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
-  // Thirty days, compared, by default; the summary leads with download clicks and never splits installs by source.
+  // Thirty days, compared, by default; one line names the period, its one time zone and how far the data goes.
   await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
   await expect(page.getByLabel("Compare to previous period")).toBeChecked();
-  const summary = page.locator('[data-block="summary"]');
-  await expect(summary.locator('[data-fact="headline"]')).toContainText(/^Download clicks are (up|down) [\d.,]+% \([+−][\d,]+\) against the previous 30 days: [\d,]+ against [\d,]+\.$/);
-  // Today's fixture periods start before sources were recorded: no source is named the top one.
-  await expect(summary.locator('[data-fact="sources"]')).toContainText(/^No source is named yet: sources are recorded from 18 Dec 2026/);
-  await expect(page.locator('[data-block="sources"] [aria-label="Most download clicks"]')).toHaveCount(0);
-  await expect(summary.locator('[data-fact="installs"]')).toContainText("Installs cannot be split by source");
-  await expect(summary.locator('[data-fact="installs"]')).toContainText(/a day on average, .* on \d+ \w{3} .*update downloads started/);
-  await expect(summary.locator('[data-fact="annotation"]')).toContainText("Product Hunt launch");
-  await expect(summary).toContainText("Limits.");
-  const tiles = page.locator("[data-kpi]");
-  await expect(tiles).toHaveCount(6);
-  expect(await tiles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kpi")))).toEqual(["pageviews", "downloadClicks", "uniqueDownloads", "filesDelivered", "installs", "updates"]);
-  const pageviews = page.locator('[data-kpi="pageviews"]');
-  await expect(pageviews).toContainText(/^Page views[\s\S]*\d[\d,]*[\s\S]*vs [\d,]+ before[\s\S]*US Pacific days$/);
-  await expect(page.locator('[data-kpi="installs"]')).toContainText("per day");
-  // The fixture's update counter switched to US Pacific days 5 days before yesterday: its tiles name both.
-  await expect(page.locator('[data-kpi="installs"] [data-days]')).toHaveText(/^\d+ \w{3} to \d+ \w{3} 20\d\d, UTC days to \d+ \w{3}, US Pacific from \d+ \w{3}$/);
-  // Active installs: the period's average per day and the latest counted day's own number.
-  await expect(page.locator('[data-kpi="installs"] [data-latest-day]')).toHaveText(/^Latest day, \d+ \w{3}: [\d,]+$/);
-  await expect(page.locator('[data-kpi="updates"]')).toContainText(/^Updates[\s\S]*downloads started[\s\S]*\d[\s\S]*UTC days to \d+ \w{3}, US Pacific from \d+ \w{3}$/);
-  await expect(page.locator('[data-kpi="uniqueDownloads"]')).toContainText("Not counted yet");
-  // Funnel order, every step named with its days.
-  await expect(page.locator("[data-step]")).toHaveCount(4);
-  await expect(page.locator('[data-step="downloadClicks"]')).toContainText("per 100 page views");
-  await expect(page.locator('[data-step="installs"]')).toContainText("No rate");
-  await expect(page.locator('[data-block="funnel"] [data-fact="leak"]')).toContainText("The biggest drop: from page views to download clicks");
-  // Clicks to files: a rate over the counter's US Pacific days only, never its UTC days; files partly UTC, so no bar against page views.
-  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/[\d.]+ per 100 clicks .* · \d+ \w{3} to \d+ \w{3} 20\d\d, the days both were counted/);
-  await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("No rate: different day boundaries");
-  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale: partly UTC days");
-  // Downloads to installs: clicks join files and installs from the counter's first US Pacific day; its UTC days are named in the table.
-  const deliveries = page.locator('[data-block="deliveries"]');
-  expect(await deliveries.locator('[aria-label="Series"] button').allTextContents()).toEqual(["Download clicks", "Files downloaded", "Active installs"]);
-  await expect(deliveries.locator('[data-fact="clicks-elsewhere"]')).toContainText(/^Download clicks are drawn from \d+ \w{3}: before that, files and installs were counted on UTC days\./);
-  await expect(deliveries.locator('[data-fact="clicks-elsewhere"]').getByRole("link", { name: "Where downloads come from" })).toHaveAttribute("href", "#sources");
-  // The tooltip names each day's hours: the first day of the range is a UTC day, the last a US Pacific day.
-  const plot = deliveries.locator(".recharts-wrapper").first();
+  await expect(page.locator("[data-period]")).toHaveText(/^\d+ \w{3} to \d+ \w{3} 20\d\d · US Pacific days · vs \d+ \w{3} to \d+ \w{3} 20\d\d · Data to \d+ \w{3}/);
+  // Nothing on the page opens inside it: caveats and tables are popovers and dialogs over it.
+  expect(await page.locator("details").count()).toBe(0);
+  // The headline numbers: the app's, then the website's, apart; a number not counted yet is left out.
+  expect(await page.locator("[data-group]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group")))).toEqual(["app", "website"]);
+  const stats = page.locator("[data-kpi]");
+  expect(await stats.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kpi")))).toEqual(["installs", "updates", "filesDelivered", "pageviews", "downloadClicks"]);
+  // Active installs lead and fill the chart: the latest counted day's number, with the period's average per day.
+  const installs = page.locator('[data-kpi="installs"]');
+  await expect(installs.getByRole("button", { name: /^Active installs/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(installs.locator("[data-value]")).toHaveText(/^([\d,]+|<5)$/);
+  await expect(installs.locator("[data-latest-day]")).toHaveText(/^\d+ \w{3} · avg [\d,]+$/);
+  await expect(page.locator("#main-chart")).toHaveAttribute("data-chart", "installs");
+  await expect(page.locator('[data-kpi="pageviews"]')).toContainText(/^Page views[\d,]+[+−][\d.]+%$/);
+  // A number's days and limits are behind its info button, reachable by keyboard. The fixture's update counter switched to US Pacific days 5 days before yesterday: its numbers name both.
+  await installs.getByRole("button", { name: "About Active installs" }).focus();
+  await page.keyboard.press("Enter");
+  const about = page.getByRole("dialog", { name: "About Active installs" });
+  await expect(about.locator("[data-days]")).toHaveText(/^\d+ \w{3} to \d+ \w{3} 20\d\d, UTC days to \d+ \w{3}, US Pacific from \d+ \w{3}$/);
+  await expect(about).toContainText("a Mac that changes network on a day can count twice");
+  await page.keyboard.press("Escape");
+  await expect(about).toHaveCount(0);
+  // How we count: every definition and rule in one dialog over the page.
+  await page.getByRole("button", { name: "How we count" }).click();
+  const how = page.getByRole("dialog", { name: "How we count" });
+  await expect(how).toContainText("A percentage only from a base of 20.");
+  await expect(how).toContainText("Any count from 1 to 4 shows as <5.");
+  await expect(how).toContainText("installs cannot be split by source");
+  await expect(how.locator("[data-counter-days]")).toContainText(/The update server's days before \d+ \w{3} 20\d\d are UTC days/);
+  await how.getByRole("button", { name: "Close" }).click();
+  await expect(how).toHaveCount(0);
+  // The chart's tooltip names each day's hours: the first day of the range is a UTC day, the last a US Pacific day.
+  const chart = page.locator("#main-chart");
+  const plot = chart.locator(".recharts-wrapper").first();
   await plot.scrollIntoViewIfNeeded();
   const box = (await plot.boundingBox())!;
-  const tooltip = deliveries.locator(".recharts-tooltip-wrapper");
+  const tooltip = chart.locator(".recharts-tooltip-wrapper");
   await page.mouse.move(box.x + 60, box.y + box.height / 2);
   await page.mouse.move(box.x + 52, box.y + box.height / 2);
   await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · UTC/);
   await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
   await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
   await expect(tooltip).toContainText(/\d+ \w{3} 20\d\d · US Pacific/);
-  await expect(deliveries.locator("table")).toContainText("(UTC)");
-  await expect(deliveries.locator("table")).toContainText("(US Pacific)");
-  // Every block says what it cannot count.
-  for (const block of ["funnel", "sources", "deliveries", "installs", "updates", "versions", "posts", "annotations"]) {
-    await expect(page.locator(`[data-block="${block}"]`)).toContainText("Limits.");
-  }
-  await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText(/\d/);
-  await expect(page.locator('[data-block="versions"] [data-release="0.1.0-alpha.14"]')).toContainText("days");
-  await expect(page.locator('[data-block="installs"]')).toContainText("Product Hunt launch");
-  // One version order everywhere, newest first.
-  for (const block of ["installs", "versions"]) {
-    const names = await page.locator(`[data-block="${block}"] [aria-label="Series"] button`).allTextContents();
-    expect(names.slice(0, 3)).toEqual(["alpha 14", "alpha 13", "alpha 12"]);
-  }
-  // Updates per day: by the version they update to, in the same order and colours, DMGs apart, each day's total in the table.
-  const updates = page.locator('[data-block="updates"]');
-  await expect(updates).toContainText("Update downloads started (ZIP or delta), by the version they update to; not installs.");
-  expect((await updates.locator('[aria-label="Series"] button').allTextContents()).slice(0, 3)).toEqual(["alpha 14", "alpha 13", "Other versions"]);
-  const colour = (block: string, name: string) => page.locator(`[data-block="${block}"] [aria-label="Series"]`).getByRole("button", { name }).locator("span").first().evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(await colour("updates", "alpha 13")).toBe(await colour("installs", "alpha 13"));
-  await expect(updates.locator('[data-fact="updates-total"]')).toHaveText(/^Latest day, \d+ \w{3}: ([\d,]+|<5) update downloads started; [\d,]+ over the 30 days counted\.$/);
-  await updates.getByText("Show the data").click();
-  await expect(updates.locator("table thead")).toContainText("Update downloads");
-  await expect(page.locator('[data-block="installs"] [data-fact="latest-installs"]')).toContainText(/^Latest day, \d+ \w{3}: [\d,]+ active installs; on average [\d,]+ a day\.$/);
-  await shot(page, "dashboard");
-
-  // A legend entry hides and shows its series; the numbers are a table away.
-  const legend = page.locator('[data-block="sources"]').getByRole("button", { name: "Product Hunt" });
-  await expect(legend).toHaveAttribute("aria-pressed", "true");
-  await legend.click();
-  await expect(legend).toHaveAttribute("aria-pressed", "false");
-  await page.locator('[data-block="sources"]').getByText("Show the data").click();
-  await expect(page.locator('[data-block="sources"] table').first()).toBeVisible();
-  // The same table as a file, with what the page shows ("<5" stays "<5").
-  const [file] = await Promise.all([page.waitForEvent("download"), page.locator('[data-block="sources"]').getByRole("button", { name: "Download as CSV" }).click()]);
-  expect(file.suggestedFilename()).toBe("downloads-by-source-per-day.csv");
-  const csv = await (await file.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString("utf8"));
-  expect(csv.split("\r\n")[0]).toBe("Day,Source unknown,Product Hunt,Search,Direct,Articles,Other sources,Hidden together");
-  expect(csv).not.toMatch(/,[1-4](,|\r)/);
-  // Each block has an address.
-  await expect(page.locator("section#sources")).toHaveCount(1);
-  // The annotations say what happened around them.
-  await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/Download clicks: [\d,<]+ (on the day|in the \d days from it), against [\d,<]+ (the day before|in the \d days before) \(US Pacific days\)/);
-
-  // A tile opens its metric with the period before dashed over it.
-  await pageviews.click();
+  await expect(chart.getByRole("list", { name: "Annotations on this chart" })).toContainText("Product Hunt launch");
+  // Its table has every day's total and its versions, newest first, each day's hours named across the switch.
+  await chart.getByRole("button", { name: "Show the data" }).click();
+  const installsData = page.getByRole("dialog", { name: "Active installs per day" });
+  await expect(installsData.locator("table thead")).toContainText(/Active installs.*alpha 14.*alpha 13.*alpha 12/);
+  await expect(installsData.locator("table")).toContainText("(UTC)");
+  await expect(installsData.locator("table")).toContainText("(US Pacific)");
+  await page.keyboard.press("Escape");
+  // Choosing another number redraws the chart with it; update downloads have their versions in the table.
+  await page.locator('[data-kpi="updates"]').getByRole("button", { name: /^Updates/ }).click();
+  await expect(chart).toHaveAttribute("data-chart", "updates");
+  await expect(installs.getByRole("button", { name: /^Active installs/ })).toHaveAttribute("aria-pressed", "false");
+  await chart.getByRole("button", { name: "Show the data" }).click();
+  await expect(page.getByRole("dialog", { name: "Updates per day" }).locator("table thead")).toContainText(/Update downloads.*alpha 14/);
+  await page.keyboard.press("Escape");
+  await page.locator('[data-kpi="pageviews"]').getByRole("button", { name: /^Page views/ }).click();
+  await expect(chart.getByRole("heading", { name: "Page views per day" })).toBeVisible();
+  await expect(chart.getByText("Previous period", { exact: true })).toBeVisible();
+  // A number opens its own page with the period before dashed over it.
+  await chart.getByRole("link", { name: "Open Page views" }).click();
   await expect(page).toHaveURL(/\/metrics\/pageviews$/);
   await expect(page.getByRole("heading", { name: "Page views", level: 1 })).toBeVisible();
   await expect(page.getByText("Previous period", { exact: true })).toBeVisible();
@@ -132,16 +103,64 @@ test("INSIGHTS-002 the dashboard: the period in short, KPIs in funnel order agai
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("INSIGHTS-002 the dashboard's panels: the funnel and breakdown lists, their limits in info, every per-day breakdown a table away", async ({ page }) => {
+  await signIn(page);
+  await expect(page.locator("[data-kpi]").first()).toBeVisible();
+  // The funnel: three steps, the biggest drop marked, active installs apart as the installed base.
+  await expect(page.locator("[data-step]")).toHaveCount(4);
+  expect(await page.locator('[data-block="funnel"] ol [data-step]').count()).toBe(3);
+  await expect(page.locator('[data-step="downloadClicks"]')).toContainText("per 100 page views");
+  await expect(page.locator('[data-step="downloadClicks"] [data-leak]')).toContainText("the biggest drop");
+  await expect(page.locator('[data-step="installs"]')).toContainText("installed base");
+  // Clicks to files: a rate over the counter's US Pacific days only, naming them; files partly UTC, so no bar against page views.
+  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/[\d.]+ per 100 clicks · \d+ \w{3} to \d+ \w{3}/);
+  await expect(page.locator('[data-step="filesDelivered"]')).not.toContainText("No rate: different day boundaries");
+  await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toHaveText("Not to scale");
+  // Every panel's days and limits are in its info.
+  for (const [block, title] of [["funnel", "From visit to install"], ["sources", "Sources"], ["campaigns", "Campaigns and links"], ["posts", "Posts"], ["annotations", "Annotations"], ["versions", "Versions"], ["update-speed", "Update speed"]] as const) {
+    await page.locator(`[data-block="${block}"]`).getByRole("button", { name: `About ${title}` }).click();
+    await expect(page.getByRole("dialog", { name: `About ${title}` }).locator("[data-limits]")).toContainText("Limits.");
+    await page.keyboard.press("Escape");
+  }
+  await page.locator('[data-block="funnel"]').getByRole("button", { name: "About From visit to install" }).click();
+  await expect(page.getByRole("dialog", { name: "About From visit to install" })).toContainText("A rate is shown only from a base of 20");
+  await page.keyboard.press("Escape");
+  // Breakdowns as lists: sources ranked with their clicks, versions newest first, update speed per release.
+  await expect(page.locator('[data-block="sources"] [data-source="direct"]')).toContainText(/\d/);
+  // Today's fixture periods start before sources were recorded: no change per source.
+  await expect(page.locator('[data-block="sources"]')).not.toContainText("Change");
+  expect((await page.locator('[data-block="versions"] [data-version]').evaluateAll((nodes) => nodes.map((node) => node.textContent))).slice(0, 3).map((text) => text?.replace(/[\d,.%<]+/g, ""))).toEqual(["alpha ", "alpha ", "alpha "]);
+  expect(await page.locator('[data-block="versions"] [data-version]').evaluateAll((nodes) => nodes.slice(0, 3).map((node) => node.getAttribute("data-version")))).toEqual(["0.1.0-alpha.14", "0.1.0-alpha.13", "0.1.0-alpha.12"]);
+  await expect(page.locator('[data-block="update-speed"] [data-release="0.1.0-alpha.14"]')).toContainText("days");
+  await shot(page, "dashboard");
+
+  // Every per-day breakdown is a table away, and the same table as a file, with what the page shows ("<5" stays "<5").
+  await page.locator('[data-block="sources"]').getByRole("button", { name: "Show the data" }).click();
+  const sourcesData = page.getByRole("dialog", { name: "Downloads by source per day" });
+  await expect(sourcesData.locator("table")).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"), sourcesData.getByRole("button", { name: "Download as CSV" }).click()]);
+  expect(file.suggestedFilename()).toBe("downloads-by-source-per-day.csv");
+  const csv = await (await file.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString("utf8"));
+  expect(csv.split("\r\n")[0]).toBe("Day,Source unknown,Product Hunt,Search,Direct,Articles,Other sources,Hidden together");
+  expect(csv).not.toMatch(/,[1-4](,|\r)/);
+  await page.keyboard.press("Escape");
+  // Each panel has an address.
+  await expect(page.locator("section#sources")).toHaveCount(1);
+  // The annotations say what happened around them.
+  await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/^[\d,<]+ vs [\d,<]+ clicks, \d+ days? each side/);
+
+});
+
 test("INSIGHTS-003 the date range and the comparison apply to every block and stay in the address", async ({ page }) => {
   await signIn(page);
-  const value = page.locator('[data-kpi="pageviews"] .tabular').first();
+  const value = page.locator('[data-kpi="pageviews"] [data-value]');
   const month = await value.textContent();
   await page.getByRole("radio", { name: "Last 7 days" }).click();
   await expect(page).toHaveURL(/\?range=7d$/);
   await expect(value).not.toHaveText(month!);
   await page.getByLabel("Compare to previous period").uncheck();
   await expect(page).toHaveURL(/range=7d&compare=off/);
-  await page.locator('[data-kpi="installs"]').click();
+  await page.locator("#main-chart").getByRole("link", { name: "Open Active installs" }).click();
   await expect(page).toHaveURL(/\/metrics\/installs\?range=7d&compare=off$/);
   await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
   await page.reload();
@@ -163,15 +182,18 @@ test("INSIGHTS-004 before the update counter is live, its blocks say so and the 
   const other = baseURL!.replace(/:(\d+)$/, (_match, port: string) => `:${Number(port) + 1}`);
   await page.goto(`${other}/__e2e/sign-in`);
   const message = "No data yet: counting starts when the update counter is live.";
-  await expect(page.locator('[data-kpi="installs"]')).toContainText(message);
-  await expect(page.locator('[data-kpi="filesDelivered"]')).toContainText(message);
-  await expect(page.locator('[data-kpi="updates"]')).toContainText(message);
-  for (const block of ["deliveries", "installs", "updates", "versions"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
-  await expect(page.locator('[data-kpi="pageviews"]')).toContainText("vs");
+  for (const id of ["installs", "filesDelivered", "updates"]) await expect(page.locator(`[data-kpi="${id}"]`)).toContainText("No data yet");
+  for (const block of ["versions", "update-speed"]) await expect(page.locator(`[data-block="${block}"]`)).toContainText(message);
   await expect(page.locator('[data-source="counter"]')).toContainText(message);
-  // No counter answered, so no UTC days are claimed: its tiles name the reporting days.
-  await expect(page.locator('[data-kpi="installs"] [data-days]')).toHaveText("US Pacific days");
-  await expect(page.locator('[data-block="summary"] [data-fact="installs"]')).toContainText(message);
+  // The website's numbers still show, and fill the chart.
+  await expect(page.locator('[data-kpi="pageviews"] [data-value]')).toHaveText(/^[\d,]+$/);
+  await expect(page.locator("#main-chart")).toHaveAttribute("data-chart", "pageviews");
+  // No counter answered, so no UTC days are claimed: its numbers name the reporting days, and why there is none.
+  await page.getByRole("button", { name: "About Active installs" }).click();
+  const about = page.getByRole("dialog", { name: "About Active installs" });
+  await expect(about.locator("[data-days]")).toHaveText("US Pacific days");
+  await expect(about).toContainText(message);
+  await page.keyboard.press("Escape");
   await shot(page, "no-data-yet");
 });
 
@@ -182,27 +204,37 @@ test("INSIGHTS-008 a period that starts before counting began shows its counted 
   const reason = "No comparison: the previous period was before counting started.";
   await expect(page.getByRole("radio", { name: "Last 30 days" })).toHaveAttribute("data-state", "on");
   for (const id of ["pageviews", "downloadClicks", "filesDelivered", "installs", "updates"]) {
-    const tile = page.locator(`[data-kpi="${id}"]`);
-    // A number (or <5), never the dash, with why it is not compared and exactly the days it covers.
-    await expect(tile.locator(".tabular").first()).toHaveText(/^([\d,]+|<5)$/);
-    await expect(tile.locator("[data-no-comparison]")).toHaveText(reason);
-    await expect(tile.locator("[data-days]")).toHaveText(id === "pageviews" || id === "downloadClicks"
+    const stat = page.locator(`[data-kpi="${id}"]`);
+    // A number (or <5), never the dash, without a change, with a short note of its days; its info says exactly which and why it is not compared.
+    await expect(stat.locator("[data-value]")).toHaveText(/^([\d,]+|<5)$/);
+    await expect(stat.locator('[class*="trend-badge"]')).toHaveCount(0);
+    await expect(stat.locator("[data-clamp]")).toHaveText(id === "pageviews" || id === "downloadClicks" ? /^From \d+ \w{3}$/ : /^Only \d+ \w{3}$/);
+    await stat.getByRole("button", { name: /^About / }).click();
+    const about = page.getByRole("dialog", { name: /^About / });
+    await expect(about.locator("[data-no-comparison-reason]")).toHaveText(reason);
+    await expect(about.locator("[data-days]")).toHaveText(id === "pageviews" || id === "downloadClicks"
       ? /^\d+ \w{3} to \d+ \w{3} 20\d\d, US Pacific days; counting started \d+ \w{3}$/
       : /^\d+ \w{3} 20\d\d, UTC days; counting started \d+ \w{3}$/);
+    await page.keyboard.press("Escape");
+    await expect(about).toHaveCount(0);
   }
-  const summary = page.locator('[data-block="summary"]');
-  await expect(summary.locator('[data-fact="headline"]')).toContainText(/^[\d,]+ download clicks in the 28 days counted, \d+ \w{3} to \d+ \w{3} 20\d\d\./);
-  await expect(summary.locator('[data-fact="no-comparison"]')).toHaveText(reason);
+  // The counter counted only yesterday, a UTC day, and the number says so.
+  await expect(page.locator('[data-kpi="installs"] [data-latest-day]')).toHaveText(/^\d+ \w{3} \(UTC\) · avg ([\d,]+|<5)$/);
   // The funnel has its numbers; files are counted on other days than page views, so their bar is not drawn to scale.
   await expect(page.locator('[data-block="funnel"]')).not.toContainText("No numbers for these days yet.");
   await expect(page.locator('[data-step="filesDelivered"] [data-not-to-scale]')).toBeVisible();
   await expect(page.locator('[data-step="filesDelivered"]')).toContainText("No rate: different day boundaries (US Pacific and UTC)");
-  await expect(page.locator('[data-step="filesDelivered"]')).toContainText(/UTC days; counting started/);
-  await expect(page.locator('[data-block="sources"]')).toContainText(reason);
+  await expect(page.locator('[data-step="filesDelivered"] [data-clamp]')).toHaveText(/^Only \d+ \w{3}$/);
+  await page.locator('[data-block="sources"]').getByRole("button", { name: "About Sources" }).click();
+  await expect(page.getByRole("dialog", { name: "About Sources" })).toContainText(reason);
+  await page.keyboard.press("Escape");
   await shot(page, "fresh-install");
   // The metric page: the whole period on the axis, the counted days in words.
-  await page.locator('[data-kpi="pageviews"]').click();
-  await expect(page.locator('[data-block="metric"]')).toContainText("counting started");
+  await page.locator('[data-kpi="pageviews"]').getByRole("button", { name: /^Page views/ }).click();
+  await page.locator("#main-chart").getByRole("link", { name: "Open Page views" }).click();
+  await page.locator('[data-block="metric"]').getByRole("button", { name: "About Per day" }).click();
+  await expect(page.getByRole("dialog", { name: "About Per day" }).locator("[data-days]")).toContainText("counting started");
+  await page.keyboard.press("Escape");
   await expect(page.locator("[data-no-comparison]")).toHaveText(reason);
   // Not compared, so no period before is drawn either.
   await expect(page.getByText("Previous period", { exact: true })).toHaveCount(0);
@@ -272,7 +304,7 @@ test("INSIGHTS-006 the owner adds, edits and deletes an annotation, and it marks
   await block.getByLabel("What happened").first().fill(title);
   await block.getByRole("button", { name: "Add annotation" }).click();
   await expect(block.getByRole("list", { name: "Annotations" })).toContainText(title);
-  await expect(page.locator('[data-block="installs"]')).toContainText(title);
+  await expect(page.locator("#main-chart").getByRole("list", { name: "Annotations on this chart" })).toContainText(title);
   await block.getByRole("button", { name: `Edit "${title}"` }).click();
   await block.getByLabel("What happened").nth(1).fill(`${title} edited`);
   await block.getByRole("button", { name: "Save" }).click();
@@ -297,17 +329,18 @@ for (const timezoneId of ["America/Los_Angeles", "Europe/Berlin", "Pacific/Auckl
 
       // A chart of 10 to 16 December: the range header, the axis, the marker and the list all say 13 December.
       await page.goto("/metrics/pageviews?range=custom&from=2026-12-10&to=2026-12-16");
-      await expect(page.getByText("10 Dec to 16 Dec 2026 (US Pacific)", { exact: false })).toBeVisible();
+      await expect(page.locator("[data-period]")).toContainText("10 Dec to 16 Dec 2026 · US Pacific days");
       const chart = page.locator('[data-block="metric"]');
-      await expect(chart.getByText(`13 Dec: ${title}`)).toBeVisible();
+      await expect(chart.getByRole("list", { name: "Annotations on this chart" })).toContainText(`13 Dec: ${title}`);
       const tick = chart.locator(".recharts-cartesian-axis-tick text").filter({ hasText: /^13 Dec$/ });
       await expect(tick).toHaveCount(1);
       const markers = chart.locator(".recharts-reference-line-line");
       const tickX = Number(await tick.getAttribute("x"));
       const markerXs = await markers.evaluateAll((lines) => lines.map((line) => Number(line.getAttribute("x1"))));
       expect(markerXs.some((x) => Math.abs(x - tickX) < 1)).toBe(true);
-      await chart.getByText("Show the data").click();
-      await expect(chart.getByRole("rowheader", { name: "13 Dec 2026" })).toBeVisible();
+      await chart.getByRole("button", { name: "Show the data" }).click();
+      await expect(page.getByRole("dialog", { name: "Page views per day" }).getByRole("rowheader", { name: "13 Dec 2026" })).toBeVisible();
+      await page.keyboard.press("Escape");
 
       await page.goto("/");
       await block.getByRole("button", { name: `Delete "${title}"` }).click();

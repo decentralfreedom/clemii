@@ -48,6 +48,31 @@
   --funnel-track: color-mix(in oklab, var(--series-1) 16%, transparent);
 }
 
+/* Surfaces: a quiet page with one raised panel per section (no nested
+   cards), the sidebar a shade apart. Dark mode has its own steps: the page
+   darker than the panels, so a panel still reads as one surface. */
+:root {
+  --page: var(--color-gray-50);
+  --panel: var(--color-white);
+  --panel-ring: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --row-fill: color-mix(in oklab, var(--series-1) 11%, transparent);
+  --row-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+.dark {
+  --page: oklch(0.155 0.002 255);
+  --panel: oklch(0.2 0.002 255);
+  --panel-ring: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --row-fill: color-mix(in oklab, var(--series-1) 17%, transparent);
+  --row-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+@theme inline {
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-panel-ring: var(--panel-ring);
+  --color-row-fill: var(--row-fill);
+  --color-row-hover: var(--row-hover);
+}
+
 /* Skeletons shimmer, unless motion is reduced (below). */
 @keyframes insights-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .shimmer {
@@ -56,13 +81,9 @@
   animation: insights-shimmer 1.6s ease infinite;
 }
 
-/* Numbers line up in tables and tiles. */
+/* Numbers line up in tables and headline numbers. */
 .tabular { font-variant-numeric: tabular-nums; }
 
-/* The data tables under each chart: closed by default, as the blog's "Show the data". */
-details.data > summary { list-style: none; cursor: pointer; }
-details.data > summary::-webkit-details-marker { display: none; }
-details.data[open] > summary .chevron { transform: rotate(90deg); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0s !important; animation-duration: 0s !important; }
