@@ -25,7 +25,7 @@ test("INSIGHTS-001 signed out, Insights shows only the GitHub sign-in and gives 
   expect(await (await request.get("/api/v1/dashboard")).json()).toEqual({ error: { code: "unauthorized", message: "Sign in first." } });
 });
 
-test("INSIGHTS-002 the dashboard: headline numbers over one chart, breakdown lists, caveats behind info buttons", async ({ page }) => {
+test("INSIGHTS-002 the dashboard: headline numbers over one chart, their caveats behind info buttons, each opening its own page", async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   // Thirty days, compared, by default; one line names the period, its one time zone and how far the data goes.
@@ -92,6 +92,20 @@ test("INSIGHTS-002 the dashboard: headline numbers over one chart, breakdown lis
   await page.locator('[data-kpi="pageviews"]').getByRole("button", { name: /^Page views/ }).click();
   await expect(chart.getByRole("heading", { name: "Page views per day" })).toBeVisible();
   await expect(chart.getByText("Previous period", { exact: true })).toBeVisible();
+  // A number opens its own page with the period before dashed over it.
+  await chart.getByRole("link", { name: "Open Page views" }).click();
+  await expect(page).toHaveURL(/\/metrics\/pageviews$/);
+  await expect(page.getByRole("heading", { name: "Page views", level: 1 })).toBeVisible();
+  await expect(page.getByText("Previous period", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Page views per day\./ })).toBeVisible();
+  await shot(page, "metric");
+  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("INSIGHTS-002 the dashboard's panels: the funnel and breakdown lists, their limits in info, every per-day breakdown a table away", async ({ page }) => {
+  await signIn(page);
+  await expect(page.locator("[data-kpi]").first()).toBeVisible();
   // The funnel: three steps, the biggest drop marked, active installs apart as the installed base.
   await expect(page.locator("[data-step]")).toHaveCount(4);
   expect(await page.locator('[data-block="funnel"] ol [data-step]').count()).toBe(3);
@@ -135,15 +149,6 @@ test("INSIGHTS-002 the dashboard: headline numbers over one chart, breakdown lis
   // The annotations say what happened around them.
   await expect(page.locator('[data-block="annotations"] [data-impact]').first()).toContainText(/^[\d,<]+ vs [\d,<]+ clicks, \d+ days? each side/);
 
-  // A number opens its own page with the period before dashed over it.
-  await chart.getByRole("link", { name: "Open Page views" }).click();
-  await expect(page).toHaveURL(/\/metrics\/pageviews$/);
-  await expect(page.getByRole("heading", { name: "Page views", level: 1 })).toBeVisible();
-  await expect(page.getByText("Previous period", { exact: true })).toBeVisible();
-  await expect(page.getByRole("img", { name: /^Page views per day\./ })).toBeVisible();
-  await shot(page, "metric");
-  await page.getByRole("link", { name: "Dashboard" }).first().click();
-  await expect(page).toHaveURL(/\/$/);
 });
 
 test("INSIGHTS-003 the date range and the comparison apply to every block and stay in the address", async ({ page }) => {

@@ -46,8 +46,6 @@ type Props = {
   totalLabel?: string;
   /** The data table's own columns and rows, when they differ from the series. */
   table?: { columns: string[]; rows: Array<{ label: string; cells: string[] }> };
-  /** Draw the series in when they change (the main chart switching metrics). */
-  animate?: boolean;
 };
 
 const formatValue = (value: Shown | string | undefined, percent?: boolean) =>
@@ -176,7 +174,7 @@ const useNarrow = () => useSyncExternalStore(
 /** Whether the legend hides some series: then a stack's total says more than its one shown row. */
 const visibleCount = (series: SeriesDef[], all: SeriesDef[]) => series.length < all.length;
 
-export function TrendChart({ label, rows, series, annotations = [], compare, height = 260, percent, dayBasis, totalLabel, table, animate }: Props) {
+export function TrendChart({ label, rows, series, annotations = [], compare, height = 260, percent, dayBasis, totalLabel, table }: Props) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const patternId = `hidden-${useId().replace(/:/g, "")}`;
   const toggle = (key: string) => setHidden((current) => {
@@ -246,7 +244,7 @@ export function TrendChart({ label, rows, series, annotations = [], compare, hei
                 radius={topOfStack.get(item.stack ?? item.key) === item.key ? [4, 4, 0, 0] : 0} />
               : item.kind === "area"
                 ? <Area key={item.key} dataKey={item.key} name={item.label} stackId={item.stack} type="linear" stroke={item.color} fill={item.stack ? item.color : `url(#${patternId}-${item.key})`} fillOpacity={item.stack ? 0.55 : 1}
-                  strokeWidth={2} dot={dot(item.color)} activeDot={activeDot(item.color)} connectNulls={false} isAnimationActive={Boolean(animate)} animationDuration={500} />
+                  strokeWidth={2} dot={dot(item.color)} activeDot={activeDot(item.color)} connectNulls={false} isAnimationActive={false} />
                 : <Line key={item.key} dataKey={item.key} name={item.label} type="linear" stroke={item.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
                   dot={dot(item.color)} activeDot={activeDot(item.color)} connectNulls={false} isAnimationActive={false} />)}
           </ComposedChart>

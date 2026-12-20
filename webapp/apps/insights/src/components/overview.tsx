@@ -112,9 +112,10 @@ export function Overview({ dashboard, compare, href }: { dashboard: Dashboard; c
             Open<ArrowUpRight aria-hidden className="size-3.5" />
           </AppLink>
         </div>
+        {/* A CSS fade, not Recharts' draw-in: in WebKit its clip animation kept running, repainting the page without end. */}
         <div key={selected} className="animate-in duration-300 fade-in-0">
           <TrendChart label={`${metric.title} per day`} rows={rows} series={series} compare={comparing} annotations={dashboard.annotations} height={300}
-            dayBasis={(date) => basisOn(days, date)} table={table} animate />
+            dayBasis={(date) => basisOn(days, date)} table={table} />
         </div>
       </div>
     </section>
