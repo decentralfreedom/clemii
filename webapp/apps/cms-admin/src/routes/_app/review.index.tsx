@@ -175,7 +175,7 @@ function ReviewInbox() {
       </header>
       {isPending && <div className="flex grow items-center justify-center py-24 text-sm text-muted-foreground">Loading…</div>}
       {isError && <p className="py-24 text-center text-sm text-destructive">Error loading what waits for review</p>}
-      {!isPending && !isError && count === 0 && sets.length === 0 && (
+      {!isPending && !isError && count === 0 && sets.length === 0 && updates.length === 0 && (
         <div className="flex grow flex-col items-center justify-center gap-3 py-24 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-muted [&_svg]:size-5"><CircleCheck /></span>
           <p className="text-md font-medium">Nothing to review</p>

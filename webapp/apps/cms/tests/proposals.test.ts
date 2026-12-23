@@ -197,7 +197,8 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     expect((await applyWaitingProposals(cms)).waiting.map((item) => item.slug)).toEqual(["held-pillar"]);
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal.approval.refusal).toBeNull();
 
-    // A newer proposal replaces the approved one, and with it the approval.
+    // The same update pushed again keeps the approval; a newer proposal replaces it, and with it the approval.
+    expect((await proposeLinks(post.id, post.markdown, ["held-target"])).body.proposal.approval).not.toBeNull();
     const newer = await proposeLinks(post.id, renamed(post.markdown), ["held-target"]);
     expect(newer.body.proposal.approval).toBeNull();
     await due(target.id);

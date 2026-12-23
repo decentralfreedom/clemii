@@ -635,9 +635,12 @@ export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const current = await load(tx, id);
     if (current.status === "draft") throw new PostError(409, "not_live", "This post is a draft: change it directly.");
+    const [previous] = await tx.select({ contentHash: postProposals.contentHash, baseHash: postProposals.baseHash }).from(postProposals).where(eq(postProposals.postId, id));
+    // The same update again (a repeated push) keeps the owner's approval of it; any other ends it.
+    const same = previous?.contentHash === hash && previous.baseHash === current.contentHash;
     const proposal = {
       fields, contentHash: hash, baseHash: current.contentHash, note: text, proposedBy: actor.name, proposedAt: new Date(), waits: storedWaits(waits),
-      ...noApproval,
+      ...(same ? {} : noApproval),
     };
     await tx.insert(postProposals).values({ postId: id, ...proposal }).onConflictDoUpdate({ target: postProposals.postId, set: proposal });
     await recordAudit(tx, actor, "post.update_proposed", { postId: id, subject: subjectOf(current) });
