@@ -7,6 +7,7 @@ import { requireOwner, requireScope, type AuthVariables } from "../auth/tokens";
 import { errorSchema, validationHook } from "./errors";
 import { bodyLimit } from "hono/body-limit";
 import { listMedia, maxImageBytes, uploadMedia, type Cms } from "../media/service";
+import { describeWait, type LinkWait } from "../posts/contract";
 import { postFields, postPatch } from "../posts/fields";
 import { proposeInSet } from "../sets/service";
 import {
@@ -16,6 +17,21 @@ import {
 } from "../posts/service";
 
 const statusSchema = z.enum(["draft", "scheduled", "published"]);
+
+/** A linked post not live yet that an approved update or set waits for. */
+export const linkWaitSchema = z.object({
+  slug: z.string(),
+  at: z.iso.datetime().nullable().describe("When the linked post goes live; null: once the owner approves it (a draft with a go-live plan)"),
+  message: z.string().describe("How the admin and the CLI say it, e.g. \"waits for <slug>, goes live 2026-12-23 21:00 UTC\""),
+}).openapi("LinkWait");
+
+export const serializeWaits = (waits: LinkWait[]) => waits.map((wait) => ({ slug: wait.slug, at: wait.at?.toISOString() ?? null, message: describeWait(wait) }));
+
+const proposalApprovalSchema = z.object({
+  approvedBy: z.string(), approvedAt: z.iso.datetime(),
+  refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime() }).nullable()
+    .describe("Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round"),
+}).nullable().describe("The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.");
 
 const goLivePlanSchema = z.object({
   publishAt: z.iso.datetime().nullable().describe("When the post goes live; null: as soon as the owner approves it. A time that has passed by then means at once."),
@@ -57,6 +73,8 @@ export const postSchema = postFields.extend({
     contentHash: z.string().describe("Names the proposed version; the owner applies it by this hash."),
     note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
     current: z.boolean().describe("Whether the live post is still as it was when proposed; only then can the owner apply it."),
+    waits: z.array(linkWaitSchema).describe("Posts not live yet it links to (scheduled, or drafts with a go-live plan), as last checked: once approved, it goes live after them"),
+    approval: proposalApprovalSchema,
   }).nullable().describe("An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."),
   changeSet: z.object({ id: z.uuid(), title: z.string() }).nullable()
     .describe("The open change set the post is in: it goes live with the set, as the owner approves it there, and not on its own (409 in_change_set)."),
@@ -66,7 +84,17 @@ export const proposalSchema = z.object({
   fields: postFields,
   contentHash: z.string(), note: z.string(), proposedBy: z.string(), proposedAt: z.iso.datetime(),
   current: z.boolean().describe("Whether the live post is still as it was when proposed."),
+  waits: z.array(linkWaitSchema).describe("Posts not live yet it links to, as last checked: once approved, it goes live after them"),
+  approval: proposalApprovalSchema,
 }).openapi("Proposal");
+
+const serializeProposal = <T extends { proposedAt: Date; waits: LinkWait[]; approval: { approvedAt: Date; refusal: { at: Date } | null } | null }>(proposal: T) => ({
+  ...proposal, proposedAt: proposal.proposedAt.toISOString(), waits: serializeWaits(proposal.waits),
+  approval: proposal.approval && {
+    ...proposal.approval, approvedAt: proposal.approval.approvedAt.toISOString(),
+    refusal: proposal.approval.refusal && { ...proposal.approval.refusal, at: proposal.approval.refusal.at.toISOString() },
+  },
+});
 
 const revisionSchema = z.object({
   id: z.uuid(), postId: z.uuid(), status: statusSchema, snapshot: postFields, actor: z.string(),
@@ -94,7 +122,7 @@ export const serializer = (siteUrl?: string) => ({ titleImageSha256, ...post }: 
     refusal: post.goLivePlan.refusal && { ...post.goLivePlan.refusal, at: post.goLivePlan.refusal.at.toISOString() },
   },
   approval: post.approval && { ...post.approval, approvedAt: post.approval.approvedAt.toISOString() },
-  proposal: post.proposal && { ...post.proposal, proposedAt: post.proposal.proposedAt.toISOString() },
+  proposal: post.proposal && serializeProposal(post.proposal),
 });
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -302,12 +330,12 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
     responses: { 200: json(proposalSchema, "The proposed update"), 401: errors[401], 403: errors[403], 404: json(errorSchema, "No such post, or no proposed update") },
   }), async (context) => {
     const proposal = await getProposal(db, context.req.valid("param").id);
-    return context.json({ ...proposal, proposedAt: proposal.proposedAt.toISOString() }, 200);
+    return context.json(proposalSchema.parse(serializeProposal(proposal)), 200);
   });
 
   app.openapi(createRoute({
     method: "put", path: "/v1/posts/{id}/proposal", operationId: "proposeUpdate", tags: ["Proposed updates"], security,
-    description: "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
+    description: "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. An update to a published post may link to posts that go live later (scheduled, or drafts with a go-live plan; proposal.waits names them): once the owner approves it, it goes live after them. A link to a draft without a plan stays a problem (422). Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
     request: {
       params: idParam,
       body: { required: true, content: { "application/json": { schema: z.object({
@@ -335,7 +363,7 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/proposal/apply", operationId: "applyProposal", tags: ["Proposed updates"], security,
-    description: "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
+    description: "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
     request: {
       params: idParam,
       body: { required: true, content: { "application/json": { schema: z.object({ contentHash: z.string().describe("The proposal's contentHash as the owner reviewed it") }) } } },

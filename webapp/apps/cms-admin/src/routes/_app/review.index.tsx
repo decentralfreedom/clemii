@@ -17,6 +17,7 @@ import { atTime } from "@/components/publish-flow";
 import { PostCover } from "@/components/post-cover";
 import { ago, proposer } from "@/review/proposer";
 import { setWaits, useReviewQueue, type ProposedPost } from "@/review/use-proposals";
+import { waitLine } from "@/review/waits";
 
 export const Route = createFileRoute("/_app/review/")({ component: ReviewInbox });
 
@@ -31,6 +32,8 @@ function SetRow({ set, login }: { set: ChangeSet; login: string }) {
   const first = set.members[0]?.post;
   const state = set.status === "approved" && set.refusal
     ? <span className="flex items-start gap-1.5 font-medium text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Approved, but it could not go live: {set.refusal.problems[0] ?? set.refusal.message}</span></span>
+    : set.status === "approved" && set.waits.length > 0
+      ? <span className="flex items-start gap-1.5 font-medium text-foreground"><CalendarClock className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden /><span className="line-clamp-2">Approved, {waitLine(set.waits)}</span></span>
     : set.status === "approved"
       ? <span className="flex items-center gap-1.5 font-medium text-foreground"><CalendarClock className="size-3.5 shrink-0 text-green" aria-hidden />Approved, goes live {at ? atTime(at) : "now"}</span>
       : <span className="flex items-start gap-1.5 text-foreground">
@@ -70,6 +73,7 @@ function SetRow({ set, login }: { set: ChangeSet; login: string }) {
 function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
   const who = proposer(post.proposal.proposedBy, login);
   const Icon = who.agent ? Bot : User;
+  const { approval } = post.proposal;
   return (
     <li className="group border-b border-border-default hover:bg-table-row-hover">
       <Link
@@ -80,6 +84,9 @@ function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-md font-semibold text-foreground">{post.rendition?.heading ?? post.title}</span>
           <span className="line-clamp-2 text-sm text-foreground/80">{post.proposal.note}</span>
+          {approval && (approval.refusal
+            ? <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-destructive" data-testid="update-line"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Approved, but it could not go live: {approval.refusal.problems[0] ?? approval.refusal.message}</span></span>
+            : <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-foreground" data-testid="update-line"><CalendarClock className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden /><span className="line-clamp-2">Approved, {waitLine(post.proposal.waits)}</span></span>)}
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-secondary">
             <Icon className="size-3.5 shrink-0 text-purple" aria-hidden />
             <span className="font-medium text-purple">{who.name}</span>
@@ -168,7 +175,7 @@ function ReviewInbox() {
       </header>
       {isPending && <div className="flex grow items-center justify-center py-24 text-sm text-muted-foreground">Loading…</div>}
       {isError && <p className="py-24 text-center text-sm text-destructive">Error loading what waits for review</p>}
-      {!isPending && !isError && count === 0 && sets.length === 0 && (
+      {!isPending && !isError && count === 0 && sets.length === 0 && updates.length === 0 && (
         <div className="flex grow flex-col items-center justify-center gap-3 py-24 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-muted [&_svg]:size-5"><CircleCheck /></span>
           <p className="text-md font-medium">Nothing to review</p>
@@ -186,7 +193,7 @@ function ReviewInbox() {
         </Section>
       )}
       {updates.length > 0 && (
-        <Section title="Updates to review" hint="Changes to live posts. Readers see none of them until you accept.">
+        <Section title="Updates to review" hint="Changes to live posts. Readers see none of them until you accept; one linking to posts not live yet goes live after them.">
           {updates.map((post) => <ProposalRow key={post.id} post={post} login={session.login} />)}
         </Section>
       )}

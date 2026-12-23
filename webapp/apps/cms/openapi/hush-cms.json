@@ -284,7 +284,8 @@
               "set.approval_refused",
               "annotation.created",
               "annotation.edited",
-              "annotation.deleted"
+              "annotation.deleted",
+              "post.update_approved"
             ]
           },
           "actor": {
@@ -2613,6 +2614,65 @@
               "current": {
                 "type": "boolean",
                 "description": "Whether the live post is still as it was when proposed; only then can the owner apply it."
+              },
+              "waits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkWait"
+                },
+                "description": "Posts not live yet it links to (scheduled, or drafts with a go-live plan), as last checked: once approved, it goes live after them"
+              },
+              "approval": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "approvedBy": {
+                    "type": "string"
+                  },
+                  "approvedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "refusal": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "problems": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message",
+                      "problems",
+                      "at"
+                    ],
+                    "description": "Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round"
+                  }
+                },
+                "required": [
+                  "approvedBy",
+                  "approvedAt",
+                  "refusal"
+                ],
+                "description": "The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once."
               }
             },
             "required": [
@@ -2620,7 +2680,9 @@
               "note",
               "proposedBy",
               "proposedAt",
-              "current"
+              "current",
+              "waits",
+              "approval"
             ],
             "description": "An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields)."
           },
@@ -2739,6 +2801,31 @@
           "refusal"
         ],
         "description": "How the draft goes live once the owner approves it, set by its agent or the owner; the approval carries it out. Null without one; a scheduled or published post has none."
+      },
+      "LinkWait": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the linked post goes live; null: once the owner approves it (a draft with a go-live plan)"
+          },
+          "message": {
+            "type": "string",
+            "description": "How the admin and the CLI say it, e.g. \"waits for <slug>, goes live 2026-12-23 21:00 UTC\""
+          }
+        },
+        "required": [
+          "slug",
+          "at",
+          "message"
+        ]
       },
       "Preview": {
         "type": "object",
@@ -3147,6 +3234,65 @@
           "current": {
             "type": "boolean",
             "description": "Whether the live post is still as it was when proposed."
+          },
+          "waits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkWait"
+            },
+            "description": "Posts not live yet it links to, as last checked: once approved, it goes live after them"
+          },
+          "approval": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "refusal": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "problems": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "problems",
+                  "at"
+                ],
+                "description": "Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round"
+              }
+            },
+            "required": [
+              "approvedBy",
+              "approvedAt",
+              "refusal"
+            ],
+            "description": "The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once."
           }
         },
         "required": [
@@ -3155,7 +3301,9 @@
           "note",
           "proposedBy",
           "proposedAt",
-          "current"
+          "current",
+          "waits",
+          "approval"
         ]
       },
       "ChangeSet": {
@@ -3197,7 +3345,7 @@
               "withdrawn",
               "outdated"
             ],
-            "description": "open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again"
+            "description": "open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt, or once the posts it waits for are live); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again"
           },
           "hash": {
             "type": "string",
@@ -3258,6 +3406,13 @@
             ],
             "description": "Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval."
           },
+          "waits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkWait"
+            },
+            "description": "For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise."
+          },
           "appliedAt": {
             "type": [
               "string",
@@ -3307,6 +3462,7 @@
           "hash",
           "approval",
           "refusal",
+          "waits",
           "appliedAt",
           "appliedRevision",
           "withdrawnAt",
@@ -3439,6 +3595,13 @@
                 },
                 "description": "What the article contract refuses, inside the set"
               },
+              "waits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkWait"
+                },
+                "description": "Posts outside the set it links to that go live later (scheduled, or drafts with a go-live plan): a set to go live when approved waits for them"
+              },
               "links": {
                 "type": "array",
                 "items": {
@@ -3527,6 +3690,7 @@
             },
             "required": [
               "problems",
+              "waits",
               "links",
               "rendition"
             ],
@@ -7808,7 +7972,7 @@
             "bearer": []
           }
         ],
-        "description": "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
+        "description": "Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. An update to a published post may link to posts that go live later (scheduled, or drafts with a go-live plan; proposal.waits names them): once the owner approves it, it goes live after them. A link to a draft without a plan stays a problem (422). Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).",
         "parameters": [
           {
             "schema": {
@@ -8060,7 +8224,7 @@
             "bearer": []
           }
         ],
-        "description": "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
+        "description": "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
         "parameters": [
           {
             "schema": {
@@ -8782,7 +8946,7 @@
             "bearer": []
           }
         ],
-        "description": "The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.",
+        "description": "The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. A set to go live when approved that links to posts outside it going live later (scheduled, or drafts with a go-live plan) stays approved with what it waits for (waits), and the scheduler applies it once they are all live. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.",
         "parameters": [
           {
             "schema": {
@@ -8888,7 +9052,7 @@
             "bearer": []
           }
         ],
-        "description": "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded.",
+        "description": "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.",
         "parameters": [
           {
             "schema": {

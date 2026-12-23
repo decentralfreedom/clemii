@@ -3,7 +3,9 @@
 //
 // The CMS's clock, run as its own process (cms-scheduler in Compose; a CronJob
 // on Kubernetes): every minute it applies approved change sets whose time has
-// come (sets/service.ts) and publishes scheduled posts that are due,
+// come (sets/service.ts), publishes scheduled posts that are due, then applies
+// approved updates and sets that waited for those posts (posts/service.ts
+// applyWaitingProposals),
 // deploys the website when it is behind the CMS and tells search engines about
 // changed pages (src/site/deploy.ts), and whenever the newest backup is a day
 // old it takes a new one, and likewise a Markdown export of every post
@@ -28,7 +30,7 @@ import { storeCheck, watchConfiguration } from "../config-check";
 import { connectDatabase } from "../db/client";
 import { databaseIsNewer, migrateDatabase } from "../db/migrate";
 import { singleRunner } from "./single-runner";
-import { publishDuePosts } from "../posts/service";
+import { applyWaitingProposals, publishDuePosts } from "../posts/service";
 import { applyDueSets } from "../sets/service";
 import { searchConsoleClient } from "../search/console";
 import { importSearchConsole, searchImportDue } from "../search/import";
@@ -78,26 +80,43 @@ async function tick() {
   }
 }
 
-async function round() {
-  let healthy = true;
-  // Sets first: a scheduled post linking to a post of a set then goes live in the same round.
+async function applySets() {
   try {
     const { applied, held } = await applyDueSets({ db, media });
     if (applied.length) log("info", "Applied due change sets", { sets: applied.map((set) => set.title), revisions: applied.map((set) => set.appliedRevision) });
     // Logged every round: the set stays approved and is tried again until its posts pass.
     for (const set of held) log("warn", "Holding a due change set: a post of it was refused", { set: set.title, code: set.code, problems: set.problems });
+    return true;
   } catch (error) {
-    healthy = false;
     log("error", "Applying due change sets failed", { error: String(error) });
+    return false;
   }
+}
+
+async function round() {
+  // Sets first: a scheduled post linking to a post of a set then goes live in the same round.
+  let healthy = await applySets();
+  let published = 0;
   try {
-    const { published, held } = await publishDuePosts(db);
-    if (published.length) log("info", "Published due posts", { slugs: published.map((post) => `${post.lang}/${post.slug}`) });
+    const due = await publishDuePosts(db);
+    published = due.published.length;
+    if (published) log("info", "Published due posts", { slugs: due.published.map((post) => `${post.lang}/${post.slug}`) });
     // Logged every round until the linked posts are live, as the post stays scheduled.
-    for (const post of held) log("warn", "Holding a due post: it links to posts that are not live", { slug: `${post.lang}/${post.slug}`, links: post.links });
+    for (const post of due.held) log("warn", "Holding a due post: it links to posts that are not live", { slug: `${post.lang}/${post.slug}`, links: post.links });
   } catch (error) {
     healthy = false;
     log("error", "Publishing due posts failed", { error: String(error) });
+  }
+  // Approved updates and sets waiting for posts just published follow in the same round.
+  if (published && !(await applySets())) healthy = false;
+  try {
+    const { applied, held } = await applyWaitingProposals({ db, media });
+    if (applied.length) log("info", "Applied approved updates whose linked posts are live", { slugs: applied.map((post) => `${post.lang}/${post.slug}`) });
+    // Logged every round: the update stays approved and says why until it can be applied.
+    for (const post of held) log("warn", "Holding an approved update: it cannot be applied", { slug: `${post.lang}/${post.slug}`, code: post.code, problems: post.problems });
+  } catch (error) {
+    healthy = false;
+    log("error", "Applying approved updates failed", { error: String(error) });
   }
   if (config.site) {
     try {

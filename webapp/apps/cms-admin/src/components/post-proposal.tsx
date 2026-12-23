@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Layers, Sparkles } from "lucide-react";
 import type { Post } from "@/api/cms.generated";
 import { Button } from "@/components/ui/button";
+import { waitLine } from "@/review/waits";
 
 const banner = "mb-8 flex flex-col gap-3 rounded-xl border border-purple/20 bg-purple-50/60 px-4 py-3 text-sm sm:flex-row sm:items-center dark:border-purple/30 dark:bg-purple-950/20";
 
@@ -28,15 +29,23 @@ export function PostProposal({ post }: { post: Post }) {
     );
   }
   if (!post.proposal) return null;
+  const { approval } = post.proposal;
   return (
     <div data-testid="proposal-banner" className={banner}>
       <Sparkles className="hidden size-4 shrink-0 text-purple sm:block" aria-hidden />
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">An update to this {post.status === "scheduled" ? "scheduled" : "live"} post is waiting for your review.</span>{" "}
-        <span className="text-text-secondary">Readers see nothing of it until you accept.</span>
-      </p>
+      {approval ? (
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">{approval.refusal ? "You approved an update to this post, but it could not go live." : "You approved an update to this post: it goes live once the posts it links to are live."}</span>{" "}
+          <span className="text-text-secondary">{approval.refusal ? approval.refusal.problems[0] ?? approval.refusal.message : waitLine(post.proposal.waits)}</span>
+        </p>
+      ) : (
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">An update to this {post.status === "scheduled" ? "scheduled" : "live"} post is waiting for your review.</span>{" "}
+          <span className="text-text-secondary">Readers see nothing of it until you accept.</span>
+        </p>
+      )}
       <Button asChild size="sm" variant="outline" className="shrink-0 self-start bg-background sm:self-auto">
-        <Link to="/review/$id" params={{ id: post.id }}>Review update<ArrowRight /></Link>
+        <Link to="/review/$id" params={{ id: post.id }}>{approval ? "Open update" : "Review update"}<ArrowRight /></Link>
       </Button>
     </div>
   );

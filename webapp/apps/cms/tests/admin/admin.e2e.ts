@@ -1165,6 +1165,65 @@ test("CMS-032 a set whose posts do not all meet the contract says why and cannot
   await signedIn.screenshot({ path: testInfo.outputPath("blocked.png") });
 });
 
+test("CMS-034 an update or a set linking to a scheduled post is approved at once and waits for it, saying what for", async ({ signedIn, baseURL }, testInfo) => {
+  const writer = await agent(signedIn, baseURL!, `hush-cms waits ${testInfo.project.name} ${crypto.randomUUID().slice(0, 8)}`);
+  const suffix = `${testInfo.project.name}-${Date.now().toString(36)}`;
+  // The owner scheduled a new article for tomorrow, 21:00 UTC.
+  const at = new Date();
+  at.setUTCDate(at.getUTCDate() + 1);
+  at.setUTCHours(21, 0, 0, 0);
+  const scheduled = await writer.write(`scheduled-${suffix}`);
+  expect((await signedIn.request.post(`/v1/posts/${scheduled.id}/schedule`, { headers: { origin: baseURL! }, data: { publishedAt: at.toISOString() } })).status()).toBe(200);
+  const wait = `waits for ${scheduled.slug}, goes live ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+  // An agent proposes a link to it in a live post, which the CMS accepts.
+  const live = await writer.write(`linking-${suffix}`);
+  expect((await signedIn.request.post(`/v1/posts/${live.id}/publish`, { headers: { origin: baseURL! } })).status()).toBe(200);
+  await writer.send("PUT", `/v1/posts/${live.id}/proposal`, {
+    fields: { markdown: validPost().markdown.replace("## How does it work?", `Next, read [the new article](/blog/${scheduled.slug}).\n\n## How does it work?`) },
+    note: "Link the article going live tomorrow.",
+  });
+  await signedIn.goto(`/review/${live.id}`);
+  await expect(signedIn.getByTestId("proposal-waits")).toContainText(wait);
+  await signedIn.getByRole("button", { name: "Approve update" }).filter({ visible: true }).click();
+  const confirm = signedIn.getByRole("alertdialog", { name: "Approve the update?" });
+  await expect(confirm).toContainText("as soon as the posts it links to are live");
+  await confirm.getByRole("button", { name: "Yes, approve" }).click();
+  await expect(signedIn).toHaveURL(/\/review$/);
+  await expect(signedIn.getByText(/^Approved the update to “.+”\. It goes live once the posts it links to are live\.$/)).toBeVisible();
+  // Review keeps it in its list, approved and waiting, without counting it as waiting for the owner.
+  const row = signedIn.getByRole("list", { name: "Updates to review" }).locator(`a[href="/review/${live.id}"]`);
+  await expect(row.getByTestId("update-line")).toHaveText(`Approved, ${wait}`);
+  await row.scrollIntoViewIfNeeded();
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("review.png") });
+  await row.click();
+  await expect(signedIn.getByTestId("proposal-approved")).toContainText(wait);
+  await expect(signedIn.getByRole("button", { name: "Approve update" })).toHaveCount(0);
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("approved-update.png"), fullPage: true });
+  await signedIn.goto(`/posts/${live.id}`);
+  await expect(signedIn.getByTestId("proposal-banner")).toContainText(`You approved an update to this post: it goes live once the posts it links to are live. ${wait}`);
+  // Readers still see the post as it was.
+  expect((await (await signedIn.request.get(`/v1/posts/${live.id}`)).json() as { markdown: string }).markdown).not.toContain(scheduled.slug);
+
+  // A set to go live when approved whose new article links to it: approved at once, waiting for it.
+  const { set } = await changeSet(signedIn, baseURL!, `waits-${testInfo.project.name}`, { clusterLinks: scheduled.slug });
+  await signedIn.goto(`/sets/${set.id}`);
+  await expect(signedIn.getByTestId("set-checks")).toContainText("Ready to approve");
+  await expect(signedIn.getByTestId("set-checks")).toContainText(wait);
+  await signedIn.getByRole("button", { name: "Approve, goes live after linked posts" }).filter({ visible: true }).click();
+  await signedIn.getByRole("alertdialog", { name: "Approve the set?" }).getByRole("button", { name: "Yes, approve" }).click();
+  await expect(signedIn).toHaveURL(/\/review$/);
+  const setRow = signedIn.getByRole("list", { name: "Change sets" }).locator(`a[href="/sets/${set.id}"]`);
+  await expect(setRow.getByTestId("set-line")).toHaveText(`Approved, ${wait}`);
+  await signedIn.goto(`/sets/${set.id}`);
+  await expect(signedIn.getByTestId("set-status")).toContainText("Approved, goes live once the posts it links to are live");
+  await expect(signedIn.getByTestId("set-approved")).toContainText(wait);
+  await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("approved-set.png") });
+});
+
 test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carries it out; the owner changes it or approves without it", async ({ signedIn, baseURL }, testInfo) => {
   const writer = await agent(signedIn, baseURL!, `hush-cms on a ${testInfo.project.name} Mac ${crypto.randomUUID().slice(0, 8)}`);
   const slug = (name: string) => `${name}-${testInfo.project.name}-${Date.now().toString(36)}`;

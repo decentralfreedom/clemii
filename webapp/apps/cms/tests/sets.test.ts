@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// Change sets (docs/user-journeys/cms.md, CMS-SET-001 to CMS-SET-006): an agent
+// Change sets (docs/user-journeys/cms.md, CMS-SET-001 to CMS-SET-007): an agent
 // gathers a new article and the proposed update of a live post that links to
 // it in one set; the owner reviews and approves the set once, and both go live
 // together in one transaction and one site revision. Without the owner's
 // approval of the whole set as it is, nothing goes live.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { createApp } from "../src/app";
 import { createToken, systemActor } from "../src/auth/tokens";
 import type { Database } from "../src/db/client";
 import { postRenditions, siteChanges, siteState } from "../src/db/schema";
-import { createDraft, publishPost } from "../src/posts/service";
+import { applyWaitingProposals, createDraft, publishDuePosts, publishPost, schedulePost } from "../src/posts/service";
 import { applyDueSets } from "../src/sets/service";
 import { LocalObjectStore } from "../src/storage/object-store";
 import { createTestDatabase, serverUrl } from "./database";
@@ -331,5 +331,63 @@ describe.skipIf(!serverUrl)("Change sets", () => {
     const listed = (await call("GET", "/v1/sets?state=withdrawn", agent)).body.sets.map((item: any) => item.id);
     expect(listed).toContain(set.id);
     expect((await call("POST", "/v1/sets", agent, { title: "Late", note: "Too late.", publishAt: "2020-01-01T00:00:00Z" })).body.error.code).toBe("not_in_future");
+  });
+
+  test("CMS-SET-007 a set to go live when approved that links to posts going live later is approved, waits for them and goes live once they are", async () => {
+    const pillar = await live("waits-pillar");
+    const at = new Date(Date.now() + 3 * 3600_000);
+    const later = await schedulePost(cms, (await createDraft(db, validPost({ slug: "waits-later", keyword: "waits later keyword" }), systemActor("test"))).id, at, systemActor("test"));
+    const cluster = await draft("waits-cluster", ["waits-later"]);
+    const set = await createSet("Waits for a scheduled article");
+    await add(set.id, cluster.id);
+    // The pushes the CMS refused before: an update linking to a post scheduled after the set.
+    const proposed = await propose(pillar.id, ["waits-cluster", "waits-later"], set.id);
+    expect(proposed.status).toBe(200);
+    const checked = await getSet(set.id);
+    expect(checked.problems).toEqual([]);
+    const message = `waits for waits-later, goes live ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    expect(checked.members.map((member: any) => member.check.waits.map((wait: any) => wait.message))).toEqual([[message], [message]]);
+
+    // The owner approves it at once: nothing goes live yet, and the set names what it waits for.
+    const before = await revision();
+    const approved = await approve(set.id);
+    expect(approved).toMatchObject({ status: 200, body: { status: "approved", refusal: null, waits: [{ slug: "waits-later", at: at.toISOString(), message }] } });
+    expect(await revision()).toBe(before);
+    expect((await post(cluster.id)).status).toBe("draft");
+    // Applying now is refused while it waits, which is no refusal of the set.
+    const early = await call("POST", `/v1/sets/${set.id}/apply`, owner);
+    expect([early.status, early.body.error.code]).toEqual([409, "waiting"]);
+    expect((await getSet(set.id)).refusal).toBeNull();
+    expect(await applyDueSets(cms)).toMatchObject({ applied: [], held: [], waiting: [{ id: set.id }] });
+
+    // Taken back to a draft meanwhile: the scheduler refuses the set and says why; nothing goes live.
+    expect((await call("POST", `/v1/posts/${later.id}/unpublish`, owner)).status).toBe(200);
+    const refused = await applyDueSets(cms);
+    expect(refused.held.find((item) => item.id === set.id)?.problems).toContain("en/waits-cluster: internal link /blog/waits-later points to waits-later, which is not live yet (a draft); publish or schedule it first");
+    expect(await getSet(set.id)).toMatchObject({ status: "approved", refusal: { code: "contract_failed" } });
+    expect(await revision()).toBe(before);
+
+    // Scheduled again and due: the round that publishes it applies the set too.
+    await schedulePost(cms, later.id, new Date(Date.now() + 3600_000), systemActor("test"));
+    expect((await applyDueSets(cms)).waiting.map((item) => item.id)).toEqual([set.id]);
+    expect((await getSet(set.id)).refusal).toBeNull();
+    await db.execute(sql`update posts set published_at = now() - interval '1 second' where id = ${later.id}`);
+    expect((await publishDuePosts(db)).published.map((item) => item.slug)).toEqual(["waits-later"]);
+    expect((await applyDueSets(cms)).applied.map((item) => item.id)).toEqual([set.id]);
+    expect(await getSet(set.id)).toMatchObject({ status: "applied", waits: [] });
+    expect((await post(cluster.id)).status).toBe("published");
+    expect((await post(pillar.id)).rendition.html).toContain('href="/blog/waits-later"');
+  });
+
+  test("a proposal approved on its own and waiting no longer goes live on its own once it joins a set", async () => {
+    const pillar = await live("joined-pillar");
+    await schedulePost(cms, (await createDraft(db, validPost({ slug: "joined-later", keyword: "joined later keyword" }), systemActor("test"))).id, new Date(Date.now() + 3600_000), systemActor("test"));
+    const proposed = await propose(pillar.id, ["joined-later"]);
+    const approved = await call("POST", `/v1/posts/${pillar.id}/proposal/apply`, owner, { contentHash: proposed.body.proposal.contentHash });
+    expect(approved.body.proposal.approval).not.toBeNull();
+    const set = await createSet("Joined later");
+    expect((await add(set.id, pillar.id)).status).toBe(200);
+    expect((await post(pillar.id)).proposal.approval).toBeNull();
+    expect((await applyWaitingProposals(cms)).waiting.map((item) => item.slug)).not.toContain("joined-pillar");
   });
 });

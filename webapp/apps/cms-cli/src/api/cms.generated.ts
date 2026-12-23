@@ -154,6 +154,7 @@ export const AuditEntryAction = {
   annotationcreated: 'annotation.created',
   annotationedited: 'annotation.edited',
   annotationdeleted: 'annotation.deleted',
+  postupdate_approved: 'post.update_approved',
 } as const;
 
 export interface AuditEntry {
@@ -1256,6 +1257,42 @@ export type PostApproval = {
 } | null;
 
 /**
+ * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * @nullable
+ */
+export type PostProposalApprovalRefusal = {
+  code: string;
+  message: string;
+  problems: string[];
+  at: string;
+} | null;
+
+/**
+ * The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.
+ * @nullable
+ */
+export type PostProposalApproval = {
+  approvedBy: string;
+  approvedAt: string;
+  /**
+     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * @nullable
+     */
+  refusal: PostProposalApprovalRefusal;
+} | null;
+
+export interface LinkWait {
+  slug: string;
+  /**
+     * When the linked post goes live; null: once the owner approves it (a draft with a go-live plan)
+     * @nullable
+     */
+  at: string | null;
+  /** How the admin and the CLI say it, e.g. "waits for <slug>, goes live 2026-12-23 21:00 UTC" */
+  message: string;
+}
+
+/**
  * An agent's proposed update to this live post, waiting for the owner (GET /v1/posts/{id}/proposal has its fields).
  * @nullable
  */
@@ -1267,6 +1304,13 @@ export type PostProposal = {
   proposedAt: string;
   /** Whether the live post is still as it was when proposed; only then can the owner apply it. */
   current: boolean;
+  /** Posts not live yet it links to (scheduled, or drafts with a go-live plan), as last checked: once approved, it goes live after them */
+  waits: LinkWait[];
+  /**
+     * The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.
+     * @nullable
+     */
+  approval: PostProposalApproval;
 } | null;
 
 /**
@@ -1595,6 +1639,31 @@ export type ProposalFields = {
   markdown: string;
 };
 
+/**
+ * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * @nullable
+ */
+export type ProposalApprovalRefusal = {
+  code: string;
+  message: string;
+  problems: string[];
+  at: string;
+} | null;
+
+/**
+ * The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.
+ * @nullable
+ */
+export type ProposalApproval = {
+  approvedBy: string;
+  approvedAt: string;
+  /**
+     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * @nullable
+     */
+  refusal: ProposalApprovalRefusal;
+} | null;
+
 export interface Proposal {
   fields: ProposalFields;
   contentHash: string;
@@ -1603,10 +1672,17 @@ export interface Proposal {
   proposedAt: string;
   /** Whether the live post is still as it was when proposed. */
   current: boolean;
+  /** Posts not live yet it links to, as last checked: once approved, it goes live after them */
+  waits: LinkWait[];
+  /**
+     * The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.
+     * @nullable
+     */
+  approval: ProposalApproval;
 }
 
 /**
- * open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again
+ * open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt, or once the posts it waits for are live); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again
  */
 export type ChangeSetStatus = typeof ChangeSetStatus[keyof typeof ChangeSetStatus];
 
@@ -1753,6 +1829,8 @@ export type ChangeSetMemberCheckRendition = {
 export type ChangeSetMemberCheck = {
   /** What the article contract refuses, inside the set */
   problems: string[];
+  /** Posts outside the set it links to that go live later (scheduled, or drafts with a go-live plan): a set to go live when approved waits for them */
+  waits: LinkWait[];
   /** The posts of the set this one links to */
   links: string[];
   /**
@@ -1793,7 +1871,7 @@ export interface ChangeSet {
      * @nullable
      */
   publishAt: string | null;
-  /** open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again */
+  /** open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt, or once the posts it waits for are live); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again */
   status: ChangeSetStatus;
   /** Names every post of the set as it is now and the go-live time; the owner approves the set by it */
   hash: string;
@@ -1804,6 +1882,8 @@ export interface ChangeSet {
      * @nullable
      */
   refusal: ChangeSetRefusal;
+  /** For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise. */
+  waits: LinkWait[];
   /** @nullable */
   appliedAt: string | null;
   /**
@@ -5379,7 +5459,7 @@ export const getProposeUpdateUrl = (id: string,) => {
 }
 
 /**
- * Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).
+ * Proposes an update to a scheduled or published post: its fields as they should become, checked against the article contract now. An update to a published post may link to posts that go live later (scheduled, or drafts with a go-live plan; proposal.waits names them): once the owner approves it, it goes live after them. A link to a draft without a plan stays a problem (422). Readers see nothing of it until the owner applies it in the admin. The language and slug stay, images must be the post's own, and a newer proposal replaces the last. With setId, or for a post already in an open change set, it is checked with the set's posts counted as going live with it (so it may link to a new article of the set) and joins the set; only the owner or the set's agent changes a set (403).
  */
 export const proposeUpdate = async (id: string,
     proposeUpdateBody: ProposeUpdateBody, options?: Parameters<typeof cmsFetch>[1]): Promise<proposeUpdateResponse> => {
@@ -5496,7 +5576,7 @@ export const getApplyProposalUrl = (id: string,) => {
 }
 
 /**
- * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
+ * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
  */
 export const applyProposal = async (id: string,
     applyProposalBody: ApplyProposalBody, options?: Parameters<typeof cmsFetch>[1]): Promise<applyProposalResponse> => {
@@ -5969,7 +6049,7 @@ export const getApproveSetUrl = (id: string,) => {
 }
 
 /**
- * The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.
+ * The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. A set to go live when approved that links to posts outside it going live later (scheduled, or drafts with a go-live plan) stays approved with what it waits for (waits), and the scheduler applies it once they are all live. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.
  */
 export const approveSet = async (id: string,
     approveSetBody: ApproveSetBody, options?: Parameters<typeof cmsFetch>[1]): Promise<approveSetResponse> => {
@@ -6033,7 +6113,7 @@ export const getApplySetUrl = (id: string,) => {
 }
 
 /**
- * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded.
+ * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.
  */
 export const applySet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<applySetResponse> => {
 

@@ -287,6 +287,45 @@ describe.skipIf(!serverUrl)("hush-cms CLI", () => {
     expect((await cli(["sets", "withdraw", id])).stderr).toBe("hush-cms: This change set is withdrawn; it no longer changes.\n");
   });
 
+  test("CMS-CLI-014 an update or a set may link to a scheduled post: the push says what it waits for, and posts get and sets get show it", async () => {
+    const source = (await readFile(file(article), "utf8")).replace(/\n!\[[^\n]*\n/, "\n");
+    const variant = (slug: string, keyword: string, link?: string) => source
+      .replace('slug: "dictate-from-the-terminal"', `slug: "${slug}"`).replace('keyword: "dictate in the terminal"', `keyword: "${keyword}"`)
+      .replace("## How does it work?", `${link ? `Next, read [the new article](/blog/${link}).\n\n` : ""}## How does it work?`);
+    const publisher = { token: tokens.publisher };
+    const approve = async (slug: string) => {
+      const post = (await cli(["posts", "get", slug, "--json"])).json();
+      await database()`insert into post_approvals (post_id, content_hash, approved_by) values (${post.id}, ${post.contentHash}, 'github:owner')`;
+    };
+    // A live pillar, and a new article the owner scheduled for later.
+    for (const slug of ["waiting-pillar", "waiting-later"]) {
+      await writeFile(file(`en/${slug}.md`), variant(slug, slug.replace("-", " ")));
+      await cli(["posts", "push", file(`en/${slug}.md`)]);
+      await approve(slug);
+    }
+    expect((await cli(["posts", "publish", "waiting-pillar"], publisher)).exitCode).toBe(0);
+    expect((await cli(["posts", "schedule", "waiting-later", "--at", "2099-12-01T08:00Z"], publisher)).exitCode).toBe(0);
+
+    // The update linking to it is accepted, and says what it waits for once approved.
+    await writeFile(file("en/waiting-pillar.md"), variant("waiting-pillar", "waiting pillar", "waiting-later"));
+    const proposed = await cli(["posts", "push", file("en/waiting-pillar.md"), "--note", "Link the article going live later."]);
+    expect(proposed.exitCode).toBe(0);
+    expect(proposed.stdout).toEndWith("It links to posts that are not live yet; once approved, it goes live after them:\n  - waits for waiting-later, goes live 2099-12-01 08:00 UTC\n");
+    // The owner approves it in the admin: it waits for the article.
+    const { id } = (await cli(["posts", "get", "waiting-pillar", "--json"])).json();
+    await database()`update post_proposals set approved_hash = content_hash, approved_by = 'github:owner', approved_at = now() where post_id = ${id}`;
+    expect((await cli(["posts", "get", "waiting-pillar"])).stdout)
+      .toMatch(/^proposed update\s+"Link the article going live later\." by token:hush-seo, .*, approved by github:owner, waits for waiting-later, goes live 2099-12-01 08:00 UTC$/m);
+
+    // In a set to go live on approval, the same link makes the set wait once approved.
+    const created = await cli(["sets", "create", "--title", "Waiting set", "--note", "A new article linking to one going live later."]);
+    const setId = /change set ([0-9a-f-]{36})/.exec(created.stdout)![1]!;
+    await writeFile(file("en/waiting-cluster.md"), variant("waiting-cluster", "waiting cluster", "waiting-later"));
+    const pushed = await cli(["posts", "push", file("en/waiting-cluster.md"), "--set", setId]);
+    expect(pushed.stdout).toContain(`every post meets the article contract inside the set.\nOnce approved, it goes live after the posts it links to outside the set:\n  - waits for waiting-later, goes live 2099-12-01 08:00 UTC\nThe owner reviews`);
+    expect((await cli(["sets", "get", setId])).stdout).toContain("Once approved, it goes live after the posts it links to outside the set:\n  - waits for waiting-later, goes live 2099-12-01 08:00 UTC");
+  });
+
   test("CMS-CLI-005 pulls a post as an article file with its images that pushes back unchanged", async () => {
     const pulled = await cli(["posts", "pull", "dictate-from-the-terminal", "--out", "pulled"]);
     expect(pulled.stdout).toBe("Wrote pulled/en/dictate-from-the-terminal.md and 1 image.\n");

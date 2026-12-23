@@ -12,7 +12,10 @@
 // another, while a link to a post neither live nor in the set stays a problem.
 //
 // Approving carries out the set's go-live plan: at once, or at its time by the
-// scheduler (applyDueSets). Applying runs in one transaction: every draft is
+// scheduler (applyDueSets). A set to go live when approved may link to posts
+// outside it that go live later (scheduled, or drafts with a go-live plan), as
+// a draft's plan may (contract.ts linkedPlans): approving then stores what it
+// waits for, and the scheduler applies it once they are live. Applying runs in one transaction: every draft is
 // published and every proposal applied, through publishing's and applying's own
 // checks, then one site revision records every changed page. If any member is
 // refused, nothing changes and the set keeps why; the approval stands. Only the
@@ -21,16 +24,16 @@
 // Every step writes its audit entry with the set's hash, in its transaction.
 import { linkedSitePaths } from "@clemii/article/markdown";
 import { blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
-import { and, asc, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { recordAudit } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
 import type { Database } from "../db/client";
 import { changeSetMembers, changeSets, postProposals, posts } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
-import { checkPost, type CoPublished } from "../posts/contract";
+import { checkPost, describeWait, loadedWaits, mergeWaits, storedWaits, type CoPublished, type LinkWait } from "../posts/contract";
 import { PostError } from "../posts/errors";
 import { editableFields, postFields, type PostFields, type PostPatch } from "../posts/fields";
-import { loadPosts, prepareGoingLive, proposeUpdate, writeTogether, type GoingLive, type Post } from "../posts/service";
+import { loadPosts, noApproval, prepareGoingLive, proposeUpdate, waitsFor, writeTogether, type GoingLive, type Post } from "../posts/service";
 import { currentSetHash, memberKind, noteSetChanges, setHash } from "./members";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -62,6 +65,8 @@ export type ChangeSet = {
   approval: { approvedBy: string; approvedAt: Date; current: boolean } | null;
   /** Why applying the approved set was last refused; cleared by the next approval. */
   refusal: { code: string; message: string; problems: string[]; at: Date } | null;
+  /** The posts outside the set an approved set to go live when approved waits for, as the CMS last checked; empty when none. */
+  waits: LinkWait[];
   appliedAt: Date | null; appliedRevision: number | null; withdrawnAt: Date | null;
   members: SetMember[];
 };
@@ -69,6 +74,8 @@ export type ChangeSet = {
 /** A member's contract result inside its set, as the review page shows it. */
 export type MemberCheck = {
   problems: string[];
+  /** The posts outside the set it links to that go live later, which the set waits for once approved. */
+  waits: LinkWait[];
   /** The members it links to, by post id. */
   links: string[];
   rendition: { heading: string; html: string; toc: Array<{ id: string; text: string }>; readingMinutes: number; titleImage: { src: string; srcset: string; sizes: string; width: number; height: number; alt: string } | null } | null;
@@ -96,6 +103,7 @@ function compose(row: Row, loaded: Post[], proposals: Map<string, PostFields>): 
     hash,
     approval: row.approvedHash && row.approvedBy && row.approvedAt ? { approvedBy: row.approvedBy, approvedAt: row.approvedAt, current } : null,
     refusal: row.refusedAt ? { code: row.refusalCode ?? "refused", message: row.refusalMessage ?? "", problems: row.refusalProblems ?? [], at: row.refusedAt } : null,
+    waits: row.state === "open" && row.approvedHash && current ? loadedWaits(row.waits) : [],
     appliedAt: row.appliedAt, appliedRevision: row.appliedRevision, withdrawnAt: row.withdrawnAt,
     members,
   };
@@ -168,24 +176,26 @@ export async function checkSet(cms: Cms, set: ChangeSet) {
   }));
   const checks = new Map<string, MemberCheck>();
   const problems = setProblems(set);
+  const waits: LinkWait[] = [];
   for (const member of set.members) {
     const fields = goingLiveFields(member);
     const links = [...new Set(linkedSitePaths(fields.markdown).map((path) => memberPaths.get(path)).filter((id): id is string => Boolean(id) && id !== member.post.id))];
     if (member.kind === "missing") {
-      checks.set(member.post.id, { problems: ["is live without a proposed update"], links, rendition: null });
+      checks.set(member.post.id, { problems: ["is live without a proposed update"], waits: [], links, rendition: null });
       continue;
     }
     const now = new Date();
     // A scheduled post's update goes live no earlier than the post itself.
     const own = member.post.status === "scheduled" ? member.post.publishedAt! : "now" as const;
     const at = own === "now" ? liveAt : liveAt === "now" || own > liveAt ? own : liveAt;
-    const result = await checkPost(cms, member.post.id, fields, member.post.publishedAt ?? (liveAt === "now" ? now : liveAt), now, { liveAt: at, coPublished });
+    const result = await checkPost(cms, member.post.id, fields, member.post.publishedAt ?? (liveAt === "now" ? now : liveAt), now, { liveAt: at, coPublished, linkedPlans: waitsFor(at) });
     await writeRenditions(cms, result.post.images);
     const { heading, html, toc, readingMinutes, titleImage } = result.post;
-    checks.set(member.post.id, { problems: result.problems, links, rendition: { heading, html, toc, readingMinutes, titleImage: titleImage ?? null } });
+    checks.set(member.post.id, { problems: result.problems, waits: result.waits, links, rendition: { heading, html, toc, readingMinutes, titleImage: titleImage ?? null } });
     problems.push(...result.problems.map(named(member)));
+    waits.push(...result.waits);
   }
-  return { problems, members: checks };
+  return { problems, waits: mergeWaits(waits), members: checks };
 }
 
 /** Prepares every member's going live now, with publishing's and applying's checks; refuses with every member's problems at once. */
@@ -231,9 +241,25 @@ async function recordRefusal(db: Executor, id: string, refusal: PostError) {
     .where(and(eq(changeSets.id, id), eq(changeSets.state, "open")));
 }
 
+/**
+ * Refuses (409 waiting) a set going live now while posts outside it that it links to go live
+ * later, keeping what it waits for; the scheduler then applies it once they are live. A set that
+ * waited before and now meets a problem (a linked post taken back) keeps waiting for the
+ * scheduler, which records the refusal.
+ */
+async function requireNoWaits(cms: Cms, set: ChangeSet) {
+  const { problems, waits } = await checkSet(cms, set);
+  if (problems.length) throw new PostError(422, "contract_failed", "A post of the set does not meet the article contract; nothing went live.", problems);
+  if (!waits.length) return;
+  const unchanged = !set.refusal && JSON.stringify(storedWaits(waits)) === JSON.stringify(storedWaits(set.waits));
+  if (!unchanged) await cms.db.update(changeSets).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
+    .where(and(eq(changeSets.id, set.id), eq(changeSets.state, "open")));
+  throw new PostError(409, "waiting", `The set goes live once the posts it links to are live: ${waits.map(describeWait).join("; ")}.`);
+}
+
 /** Puts the prepared set live in the caller's transaction: applied first, so changing its members lapses nothing, then every member and one site revision. */
 async function applyInTransaction(tx: Transaction, actor: Actor, set: ChangeSet, going: GoingLive[]) {
-  await tx.update(changeSets).set({ state: "applied", appliedAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
+  await tx.update(changeSets).set({ state: "applied", appliedAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, waits: null })
     .where(eq(changeSets.id, set.id));
   const revision = await writeTogether(tx, actor, going);
   await tx.update(changeSets).set({ appliedRevision: revision }).where(eq(changeSets.id, set.id));
@@ -272,6 +298,8 @@ async function joinSet(tx: Transaction, id: string, postId: string, actor: Actor
     throw new PostError(409, "has_go_live_plan", "This draft has a go-live plan of its own, and a set has one time for all its posts. Clear the plan (hush-cms posts plan <post> --clear) first.");
   }
   await tx.insert(changeSetMembers).values({ setId: id, postId, addedBy: actor.name });
+  // The set approves its proposal now: an approval of the update on its own no longer applies it.
+  await tx.update(postProposals).set(noApproval).where(eq(postProposals.postId, postId));
   await recordAudit(tx, actor, "set.member_added", { setId: id, postId, setHash: await currentSetHash(tx, id), subject: post.title.trim() || post.slug });
   await noteSetChanges(tx, [id], actor);
 }
@@ -333,8 +361,10 @@ export async function withdrawSet(db: Database, id: string, actor: Actor) {
  * a change made meanwhile is refused (409 changed_since_review). A set with any
  * member problem is refused (422) and nothing is stored. The approval carries
  * out the set's plan: a set to go live now (or whose time has passed) is applied
- * in the same transaction; one with a time waits for the scheduler. When
- * applying is refused, the approval stands and the set says why.
+ * in the same transaction; one with a time waits for the scheduler, as does
+ * one to go live now that links to posts outside it going live later (it keeps
+ * what it waits for). When applying is refused, the approval stands and the
+ * set says why.
  */
 export async function approveSet(cms: Cms, id: string, reviewedHash: string, actor: Actor) {
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner approves a change set, in the admin.");
@@ -342,11 +372,11 @@ export async function approveSet(cms: Cms, id: string, reviewedHash: string, act
   requireOpen(seen);
   if (seen.hash !== reviewedHash) throw changedSinceReview();
   if (seen.status === "outdated") throw outdated();
-  const { problems } = await checkSet(cms, seen);
+  const { problems, waits } = await checkSet(cms, seen);
   if (problems.length) throw new PostError(422, "contract_failed", "The set does not meet the article contract; it cannot be approved.", problems);
   let going: GoingLive[] | undefined;
   let refusal: PostError | undefined;
-  if (goLiveAt(seen) === "now") {
+  if (goLiveAt(seen) === "now" && !waits.length) {
     try {
       going = await prepareSet(cms, seen);
     } catch (error) {
@@ -361,6 +391,7 @@ export async function approveSet(cms: Cms, id: string, reviewedHash: string, act
     await tx.update(changeSets).set({
       approvedHash: set.hash, approvedBy: actor.name, approvedAt: new Date(), approvalLapsedAt: null,
       refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+      waits: waits.length ? storedWaits(waits) : null,
     }).where(eq(changeSets.id, id));
     await recordAudit(tx, actor, "set.approved", { setId: id, setHash: set.hash, subject: set.title });
     if (going) {
@@ -381,7 +412,9 @@ export async function approveSet(cms: Cms, id: string, reviewedHash: string, act
  * Applies an approved set now: the owner (a set refused before, or ahead of its
  * time), or the scheduler when it is due. The approval must cover the set as it
  * is (409 approval_required, approval_lapsed), every member pass its final
- * check, or nothing changes and the refusal is kept on the set.
+ * check, or nothing changes and the refusal is kept on the set. A set that
+ * still waits for posts outside it is refused with 409 waiting, which keeps
+ * what it waits for, not a refusal.
  */
 export async function applySet(cms: Cms, id: string, actor: Actor) {
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner applies a change set, in the admin.");
@@ -392,9 +425,10 @@ export async function applySet(cms: Cms, id: string, actor: Actor) {
   if (seen.status === "outdated") throw outdated();
   let going: GoingLive[];
   try {
+    if (goLiveAt(seen) === "now") await requireNoWaits(cms, seen);
     going = await prepareSet(cms, seen);
   } catch (error) {
-    if (error instanceof PostError) await recordRefusal(cms.db, id, error);
+    if (error instanceof PostError && error.code !== "waiting") await recordRefusal(cms.db, id, error);
     throw error;
   }
   const { set, refusal } = await cms.db.transaction(async (tx) => {
@@ -417,14 +451,20 @@ export async function applySet(cms: Cms, id: string, actor: Actor) {
 
 /**
  * The scheduler's part: applies every approved set whose time has come, as
- * applySet does. A set whose approval lapsed waits for the owner; one refused
- * (a linked post taken back meanwhile) keeps why and is tried again every round.
- * Sets to go live at approval are the owner's: a refused one waits for them.
+ * applySet does, and every approved set to go live when approved that waits
+ * for posts outside it, once they are live. A set whose approval lapsed waits
+ * for the owner; one refused (a linked post taken back meanwhile) keeps why and
+ * is tried again every round. Other sets to go live at approval are the
+ * owner's: a refused one waits for them.
  */
 export async function applyDueSets(cms: Cms) {
   const due = await cms.db.select({ id: changeSets.id }).from(changeSets)
-    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), isNotNull(changeSets.publishAt), lte(changeSets.publishAt, sql`now()`)));
+    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), or(
+      and(isNotNull(changeSets.publishAt), lte(changeSets.publishAt, sql`now()`)),
+      and(isNull(changeSets.publishAt), isNotNull(changeSets.waits)),
+    )));
   const applied: ChangeSet[] = [];
+  const waiting: Array<{ id: string; title: string; waits: LinkWait[] }> = [];
   const held: Array<{ id: string; title: string; code: string; message: string; problems: string[] }> = [];
   const scheduler = systemActor("scheduler");
   for (const { id } of due) {
@@ -434,8 +474,9 @@ export async function applyDueSets(cms: Cms) {
       applied.push(await applySet(cms, id, scheduler));
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      held.push({ id, title: set.title, code: error.code, message: error.message, problems: error.problems });
+      if (error.code === "waiting") waiting.push({ id, title: set.title, waits: (await loadSet(cms.db, id)).waits });
+      else held.push({ id, title: set.title, code: error.code, message: error.message, problems: error.problems });
     }
   }
-  return { applied, held };
+  return { applied, waiting, held };
 }

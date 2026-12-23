@@ -17,7 +17,7 @@ import {
   type ChangeSet, type MemberCheck,
 } from "../sets/service";
 import { errorSchema, validationHook } from "./errors";
-import { postSchema, serializer } from "./posts";
+import { linkWaitSchema, postSchema, serializeWaits, serializer } from "./posts";
 import { postFields } from "../posts/fields";
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -32,7 +32,7 @@ const idParam = z.object({ id: z.uuid() });
 const security = [{ bearer: [] }];
 
 const statusSchema = z.enum(["open", "approved", "applied", "withdrawn", "outdated"])
-  .describe("open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again");
+  .describe("open: waiting for the owner; approved: the owner's approval covers the set as it is (it goes live at publishAt, or once the posts it waits for are live); applied: live; withdrawn; outdated: a live post of the set changed after its update was proposed, so it cannot be approved until the agent pushes the update again");
 
 const memberSchema = z.object({
   post: postSchema,
@@ -42,6 +42,7 @@ const memberSchema = z.object({
   addedAt: z.iso.datetime(),
   check: z.object({
     problems: z.array(z.string()).describe("What the article contract refuses, inside the set"),
+    waits: z.array(linkWaitSchema).describe("Posts outside the set it links to that go live later (scheduled, or drafts with a go-live plan): a set to go live when approved waits for them"),
     links: z.array(z.uuid()).describe("The posts of the set this one links to"),
     rendition: z.object({
       heading: z.string(), html: z.string(), toc: z.array(z.object({ id: z.string(), text: z.string() })), readingMinutes: z.number().int(),
@@ -65,6 +66,7 @@ const setSchema = z.object({
   }).nullable(),
   refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime() }).nullable()
     .describe("Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval."),
+  waits: z.array(linkWaitSchema).describe("For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise."),
   appliedAt: z.iso.datetime().nullable(),
   appliedRevision: z.number().int().nullable().describe("The site revision that put the set live"),
   withdrawnAt: z.iso.datetime().nullable(),
@@ -73,6 +75,7 @@ const setSchema = z.object({
 }).openapi("ChangeSet");
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
+const memberCheck = (check: MemberCheck | undefined) => check ? { ...check, waits: serializeWaits(check.waits) } : null;
 
 function setSerializer(siteUrl?: string) {
   const post = serializer(siteUrl);
@@ -81,10 +84,11 @@ function setSerializer(siteUrl?: string) {
     createdAt: set.createdAt.toISOString(), publishAt: iso(set.publishAt),
     approval: set.approval && { ...set.approval, approvedAt: set.approval.approvedAt.toISOString() },
     refusal: set.refusal && { ...set.refusal, at: set.refusal.at.toISOString() },
+    waits: serializeWaits(set.waits),
     appliedAt: iso(set.appliedAt), withdrawnAt: iso(set.withdrawnAt),
     members: set.members.map((member) => ({
       post: post(member.post), kind: member.kind, proposal: member.proposed, addedBy: member.addedBy, addedAt: member.addedAt.toISOString(),
-      check: checked?.members.get(member.post.id) ?? null,
+      check: memberCheck(checked?.members.get(member.post.id)),
     })),
     problems: checked?.problems ?? null,
   });
@@ -174,14 +178,14 @@ export function setRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/sets/{id}/approve", operationId: "approveSet", tags: ["Change sets"], security,
-    description: "The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.",
+    description: "The owner, signed in to the admin, approves the set as reviewed (its hash). A set whose posts do not all meet the contract is refused (422) and nothing is stored; a set changed after the review is refused (409 changed_since_review), as is an outdated one (409 outdated). The approval carries out the set's plan: without a time, or once it has passed, every post goes live in one transaction with one site revision; with a time, the scheduler applies it then. A set to go live when approved that links to posts outside it going live later (scheduled, or drafts with a go-live plan) stays approved with what it waits for (waits), and the scheduler applies it once they are all live. If going live is refused, nothing of it goes live, the approval stands and the set names the refusal. Tokens are refused, also with posts:publish, and the attempt is recorded.",
     request: { params: idParam, body: { required: true, content: { "application/json": { schema: z.object({ hash: z.string().describe("The set's hash as the owner reviewed it") }) } } } },
     responses: { 200: json(setSchema, "The approved set: applied when it was to go live now"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: errors[409], 422: errors[422] },
   }), async (context) => context.json(serialize(await approveSet(cms, context.req.valid("param").id, context.req.valid("json").hash, context.var.actor)), 200));
 
   app.openapi(createRoute({
     method: "post", path: "/v1/sets/{id}/apply", operationId: "applySet", tags: ["Change sets"], security,
-    description: "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed). Tokens are refused, also with posts:publish, and the attempt is recorded.",
+    description: "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.",
     request: { params: idParam },
     responses: { 200: json(setSchema, "The applied set"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: errors[409], 422: errors[422] },
   }), async (context) => context.json(serialize(await applySet(cms, context.req.valid("param").id, context.var.actor)), 200));

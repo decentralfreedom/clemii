@@ -34,6 +34,7 @@ const actions: Record<AuditEntry["action"], { title: string; icon: ReactNode }> 
   "post.deleted": { title: "Post deleted", icon: <Trash2 /> },
   "post.update_proposed": { title: "Update proposed", icon: <Sparkles /> },
   "post.update_applied": { title: "Proposed update applied", icon: <Check /> },
+  "post.update_approved": { title: "Proposed update approved, waiting for linked posts", icon: <CalendarClock /> },
   "post.update_discarded": { title: "Proposed update discarded", icon: <Undo2 /> },
   "post.go_live_planned": { title: "Go-live planned", icon: <CalendarClock /> },
   "post.go_live_cleared": { title: "Go-live plan removed", icon: <Undo2 /> },
