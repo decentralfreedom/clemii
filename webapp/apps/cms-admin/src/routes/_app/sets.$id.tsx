@@ -77,7 +77,8 @@ function statusLine(set: ChangeSet) {
   switch (set.status) {
     case "applied": return { dot: "bg-green", text: `Live since ${day(set.appliedAt!)}` };
     case "withdrawn": return { dot: "bg-muted-foreground", text: `Withdrawn ${day(set.withdrawnAt!)}` };
-    case "approved": return set.refusal ? { dot: "bg-destructive", text: "Failed: it could not go live as approved" } : { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : set.waits.length ? "Approved, goes live once the posts it links to are live" : "Approved" };
+    case "approved": return set.failedAt ? { dot: "bg-destructive", text: "Failed: it could not go live as approved" }
+      : set.refusal ? { dot: "bg-orange", text: "Approved, but it cannot go live yet" } : { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : set.waits.length ? "Approved, goes live once the posts it links to are live" : "Approved" };
     case "outdated": return { dot: "bg-orange", text: "Outdated: a live post changed after its update was proposed" };
     default: return { dot: "bg-purple", text: at ? `Goes live ${atTime(at)} once you approve it` : "Goes live as soon as you approve it" };
   }
@@ -121,7 +122,7 @@ function Review({ set }: { set: ChangeSet }) {
       setConfirming(false);
       await refresh();
       if (result.refusal && result.status === "approved") {
-        setError("Approved, but the set could not go live. Nothing of it changed; the reasons are above.");
+        setError("Approved, but the set cannot go live. Nothing of it changed; the reasons are above.");
         return;
       }
       toast.success(result.status === "applied" ? `Published ${plural(result.members.length, "post")} of “${set.title}” together. Readers see them with the next site build.`
@@ -130,8 +131,13 @@ function Review({ set }: { set: ChangeSet }) {
       await navigate({ to: "/review" });
     } catch (failure) {
       setConfirming(false);
-      setError(reason(failure));
       await refresh();
+      // Trying a set again whose linked posts are going live again: it waits for them, which is no failure.
+      if (failure instanceof CmsError && failure.code === "waiting") {
+        toast.success(`“${set.title}” waits again: it goes live once the posts it links to are live.`);
+        return;
+      }
+      setError(reason(failure));
     } finally {
       setWorking("");
     }
@@ -248,9 +254,11 @@ function Checks({ set, ready, lapsed, waits }: { set: ChangeSet; ready: boolean;
     alerts.push(
       <Alert key="refusal" variant="destructive" data-testid="set-refusal">
         <CircleAlert />
-        <AlertTitle>Failed: it could not go live as approved</AlertTitle>
+        <AlertTitle>{set.failedAt ? "Failed: it could not go live as approved" : "Approved, but it cannot go live yet"}</AlertTitle>
         <AlertDescription>
-          <p>{set.refusal.message} Nothing of the set changed, and the CMS stopped trying. Fix the cause, then try it again, or withdraw it.</p>
+          <p>{set.refusal.message} Nothing of the set changed. {set.failedAt
+            ? "The CMS stopped trying: fix the cause, then try it again, or withdraw it."
+            : "The CMS tries again every minute for 30 minutes (a post moved to another time comes back), then stops."}</p>
           {set.refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{set.refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
         </AlertDescription>
       </Alert>,

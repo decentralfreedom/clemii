@@ -35,7 +35,7 @@ export function PostProposal({ post }: { post: Post }) {
       <Sparkles className="hidden size-4 shrink-0 text-purple sm:block" aria-hidden />
       {approval ? (
         <p className="min-w-0 flex-1">
-          <span className="font-medium">{approval.refusal ? "An update you approved could not go live, and the CMS stopped trying." : "You approved an update to this post: it goes live once the posts it links to are live."}</span>{" "}
+          <span className="font-medium">{approval.failedAt ? "An update you approved could not go live, and the CMS stopped trying." : approval.refusal ? "An update you approved cannot go live yet; the CMS keeps trying for 30 minutes." : "You approved an update to this post: it goes live once the posts it links to are live."}</span>{" "}
           <span className="text-text-secondary">{approval.refusal ? approval.refusal.problems[0] ?? approval.refusal.message : waitLine(post.proposal.waits)}</span>
         </p>
       ) : (
@@ -45,7 +45,7 @@ export function PostProposal({ post }: { post: Post }) {
         </p>
       )}
       <Button asChild size="sm" variant="outline" className="shrink-0 self-start bg-background sm:self-auto">
-        <Link to="/review/$id" params={{ id: post.id }}>{approval?.refusal ? "Review again" : approval ? "Open update" : "Review update"}<ArrowRight /></Link>
+        <Link to="/review/$id" params={{ id: post.id }}>{approval?.failedAt ? "Review again" : approval ? "Open update" : "Review update"}<ArrowRight /></Link>
       </Button>
     </div>
   );

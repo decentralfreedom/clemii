@@ -25,10 +25,11 @@
 // (scheduled, or drafts with a go-live plan), as a draft's plan may: the owner
 // approves it at once, and the scheduler applies it as soon as every post it
 // links to is live (applyWaitingProposals), with applying's own strict checks.
-// While a linked post is still going live it waits; one that can never go live
-// as approved (a linked post taken back or deleted, the live post changed since,
-// a linked draft that waited too long for the owner) fails: it keeps why, is not
-// tried again, and the owner approves it again or discards it. Whatever puts a
+// While a linked post is still going live it waits; one refused (a linked post
+// taken back or deleted, the live post changed since) keeps why and is tried
+// again for refusalGraceMinutes, as a post moved by unscheduling and scheduling
+// it again comes back; then, or when it waited too long for a linked draft, it
+// fails: not tried again until the owner approves it again or discards it. Whatever puts a
 // version live locks the posts it links to in its transaction
 // (requireLinksLive), so none is taken back before it commits.
 //
@@ -41,7 +42,7 @@ import { blogLanguages, blogPath, blogPolicyPages, blogPolicyPath, type BlogLang
 import { and, asc, desc, eq, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits, type AuditAction } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
-import type { Database } from "../db/client";
+import { sameMillisecond, type Database } from "../db/client";
 import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
@@ -99,8 +100,10 @@ export type ProposalSummary = {
 
 export type ProposalApproval = {
   approvedBy: string; approvedAt: Date;
-  /** Why it failed: the scheduler found it cannot go live as approved and stopped trying (applyWaitingProposals). */
+  /** Why the scheduler could not apply it, since `at` (applyWaitingProposals); it tries again until it fails. */
   refusal: { code: string; message: string; problems: string[]; at: Date } | null;
+  /** When the scheduler gave up on it: not tried again until the owner approves it again or discards it. */
+  failedAt: Date | null;
 };
 
 export { PostError };
@@ -160,6 +163,7 @@ const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval,
       approval: proposal.approvedHash === proposal.contentHash && proposal.approvedBy && proposal.approvedAt ? {
         approvedBy: proposal.approvedBy, approvedAt: proposal.approvedAt,
         refusal: proposal.refusedAt ? { code: proposal.refusalCode ?? "refused", message: proposal.refusalMessage ?? "", problems: proposal.refusalProblems ?? [], at: proposal.refusedAt } : null,
+        failedAt: proposal.failedAt,
       } : null,
     },
   };
@@ -637,7 +641,7 @@ export async function clearGoLivePlan(db: Database, id: string, actor: Actor) {
 const noProposal = () => new PostError(404, "no_proposal", "This post has no proposed update.");
 /** A proposal without the owner's approval, or one whose approval is gone (replaced, or its post joined a set). */
 export const noApproval = {
-  approvedHash: null, approvedBy: null, approvedAt: null, refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+  approvedHash: null, approvedBy: null, approvedAt: null, refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, failedAt: null,
 };
 const liveChanged = () => new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
 
@@ -802,23 +806,45 @@ export function requireWaitBound(waits: LinkWait[], approvedAt: Date, now: Date)
 }
 
 /**
- * How the scheduler takes a refusal of something approved. "changed" is a race
- * with a writer at this moment (the post, or a post it links to, being written):
- * tried again next round. "superseded" means another run or the owner got there
- * first (applied, replaced or withdrawn meanwhile): nothing to fail. Any other
- * refusal says it cannot go live as approved: it fails. Errors that are no
+ * How long the scheduler keeps trying something approved that is refused before
+ * it fails. Unscheduling a post and scheduling it again is how the admin moves
+ * its time, so a linked post may be a draft for a moment; a refusal that lasts
+ * this long is not that. A refusal of `wait_expired` fails at once: it already waited.
+ */
+export const refusalGraceMinutes = 30;
+
+/**
+ * How the scheduler takes a refusal of something approved. "retry": a race with
+ * a writer at this moment (the post, or a post it links to, being written),
+ * tried again next round. "superseded": another run or the owner got there
+ * first (applied, replaced or withdrawn meanwhile), nothing to record. "refused":
+ * it cannot go live as approved now; it keeps why and is tried again until the
+ * refusals have lasted refusalGraceMinutes, then it fails. Errors that are no
  * refusal (the database, the bucket) are thrown and tried again next round.
  */
 export function refusalKind(code: string, superseded: ReadonlyArray<string>) {
-  return code === "changed" ? "retry" as const : superseded.includes(code) ? "superseded" as const : "failed" as const;
+  return code === "changed" ? "retry" as const : superseded.includes(code) ? "superseded" as const : "refused" as const;
 }
 
-/** Records why an approved update cannot go live, once: true when this call failed it (it was approved as `approvedHash` and not failed yet). */
-async function failApproved(db: Database, id: string, approvedHash: string, refusal: PostError, now: Date) {
-  const rows = await db.update(postProposals).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: now })
-    .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approvedHash), eq(postProposals.contentHash, approvedHash), isNull(postProposals.refusedAt)))
-    .returning({ id: postProposals.postId });
-  return rows.length > 0;
+/** Whether refusals that began at `refusedAt` (or `code` itself) mean it fails now. */
+export const failsNow = (code: string, refusedAt: Date, now: Date) => code === "wait_expired" || now.getTime() - refusedAt.getTime() >= refusalGraceMinutes * 60_000;
+
+/**
+ * Records why an approved update is refused, keeping when the refusals began, and
+ * fails it once they have lasted refusalGraceMinutes. Only for the approval
+ * evaluated (its hash and time), so an owner approving again meanwhile is never
+ * failed for the old one. Answers "failed" when this call failed it.
+ */
+async function refuseApproved(db: Database, id: string, approval: { hash: string; at: Date }, refusal: PostError, now: Date) {
+  const own = and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approval.hash), eq(postProposals.contentHash, approval.hash),
+    sameMillisecond(postProposals.approvedAt, approval.at), isNull(postProposals.failedAt));
+  const [row] = await db.update(postProposals)
+    .set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: sql`coalesce(${postProposals.refusedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(own).returning({ refusedAt: postProposals.refusedAt });
+  if (!row) return undefined;
+  if (!failsNow(refusal.code, row.refusedAt!, now)) return row.refusedAt!.getTime() === now.getTime() ? "first" as const : "again" as const;
+  const failed = await db.update(postProposals).set({ failedAt: now }).where(own).returning({ id: postProposals.postId });
+  return failed.length ? "failed" as const : undefined;
 }
 
 /** An approved update or set the scheduler could not apply: why, and the approval it was. */
@@ -828,25 +854,29 @@ export type Refused = { code: string; message: string; problems: string[]; appro
  * The scheduler's part: applies every approved update whose linked posts are
  * all live now, as `scheduler`, through applying's strict checks, on the
  * round's clock (`now`, the database's). One still waiting for posts going live
- * keeps them up to date and is tried again next round. One that cannot go live
- * as approved (a linked post taken back to a draft without a plan or deleted,
- * the live post changed since, the contract, waiting too long for an undated
- * draft) fails: it keeps why in its refusal and is not tried again until the
- * owner approves it again (applyProposal) or discards it. `failed` lists only
- * those this run failed, so each is alerted once; `held` those it tries again.
+ * keeps them up to date and is tried again next round. One refused (a linked
+ * post taken back to a draft without a plan or deleted, the live post changed
+ * since, the contract) keeps why and is tried again; once its refusals have
+ * lasted refusalGraceMinutes, or it waited too long for an undated draft
+ * (requireWaitBound), it fails: it is not tried again until the owner approves
+ * it again (applyProposal) or discards it. `refused` lists the refused ones
+ * (`first` when this run began the refusals), `failed` only those this run
+ * failed, so each is said once; `held` the races it tries again.
  */
 export async function applyWaitingProposals(cms: Cms, now = new Date()) {
   const approved = await cms.db.select({ id: postProposals.postId }).from(postProposals)
-    .where(and(eq(postProposals.approvedHash, postProposals.contentHash), isNull(postProposals.refusedAt)));
+    .where(and(eq(postProposals.approvedHash, postProposals.contentHash), isNull(postProposals.failedAt)));
   const scheduler = systemActor("scheduler");
   const applied: Post[] = [];
   const waiting: Array<{ id: string; lang: string; slug: string; waits: LinkWait[] }> = [];
+  const refused: Array<{ id: string; lang: string; slug: string; first: boolean } & Refused> = [];
   const failed: Array<{ id: string; lang: string; slug: string } & Refused> = [];
   const held: Array<{ id: string; lang: string; slug: string; code: string; message: string; problems: string[] }> = [];
   for (const { id } of approved) {
     const post = await load(cms.db, id).catch((error: unknown) => { if (error instanceof PostError) return undefined; throw error; });
     const proposal = post?.proposal;
-    if (!post || !proposal?.approval || proposal.approval.refusal) continue;
+    if (!post || !proposal?.approval || proposal.approval.failedAt) continue;
+    const approval = { hash: proposal.contentHash, at: proposal.approval.approvedAt };
     try {
       if (post.status !== "published") throw new PostError(409, "not_live", "The post is no longer published; the approved update no longer applies.");
       outsideSet(post);
@@ -855,10 +885,11 @@ export async function applyWaitingProposals(cms: Cms, now = new Date()) {
       const { problems, waits } = await checkPost(cms, id, fields, post.publishedAt!, now, { liveAt: "now", linkedPlans: true, now });
       if (problems.length) throw new PostError(422, "contract_failed", "The approved update does not meet the article contract.", problems);
       if (waits.length) {
-        requireWaitBound(waits, proposal.approval.approvedAt, now);
-        if (JSON.stringify(storedWaits(waits)) !== JSON.stringify(storedWaits(proposal.waits))) {
-          await cms.db.update(postProposals).set({ waits: storedWaits(waits) })
-            .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, proposal.contentHash), isNull(postProposals.refusedAt)));
+        requireWaitBound(waits, approval.at, now);
+        // Waiting again (a linked post scheduled again in time) ends a refusal.
+        if (proposal.approval.refusal || JSON.stringify(storedWaits(waits)) !== JSON.stringify(storedWaits(proposal.waits))) {
+          await cms.db.update(postProposals).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
+            .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approval.hash), sameMillisecond(postProposals.approvedAt, approval.at), isNull(postProposals.failedAt)));
         }
         waiting.push({ id, lang: post.lang, slug: post.slug, waits });
         continue;
@@ -867,13 +898,16 @@ export async function applyWaitingProposals(cms: Cms, now = new Date()) {
       applied.push(await writeProposal(cms.db, post, fields, proposal.contentHash, rendition, now, scheduler));
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      const item = { id, lang: post.lang, slug: post.slug, code: error.code, message: error.message, problems: error.problems };
+      const item = { id, lang: post.lang, slug: post.slug, code: error.code, message: error.message, problems: error.problems, approvedAt: approval.at };
       const kind = refusalKind(error.code, ["no_proposal", "changed_since_review", "not_found"]);
       if (kind === "retry") held.push(item);
-      else if (kind === "failed" && await failApproved(cms.db, id, proposal.contentHash, error, now)) failed.push({ ...item, approvedAt: proposal.approval.approvedAt });
+      if (kind !== "refused") continue;
+      const outcome = await refuseApproved(cms.db, id, approval, error, now);
+      if (outcome === "failed") failed.push(item);
+      else if (outcome) refused.push({ ...item, first: outcome === "first" });
     }
   }
-  return { applied, waiting, failed, held };
+  return { applied, waiting, refused, failed, held };
 }
 
 /**

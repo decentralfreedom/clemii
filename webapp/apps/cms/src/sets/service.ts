@@ -26,16 +26,16 @@
 // Every step writes its audit entry with the set's hash, in its transaction.
 import { linkedSitePaths } from "@clemii/article/markdown";
 import { blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { recordAudit } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
-import type { Database } from "../db/client";
+import { sameMillisecond, type Database } from "../db/client";
 import { changeSetMembers, changeSets, postProposals, posts } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { checkPost, describeWait, loadedWaits, mergeWaits, storedWaits, type CoPublished, type LinkWait } from "../posts/contract";
 import { PostError } from "../posts/errors";
 import { editableFields, postFields, type PostFields, type PostPatch } from "../posts/fields";
-import { loadPosts, noApproval, prepareGoingLive, proposeUpdate, refusalKind, requireWaitBound, waitsFor, writeTogether, type GoingLive, type Post, type Refused } from "../posts/service";
+import { loadPosts, noApproval, prepareGoingLive, proposeUpdate, failsNow, refusalKind, requireWaitBound, waitsFor, writeTogether, type GoingLive, type Post, type Refused } from "../posts/service";
 import { currentSetHash, memberKind, noteSetChanges, setHash } from "./members";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -67,6 +67,8 @@ export type ChangeSet = {
   approval: { approvedBy: string; approvedAt: Date; current: boolean } | null;
   /** Why applying the approved set was last refused; cleared by the next approval. */
   refusal: { code: string; message: string; problems: string[]; at: Date } | null;
+  /** When the scheduler gave up on it (applyDueSets): not tried again until the owner tries it or approves it again. */
+  failedAt: Date | null;
   /** The posts outside the set an approved set to go live when approved waits for, as the CMS last checked; empty when none. */
   waits: LinkWait[];
   appliedAt: Date | null; appliedRevision: number | null; withdrawnAt: Date | null;
@@ -105,6 +107,7 @@ function compose(row: Row, loaded: Post[], proposals: Map<string, PostFields>): 
     hash,
     approval: row.approvedHash && row.approvedBy && row.approvedAt ? { approvedBy: row.approvedBy, approvedAt: row.approvedAt, current } : null,
     refusal: row.refusedAt ? { code: row.refusalCode ?? "refused", message: row.refusalMessage ?? "", problems: row.refusalProblems ?? [], at: row.refusedAt } : null,
+    failedAt: row.failedAt,
     waits: row.state === "open" && row.approvedHash && current ? loadedWaits(row.waits) : [],
     appliedAt: row.appliedAt, appliedRevision: row.appliedRevision, withdrawnAt: row.withdrawnAt,
     members,
@@ -240,8 +243,9 @@ async function lockSet(tx: Transaction, id: string) {
 /** A refusal the set keeps: not waiting, and not a race with a writer at this moment, which is tried again. */
 const recorded = (error: PostError) => error.code !== "waiting" && error.code !== "changed";
 
-async function recordRefusal(db: Executor, id: string, refusal: PostError) {
-  await db.update(changeSets).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: new Date() })
+/** Records why the set is refused, keeping when its refusals began (the scheduler's grace counts from then). */
+async function recordRefusal(db: Executor, id: string, refusal: PostError, now = new Date()) {
+  await db.update(changeSets).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: sql`coalesce(${changeSets.refusedAt}, ${now.toISOString()}::timestamptz)` })
     .where(and(eq(changeSets.id, id), eq(changeSets.state, "open")));
 }
 
@@ -249,8 +253,9 @@ async function recordRefusal(db: Executor, id: string, refusal: PostError) {
  * Refuses (409 waiting) a set going live now while posts outside it that it links to go live
  * later, keeping what it waits for; the scheduler then applies it once they are live. A set that
  * waited before and now meets a problem (a linked post taken back) is refused, which the
- * caller records. The owner trying a failed set again that now waits restarts its wait: its
- * approval counts from now (requireWaitBound), and the scheduler takes it up again.
+ * caller records. A refused set that waits again is no longer refused; the owner trying a
+ * failed set again that now waits restarts it: its approval counts from now
+ * (requireWaitBound), and the scheduler takes it up again.
  */
 async function requireNoWaits(cms: Cms, set: ChangeSet, actor: Actor, now: Date) {
   const { problems, waits } = await checkSet(cms, set, now);
@@ -259,8 +264,8 @@ async function requireNoWaits(cms: Cms, set: ChangeSet, actor: Actor, now: Date)
   const unchanged = !set.refusal && JSON.stringify(storedWaits(waits)) === JSON.stringify(storedWaits(set.waits));
   if (!unchanged) {
     await cms.db.update(changeSets).set({
-      waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
-      ...(set.refusal ? { approvedBy: actor.name, approvedAt: now } : {}),
+      waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, failedAt: null,
+      ...(set.failedAt ? { approvedBy: actor.name, approvedAt: now } : {}),
     }).where(and(eq(changeSets.id, set.id), eq(changeSets.state, "open")));
   }
   throw new PostError(409, "waiting", `The set goes live once the posts it links to are live: ${waits.map(describeWait).join("; ")}.`);
@@ -268,7 +273,7 @@ async function requireNoWaits(cms: Cms, set: ChangeSet, actor: Actor, now: Date)
 
 /** Puts the prepared set live in the caller's transaction: applied first, so changing its members lapses nothing, then every member and one site revision. */
 async function applyInTransaction(tx: Transaction, actor: Actor, set: ChangeSet, going: GoingLive[]) {
-  await tx.update(changeSets).set({ state: "applied", appliedAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, waits: null })
+  await tx.update(changeSets).set({ state: "applied", appliedAt: new Date(), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, failedAt: null, waits: null })
     .where(eq(changeSets.id, set.id));
   const revision = await writeTogether(tx, actor, going);
   await tx.update(changeSets).set({ appliedRevision: revision }).where(eq(changeSets.id, set.id));
@@ -399,7 +404,7 @@ export async function approveSet(cms: Cms, id: string, reviewedHash: string, act
     if (set.hash !== reviewedHash) throw changedSinceReview();
     await tx.update(changeSets).set({
       approvedHash: set.hash, approvedBy: actor.name, approvedAt: new Date(), approvalLapsedAt: null,
-      refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+      refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, failedAt: null,
       waits: waits.length ? storedWaits(waits) : null,
     }).where(eq(changeSets.id, id));
     await recordAudit(tx, actor, "set.approved", { setId: id, setHash: set.hash, subject: set.title });
@@ -437,7 +442,7 @@ export async function applySet(cms: Cms, id: string, actor: Actor, now = new Dat
     if (goLiveAt(seen, now) === "now") await requireNoWaits(cms, seen, actor, now);
     going = await prepareSet(cms, seen, now);
   } catch (error) {
-    if (error instanceof PostError && recorded(error)) await recordRefusal(cms.db, id, error);
+    if (error instanceof PostError && recorded(error)) await recordRefusal(cms.db, id, error, now);
     throw error;
   }
   const { set, refusal } = await cms.db.transaction(async (tx) => {
@@ -450,7 +455,7 @@ export async function applySet(cms: Cms, id: string, actor: Actor, now = new Dat
       return { set: await loadSet(tx, id), refusal: undefined };
     } catch (error) {
       if (!(error instanceof PostError) || !recorded(error)) throw error;
-      await recordRefusal(tx, id, error);
+      await recordRefusal(tx, id, error, now);
       return { set: locked, refusal: error };
     }
   });
@@ -462,26 +467,29 @@ export async function applySet(cms: Cms, id: string, actor: Actor, now = new Dat
  * The scheduler's part, on the round's clock (`now`, the database's): applies
  * every approved set whose time has come, as applySet does, and every approved
  * set to go live when approved that waits for posts outside it, once they are
- * live. A set whose approval lapsed waits for the owner. One that cannot go live
- * as approved (a linked post taken back, a member refused, waiting too long for
- * an undated draft, requireWaitBound) fails: it keeps why and is not tried
- * again until the owner tries it again or approves it again. `failed` lists
- * only those this run failed; `held` those it tries again (a race with a writer).
+ * live. A set whose approval lapsed waits for the owner. One refused (a linked
+ * post taken back, a member refused) keeps why and is tried again; once its
+ * refusals have lasted refusalGraceMinutes (posts/service.ts), or it waited too
+ * long for an undated draft (requireWaitBound), it fails: not tried again until
+ * the owner tries it again or approves it again. `refused` lists the refused
+ * ones (`first` when this run began the refusals), `failed` only those this run
+ * failed; `held` the races it tries again.
  */
 export async function applyDueSets(cms: Cms, now = new Date()) {
   const due = await cms.db.select({ id: changeSets.id }).from(changeSets)
-    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), isNull(changeSets.refusedAt), or(
+    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), isNull(changeSets.failedAt), or(
       and(isNotNull(changeSets.publishAt), lte(changeSets.publishAt, now)),
       and(isNull(changeSets.publishAt), isNotNull(changeSets.waits)),
     )));
   const applied: ChangeSet[] = [];
   const waiting: Array<{ id: string; title: string; waits: LinkWait[] }> = [];
+  const refused: Array<{ id: string; title: string; first: boolean } & Refused> = [];
   const failed: Array<{ id: string; title: string } & Refused> = [];
   const held: Array<{ id: string; title: string; code: string; message: string; problems: string[] }> = [];
   const scheduler = systemActor("scheduler");
   for (const { id } of due) {
     const set = await loadSet(cms.db, id);
-    if (set.status !== "approved" || set.refusal || !set.approval) continue;
+    if (set.status !== "approved" || set.failedAt || !set.approval) continue;
     const approvedAt = set.approval.approvedAt;
     try {
       applied.push(await applySet(cms, id, scheduler, now));
@@ -497,14 +505,24 @@ export async function applyDueSets(cms: Cms, now = new Date()) {
         } catch (expired) {
           if (!(expired instanceof PostError)) throw expired;
           refusal = expired;
-          await recordRefusal(cms.db, id, expired);
+          await recordRefusal(cms.db, id, expired, now);
         }
       }
-      const item = { id, title: set.title, code: refusal.code, message: refusal.message, problems: refusal.problems };
+      const item = { id, title: set.title, code: refusal.code, message: refusal.message, problems: refusal.problems, approvedAt };
       const kind = refusalKind(refusal.code, ["not_open", "approval_lapsed", "approval_required", "outdated", "not_found"]);
       if (kind === "retry") held.push(item);
-      else if (kind === "failed") failed.push({ ...item, approvedAt });
+      if (kind !== "refused") continue;
+      const since = (await loadSet(cms.db, id)).refusal?.at;
+      if (!since) continue;
+      if (!failsNow(refusal.code, since, now)) {
+        refused.push({ ...item, first: since.getTime() === now.getTime() });
+        continue;
+      }
+      const marked = await cms.db.update(changeSets).set({ failedAt: now })
+        .where(and(eq(changeSets.id, id), eq(changeSets.state, "open"), isNull(changeSets.failedAt), sameMillisecond(changeSets.approvedAt, approvedAt)))
+        .returning({ id: changeSets.id });
+      if (marked.length) failed.push(item);
     }
   }
-  return { applied, waiting, failed, held };
+  return { applied, waiting, refused, failed, held };
 }

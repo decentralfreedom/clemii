@@ -186,6 +186,9 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
     const before = await revision();
     const reason = "internal link /blog/held-target points to held-target, which is not live yet (a draft); publish or schedule it first";
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], failed: [], refused: [{ slug: "held-pillar", code: "contract_failed", first: true }] });
+    // Tried again for the grace (a moved post comes back); once that is over, it fails.
+    await cms.db.execute(sql`update post_proposals set refused_at = refused_at - interval '31 minutes' where post_id = ${post.id}`);
     expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], failed: [{ slug: "held-pillar", code: "contract_failed", problems: [reason] }] });
     expect(await revision()).toBe(before);
     const held = (await call("GET", `/v1/posts/${post.id}`, owner)).body;
@@ -215,7 +218,7 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     await call("PATCH", `/v1/posts/${post.id}`, owner, { imageAlt: "A Mac, edited by its owner." });
     await due(target2.id);
     await publishDuePosts(cms.db);
-    expect((await applyWaitingProposals(cms)).failed).toEqual([expect.objectContaining({ slug: "held-pillar", code: "live_changed" })]);
+    expect((await applyWaitingProposals(cms)).refused).toEqual([expect.objectContaining({ slug: "held-pillar", code: "live_changed" })]);
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.rendition.html).not.toContain("/blog/held-later");
   });
 });

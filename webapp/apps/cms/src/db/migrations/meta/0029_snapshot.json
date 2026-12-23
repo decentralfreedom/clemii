@@ -1,5 +1,5 @@
 {
-  "id": "426dffe0-efeb-49ad-b725-95a922a1695d",
+  "id": "0c0ca247-048e-4026-9aff-bca7a578d46d",
   "prevId": "d1d27efe-6c32-4965-a7c7-24893df95978",
   "version": "7",
   "dialect": "postgresql",
@@ -580,6 +580,12 @@
         },
         "refused_at": {
           "name": "refused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_at": {
+          "name": "failed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1253,6 +1259,12 @@
         },
         "refused_at": {
           "name": "refused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_at": {
+          "name": "failed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

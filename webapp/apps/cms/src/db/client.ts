@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { sql } from "drizzle-orm";
+import { sql, type Column } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
@@ -21,3 +21,6 @@ export async function databaseNow(db: Database) {
   const [row] = await db.execute<{ now: string | Date }>(sql`select now() as now`);
   return new Date(row!.now);
 }
+
+/** A timestamp column equal to a JavaScript time, at the millisecond JavaScript keeps (PostgreSQL keeps microseconds). */
+export const sameMillisecond = (column: Column, time: Date) => sql`date_trunc('milliseconds', ${column}) = ${time.toISOString()}::timestamptz`;

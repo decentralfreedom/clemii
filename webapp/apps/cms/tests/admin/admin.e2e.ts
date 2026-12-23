@@ -1242,9 +1242,13 @@ test("CMS-035 an approved update or set that can no longer go live says it faile
   const hash = (await (await signedIn.request.get(`/v1/sets/${set.id}`)).json() as { hash: string }).hash;
   expect((await signedIn.request.post(`/v1/sets/${set.id}/approve`, { ...owner, data: { hash } })).status()).toBe(200);
 
-  // The owner takes the linked article back to a draft; the next scheduler round fails both, once.
+  // The owner takes the linked article back to a draft: the scheduler keeps trying for 30 minutes, then both fail.
   expect((await signedIn.request.post(`/v1/posts/${scheduled.id}/unpublish`, owner)).status()).toBe(200);
   expect((await signedIn.request.post("/__e2e/scheduler-round")).status()).toBe(200);
+  await signedIn.goto(`/review/${live.id}`);
+  await expect(signedIn.getByTestId("proposal-refusal")).toContainText("Approved, but it cannot go live yet");
+  await expect(signedIn.getByTestId("proposal-refusal")).toContainText("tries again every minute for 30 minutes");
+  expect((await signedIn.request.post("/__e2e/scheduler-round?grace=over")).status()).toBe(200);
   await signedIn.goto("/review");
   const row = signedIn.getByRole("list", { name: "Updates to review" }).locator(`a[href="/review/${live.id}"]`);
   await expect(row.getByTestId("update-line")).toContainText("Failed, the CMS stopped trying:");
@@ -1268,10 +1272,15 @@ test("CMS-035 an approved update or set that can no longer go live says it faile
   await signedIn.goto(`/sets/${set.id}`);
   await expect(signedIn.getByTestId("set-status")).toContainText("Failed: it could not go live as approved");
   await expect(signedIn.getByTestId("set-refusal")).toContainText("Failed: it could not go live as approved");
-  await expect(signedIn.getByTestId("set-refusal")).toContainText("the CMS stopped trying");
-  await expect(signedIn.getByRole("button", { name: "Try again" }).filter({ visible: true })).toBeVisible();
+  await expect(signedIn.getByTestId("set-refusal")).toContainText("The CMS stopped trying");
   await signedIn.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
   await signedIn.screenshot({ path: testInfo.outputPath("failed-set.png"), fullPage: true });
+  // Its linked article is scheduled again (above): trying it again makes it wait once more, which is no error.
+  await signedIn.getByRole("button", { name: "Try again" }).filter({ visible: true }).click();
+  await expect(signedIn.getByText(/waits again: it goes live once the posts it links to are live\.$/)).toBeVisible();
+  await expect(signedIn.getByTestId("set-status")).toContainText("Approved, goes live once the posts it links to are live");
+  await expect(signedIn.getByTestId("set-refusal")).toHaveCount(0);
+  await expect(signedIn.locator("p[role=alert]")).toHaveCount(0);
 });
 
 test("CMS-030 an agent's go-live plan shows in Review and on Approve, which carries it out; the owner changes it or approves without it", async ({ signedIn, baseURL }, testInfo) => {

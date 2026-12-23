@@ -77,7 +77,7 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
   const stale = !proposal.current;
   const approval = proposal.approval;
   // The CMS stopped trying an approved update that cannot go live as approved: the owner approves it again or discards it.
-  const failed = Boolean(approval?.refusal);
+  const failed = Boolean(approval?.failedAt);
   // Accepting an update that links to posts not live yet approves it; it goes live after them.
   const waits = approval ? [] : proposal.waits;
   const preview = useQuery({
@@ -188,9 +188,11 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
       {approval && (approval.refusal ? (
         <Alert variant="destructive" className="mt-6" data-testid="proposal-refusal">
           <CircleAlert />
-          <AlertTitle>Failed: it could not go live as approved</AlertTitle>
+          <AlertTitle>{failed ? "Failed: it could not go live as approved" : "Approved, but it cannot go live yet"}</AlertTitle>
           <AlertDescription>
-            <p>{approval.refusal.message} Readers still see the post as it is. The CMS stopped trying: fix the cause, then approve it again, or discard it.</p>
+            <p>{approval.refusal.message} Readers still see the post as it is. {failed
+              ? "The CMS stopped trying: fix the cause, then approve it again, or discard it."
+              : "The CMS tries again every minute for 30 minutes (a post moved to another time comes back), then stops."}</p>
             {approval.refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{approval.refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
           </AlertDescription>
         </Alert>

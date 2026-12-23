@@ -35,7 +35,7 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
   const alerts: string[] = [];
   const logs: Array<{ level: string; message: string }> = [];
   const round = () => publishingRound(cms, {
-    log: (level, message) => { logs.push({ level, message }); },
+    log: (level, message, details) => { logs.push({ level, message }); if (process.env.DEBUG_ROUND) console.log(level, message, JSON.stringify(details)); },
     alert: async (text) => { alerts.push(text); },
     adminUrl: "https://cms.example.com",
   });
@@ -77,7 +77,33 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
     return proposed.body.proposal.contentHash as string;
   };
 
-  test("CMS-SCHED-003 an approved update whose linked post is taken back fails once: not tried again, one alert, and approving it again lets it wait and go live", async () => {
+  /** Lets the refusals of everything refused so far have lasted past the grace (refusalGraceMinutes). */
+  const graceOver = async () => {
+    await db.execute(sql`update post_proposals set refused_at = refused_at - interval '31 minutes' where refused_at is not null`);
+    await db.execute(sql`update change_sets set refused_at = refused_at - interval '31 minutes' where refused_at is not null`);
+  };
+  const getSet = async (id: string) => (await call("GET", `/v1/sets/${id}`, owner)).body;
+
+  test("CMS-SCHED-003 an approved update keeps waiting while its linked post is moved (unscheduled and scheduled again)", async () => {
+    const pillar = await live("moved-pillar");
+    const target = await scheduled("moved-target");
+    await approvedUpdate(pillar, ["moved-target"]);
+    alerts.length = 0;
+    logs.length = 0;
+    // How the admin moves a post's time: unschedule it, then schedule it again.
+    expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
+    await round();
+    await round();
+    const refused = (await post(pillar.id)).proposal.approval;
+    expect(refused).toMatchObject({ refusal: { code: "contract_failed" }, failedAt: null });
+    expect(logs.filter((entry) => entry.message.startsWith("An approved update is refused"))).toHaveLength(1);
+    await schedulePost(cms, target.id, new Date(Date.now() + 7200_000), systemActor("test"));
+    await round();
+    expect((await post(pillar.id)).proposal.approval).toMatchObject({ refusal: null, failedAt: null });
+    expect(alerts).toEqual([]);
+  });
+
+  test("CMS-SCHED-003 an approved update whose linked post stays taken back fails after the grace: not tried again, one alert, and approving it again lets it wait and go live", async () => {
     const pillar = await live("failing-pillar");
     const target = await scheduled("failing-target");
     const hash = await approvedUpdate(pillar, ["failing-target"]);
@@ -85,23 +111,25 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
 
     expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
     await round();
-    const failed = (await post(pillar.id)).proposal.approval.refusal;
-    expect(failed).toMatchObject({ code: "contract_failed", problems: ["internal link /blog/failing-target points to failing-target, which is not live yet (a draft); publish or schedule it first"] });
+    await graceOver();
+    await round();
+    const failed = (await post(pillar.id)).proposal.approval;
+    expect(failed.refusal).toMatchObject({ code: "contract_failed", problems: ["internal link /blog/failing-target points to failing-target, which is not live yet (a draft); publish or schedule it first"] });
+    expect(failed.failedAt).not.toBeNull();
     expect(alerts).toEqual([expect.stringContaining("en/failing-pillar")]);
     expect(alerts[0]).toContain("https://cms.example.com/review/" + pillar.id);
-    expect(alerts[0]).not.toContain("—");
+    expect(alerts[0]).not.toContain("\u2014");
 
     // Not tried again: the next rounds leave it as it is and say nothing, also once its post is scheduled again.
     await round();
     await schedulePost(cms, target.id, new Date(Date.now() + 3600_000), systemActor("test"));
     await round();
-    expect((await post(pillar.id)).proposal.approval.refusal).toEqual(failed);
+    expect((await post(pillar.id)).proposal.approval).toEqual(failed);
     expect(alerts).toHaveLength(1);
-    expect(logs.filter((entry) => entry.message.startsWith("Holding an approved update"))).toEqual([]);
 
     // The owner approves it again: it waits, and goes live in the round that publishes its linked post.
     const again = await call("POST", `/v1/posts/${pillar.id}/proposal/apply`, owner, { contentHash: hash });
-    expect(again.body.proposal.approval.refusal).toBeNull();
+    expect(again.body.proposal.approval).toMatchObject({ refusal: null, failedAt: null });
     await due(target.id);
     await round();
     const after = await post(pillar.id);
@@ -110,15 +138,17 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
     expect(alerts).toHaveLength(1);
   });
 
-  test("CMS-SCHED-003 an approved update over a live post the owner edited since fails once (live_changed), and the owner discards it", async () => {
+  test("CMS-SCHED-003 an approved update over a live post the owner edited since fails (live_changed), and the owner discards it", async () => {
     const pillar = await live("edited-pillar");
     const target = await scheduled("edited-target");
     await approvedUpdate(pillar, ["edited-target"]);
     alerts.length = 0;
     await call("PATCH", `/v1/posts/${pillar.id}`, owner, { imageAlt: "A Mac, edited by its owner." });
     await round();
+    await graceOver();
     await round();
-    expect((await post(pillar.id)).proposal.approval.refusal.code).toBe("live_changed");
+    await round();
+    expect((await post(pillar.id)).proposal.approval).toMatchObject({ refusal: { code: "live_changed" }, failedAt: expect.any(String) });
     expect(alerts).toEqual([expect.stringContaining("en/edited-pillar")]);
     await due(target.id);
     await round();
@@ -126,37 +156,40 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
     expect((await call("DELETE", `/v1/posts/${pillar.id}/proposal`, owner)).body.proposal).toBeNull();
   });
 
-  test("CMS-SCHED-004 an approved set that can no longer go live fails once, and the owner's try again lets it wait and go live", async () => {
+  test("CMS-SCHED-004 an approved set that can no longer go live fails after the grace, and the owner's try again lets it wait and go live", async () => {
     const pillar = await live("set-fail-pillar");
     const target = await scheduled("set-fail-target");
     const set = (await call("POST", "/v1/sets", agent, { title: "Fails once", note: "Link the new article.", publishAt: null })).body;
     expect((await call("PUT", `/v1/posts/${pillar.id}/proposal`, agent, { fields: { markdown: withLinks(pillar.markdown, ["set-fail-target"]) }, note: "Link it.", setId: set.id })).status).toBe(200);
-    const reviewed = (await call("GET", `/v1/sets/${set.id}`, owner)).body;
-    expect((await call("POST", `/v1/sets/${set.id}/approve`, owner, { hash: reviewed.hash })).body.waits).toHaveLength(1);
+    expect((await call("POST", `/v1/sets/${set.id}/approve`, owner, { hash: (await getSet(set.id)).hash })).body.waits).toHaveLength(1);
     alerts.length = 0;
 
     expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
     await round();
-    const failed = (await call("GET", `/v1/sets/${set.id}`, owner)).body;
-    expect(failed).toMatchObject({ status: "approved", refusal: { code: "contract_failed" } });
+    expect(await getSet(set.id)).toMatchObject({ status: "approved", refusal: { code: "contract_failed" }, failedAt: null });
+    expect(alerts).toEqual([]);
+    await graceOver();
+    await round();
+    const failed = await getSet(set.id);
+    expect(failed).toMatchObject({ status: "approved", refusal: { code: "contract_failed" }, failedAt: expect.any(String) });
     expect(alerts).toEqual([expect.stringContaining("Fails once")]);
     expect(alerts[0]).toContain(`https://cms.example.com/sets/${set.id}`);
     await schedulePost(cms, target.id, new Date(Date.now() + 3600_000), systemActor("test"));
     await round();
-    expect((await call("GET", `/v1/sets/${set.id}`, owner)).body.refusal).toEqual(failed.refusal);
+    expect((await getSet(set.id)).failedAt).toEqual(failed.failedAt);
     expect(alerts).toHaveLength(1);
 
     // Try again: it waits once more, without the refusal, and goes live with its linked post.
     const retried = await call("POST", `/v1/sets/${set.id}/apply`, owner);
     expect([retried.status, retried.body.error.code]).toEqual([409, "waiting"]);
-    expect((await call("GET", `/v1/sets/${set.id}`, owner)).body.refusal).toBeNull();
+    expect(await getSet(set.id)).toMatchObject({ refusal: null, failedAt: null });
     await due(target.id);
     await round();
-    expect((await call("GET", `/v1/sets/${set.id}`, owner)).body.status).toBe("applied");
+    expect((await getSet(set.id)).status).toBe("applied");
     expect(alerts).toHaveLength(1);
   });
 
-  test("CMS-SCHED-005 an update or a set waiting for a draft that goes live only once the owner approves it fails after 14 days", async () => {
+  test("CMS-SCHED-005 an update or a set waiting for a draft that goes live only once the owner approves it fails after 14 days, with one alert for the round", async () => {
     const pillar = await live("undated-pillar");
     const planned = await draftOf("undated-planned");
     await setGoLivePlan(db, planned.id, null, systemActor("test"));
@@ -164,23 +197,28 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
     const set = (await call("POST", "/v1/sets", agent, { title: "Waits for an undated draft", note: "Link it.", publishAt: null })).body;
     const member = await live("undated-set-pillar");
     await call("PUT", `/v1/posts/${member.id}/proposal`, agent, { fields: { markdown: withLinks(member.markdown, ["undated-planned"]) }, note: "Link it.", setId: set.id });
-    await call("POST", `/v1/sets/${set.id}/approve`, owner, { hash: (await call("GET", `/v1/sets/${set.id}`, owner)).body.hash });
+    await call("POST", `/v1/sets/${set.id}/approve`, owner, { hash: (await getSet(set.id)).hash });
     alerts.length = 0;
 
     await round();
     expect((await post(pillar.id)).proposal.approval.refusal).toBeNull();
-    expect((await call("GET", `/v1/sets/${set.id}`, owner)).body.refusal).toBeNull();
+    expect((await getSet(set.id)).refusal).toBeNull();
     expect(alerts).toEqual([]);
 
-    // Fourteen days after the approval it stops waiting and fails, once.
+    // Fourteen days after the approval it stops waiting and fails at once, without a grace: it already waited.
     await db.execute(sql`update post_proposals set approved_at = now() - interval '14 days 1 minute' where post_id = ${pillar.id}`);
     await db.execute(sql`update change_sets set approved_at = now() - interval '14 days 1 minute' where id = ${set.id}`);
     await round();
     await round();
-    expect((await post(pillar.id)).proposal.approval.refusal).toMatchObject({ code: "wait_expired" });
-    expect((await post(pillar.id)).proposal.approval.refusal.message).toContain("undated-planned");
-    expect((await call("GET", `/v1/sets/${set.id}`, owner)).body.refusal).toMatchObject({ code: "wait_expired" });
-    expect(alerts).toHaveLength(2);
+    const approval = (await post(pillar.id)).proposal.approval;
+    expect(approval).toMatchObject({ refusal: { code: "wait_expired" }, failedAt: expect.any(String) });
+    expect(approval.refusal.message).toContain("undated-planned");
+    expect(await getSet(set.id)).toMatchObject({ refusal: { code: "wait_expired" }, failedAt: expect.any(String) });
+    // Both in one message: a burst of webhooks would run into Slack's rate limit.
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toStartWith("clemii CMS, 2 things need you:");
+    expect(alerts[0]).toContain("en/undated-pillar");
+    expect(alerts[0]).toContain("Waits for an undated draft");
   });
 
   test("CMS-SCHED-006 a due post held for a link to a post that is not live alerts once per scheduled time", async () => {
@@ -208,8 +246,16 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
     await due(target.id);
     const before = await revision();
     alerts.length = 0;
-    const ran = await Promise.all([singleRunner(db, roundLock, async () => { await round(); }), singleRunner(db, roundLock, async () => { await round(); })]);
-    expect(ran.sort()).toEqual([false, true]);
+    // The first round holds the lock until the second has tried it.
+    let started!: () => void;
+    let secondTried!: () => void;
+    const holding = new Promise<void>((resolve) => { started = resolve; });
+    const tried = new Promise<void>((resolve) => { secondTried = resolve; });
+    const first = singleRunner(db, roundLock, async () => { started(); await tried; await round(); });
+    await holding;
+    const second = await singleRunner(db, roundLock, async () => { await round(); });
+    secondTried();
+    expect([second, await first]).toEqual([false, true]);
     expect((await post(pillar.id)).rendition.html).toContain('href="/blog/race-target"');
     // One revision publishes the post, one applies the update.
     expect(await revision()).toBe(before + 2);
@@ -230,10 +276,10 @@ describe.skipIf(!serverUrl)("The scheduler's publishing round", () => {
 
     const [first, second] = await Promise.all([applyWaitingProposals(cms), applyWaitingProposals(cms)]);
     expect(first.applied.length + second.applied.length).toBe(1);
-    expect([...first.failed, ...second.failed]).toEqual([]);
+    expect([...first.failed, ...second.failed, ...first.refused, ...second.refused]).toEqual([]);
     const sets = await Promise.all([applyDueSets(cms), applyDueSets(cms)]);
     expect(sets[0].applied.length + sets[1].applied.length).toBe(1);
-    expect([...sets[0].failed, ...sets[1].failed]).toEqual([]);
+    expect([...sets[0].failed, ...sets[1].failed, ...sets[0].refused, ...sets[1].refused]).toEqual([]);
     const entries = await db.select({ action: auditLog.action, postId: auditLog.postId, setId: auditLog.setId }).from(auditLog);
     expect(entries.filter((entry) => entry.action === "post.update_applied" && entry.postId === pillar.id)).toHaveLength(1);
     expect(entries.filter((entry) => entry.action === "set.applied" && entry.setId === set.id)).toHaveLength(1);

@@ -64,8 +64,9 @@ const setSchema = z.object({
     approvedBy: z.string(), approvedAt: z.iso.datetime(),
     current: z.boolean().describe("Whether it covers the set as it is now; any change to a post, a post added or removed, or another time leaves it lapsed. Always true once applied: the set went live as approved."),
   }).nullable(),
-  refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime() }).nullable()
-    .describe("Why applying the approved set was refused; nothing of it went live. The set failed: the scheduler no longer tries it (code wait_expired: it still waited 14 days after the approval for a draft that goes live only once the owner approves it). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again."),
+  refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime().describe("When the refusals began") }).nullable()
+    .describe("Why applying the approved set is refused; nothing of it went live. The scheduler tries a due or waiting set again every round (a waiting set again clears this) until its refusals have lasted 30 minutes, then it fails (failedAt). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again."),
+  failedAt: z.iso.datetime().nullable().describe("When the scheduler gave up on the approved set: its refusal lasted 30 minutes, or (refusal code wait_expired) it still waited 14 days after the approval for a draft that goes live only once the owner approves it. Not tried again until the owner tries it again (apply) or approves it again."),
   waits: z.array(linkWaitSchema).describe("For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise."),
   appliedAt: z.iso.datetime().nullable(),
   appliedRevision: z.number().int().nullable().describe("The site revision that put the set live"),
@@ -84,6 +85,7 @@ function setSerializer(siteUrl?: string) {
     createdAt: set.createdAt.toISOString(), publishAt: iso(set.publishAt),
     approval: set.approval && { ...set.approval, approvedAt: set.approval.approvedAt.toISOString() },
     refusal: set.refusal && { ...set.refusal, at: set.refusal.at.toISOString() },
+    failedAt: set.failedAt?.toISOString() ?? null,
     waits: serializeWaits(set.waits),
     appliedAt: iso(set.appliedAt), withdrawnAt: iso(set.withdrawnAt),
     members: set.members.map((member) => ({

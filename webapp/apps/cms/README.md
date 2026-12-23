@@ -35,15 +35,17 @@ The OpenAPI document is served at `/openapi.json` and committed in
 ## Failures and alerts
 
 The scheduler tries an approved update or change set every minute while the
-posts it links to are still going live. One that can never go live as approved
-(a linked post taken back or deleted, the live post edited since, or still
-waiting 14 days after its approval for a draft that goes live only once the owner
-approves it) fails: the admin and `hush-cms` show why, the scheduler stops
+posts it links to are still going live. One refused (a linked post taken back or
+deleted, the live post edited since) is tried again for 30 minutes, since moving
+a post to another time unschedules it for a moment; then it fails, as does one
+still waiting 14 days after its approval for a draft that goes live only once the
+owner approves it. The admin and `hush-cms` show why, the scheduler stops
 trying, and the owner approves it again or discards it. Set
 `CMS_ALERT_WEBHOOK_URL` (a Slack incoming webhook, or a Discord webhook URL
 ending in `/slack`) on the scheduler to get one message per failure, and one
-per due post held for a link to a page that is not live. Delivery is best
-effort and never holds up publishing.
+per due post held for a link to a page that is not live, gathered into one
+message per round. Delivery is best effort (at most once) and never holds up
+publishing.
 
 Deployment: [Coolify setup](docs/operations/coolify.md). Journeys:
 [CMS journeys](docs/user-journeys/cms.md).

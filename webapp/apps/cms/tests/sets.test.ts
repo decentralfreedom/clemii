@@ -251,6 +251,9 @@ describe.skipIf(!serverUrl)("Change sets", () => {
     const before = await revision();
     await Bun.sleep(2_500);
 
+    // Refused, it is tried again for the grace (a moved post comes back); once that is over, it fails.
+    expect((await applyDueSets(cms)).refused.map((item) => item.id)).toContain(set.id);
+    await db.execute(sql`update change_sets set refused_at = refused_at - interval '31 minutes' where id = ${set.id}`);
     const { applied, failed } = await applyDueSets(cms);
     expect(applied.map((item) => item.id)).not.toContain(set.id);
     const reason = "en/blocked-cluster: internal link /blog/blocked-linked points to blocked-linked, which is not live yet (a draft); publish or schedule it first";
@@ -363,6 +366,8 @@ describe.skipIf(!serverUrl)("Change sets", () => {
 
     // Taken back to a draft meanwhile: the set fails and says why; nothing goes live.
     expect((await call("POST", `/v1/posts/${later.id}/unpublish`, owner)).status).toBe(200);
+    await applyDueSets(cms);
+    await db.execute(sql`update change_sets set refused_at = refused_at - interval '31 minutes' where id = ${set.id}`);
     const refused = await applyDueSets(cms);
     expect(refused.failed.find((item) => item.id === set.id)?.problems).toContain("en/waits-cluster: internal link /blog/waits-later points to waits-later, which is not live yet (a draft); publish or schedule it first");
     expect(await getSet(set.id)).toMatchObject({ status: "approved", refusal: { code: "contract_failed" } });
