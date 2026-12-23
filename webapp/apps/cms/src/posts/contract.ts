@@ -27,6 +27,7 @@ import { blogPath, blogPolicyPages, blogPolicyPath, linkableSitePaths, type Blog
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadMedia, type Cms } from "../media/service";
 import { postGoLivePlans, posts } from "../db/schema";
+import { movedPaths } from "./addresses";
 import { frontMatterOf, type PostFields } from "./fields";
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -131,6 +132,8 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
   const rendered = await renderArticle({ front: front.success ? front.data : raw as FrontMatter, body: markdown }, {
     knownPaths,
     pendingPaths: new Set(waiting.keys()),
+    // A link to a former address of a published post is rendered to its current one (posts/addresses.ts).
+    movedPaths: await movedPaths(db),
     loadImage: (url) => loadMedia({ db, ...cms }, id, fields.slug, url),
   });
   problems.push(...rendered.problems);

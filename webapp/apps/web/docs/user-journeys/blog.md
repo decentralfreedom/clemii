@@ -28,6 +28,7 @@ builds them in at deploy time.
 | BLOG-016 | The author page is laid out like the blog index: the way back, the profile (its bio at reading width) and the article cards share the index's left edge at every width, in both languages. | BLOG-016 |
 | BLOG-017 | A chart written in the article (a `chart` code block of JSON, ranked bars or a scatter plot) shows as a prerendered exhibit: action title, "**metric,** unit" subtitle, inline SVG with real text and the highlight in the accent colour, notes and source, all named by the title as one image, with every number in a table under "Show the data". Panels sit side by side on wide screens and stack on phones, with no sideways scrolling and no chart text below 12px. A scatter plot labels each point beside its marker, or a little away with a leader line, and never draws a label over another label, a marker or outside the plot at any width from a 320px phone up; where a crowded plot leaves no room, the marker gets a number and the label goes in a key below the plot. The value axis has round bounds with its lowest value labelled. | BLOG-017 |
 | BLOG-018 | The footer and the editorial policy's "How we test" section link to the How we compare page (`/blog/how-we-compare`, `/de/blog/so-wird-verglichen`): the method at a glance, then where facts come from (vendor pages with retrieval dates), how public user feedback is read as opinions, that other apps are not lab-tested, how the speech model benchmarks are measured (linking the `benchmarks` folder on GitHub), re-checks via the Updated date, what plays no part, clemii's own limits, the limits of the method and how to report an error. Articles may link to it, its slug is reserved, it is in the sitemap, and once both blogs exist each language's trust pages name the other as their `hreflang` alternate. | BLOG-018 |
+| BLOG-019 | An article whose address changed in the CMS (slug or language) keeps its old one: the server answers it with a 301 straight to the current address, keeping the query string, and only the current address is in the sitemap. Links in other articles to the old address are rendered to the new one, and links to an article taken off the site show as their words without a link, so the build never fails for them (`links.json` from the CMS export; any other unknown link still fails the build). | BLOG-019, `scripts/blog/build-blog.test.ts`, `server/http/blog-redirects.test.ts` |
 
 The browser tests run in CI against fixture articles in
 `scripts/blog/fixtures/content`, built only inside the CI job. Without
@@ -45,7 +46,11 @@ articles they skip, so they never depend on real articles.
   `runtime-cms`): `scripts/blog/pull-cms.ts` writes the published posts and
   their hash-verified images in the same layout as `content/blog`, and the
   unchanged generator builds them. Any CMS error fails the build, so a partial
-  blog never ships (`scripts/blog/pull-cms.test.ts`). The site serves the CMS
+  blog never ships (`scripts/blog/pull-cms.test.ts`). It also writes
+  `links.json`: former addresses of articles, which redirect (301) and which
+  links lead to directly, and addresses of articles taken off the site, whose
+  links show as plain text (BLOG-019), so unpublishing or moving a linked post
+  in the CMS never breaks the build. The site serves the CMS
   revision it was built from at `/blog/revision.txt`, never cached, so the CMS
   knows when a change is live.
 - All missing article images and social previews are prepared before metadata,

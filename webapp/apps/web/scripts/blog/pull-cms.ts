@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Clemens Kressmann
 //
 // Writes the CMS's published posts into a content directory in the hush-seo
-// layout (<lang>/<slug>.md, <lang>/media/<slug>/<name>) plus revision.txt, so
-// the blog generator builds them exactly as it builds files from the repo.
+// layout (<lang>/<slug>.md, <lang>/media/<slug>/<name>) plus revision.txt and
+// links.json (redirects from former addresses, links to posts not on the site;
+// build-blog.ts), so the blog generator builds them exactly as it builds files
+// from the repo.
 // Fails on any problem: a build must never ship an empty or partial blog.
 //
 //   CLEMII_CMS_URL=http://127.0.0.1:3100 CLEMII_CMS_TOKEN=... bun scripts/blog/pull-cms.ts <dir>
@@ -17,6 +19,8 @@ import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, normalize } from "node:path";
 import { z } from "zod";
 
+const blogPathSchema = z.string().regex(/^(\/de)?\/blog\/[a-z0-9]+(-[a-z0-9]+)*$/);
+
 const exportSchema = z.object({
   revision: z.number().int().nonnegative(),
   files: z.array(z.object({
@@ -28,6 +32,9 @@ const exportSchema = z.object({
       contentType: z.string(),
     })),
   })),
+  // Optional, so a website build still reads a CMS from before they existed.
+  redirects: z.array(z.object({ from: blogPathSchema, to: blogPathSchema })).default([]),
+  unlinked: z.array(blogPathSchema).default([]),
 });
 
 export async function pullFromCms(options: { url: string; token: string; dir: string; fetcher?: typeof fetch }) {
@@ -57,8 +64,9 @@ export async function pullFromCms(options: { url: string; token: string; dir: st
       images += 1;
     }
   }
+  await write("links.json", `${JSON.stringify({ redirects: site.redirects, unlinked: site.unlinked }, null, 2)}\n`);
   await write("revision.txt", `${site.revision}\n`);
-  return { revision: site.revision, articles: site.files.length, images };
+  return { revision: site.revision, articles: site.files.length, images, redirects: site.redirects.length };
 }
 
 /** The token `hush-cms auth login` stored for this CMS origin, if any; never printed. */

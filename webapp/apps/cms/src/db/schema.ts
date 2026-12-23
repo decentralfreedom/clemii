@@ -236,6 +236,20 @@ export type StoredWait = { slug: string; at: string | null };
  * approval stands and the refusal stays here until the plan is set again. A
  * post leaves its plan behind once it is scheduled or published.
  */
+/**
+ * Former public addresses of posts (as WordPress keeps _wp_old_slug): a post
+ * that changed its language or slug while published keeps the old one here,
+ * and while it is published the website answers the old path with a 301 to
+ * its current one (site/export.ts). An address belongs to one post: no other
+ * post takes it while it is here, so an old link never leads to another article.
+ */
+export const postFormerAddresses = pgTable("post_former_addresses", {
+  lang: text("lang").notNull(),
+  slug: text("slug").notNull(),
+  postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  movedAt: timestamp("moved_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.lang, table.slug] }), index("post_former_addresses_post").on(table.postId)]);
+
 export const postGoLivePlans = pgTable("post_go_live_plans", {
   postId: uuid("post_id").primaryKey().references(() => posts.id, { onDelete: "cascade" }),
   publishAt: timestamp("publish_at", { withTimezone: true }),

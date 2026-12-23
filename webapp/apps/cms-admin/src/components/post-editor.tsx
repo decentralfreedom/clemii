@@ -29,6 +29,7 @@ import { MarkdownEditor } from "@/components/markdown-editor";
 import { writePublishCelebration } from "@/components/publish-celebration";
 import { PostSettingsSidebar, type PostDraft } from "@/components/post-settings";
 import { PostPreview, type PreviewState } from "@/components/post-preview";
+import { linkedFrom, useLinkedFromDialog } from "@/components/linked-from-dialog";
 import { PublishFlow, type Refusal } from "@/components/publish-flow";
 import { useSettingsOpen } from "@/components/settings-open";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -194,6 +195,8 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     }
   }, [queryClient]);
 
+  const { ask: askLinked, dialog: linkedDialog } = useLinkedFromDialog();
+
   /** Saves what changed; returns the post id, or undefined when the CMS refused it. One save runs at a time. */
   const save = useCallback(async (kind: "auto" | "manual" = "manual"): Promise<string | undefined> => {
     if (deleted.current) return undefined;
@@ -225,7 +228,18 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
           const after: PostDraft = { ...draft, markdown: text };
           const patch = Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key as keyof PostDraft])));
           if (!Object.keys(patch).length) { setSaveState("idle"); return saved.id; }
-          stored = (await updatePost(saved.id, patch, kind === "auto" ? { autosave: "true" } : undefined)).data as Post;
+          const update = (force?: boolean) => updatePost(saved.id, patch, { ...(kind === "auto" ? { autosave: "true" as const } : {}), ...(force ? { force: "true" as const } : {}) });
+          let response: Awaited<ReturnType<typeof update>>;
+          try {
+            response = await update();
+          } catch (error) {
+            // A live post that other posts link to moves to another address only once the owner confirms.
+            const linking = linkedFrom(error);
+            if (!linking) throw error;
+            if (!(await askLinked("move", linking))) throw new CmsError(409, "kept", "Not saved: address kept.");
+            response = await update(true);
+          }
+          stored = response.data as Post;
           if (created.current) created.current = stored;
           adopt(stored, saved.slug);
         }
@@ -254,7 +268,7 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     })();
     saving.current = run;
     try { return await run; } finally { saving.current = null; }
-  }, [articleMarkdown, adopt, onCreated, refresh]);
+  }, [articleMarkdown, adopt, onCreated, refresh, askLinked]);
 
   /** Opens the post afresh as the CMS now has it (a restored revision, an applied update): nothing of the old text is left to save. */
   const reopen = useCallback(async (stored: Post) => {
@@ -495,6 +509,18 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     }
   };
 
+  /** Unpublishes, asking first when other posts link to the post; a post kept live leaves the flow as it was. */
+  const unpublishLinked = async (id: string) => {
+    try {
+      return await unpublishPost(id);
+    } catch (error) {
+      const linking = linkedFrom(error);
+      if (!linking) throw error;
+      if (!(await askLinked("unpublish", linking))) throw new CmsError(409, "kept", "Kept live: the post was not unpublished.");
+      return unpublishPost(id, { force: "true" });
+    }
+  };
+
   /** Publishes, schedules or reverts to a draft after saving; answers with what was refused, for the flow to show. */
   const act = async (action: "publish" | "unpublish" | { scheduleAt: Date }): Promise<Refusal | undefined> => {
     setBusy(true);
@@ -502,7 +528,7 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
       const id = await save("manual");
       if (!id) return lastRefusal.current ?? { message: "The post could not be saved.", problems: [] };
       const result = action === "publish" ? await publishPost(id)
-        : action === "unpublish" ? await unpublishPost(id)
+        : action === "unpublish" ? await unpublishLinked(id)
           : await schedulePost(id, { publishedAt: action.scheduleAt.toISOString() });
       const stored = result.data as Post;
       queryClient.setQueryData(getGetPostQueryKey(id), { data: stored, status: 200, headers: new Headers() });
@@ -518,6 +544,11 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
       }
       return undefined;
     } catch (error) {
+      // The owner kept a linked post live: nothing changed, and the flow closes.
+      if (error instanceof CmsError && error.code === "kept") {
+        toast.info(error.message);
+        return undefined;
+      }
       const refusal = describe(error);
       setProblems(refusal.problems);
       return refusal;
@@ -768,6 +799,8 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
         {post?.status === "draft" && (
           <GoLivePlanDialog key={post.goLivePlan?.setAt ?? "none"} open={planOpen} onOpenChange={setPlanOpen} plan={post.goLivePlan} onSave={changePlan} />
         )}
+
+        {linkedDialog}
 
         <AlertDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }}>
           <AlertDialogContent>

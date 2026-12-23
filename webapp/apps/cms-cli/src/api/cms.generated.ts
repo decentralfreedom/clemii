@@ -1934,10 +1934,21 @@ export type SiteExportFilesItem = {
   media: SiteExportFilesItemMediaItem[];
 };
 
+export type SiteExportRedirectsItem = {
+  /** A former address of a published post, such as /blog/old-slug */
+  from: string;
+  /** Its current address */
+  to: string;
+};
+
 export interface SiteExport {
   /** The site revision these posts reflect; the built site serves it at /blog/revision.txt. */
   revision: number;
   files: SiteExportFilesItem[];
+  /** Former addresses of published posts (a language or slug changed while live): the website answers each with a 301 to the current address, and links to them lead there. */
+  redirects: SiteExportRedirectsItem[];
+  /** Addresses of posts not on the website (taken off it, or not live yet) that the exported posts link to: the website renders those links as their words, without a link, until the post is back or the link is edited. */
+  unlinked: string[];
 }
 
 export type StartDeviceSignInBody = {
@@ -2277,12 +2288,22 @@ export type CreateDraftBody = {
 
 export type UpdatePostParams = {
   autosave?: UpdatePostAutosave;
+  /** true: the owner saw the posts that link to this one (409 linked_from) and confirms */
+  force?: UpdatePostForce;
 };
 
 export type UpdatePostAutosave = typeof UpdatePostAutosave[keyof typeof UpdatePostAutosave];
 
 
 export const UpdatePostAutosave = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type UpdatePostForce = typeof UpdatePostForce[keyof typeof UpdatePostForce];
+
+
+export const UpdatePostForce = {
   true: 'true',
   false: 'false',
 } as const;
@@ -2373,6 +2394,19 @@ export type SetGoLivePlanBody = {
      */
   publishAt: string | null;
 };
+
+export type UnpublishPostParams = {
+  /** true: the owner saw the posts that link to this one (409 linked_from) and confirms */
+  force?: UnpublishPostForce;
+};
+
+export type UnpublishPostForce = typeof UnpublishPostForce[keyof typeof UnpublishPostForce];
+
+
+export const UnpublishPostForce = {
+  true: 'true',
+  false: 'false',
+} as const;
 
 export type PreviewPostBodyLang = typeof PreviewPostBodyLang[keyof typeof PreviewPostBodyLang];
 
@@ -4729,7 +4763,7 @@ export const getUpdatePostUrl = (id: string,
 }
 
 /**
- * Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post).
+ * Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post). A published post that changes its language or slug keeps its old address, which the website redirects to the new one (301), and that no other post may take (409 slug_taken); while live or scheduled posts link to it, the change is refused (409 linked_from, problems name them) unless force=true.
  */
 export const updatePost = async (id: string,
     updatePostBody: UpdatePostBody,
@@ -5127,29 +5161,43 @@ export type unpublishPostResponse404 = {
   status: 404
 }
 
+export type unpublishPostResponse409 = {
+  data: Error
+  status: 409
+}
+
 export type unpublishPostResponseSuccess = (unpublishPostResponse200) & {
   headers: Headers;
 };
-export type unpublishPostResponseError = (unpublishPostResponse401 | unpublishPostResponse403 | unpublishPostResponse404) & {
+export type unpublishPostResponseError = (unpublishPostResponse401 | unpublishPostResponse403 | unpublishPostResponse404 | unpublishPostResponse409) & {
   headers: Headers;
 };
 
 export type unpublishPostResponse = (unpublishPostResponseSuccess | unpublishPostResponseError)
 
-export const getUnpublishPostUrl = (id: string,) => {
+export const getUnpublishPostUrl = (id: string,
+    params?: UnpublishPostParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/posts/${id}/unpublish`
+  return stringifiedParams.length > 0 ? `/v1/posts/${id}/unpublish?${stringifiedParams}` : `/v1/posts/${id}/unpublish`
 }
 
 /**
- * Returns the post to draft. Only the owner; tokens get 403 owner_only.
+ * Returns the post to draft. Only the owner; tokens get 403 owner_only. A published post that live or scheduled posts link to is refused (409 linked_from, problems name them) unless force=true: their links to it then show on the website as plain text until it is back or the link is edited.
  */
-export const unpublishPost = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<unpublishPostResponse> => {
+export const unpublishPost = async (id: string,
+    params?: UnpublishPostParams, options?: Parameters<typeof cmsFetch>[1]): Promise<unpublishPostResponse> => {
 
-  return cmsFetch<unpublishPostResponse>(getUnpublishPostUrl(id),
+  return cmsFetch<unpublishPostResponse>(getUnpublishPostUrl(id,params),
   {
     ...options,
     method: 'POST'
@@ -6215,7 +6263,7 @@ export const getExportSiteUrl = () => {
 }
 
 /**
- * Every published post as a hush-seo Markdown file, with the images it references. The website build writes these files into a content directory.
+ * Every published post as a hush-seo Markdown file, with the images it references, the redirects from former addresses and the links to posts not on the site. The website build writes these files into a content directory.
  */
 export const exportSite = async ( options?: Parameters<typeof cmsFetch>[1]): Promise<exportSiteResponse> => {
 

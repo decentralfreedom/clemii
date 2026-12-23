@@ -43,10 +43,22 @@ afterAll(async () => {
 test("writes published articles, their verified images and the site revision in the hush-seo layout", async () => {
   served = { export: exported, image };
   const dir = await emptyDir();
-  expect(await pullFromCms({ url: server.url.toString(), token: "build-token", dir })).toEqual({ revision: 7, articles: 1, images: 1 });
+  expect(await pullFromCms({ url: server.url.toString(), token: "build-token", dir })).toEqual({ revision: 7, articles: 1, images: 1, redirects: 0 });
+  // A CMS from before redirects and unlinked addresses existed exports neither: both default to none.
+  expect(JSON.parse(await readFile(join(dir, "links.json"), "utf8"))).toEqual({ redirects: [], unlinked: [] });
   expect(await readFile(join(dir, "en/a-guide.md"), "utf8")).toBe(exported.files[0]!.markdown);
   expect(new Uint8Array(await readFile(join(dir, "en/media/a-guide/shot.png")))).toEqual(image);
   expect(await readFile(join(dir, "revision.txt"), "utf8")).toBe("7\n");
+});
+
+test("writes the redirects from former addresses and the addresses of posts not on the site to links.json", async () => {
+  const links = { redirects: [{ from: "/blog/old-guide", to: "/blog/a-guide" }], unlinked: ["/de/blog/entwurf"] };
+  served = { export: { ...exported, ...links }, image };
+  const dir = await emptyDir();
+  expect((await pullFromCms({ url: server.url.toString(), token: "build-token", dir })).redirects).toBe(1);
+  expect(JSON.parse(await readFile(join(dir, "links.json"), "utf8"))).toEqual(links);
+  served = { export: { ...exported, redirects: [{ from: "https://elsewhere.example/x", to: "/blog/a-guide" }] }, image };
+  await expect(pullFromCms({ url: server.url.toString(), token: "build-token", dir: await emptyDir() })).rejects.toThrow();
 });
 
 test("fails closed: a refused token, a malformed export or a corrupted image stop the build", async () => {

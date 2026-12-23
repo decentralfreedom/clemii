@@ -302,6 +302,58 @@ test("CMS-005 unpublishing asks first, then returns the post to drafts", async (
   await expect(status(signedIn)).toHaveText("Draft - Saved");
 });
 
+test("CMS-036 unpublishing or moving a post other posts link to names them in a dialog first, and the owner confirms or keeps it", async ({ signedIn, draft, baseURL }, testInfo) => {
+  const owner = { headers: { origin: baseURL! } };
+  const target = await draft();
+  expect((await signedIn.request.post(`/v1/posts/${target.id}/publish`, owner)).status()).toBe(200);
+  const linking = await draft({ markdown: validPost().markdown.replace("## How does it work?", `Read [the other guide](/blog/${target.slug}).\n\n## How does it work?`) });
+  expect((await signedIn.request.post(`/v1/posts/${linking.id}/publish`, owner)).status()).toBe(200);
+
+  // Moving it: the dialog names the linking post; kept, nothing is saved.
+  await signedIn.goto(`/posts/${target.id}`);
+  await settingsToggle(signedIn).click();
+  await settings(signedIn).getByLabel("Post URL").fill(`${target.slug}-moved`);
+  // On a phone the settings cover the editor: the shortcut closes them.
+  await signedIn.keyboard.press("ControlOrMeta+Period");
+  await expect(settings(signedIn)).toHaveCount(0);
+  await signedIn.getByRole("button", { name: "Update" }).click();
+  const dialog = signedIn.getByRole("alertdialog", { name: "Change the address of a linked post?" });
+  await expect(dialog).toContainText(`en/${linking.slug} (published)`);
+  await expect(dialog).toContainText("the old address redirects there");
+  // The flow's button keeps spinning while it asks; only the dialog's own animations end.
+  await signedIn.evaluate(() => Promise.allSettled((document.querySelector("[role=alertdialog]")?.getAnimations({ subtree: true }) ?? []).map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("move-dialog.png") });
+  await dialog.getByRole("button", { name: "Keep the address" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await (await signedIn.request.get(`/v1/posts/${target.id}`)).json() as Post).slug).toBe(target.slug);
+  // Confirmed, it moves.
+  await expect(signedIn.getByText("Not saved: address kept.").first()).toBeVisible();
+  // The header's Retry (the status line's own Retry is cut short on a phone).
+  await signedIn.getByRole("button", { name: "Retry" }).last().click();
+  await dialog.getByRole("button", { name: "Change address" }).click();
+  await expect.poll(async () => (await (await signedIn.request.get(`/v1/posts/${target.id}`)).json() as Post).slug).toBe(`${target.slug}-moved`);
+
+  // Unpublishing: the dialog names it too; kept live, the flow closes and nothing changed.
+  await signedIn.goto(`/posts/${target.id}`);
+  await signedIn.getByRole("button", { name: "Unpublish" }).click();
+  const flow = signedIn.getByRole("dialog", { name: "Unpublish" });
+  await flow.getByRole("button", { name: /Unpublish and revert to private draft/ }).click();
+  const unpublish = signedIn.getByRole("alertdialog", { name: "Unpublish a linked post?" });
+  await expect(unpublish).toContainText(`en/${linking.slug} (published)`);
+  await expect(unpublish).toContainText("show as plain text");
+  // The flow's button keeps spinning while it asks; only the dialog's own animations end.
+  await signedIn.evaluate(() => Promise.allSettled((document.querySelector("[role=alertdialog]")?.getAnimations({ subtree: true }) ?? []).map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("unpublish-dialog.png") });
+  await unpublish.getByRole("button", { name: "Keep it live" }).click();
+  await expect(signedIn.getByText("Kept live: the post was not unpublished.")).toBeVisible();
+  expect(await statusOf(signedIn, target.id)).toBe("published");
+  await signedIn.getByRole("button", { name: "Unpublish" }).click();
+  await flow.getByRole("button", { name: /Unpublish and revert to private draft/ }).click();
+  await unpublish.getByRole("button", { name: "Unpublish anyway" }).click();
+  await expect(signedIn.getByText("Post reverted to a draft.")).toBeVisible();
+  expect(await statusOf(signedIn, target.id)).toBe("draft");
+});
+
 test("CMS-006 an earlier revision can be restored from the post's history", async ({ signedIn, draft }) => {
   const post = await draft();
   const changed = validPost().markdown.replace("The speech model runs on your Mac.", "A later wording of the answer.");

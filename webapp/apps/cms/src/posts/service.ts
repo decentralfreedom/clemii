@@ -46,6 +46,7 @@ import { sameMillisecond, type Database } from "../db/client";
 import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
+import { formerSlugs, formerTargets, movedPaths, recordMove, requireAddressFree, requireNoLinks } from "./addresses";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
 import { checkPost, loadedWaits, sitePaths, storedWaits, type CoPublished, type LinkWait } from "./contract";
 import { PostError } from "./errors";
@@ -236,9 +237,13 @@ async function write(db: Database | Transaction, actor: Actor, change: {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`post-slug\n${fields.lang}\n${change.slugFrom}`}))`);
         const taken = await tx.select({ slug: posts.slug }).from(posts)
           .where(and(eq(posts.lang, fields.lang), or(eq(posts.slug, change.slugFrom), like(posts.slug, `${change.slugFrom}-%`))));
-        fields = { ...fields, slug: freeSlug(change.slugFrom, new Set(taken.map((row) => row.slug))) };
+        const base = change.slugFrom;
+        const former = await formerSlugs(tx, fields.lang, (slug) => slug === base || slug.startsWith(`${base}-`));
+        fields = { ...fields, slug: freeSlug(base, new Set([...taken.map((row) => row.slug), ...former])) };
       }
       if (fields && change.named) fields = change.named(fields);
+      // A former address of another post stays its own (posts/addresses.ts).
+      if (fields) await requireAddressFree(tx, change.id, fields.lang, fields.slug);
       const { secondaryKeywords, ...columns } = fields ?? { secondaryKeywords: undefined };
       const values = { ...columns, ...change.row };
       const [row] = change.id
@@ -318,18 +323,22 @@ async function requireLinksLive(tx: Transaction, ids: string[]) {
   const going = await tx.select({ id: posts.id, lang: posts.lang, markdown: posts.markdown }).from(posts).where(inArray(posts.id, ids));
   const links = going.flatMap(linkedPosts);
   if (!links.length) return;
-  let targets: Array<{ lang: string; slug: string; status: PostStatus }>;
+  // A link to a former address reaches its post (posts/addresses.ts).
+  const former = new Map((await formerTargets(tx, links)).map((row) => [`${row.lang}\n${row.slug}`, row.postId]));
+  let targets: Array<{ id: string; lang: string; slug: string; status: PostStatus }>;
   try {
-    targets = await tx.select({ lang: posts.lang, slug: posts.slug, status: posts.status }).from(posts)
-      .where(or(...links.map((link) => and(eq(posts.lang, link.lang), eq(posts.slug, link.slug)))))
+    targets = await tx.select({ id: posts.id, lang: posts.lang, slug: posts.slug, status: posts.status }).from(posts)
+      .where(or(...links.map((link) => and(eq(posts.lang, link.lang), eq(posts.slug, link.slug))), ...(former.size ? [inArray(posts.id, [...former.values()])] : [])))
       .orderBy(asc(posts.id)).for("share", { noWait: true });
   } catch (error) {
     if (lockNotAvailable(error)) throw new PostError(409, "changed", "A post it links to is changing right now; try again.");
     throw error;
   }
-  const status = new Map(targets.map((target) => [`${target.lang}\n${target.slug}`, target.status]));
+  const byAddress = new Map(targets.map((target) => [`${target.lang}\n${target.slug}`, target.status]));
+  const byId = new Map(targets.map((target) => [target.id, target.status]));
   const problems = [...new Set(links.flatMap(({ link, lang, slug }) => {
-    const found = status.get(`${lang}\n${slug}`);
+    const key = `${lang}\n${slug}`;
+    const found = byAddress.get(key) ?? (former.has(key) ? byId.get(former.get(key)!) : undefined);
     if (found === "published") return [];
     return [found ? `internal link ${link} points to ${slug}, which is not live` : `internal link ${link} does not resolve to a published page`];
   }))];
@@ -426,7 +435,11 @@ export function createDraft(db: Database, input: PostPatch, actor: Actor) {
   return write(db, actor, { action: "post.created", fields, slugFrom: input.slug ? undefined : suggestedSlug(fields) });
 }
 
-export async function updatePost(cms: Cms, id: string, patch: PostPatch, actor: Actor, options: { autosave?: boolean } = {}) {
+/**
+ * @param options.force the owner confirmed moving a published post that live or
+ * scheduled posts link to (409 linked_from otherwise, naming them; posts/addresses.ts)
+ */
+export async function updatePost(cms: Cms, id: string, patch: PostPatch, actor: Actor, options: { autosave?: boolean; force?: boolean } = {}) {
   const post = await load(cms.db, id);
   requireDraftFor(actor, post);
   const merged = postFields.parse({ ...editableFields(post), ...patch });
@@ -438,9 +451,18 @@ export async function updatePost(cms: Cms, id: string, patch: PostPatch, actor: 
   const rendition = post.status === "draft" ? undefined : await render(cms, id, fields, post.publishedAt!, updatedAt, liveAtOf(post));
   // A live post's page changes, at its old and its new address.
   const sitePaths = post.status === "published" ? [pagePath(post), blogPath(fields.lang, fields.slug)] : undefined;
+  // A published post that changes its address keeps the old one, which redirects to the new (posts/addresses.ts).
+  const moves = post.status === "published" && (fields.lang !== post.lang || fields.slug !== post.slug);
   return write(cms.db, actor, {
     action: "post.edited", id, fields, row: { updatedAt }, rendition, sitePaths,
     check: (current) => { sameStatus(post)(current); requireDraftFor(actor, current); },
+    ...(moves ? {
+      alsoInTransaction: async (tx: Transaction, current: Post) => {
+        if (current.lang !== post.lang || current.slug !== post.slug) throw new PostError(409, "changed", "The post changed meanwhile; load it again and retry.");
+        await requireNoLinks(tx, current, "move", Boolean(options.force));
+        await recordMove(tx, id, current, fields);
+      },
+    } : {}),
     // Only a draft is autosaved; every change to a live post is a revision of its own.
     autosave: options.autosave && post.status === "draft",
     ...(unnamed ? { slugFrom: suggestedSlug(merged), named: (named: PostFields) => moveImages(named, post.slug) } : {}),
@@ -499,7 +521,12 @@ export async function publishPost(cms: Cms, id: string, actor: Actor, dates?: { 
   });
 }
 
-export async function unpublishPost(db: Database, id: string, actor: Actor) {
+/**
+ * @param options.force the owner confirmed taking off the site a published post
+ * that live or scheduled posts link to (409 linked_from otherwise, naming them):
+ * their links to it then show as plain text (posts/addresses.ts)
+ */
+export async function unpublishPost(db: Database, id: string, actor: Actor, options: { force?: boolean } = {}) {
   const post = await load(db, id);
   if (post.status === "draft") return post;
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner unpublishes a post, in the admin.");
@@ -508,7 +535,10 @@ export async function unpublishPost(db: Database, id: string, actor: Actor) {
   return write(db, actor, {
     action: "post.unpublished", id, row: { status: "draft", publishedAt: keepDate ? post.publishedAt : null }, rendition: null, sitePaths,
     // A proposal updates a live post; a draft is changed directly.
-    alsoInTransaction: async (tx) => { await tx.delete(postProposals).where(eq(postProposals.postId, id)); },
+    alsoInTransaction: async (tx, current) => {
+      if (current.status === "published") await requireNoLinks(tx, current, "unpublish", Boolean(options.force));
+      await tx.delete(postProposals).where(eq(postProposals.postId, id));
+    },
   });
 }
 
@@ -981,9 +1011,11 @@ export async function publishDuePosts(db: Database, now?: Date) {
     const live = await tx.select({ lang: posts.lang, slug: posts.slug, author: posts.author }).from(posts)
       .where(eq(posts.status, "published")).for("share");
     const links = new Map(due.map((post) => [post.id, linkedSitePaths(post.markdown)]));
+    // Former addresses of published posts lead to them (posts/addresses.ts).
+    const moved = await movedPaths(tx);
     let going = due;
     for (;;) {
-      const known = new Map(blogLanguages.map((lang) => [lang, sitePaths(lang, [...live, ...going].filter((post) => post.lang === lang))]));
+      const known = new Map(blogLanguages.map((lang) => [lang, new Set([...sitePaths(lang, [...live, ...going].filter((post) => post.lang === lang)), ...moved.keys()])]));
       const missing = going.map((post) => ({ ...post, links: links.get(post.id)!.filter((path) => !known.get(post.lang as BlogLanguage)!.has(path)) }))
         .filter((post) => post.links.length);
       if (!missing.length) break;
