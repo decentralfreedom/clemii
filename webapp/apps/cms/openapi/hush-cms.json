@@ -6969,7 +6969,7 @@
             "bearer": []
           }
         ],
-        "description": "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first.",
+        "description": "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first. A draft that live or scheduled posts still link to (at its address or a former one) is refused (409 linked_from, problems name them): remove those links first.",
         "parameters": [
           {
             "schema": {

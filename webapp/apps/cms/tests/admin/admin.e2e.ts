@@ -325,11 +325,15 @@ test("CMS-036 unpublishing or moving a post other posts link to names them in a 
   await signedIn.screenshot({ path: testInfo.outputPath("move-dialog.png") });
   await dialog.getByRole("button", { name: "Keep the address" }).click();
   await expect(dialog).toBeHidden();
+  // Kept: the field shows the address it has, and nothing is left unsaved.
+  await expect(signedIn.getByText("Kept the address.")).toBeVisible();
   expect((await (await signedIn.request.get(`/v1/posts/${target.id}`)).json() as Post).slug).toBe(target.slug);
+  await settingsToggle(signedIn).click();
+  await expect(settings(signedIn).getByLabel("Post URL")).toHaveValue(target.slug);
   // Confirmed, it moves.
-  await expect(signedIn.getByText("Not saved: address kept.").first()).toBeVisible();
-  // The header's Retry (the status line's own Retry is cut short on a phone).
-  await signedIn.getByRole("button", { name: "Retry" }).last().click();
+  await settings(signedIn).getByLabel("Post URL").fill(`${target.slug}-moved`);
+  await signedIn.keyboard.press("ControlOrMeta+Period");
+  await signedIn.getByRole("button", { name: "Update" }).click();
   await dialog.getByRole("button", { name: "Change address" }).click();
   await expect.poll(async () => (await (await signedIn.request.get(`/v1/posts/${target.id}`)).json() as Post).slug).toBe(`${target.slug}-moved`);
 
@@ -351,6 +355,16 @@ test("CMS-036 unpublishing or moving a post other posts link to names them in a 
   await flow.getByRole("button", { name: /Unpublish and revert to private draft/ }).click();
   await unpublish.getByRole("button", { name: "Unpublish anyway" }).click();
   await expect(signedIn.getByText("Post reverted to a draft.")).toBeVisible();
+  expect(await statusOf(signedIn, target.id)).toBe("draft");
+
+  // While a post still links to it, the draft is not deleted, and the delete dialog says which.
+  await settingsToggle(signedIn).click();
+  await settings(signedIn).getByRole("button", { name: "Delete post" }).click();
+  const confirm = signedIn.getByRole("alertdialog", { name: "Are you sure you want to delete this post?" });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(confirm).toContainText(`remove those links before deleting it. en/${linking.slug} (published)`);
+  await signedIn.evaluate(() => Promise.allSettled((document.querySelector("[role=alertdialog]")?.getAnimations({ subtree: true }) ?? []).map((animation) => animation.finished)));
+  await signedIn.screenshot({ path: testInfo.outputPath("delete-linked.png") });
   expect(await statusOf(signedIn, target.id)).toBe("draft");
 });
 

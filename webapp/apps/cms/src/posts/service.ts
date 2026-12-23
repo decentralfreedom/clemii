@@ -46,7 +46,7 @@ import { sameMillisecond, type Database } from "../db/client";
 import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
-import { formerSlugs, formerTargets, movedPaths, recordMove, requireAddressFree, requireNoLinks } from "./addresses";
+import { formerSlugs, formerTargets, linkingPosts, movedPaths, recordMove, requireAddressFree, requireNoLinks } from "./addresses";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
 import { checkPost, loadedWaits, sitePaths, storedWaits, type CoPublished, type LinkWait } from "./contract";
 import { PostError } from "./errors";
@@ -478,6 +478,11 @@ export async function deletePost(db: Database, id: string, actor: Actor) {
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const post = await load(tx, id);
     if (post.status !== "draft") throw new PostError(409, "not_a_draft", "Unpublish the post before deleting it.");
+    // Its address must not vanish from under posts that still link to it: unpublished, they show the link as plain text; deleted, the site build would refuse them.
+    const linking = await linkingPosts(tx, post);
+    if (linking.length) {
+      throw new PostError(409, "linked_from", "Posts link to this post; remove those links before deleting it.", linking.map((item) => `${item.lang}/${item.slug} (${item.status}): ${item.title.trim() || item.slug}`));
+    }
     const sets = await openSetsOf(tx, [id]);
     // Rows of the post go with it (cascade), its place in a change set too. Stored originals are named by their content and may be shared, so they stay.
     await tx.delete(posts).where(and(eq(posts.id, id), eq(posts.status, "draft")));

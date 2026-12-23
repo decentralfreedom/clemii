@@ -228,18 +228,23 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
           const after: PostDraft = { ...draft, markdown: text };
           const patch = Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key as keyof PostDraft])));
           if (!Object.keys(patch).length) { setSaveState("idle"); return saved.id; }
-          const update = (force?: boolean) => updatePost(saved.id, patch, { ...(kind === "auto" ? { autosave: "true" as const } : {}), ...(force ? { force: "true" as const } : {}) });
-          let response: Awaited<ReturnType<typeof update>>;
+          const update = (changed: Partial<PostDraft>, force?: boolean) => updatePost(saved.id, changed, { ...(kind === "auto" ? { autosave: "true" as const } : {}), ...(force ? { force: "true" as const } : {}) });
           try {
-            response = await update();
+            stored = (await update(patch)).data as Post;
           } catch (error) {
             // A live post that other posts link to moves to another address only once the owner confirms.
             const linking = linkedFrom(error);
             if (!linking) throw error;
-            if (!(await askLinked("move", linking))) throw new CmsError(409, "kept", "Not saved: address kept.");
-            response = await update(true);
+            if (await askLinked("move", linking)) {
+              stored = (await update(patch, true)).data as Post;
+            } else {
+              // Kept: the address goes back to the saved one, and the rest of the change is saved.
+              setFields((value) => ({ ...value, slug: saved.slug, lang: saved.lang as Fields["lang"] }));
+              const { slug: _slug, lang: _lang, ...rest } = patch;
+              toast.info("Kept the address.");
+              stored = Object.keys(rest).length ? (await update(rest)).data as Post : saved;
+            }
           }
-          stored = response.data as Post;
           if (created.current) created.current = stored;
           adopt(stored, saved.slug);
         }
@@ -572,7 +577,9 @@ export function PostEditor({ post, onCreated, onReopen, openPreview = false }: {
     } catch (error) {
       deleted.current = false;
       if (changes.current.content !== changes.current.savedContent || changes.current.fields !== changes.current.savedFields) autosave();
-      return describe(error).message;
+      // A draft other posts still link to names them (409 linked_from).
+      const { message, problems } = describe(error);
+      return [message, ...problems].join(" ");
     }
     setDirty(false);
     queryClient.removeQueries({ queryKey: getGetPostQueryKey(post.id) });

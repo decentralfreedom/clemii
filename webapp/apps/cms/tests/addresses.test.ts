@@ -5,7 +5,7 @@
 // CMS-API-028): taking one off the site or moving it names the posts linking to
 // it first; once the owner confirms, the website build still passes, with the
 // links shown as plain text or led to the new address, and the old address
-// redirects there (301).
+// redirects there (301). A draft still linked to is not deleted.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { parseArticle, renderArticle } from "@clemii/article";
 import { linkableSitePaths } from "@clemii/article/taxonomy";
@@ -94,6 +94,17 @@ describe.skipIf(!serverUrl)("Posts other posts link to", () => {
     const again = await exportSite(db);
     expect(again.unlinked).toEqual([]);
     expect((await buildProblems(again)).html.get("unpublish-linking")).toContain('href="/blog/unpublish-target"');
+    // Deleting it while a post still links to it is refused: its address would vanish from the plain-text list and break the build.
+    expect((await call("POST", `/v1/posts/${target.id}/unpublish?force=true`)).status).toBe(200);
+    const kept = await call("DELETE", `/v1/posts/${target.id}`);
+    expect([kept.status, kept.body.error.code, kept.body.error.problems]).toEqual([409, "linked_from", [expect.stringMatching(/^en\/unpublish-linking \(published\): /), expect.stringMatching(/^en\/unpublish-scheduled \(scheduled\): /)]]);
+    // Once the links are gone, it deletes, and the site still builds.
+    const linkingPost = (await call("GET", "/v1/posts?status=published")).body.posts.find((item: { slug: string }) => item.slug === "unpublish-linking");
+    expect((await call("PATCH", `/v1/posts/${linkingPost.id}`, owner, { markdown: linkingPost.markdown.replace("See [the unpublish-target guide](/blog/unpublish-target).\n\n", "") })).status).toBe(200);
+    await call("POST", `/v1/posts/${scheduled.id}/unpublish`);
+    expect((await app.request(`/v1/posts/${scheduled.id}`, { method: "DELETE", headers: credentials(owner) })).status).toBe(204);
+    expect((await app.request(`/v1/posts/${target.id}`, { method: "DELETE", headers: credentials(owner) })).status).toBe(204);
+    expect((await buildProblems(await exportSite(db))).problems).toEqual([]);
     // A post nothing links to unpublishes without a question.
     const alone = await live("unpublish-alone");
     expect((await call("POST", `/v1/posts/${alone.id}/unpublish`)).status).toBe(200);

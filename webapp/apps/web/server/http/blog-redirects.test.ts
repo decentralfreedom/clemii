@@ -14,7 +14,7 @@ test("WEB-BLOG-REDIRECT a former article address answers 301 straight to the cur
     ["/de/blog/alter-name", "/de/blog/neuer-name"],
   ]) {
     const response = await app.request(path);
-    expect([response.status, response.headers.get("location")]).toEqual([301, location]);
+    expect([response.status, response.headers.get("location"), response.headers.get("cache-control")]).toEqual([301, location, "no-cache, must-revalidate"]);
   }
   expect((await app.request("/blog/old-name", { method: "HEAD" })).status).toBe(301);
   expect(await (await app.request("/blog/new-name")).text()).toBe("page");
