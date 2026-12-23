@@ -21,6 +21,12 @@
 // through the same checks as publishing or scheduling by hand. A refused plan
 // leaves the approval standing and records why.
 //
+// A proposed update to a published post may link to posts that go live later
+// (scheduled, or drafts with a go-live plan), as a draft's plan may: the owner
+// approves it at once, and the scheduler applies it as soon as every post it
+// links to is live (applyWaitingProposals), with applying's own strict checks.
+// One whose linked post is taken back meanwhile stays approved and says why.
+//
 // A post in an open change set (sets/service.ts) goes live only with its set:
 // publishing, scheduling, its own plan or applying its proposal alone is
 // refused (409 in_change_set). Every change to a post tells its sets
@@ -35,7 +41,7 @@ import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, p
 import { writeRenditions, type Cms } from "../media/service";
 import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
 import { contentHash, requireApproval, requireDraftFor, type Approval } from "./approval";
-import { checkPost, sitePaths, type CoPublished, type LinkWait } from "./contract";
+import { checkPost, loadedWaits, sitePaths, storedWaits, type CoPublished, type LinkWait } from "./contract";
 import { PostError } from "./errors";
 import { draftDefaults, editableFields, postFields, savedFields, type PostFields, type PostPatch } from "./fields";
 import { freeSlug, isUntitled, suggestedSlug, untitledSlug } from "./slug";
@@ -77,6 +83,19 @@ export type ProposalSummary = {
   contentHash: string; note: string; proposedBy: string; proposedAt: Date;
   /** Whether the live post is still as it was when proposed: only then can it be applied. */
   current: boolean;
+  /**
+   * The posts not live yet it links to, which it waits for once approved, as the CMS last
+   * checked: when proposed, approved, and in every scheduler round while approved.
+   */
+  waits: LinkWait[];
+  /** The owner approved it while it links to posts not live yet: the scheduler applies it once they are. */
+  approval: ProposalApproval | null;
+};
+
+export type ProposalApproval = {
+  approvedBy: string; approvedAt: Date;
+  /** Why the scheduler could not apply it last; it tries again every round. */
+  refusal: { code: string; message: string; problems: string[]; at: Date } | null;
 };
 
 export { PostError };
@@ -89,7 +108,7 @@ const withRelations = {
   rendition: { columns: { heading: true as const, html: true as const, toc: true as const, readingMinutes: true as const, card: true as const, publishedRevision: true as const, renderedAt: true as const } },
   media: { columns: { name: true as const, sha256: true as const } },
   approval: { columns: { contentHash: true as const, approvedBy: true as const, approvedAt: true as const } },
-  proposal: { columns: { contentHash: true as const, baseHash: true as const, note: true as const, proposedBy: true as const, proposedAt: true as const } },
+  proposal: { columns: { fields: false as const, postId: false as const } },
   goLivePlan: { columns: { postId: false as const } },
   revisions: { columns: { actor: true as const }, orderBy: [desc(postRevisions.createdAt), desc(postRevisions.id)], limit: 1 },
   changeSets: { columns: { setId: true as const }, with: { set: { columns: { id: true as const, title: true as const, state: true as const } } } },
@@ -100,7 +119,7 @@ type Loaded = typeof posts.$inferSelect & {
   rendition: Rendition | null;
   media: Array<{ name: string; sha256: string }>;
   approval: { contentHash: string; approvedBy: string; approvedAt: Date } | null;
-  proposal: { contentHash: string; baseHash: string; note: string; proposedBy: string; proposedAt: Date } | null;
+  proposal: Omit<typeof postProposals.$inferSelect, "fields" | "postId"> | null;
   goLivePlan: Omit<typeof postGoLivePlans.$inferSelect, "postId"> | null;
   revisions: Array<{ actor: string }>;
   changeSets: Array<{ setId: string; set: { id: string; title: string; state: string } }>;
@@ -132,6 +151,11 @@ const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval,
     proposal: proposal && {
       contentHash: proposal.contentHash, note: proposal.note, proposedBy: proposal.proposedBy, proposedAt: proposal.proposedAt,
       current: proposal.baseHash === hash,
+      waits: loadedWaits(proposal.waits),
+      approval: proposal.approvedHash === proposal.contentHash && proposal.approvedBy && proposal.approvedAt ? {
+        approvedBy: proposal.approvedBy, approvedAt: proposal.approvedAt,
+        refusal: proposal.refusedAt ? { code: proposal.refusalCode ?? "refused", message: proposal.refusalMessage ?? "", problems: proposal.refusalProblems ?? [], at: proposal.refusedAt } : null,
+      } : null,
     },
   };
 };
@@ -559,7 +583,17 @@ export async function clearGoLivePlan(db: Database, id: string, actor: Actor) {
 }
 
 const noProposal = () => new PostError(404, "no_proposal", "This post has no proposed update.");
+/** A proposal without the owner's approval, or one whose approval is gone (replaced, or its post joined a set). */
+export const noApproval = {
+  approvedHash: null, approvedBy: null, approvedAt: null, refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+};
 const liveChanged = () => new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
+
+/**
+ * Whether something the owner approves to go live at `liveAt` may wait for the posts it links
+ * to (contract.ts linkedPlans): only what goes live now does; with a time, the strict rule holds.
+ */
+export const waitsFor = (liveAt: Date | "now") => liveAt === "now";
 
 /** The later of two times a version goes live. */
 const laterOf = (a: Date | "now", b: Date | "now") => (a === "now" ? b : b === "now" ? a : a > b ? a : b);
@@ -577,7 +611,9 @@ export type ProposalInSet = { coPublished: CoPublished; liveAt: Date | "now"; jo
  * now, so the owner only ever reviews a valid version. Readers see nothing of
  * it until the owner applies it. The address stays (only the owner changes a
  * post's language or slug), and its images are the post's own. A newer
- * proposal replaces the last, which leaves any review of the last lapsed.
+ * proposal replaces the last, which leaves any review or approval of the last
+ * lapsed. An update to a published post may link to posts going live later
+ * (contract.ts linkedPlans): it then waits for them once approved.
  */
 export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note: string, actor: Actor, inSet?: ProposalInSet) {
   const post = await load(cms.db, id);
@@ -592,14 +628,17 @@ export async function proposeUpdate(cms: Cms, id: string, patch: PostPatch, note
   // Images a proposal references must be the post's own: an agent cannot add images to a live post.
   // In a set, a scheduled post's update goes live no earlier than the post itself.
   const liveAt = inSet ? laterOf(liveAtOf(post), inSet.liveAt) : liveAtOf(post);
-  const { problems } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date(), { liveAt, coPublished: inSet?.coPublished });
+  const { problems, waits } = await checkPost(cms, id, fields, post.publishedAt ?? new Date(), new Date(), { liveAt, coPublished: inSet?.coPublished, linkedPlans: waitsFor(liveAt) });
   if (problems.length) throw new PostError(422, "contract_failed", "The proposed update does not meet the article contract.", problems);
   const text = note.trim();
   return cms.db.transaction(async (tx) => {
     await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
     const current = await load(tx, id);
     if (current.status === "draft") throw new PostError(409, "not_live", "This post is a draft: change it directly.");
-    const proposal = { fields, contentHash: hash, baseHash: current.contentHash, note: text, proposedBy: actor.name, proposedAt: new Date() };
+    const proposal = {
+      fields, contentHash: hash, baseHash: current.contentHash, note: text, proposedBy: actor.name, proposedAt: new Date(), waits: storedWaits(waits),
+      ...noApproval,
+    };
     await tx.insert(postProposals).values({ postId: id, ...proposal }).onConflictDoUpdate({ target: postProposals.postId, set: proposal });
     await recordAudit(tx, actor, "post.update_proposed", { postId: id, subject: subjectOf(current) });
     await inSet?.join(tx);
@@ -646,7 +685,10 @@ const proposalAsReviewed = (id: string, reviewedHash: string) => async (tx: Tran
  * proposal's contentHash they saw, so a newer proposal is never applied unseen,
  * and a live post that changed since the proposal is never overwritten by it.
  * The live post takes the proposal's fields and today's update date, which the
- * website shows next to the publication date.
+ * website shows next to the publication date. An update to a published post
+ * that links to posts not live yet (scheduled, or drafts with a go-live plan)
+ * is approved instead and waits for them: the scheduler applies it once they
+ * are live (applyWaitingProposals).
  */
 export async function applyProposal(cms: Cms, id: string, reviewedHash: string, actor: Actor) {
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner applies a proposed update, in the admin.");
@@ -656,13 +698,89 @@ export async function applyProposal(cms: Cms, id: string, reviewedHash: string, 
   const { fields, contentHash: proposed } = await getProposal(cms.db, id);
   if (proposed !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
   const updatedAt = new Date();
-  const rendition = await render(cms, id, fields, post.publishedAt!, updatedAt, liveAtOf(post));
-  const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
-  return write(cms.db, actor, {
-    action: "post.update_applied", id, fields, row: { updatedAt }, rendition, sitePaths,
-    check: (current) => { sameStatus(post)(current); outsideSet(current); },
-    alsoInTransaction: proposalAsReviewed(id, reviewedHash),
+  const liveAt = liveAtOf(post);
+  const { rendition, waits } = await renderFor(cms, id, fields, post.publishedAt!, updatedAt, { liveAt, linkedPlans: waitsFor(liveAt) });
+  if (!waits.length) return writeProposal(cms.db, post, fields, reviewedHash, rendition, updatedAt, actor);
+  return cms.db.transaction(async (tx) => {
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, id)).for("update");
+    const current = await load(tx, id);
+    sameStatus(post)(current);
+    outsideSet(current);
+    const [row] = await tx.select().from(postProposals).where(eq(postProposals.postId, id)).for("update");
+    if (!row) throw noProposal();
+    if (row.contentHash !== reviewedHash) throw new PostError(409, "changed_since_review", "The proposed update changed after you reviewed it; review it again.");
+    if (row.baseHash !== current.contentHash) throw liveChanged();
+    await tx.update(postProposals).set({
+      ...noApproval, approvedHash: reviewedHash, approvedBy: actor.name, approvedAt: new Date(), waits: storedWaits(waits),
+    }).where(eq(postProposals.postId, id));
+    await recordAudit(tx, actor, "post.update_approved", { postId: id, subject: subjectOf(current) });
+    return load(tx, id);
   });
+}
+
+/** Puts a proposal live, as reviewed by its hash, with a rendition checked strictly for going live now (or at the scheduled post's time). */
+function writeProposal(db: Database, post: Post, fields: PostFields, reviewedHash: string, rendition: Omit<Rendition, "renderedAt" | "publishedRevision">, updatedAt: Date, actor: Actor) {
+  const sitePaths = post.status === "published" ? [pagePath(post)] : undefined;
+  return write(db, actor, {
+    action: "post.update_applied", id: post.id, fields, row: { updatedAt }, rendition, sitePaths,
+    check: (current) => { sameStatus(post)(current); outsideSet(current); },
+    alsoInTransaction: proposalAsReviewed(post.id, reviewedHash),
+  });
+}
+
+/** Records why an approved update could not be applied, unless it says that already; it stays approved. */
+async function refuseApproved(db: Database, id: string, approvedHash: string, refusal: PostError) {
+  const [row] = await db.select({ code: postProposals.refusalCode, message: postProposals.refusalMessage, problems: postProposals.refusalProblems })
+    .from(postProposals).where(eq(postProposals.postId, id));
+  if (row && row.code === refusal.code && row.message === refusal.message && JSON.stringify(row.problems) === JSON.stringify(refusal.problems)) return;
+  await db.update(postProposals).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: new Date() })
+    .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approvedHash)));
+}
+
+/**
+ * The scheduler's part: applies every approved update whose linked posts are
+ * all live now, as `scheduler`, through applying's strict checks. One still
+ * waiting keeps the posts it waits for up to date. One that cannot be applied
+ * (a linked post taken back to a draft without a plan or deleted, the live
+ * post changed since, the contract) stays approved and records why, and is
+ * tried again every round, so nothing goes live with a link to a page that is
+ * not live.
+ */
+export async function applyWaitingProposals(cms: Cms) {
+  const approved = await cms.db.select({ id: postProposals.postId }).from(postProposals)
+    .where(eq(postProposals.approvedHash, postProposals.contentHash));
+  const scheduler = systemActor("scheduler");
+  const applied: Post[] = [];
+  const waiting: Array<{ id: string; lang: string; slug: string; waits: LinkWait[] }> = [];
+  const held: Array<{ id: string; lang: string; slug: string; code: string; message: string; problems: string[] }> = [];
+  for (const { id } of approved) {
+    const post = await load(cms.db, id);
+    const proposal = post.proposal;
+    if (!proposal?.approval) continue;
+    try {
+      if (post.status !== "published") throw new PostError(409, "not_live", "The post is no longer published; the approved update no longer applies.");
+      outsideSet(post);
+      if (!proposal.current) throw liveChanged();
+      const { fields } = await getProposal(cms.db, id);
+      const now = new Date();
+      const { problems, waits } = await checkPost(cms, id, fields, post.publishedAt!, now, { liveAt: "now", linkedPlans: true });
+      if (problems.length) throw new PostError(422, "contract_failed", "The approved update does not meet the article contract.", problems);
+      if (waits.length) {
+        const unchanged = !proposal.approval.refusal && JSON.stringify(storedWaits(waits)) === JSON.stringify(storedWaits(proposal.waits));
+        if (!unchanged) await cms.db.update(postProposals).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
+          .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, proposal.contentHash)));
+        waiting.push({ id, lang: post.lang, slug: post.slug, waits });
+        continue;
+      }
+      const rendition = await render(cms, id, fields, post.publishedAt!, now, "now");
+      applied.push(await writeProposal(cms.db, post, fields, proposal.contentHash, rendition, now, scheduler));
+    } catch (error) {
+      if (!(error instanceof PostError)) throw error;
+      await refuseApproved(cms.db, id, proposal.contentHash, error);
+      held.push({ id, lang: post.lang, slug: post.slug, code: error.code, message: error.message, problems: error.problems });
+    }
+  }
+  return { applied, waiting, held };
 }
 
 /**

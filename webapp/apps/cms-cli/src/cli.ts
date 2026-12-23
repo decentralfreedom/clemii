@@ -35,7 +35,10 @@ Posts
                                      its language and slug; uploads the images in media/<slug>/
                                      beside it. --go-live sets its go-live plan (see posts plan).
                                      For a scheduled or published post it proposes an update
-                                     instead, with --note saying why; the owner applies it.
+                                     instead, with --note saying why; the owner applies it. An
+                                     update (or a set going live on approval) may link to posts
+                                     scheduled or planned to go live later: the owner approves it
+                                     at once and the CMS applies it once they are all live
                                      --set adds the draft or the update to a change set, whose
                                      posts may link to each other (it has one go-live time, so
                                      no --go-live); pushing again lapses the set's approval
@@ -281,6 +284,9 @@ async function pull(post: Post, outDir: string) {
 
 type Output = { json: unknown; text: string; exitCode?: number };
 
+/** What an approved update or set waits for, one line each. */
+const waitsText = (waits: ReadonlyArray<{ message: string }>) => waits.map((wait) => `  - ${wait.message}`).join("\n");
+
 /** A set's go-live time in words. */
 const setTime = (set: ChangeSet) => (set.publishAt ? `at ${when(set.publishAt)} once the owner approves it` : "as soon as the owner approves it");
 const setStatusText: Record<ChangeSet["status"], string> = {
@@ -294,6 +300,13 @@ const setStatusText: Record<ChangeSet["status"], string> = {
 /** Where the owner reviews a set. */
 const setUrl = (id: string) => `${cmsOrigin()}/sets/${id}`;
 
+/** Before the approval: what a set going live on approval would wait for, from its posts' checks. */
+function setWaitsText(set: ChangeSet) {
+  const waits = set.status === "open" && !set.publishAt
+    ? [...new Map(set.members.flatMap((member) => member.check?.waits ?? []).map((wait) => [wait.slug, wait])).values()] : [];
+  return waits.length ? [`Once approved, it goes live after the posts it links to outside the set:\n${waitsText(waits)}`] : [];
+}
+
 /** A set with its checks (sets get), as an agent reads it. */
 function setText(set: ChangeSet) {
   const slugs = new Map(set.members.map((member) => [member.post.id, member.post.slug]));
@@ -303,6 +316,7 @@ function setText(set: ChangeSet) {
     ["approval", !set.approval ? "not approved by the owner"
       : `${set.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${set.approval.approvedBy}, ${when(set.approval.approvedAt)}`],
     ...(set.refusal ? [["refused", `${when(set.refusal.at)}: ${set.refusal.message}`]] : []),
+    ...(set.status === "approved" && set.waits.length ? [["waits for", set.waits.map((wait) => wait.message.replace(/^waits for /, "")).join("; ")]] : []),
   ]);
   const members = set.members.length
     ? table([["KIND", "STATUS", "POST", "CONTRACT", "LINKS TO"], ...set.members.map((member) => [
@@ -316,7 +330,8 @@ function setText(set: ChangeSet) {
     : set.problems.length ? [`The set cannot be approved yet:\n${set.problems.map((problem) => `  - ${problem}`).join("\n")}`]
     : set.members.length ? ["Every post meets the article contract inside the set."] : [];
   const refusal = set.refusal?.problems.length ? [`Going live was refused:\n${set.refusal.problems.map((problem) => `  - ${problem}`).join("\n")}`] : [];
-  return [lines, "", members, ...problems, ...refusal, ...(set.status === "open" || set.status === "outdated" ? [`The owner reviews it at ${setUrl(set.id)}`] : [])].join("\n");
+  const waits = setWaitsText(set);
+  return [lines, "", members, ...problems, ...waits, ...refusal, ...(set.status === "open" || set.status === "outdated" ? [`The owner reviews it at ${setUrl(set.id)}`] : [])].join("\n");
 }
 
 async function setsCommand(action: string | undefined, args: string[], values: Record<string, string | boolean | undefined>): Promise<Output> {
@@ -341,7 +356,11 @@ async function setsCommand(action: string | undefined, args: string[], values: R
       const state = values.state as string | undefined;
       if (state && !["open", "applied", "withdrawn"].includes(state)) throw usageError(`--state is open, applied or withdrawn, not ${state}.`);
       const answer = ok(await listSets(state ? { state: state as ListSetsState } : {}));
-      const rows = answer.sets.map((set) => [set.status, String(set.members.length), set.publishAt ? when(set.publishAt) : "on approval", set.id, set.title]);
+      const rows = answer.sets.map((set) => [
+        set.status, String(set.members.length),
+        set.status === "approved" && set.waits.length ? `after ${set.waits.map((wait) => wait.slug).join(", ")}` : set.publishAt ? when(set.publishAt) : "on approval",
+        set.id, set.title,
+      ]);
       return { json: answer, text: rows.length ? table([["STATUS", "POSTS", "GOES LIVE", "ID", "TITLE"], ...rows]) : "No change sets." };
     }
     case "withdraw": {
@@ -377,7 +396,10 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["go-live plan", planText(post)],
         ["change set", post.changeSet ? `"${post.changeSet.title}" (${post.changeSet.id}): goes live with the set` : "none"],
         ["proposed update", !post.proposal ? "none"
-          : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${post.proposal.current ? ", waiting for the owner" : ", outdated: the live post changed since"}`],
+          : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${!post.proposal.current ? ", outdated: the live post changed since"
+            : post.proposal.approval?.refusal ? `, approved by ${post.proposal.approval.approvedBy} but refused ${when(post.proposal.approval.refusal.at)}: ${post.proposal.approval.refusal.message}${post.proposal.approval.refusal.problems.length ? ` (${post.proposal.approval.refusal.problems.join("; ")})` : ""}`
+            : post.proposal.approval ? `, approved by ${post.proposal.approval.approvedBy}, ${post.proposal.waits.map((wait) => wait.message).join("; ")}`
+            : ", waiting for the owner"}`],
       ];
       return { json: post, text: table(lines) };
     }
@@ -392,12 +414,13 @@ async function postsCommand(action: string | undefined, args: string[], values: 
       const set = post.changeSet ? ok(await getSet(post.changeSet.id)) : undefined;
       const inSet = set && `In change set "${set.title}" with ${set.members.length} post${set.members.length === 1 ? "" : "s"}: ${set.problems?.length
         ? `it cannot be approved yet:\n${set.problems.map((problem) => `  - ${problem}`).join("\n")}`
-        : "every post meets the article contract inside the set."}\nThe owner reviews and approves the set as one at ${setUrl(set.id)}`;
+        : "every post meets the article contract inside the set."}${setWaitsText(set).map((line) => `\n${line}`).join("")}\nThe owner reviews and approves the set as one at ${setUrl(set.id)}`;
       if (result.action === "proposed") {
         return {
           json: { ...result, set },
           text: set ? `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner approves the set.\n${inSet}`
-            : `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}`,
+            : `Proposed an update to ${post.status} ${post.lang}/${post.slug}; readers see nothing of it until the owner reviews it and says yes in the admin: ${cmsOrigin()}/posts/${post.id}${post.proposal?.waits.length
+              ? `\nIt links to posts that are not live yet; once approved, it goes live after them:\n${waitsText(post.proposal.waits)}` : ""}`,
         };
       }
       if (set && result.action === "unchanged" && post.status !== "draft") return { json: { ...result, set }, text: `No change to the update proposed for ${post.lang}/${post.slug}.\n${inSet}` };

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// CMS-API-015 and 016: proposed updates (PRD: proposed updates). An agent
-// never changes a live post; it proposes an update, which only the owner
-// applies, as reviewed, in the admin.
+// CMS-API-015, 016, 024 and 025: proposed updates (PRD: proposed updates). An
+// agent never changes a live post; it proposes an update, which only the owner
+// applies, as reviewed, in the admin. One linking to posts that go live later
+// is approved and waits for them, and the scheduler applies it once they are.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/app";
 import { createToken, systemActor } from "../src/auth/tokens";
-import { auditLog } from "../src/db/schema";
-import { createDraft, publishPost } from "../src/posts/service";
+import { sql } from "drizzle-orm";
+import { auditLog, siteState } from "../src/db/schema";
+import { applyWaitingProposals, createDraft, publishDuePosts, publishPost, schedulePost, setGoLivePlan } from "../src/posts/service";
 import { exportSite } from "../src/site/export";
 import { LocalObjectStore } from "../src/storage/object-store";
 import { createTestDatabase, serverUrl } from "./database";
@@ -114,5 +116,103 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal).toBeNull();
     // A draft is changed directly, never by proposal.
     expect((await propose({ markdown: renamed(post.markdown) })).body.error.code).toBe("not_live");
+  });
+
+  const withLinks = (markdown: string, links: string[]) =>
+    markdown.replace("## How does it work?", `${links.map((link) => `See [${link}](/blog/${link}).\n\n`).join("")}## How does it work?`);
+  const draftOf = (slug: string) => createDraft(cms.db, validPost({ slug, keyword: slug.replaceAll("-", " ") }), systemActor("test"));
+  const scheduled = async (slug: string, at: Date) => schedulePost(cms, (await draftOf(slug)).id, at, systemActor("test"));
+  const due = (id: string) => cms.db.execute(sql`update posts set published_at = now() - interval '1 second' where id = ${id}`);
+  const revision = async () => (await cms.db.select({ revision: siteState.revision }).from(siteState))[0]?.revision ?? 0;
+  const proposeLinks = (id: string, markdown: string, links: string[]) =>
+    call("PUT", `/v1/posts/${id}/proposal`, agent, { fields: { markdown: withLinks(markdown, links) }, note: "Link the new articles." });
+  const apply = (id: string, contentHash: string) => call("POST", `/v1/posts/${id}/proposal/apply`, owner, { contentHash });
+
+  test("CMS-API-024 an update linking to posts that go live later is approved at once, waits for them, and the scheduler applies it once they are live", async () => {
+    const post = await live("waiting-pillar");
+    const at = new Date(Date.now() + 3 * 3600_000);
+    const target = await scheduled("waiting-scheduled", at);
+    const planned = await draftOf("waiting-planned");
+    await setGoLivePlan(cms.db, planned.id, null, systemActor("test"));
+    await draftOf("waiting-plain");
+
+    // A draft without a plan has nothing to wait for: the link stays a problem.
+    const plain = await proposeLinks(post.id, post.markdown, ["waiting-plain"]);
+    expect([plain.status, plain.body.error.problems]).toEqual([422, ["internal link /blog/waiting-plain points to waiting-plain, which is not live yet (a draft); publish or schedule it first"]]);
+
+    // A scheduled post and a draft with a plan are fine: the proposal names what it waits for.
+    const proposed = await proposeLinks(post.id, post.markdown, ["waiting-scheduled", "waiting-planned"]);
+    expect(proposed.status).toBe(200);
+    expect(proposed.body.proposal.waits).toEqual([
+      { slug: "waiting-planned", at: null, message: "waits for waiting-planned, which goes live once the owner approves it" },
+      { slug: "waiting-scheduled", at: at.toISOString(), message: `waits for waiting-scheduled, goes live ${at.toISOString().slice(0, 16).replace("T", " ")} UTC` },
+    ]);
+    expect(proposed.body.proposal.approval).toBeNull();
+
+    // The owner says yes: the update is approved and waits; readers still see the post as it is.
+    const before = await revision();
+    const approved = await apply(post.id, proposed.body.proposal.contentHash);
+    expect(approved).toMatchObject({ status: 200, body: { markdown: post.markdown, proposal: { approval: { approvedBy: expect.stringMatching(/^github:/), refusal: null } } } });
+    expect(approved.body.proposal.waits.map((wait: { slug: string }) => wait.slug)).toEqual(["waiting-planned", "waiting-scheduled"]);
+    expect(await revision()).toBe(before);
+    const actions = (await cms.db.select().from(auditLog)).filter((entry) => entry.postId === post.id).map((entry) => entry.action);
+    expect(actions).toContain("post.update_approved");
+    expect(actions).not.toContain("post.update_applied");
+
+    // The scheduler leaves it waiting while any linked post is not live.
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], held: [], waiting: [{ slug: "waiting-pillar" }] });
+    await publishPost(cms, planned.id, systemActor("test"));
+    expect((await applyWaitingProposals(cms)).waiting).toEqual([expect.objectContaining({ slug: "waiting-pillar", waits: [{ slug: "waiting-scheduled", at }] })]);
+    expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal.waits.map((wait: { slug: string }) => wait.slug)).toEqual(["waiting-scheduled"]);
+
+    // Once the last one goes live, the next round applies it, as the scheduler.
+    await due(target.id);
+    expect((await publishDuePosts(cms.db)).published.map((item) => item.slug)).toEqual(["waiting-scheduled"]);
+    const { applied } = await applyWaitingProposals(cms);
+    expect(applied.map((item) => item.slug)).toEqual(["waiting-pillar"]);
+    const after = (await call("GET", `/v1/posts/${post.id}`, owner)).body;
+    expect(after.proposal).toBeNull();
+    expect(after.rendition.html).toContain('href="/blog/waiting-scheduled"');
+    expect(after.lastEditedBy).toBe("scheduler");
+  });
+
+  test("CMS-API-025 a waiting update never goes live with a link to a page that is not live; a newer proposal ends its approval", async () => {
+    const post = await live("held-pillar");
+    const target = await scheduled("held-target", new Date(Date.now() + 3600_000));
+    const proposed = await proposeLinks(post.id, post.markdown, ["held-target"]);
+    await apply(post.id, proposed.body.proposal.contentHash);
+
+    // The owner takes the linked post back to a draft: the update stays approved, is not applied and says why.
+    expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
+    const before = await revision();
+    const reason = "internal link /blog/held-target points to held-target, which is not live yet (a draft); publish or schedule it first";
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], held: [{ slug: "held-pillar", code: "contract_failed", problems: [reason] }] });
+    expect(await revision()).toBe(before);
+    const held = (await call("GET", `/v1/posts/${post.id}`, owner)).body;
+    expect(held.markdown).toBe(post.markdown);
+    expect(held.proposal.approval.refusal).toMatchObject({ code: "contract_failed", problems: [reason] });
+
+    // Scheduled again, it waits again, without the refusal; once live, it goes live.
+    await schedulePost(cms, target.id, new Date(Date.now() + 3600_000), systemActor("test"));
+    expect((await applyWaitingProposals(cms)).waiting.map((item) => item.slug)).toEqual(["held-pillar"]);
+    expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal.approval.refusal).toBeNull();
+
+    // A newer proposal replaces the approved one, and with it the approval.
+    const newer = await proposeLinks(post.id, renamed(post.markdown), ["held-target"]);
+    expect(newer.body.proposal.approval).toBeNull();
+    await due(target.id);
+    await publishDuePosts(cms.db);
+    expect((await applyWaitingProposals(cms)).applied).toEqual([]);
+    expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.markdown).toBe(post.markdown);
+
+    // Approved again, and the owner edits the live post meanwhile: the update is never applied over it.
+    const target2 = await scheduled("held-later", new Date(Date.now() + 3600_000));
+    const again = await proposeLinks(post.id, post.markdown, ["held-later"]);
+    await apply(post.id, again.body.proposal.contentHash);
+    await call("PATCH", `/v1/posts/${post.id}`, owner, { imageAlt: "A Mac, edited by its owner." });
+    await due(target2.id);
+    await publishDuePosts(cms.db);
+    expect((await applyWaitingProposals(cms)).held).toEqual([expect.objectContaining({ slug: "held-pillar", code: "live_changed" })]);
+    expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.rendition.html).not.toContain("/blog/held-later");
   });
 });

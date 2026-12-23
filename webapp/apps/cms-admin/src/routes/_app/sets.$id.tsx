@@ -8,6 +8,8 @@
 // result inside the set and the links between the set's posts. One button
 // approves the whole set as reviewed (by its hash), which puts every post live
 // together, now or at the set's time; the CMS refuses a set changed meanwhile.
+// A set to go live when approved that links to posts outside it not live yet
+// waits for them once approved (review/waits.tsx), and goes live after them.
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
@@ -33,6 +35,7 @@ import { articleUrl } from "@/lib/article-url";
 import { cn } from "@/lib/utils";
 import { ago, proposer } from "@/review/proposer";
 import { FieldDiff, TextDiff, diffRows } from "@/review/text-diff";
+import { WaitList, mergedWaits } from "@/review/waits";
 
 export const Route = createFileRoute("/_app/sets/$id")({ component: SetReview });
 
@@ -74,7 +77,7 @@ function statusLine(set: ChangeSet) {
   switch (set.status) {
     case "applied": return { dot: "bg-green", text: `Live since ${day(set.appliedAt!)}` };
     case "withdrawn": return { dot: "bg-muted-foreground", text: `Withdrawn ${day(set.withdrawnAt!)}` };
-    case "approved": return { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : "Approved" };
+    case "approved": return { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : set.waits.length ? "Approved, goes live once the posts it links to are live" : "Approved" };
     case "outdated": return { dot: "bg-orange", text: "Outdated: a live post changed after its update was proposed" };
     default: return { dot: "bg-purple", text: at ? `Goes live ${atTime(at)} once you approve it` : "Goes live as soon as you approve it" };
   }
@@ -98,7 +101,10 @@ function Review({ set }: { set: ChangeSet }) {
   const fresh = set.members.filter((member) => member.kind === "draft").length;
   const updates = set.members.filter((member) => member.kind === "proposal").length;
   const titles = new Map(set.members.map((member) => [member.post.id, headingOf(member)]));
-  const action = at ? `Approve, goes live ${shortTime(at)}` : "Approve and publish the set";
+  // Posts outside the set it links to that go live later: approved, it goes live after them.
+  const waits = open ? mergedWaits(set.members.map((member) => member.check?.waits ?? [])) : [];
+  const waiting = !at && waits.length > 0;
+  const action = at ? `Approve, goes live ${shortTime(at)}` : waiting ? "Approve, goes live after linked posts" : "Approve and publish the set";
   const status = statusLine(set);
 
   const refresh = () => Promise.all([
@@ -119,7 +125,7 @@ function Review({ set }: { set: ChangeSet }) {
         return;
       }
       toast.success(result.status === "applied" ? `Published ${plural(result.members.length, "post")} of “${set.title}” together. Readers see them with the next site build.`
-        : result.status === "approved" ? `Approved “${set.title}”. It goes live ${result.publishAt ? atTime(new Date(result.publishAt)) : "soon"}.`
+        : result.status === "approved" ? `Approved “${set.title}”. It goes live ${result.waits.length ? "once the posts it links to are live" : result.publishAt ? atTime(new Date(result.publishAt)) : "soon"}.`
         : `Withdrew “${set.title}”. Its drafts and updates stay as they are.`);
       await navigate({ to: "/review" });
     } catch (failure) {
@@ -133,7 +139,7 @@ function Review({ set }: { set: ChangeSet }) {
 
   const approveButton = open && (
     <Button disabled={Boolean(working) || !ready} onClick={() => setConfirming(true)} aria-label={action} title={action} data-testid="approve-set">
-      {at ? <CalendarClock /> : <Send />}
+      {at || waiting ? <CalendarClock /> : <Send />}
       <span className="max-[379px]:hidden">{action}</span><span className="min-[380px]:hidden">Approve</span>
     </Button>
   );
@@ -177,7 +183,7 @@ function Review({ set }: { set: ChangeSet }) {
       </figure>
 
       <div className="mt-6 flex flex-col gap-3">
-        <Checks set={set} ready={ready} lapsed={Boolean(lapsed)} />
+        <Checks set={set} ready={ready} lapsed={Boolean(lapsed)} waits={waiting ? waits : []} />
         {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</p>}
       </div>
 
@@ -215,16 +221,18 @@ function Review({ set }: { set: ChangeSet }) {
       <AlertDialog open={confirming} onOpenChange={(value) => { if (!working) setConfirming(value); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{at ? "Approve the set?" : `Publish ${plural(set.members.length, "post")} together?`}</AlertDialogTitle>
+            <AlertDialogTitle>{at || waiting ? "Approve the set?" : `Publish ${plural(set.members.length, "post")} together?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {at
                 ? <>Every post of &ldquo;{set.title}&rdquo; goes live together {atTime(at)}. A change to any of them before then needs your approval again.</>
+                : waiting
+                ? <>Every post of &ldquo;{set.title}&rdquo; goes live together as soon as the posts it links to are live, never before. A change to any of them before then needs your approval again.</>
                 : <>Every post of &ldquo;{set.title}&rdquo; goes live together: new articles are published and live posts take their updates, with today as their last update date. Readers see them with the next site build, within about 20 minutes.</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={Boolean(working)}>Cancel</AlertDialogCancel>
-            <Button disabled={Boolean(working)} onClick={() => void run("approve")}>{working === "approve" ? "Approving…" : at ? "Yes, approve" : "Yes, publish"}</Button>
+            <Button disabled={Boolean(working)} onClick={() => void run("approve")}>{working === "approve" ? "Approving…" : at || waiting ? "Yes, approve" : "Yes, publish"}</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -233,7 +241,7 @@ function Review({ set }: { set: ChangeSet }) {
 }
 
 /** The combined result of every check, and what the approval is now. */
-function Checks({ set, ready, lapsed }: { set: ChangeSet; ready: boolean; lapsed: boolean }) {
+function Checks({ set, ready, lapsed, waits }: { set: ChangeSet; ready: boolean; lapsed: boolean; waits: ChangeSet["waits"] }) {
   const problems = set.problems ?? [];
   const alerts: ReactNode[] = [];
   if (set.status === "approved" && set.refusal) {
@@ -248,7 +256,18 @@ function Checks({ set, ready, lapsed }: { set: ChangeSet; ready: boolean; lapsed
       </Alert>,
     );
   }
-  if (set.status === "approved" && !set.refusal) {
+  if (set.status === "approved" && !set.refusal && set.waits.length > 0) {
+    alerts.push(
+      <Alert key="approved" data-testid="set-approved" className="*:[svg]:text-green">
+        <CalendarClock />
+        <AlertTitle>Approved, waiting for the posts it links to</AlertTitle>
+        <AlertDescription>
+          <WaitList waits={set.waits} />
+          <p className="mt-1">Every post goes live together as soon as the last of them is live, never before. A change to any of them before then needs your approval again.</p>
+        </AlertDescription>
+      </Alert>,
+    );
+  } else if (set.status === "approved" && !set.refusal) {
     alerts.push(
       <Alert key="approved" data-testid="set-approved" className="*:[svg]:text-green">
         <CalendarClock />
@@ -297,7 +316,13 @@ function Checks({ set, ready, lapsed }: { set: ChangeSet; ready: boolean; lapsed
       <Alert key="checks" data-testid="set-checks" className="*:[svg]:text-green">
         <CircleCheck />
         <AlertTitle>Ready to approve</AlertTitle>
-        <AlertDescription>All {set.members.length} posts meet the article contract inside the set, with every link between them.</AlertDescription>
+        <AlertDescription>
+          All {set.members.length} posts meet the article contract inside the set, with every link between them.
+          {waits.length > 0 && <>
+            <p className="mt-1">They link to posts outside the set that are not live yet, so the set goes live once they are:</p>
+            <WaitList waits={waits} />
+          </>}
+        </AlertDescription>
       </Alert>
     ) : (
       <Alert key="checks" data-testid="set-checks">

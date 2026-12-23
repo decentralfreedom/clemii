@@ -194,7 +194,26 @@ export const postProposals = pgTable("post_proposals", {
   note: text("note").notNull(),
   proposedBy: text("proposed_by").notNull(),
   proposedAt: timestamp("proposed_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * The owner's approval of an update that links to posts not live yet
+   * (posts/service.ts applyProposal): it holds while `approved_hash` is the
+   * proposal's `content_hash`, and the scheduler applies it once every linked
+   * post is live. A proposal applied at once is gone, so it never has one.
+   */
+  approvedHash: text("approved_hash"),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** The linked posts it waits for, as the CMS last checked (contract.ts LinkWait). */
+  waits: jsonb("waits").$type<StoredWait[]>(),
+  /** Why applying the approved update was last refused, as a go-live plan keeps it. */
+  refusalCode: text("refusal_code"),
+  refusalMessage: text("refusal_message"),
+  refusalProblems: jsonb("refusal_problems").$type<string[]>(),
+  refusedAt: timestamp("refused_at", { withTimezone: true }),
 });
+
+/** A linked post an approved update or set waits for: its slug, and when it goes live (null: once the owner approves it). */
+export type StoredWait = { slug: string; at: string | null };
 
 /**
  * How a draft should go live once the owner approves it, set by its agent or the
@@ -248,6 +267,12 @@ export const changeSets = pgTable("change_sets", {
   refusalMessage: text("refusal_message"),
   refusalProblems: jsonb("refusal_problems").$type<string[]>(),
   refusedAt: timestamp("refused_at", { withTimezone: true }),
+  /**
+   * The linked posts outside the set an approved set to go live when approved
+   * waits for, as the CMS last checked; null when it waits for none. The
+   * scheduler applies it once they are live. Not part of the set's hash.
+   */
+  waits: jsonb("waits").$type<StoredWait[]>(),
   appliedAt: timestamp("applied_at", { withTimezone: true }),
   /** The site revision that put the set live. */
   appliedRevision: bigint("applied_revision", { mode: "number" }),
@@ -276,6 +301,7 @@ export const auditAction = pgEnum("audit_action", [
   "set.created", "set.member_added", "set.member_removed", "set.approved", "set.approval_lapsed", "set.applied", "set.withdrawn",
   "set.approval_refused",
   "annotation.created", "annotation.edited", "annotation.deleted",
+  "post.update_approved",
 ]);
 
 /**

@@ -13,11 +13,14 @@
 // at or before it). The scheduler checks again when the post is due
 // (service.ts publishDuePosts), since a linked post may be taken back meanwhile.
 //
-// The owner's approval carrying out a go-live plan (service.ts approvePost) also
-// counts drafts that have a plan as going live then: a series approved one post
-// at a time goes live together. A post to go live at once then waits for the
-// posts it links to (scheduled, and held by the scheduler until they are live);
-// one with a time never goes live before them.
+// Whatever the owner approves to go live later (linkedPlans) also counts drafts
+// that have a plan as going live then: a go-live plan (service.ts approvePost),
+// a proposed update to a published post (service.ts applyProposal) and a change
+// set (sets/service.ts). One to go live at once then waits for the posts it
+// links to: a draft is scheduled for when they go live (and held by the
+// scheduler until they are), an update or a set stays approved until the
+// scheduler finds them live. One with a time never goes live before them. A
+// link to a draft without a plan has nothing to wait for and stays a problem.
 import { frontMatterSchema, renderArticle, type BlogPost, type FrontMatter } from "@clemii/article";
 import { authorPath } from "@clemii/article/authors";
 import { blogPath, blogPolicyPages, blogPolicyPath, linkableSitePaths, type BlogLanguage } from "@clemii/article/taxonomy";
@@ -45,6 +48,24 @@ export type PendingLink = {
 /** A linked post this one waits for: the time it goes live, or null when that is once the owner approves it. */
 export type LinkWait = { slug: string; at: Date | null };
 
+/** How the admin and the CLI say what an approved update or set waits for. */
+export const describeWait = ({ slug, at }: LinkWait) =>
+  `waits for ${slug}, ${at ? `goes live ${at.toISOString().slice(0, 16).replace("T", " ")} UTC` : "which goes live once the owner approves it"}`;
+
+/** The waits of several posts, each linked post once, with the latest time it goes live. */
+export function mergeWaits(waits: Iterable<LinkWait>) {
+  const bySlug = new Map<string, LinkWait>();
+  for (const wait of waits) {
+    const known = bySlug.get(wait.slug);
+    if (!known || (known.at && (!wait.at || wait.at > known.at))) bySlug.set(wait.slug, wait);
+  }
+  return [...bySlug.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+/** Waits as the database stores them (db/schema.ts StoredWait), and back. */
+export const storedWaits = (waits: LinkWait[]) => waits.map(({ slug, at }) => ({ slug, at: at?.toISOString() ?? null }));
+export const loadedWaits = (waits: ReadonlyArray<{ slug: string; at: string | null }> | null) => (waits ?? []).map(({ slug, at }) => ({ slug, at: at ? new Date(at) : null }));
+
 /** The site paths a post of a language may link to: the site's pages, its blog index and trust pages, and the given posts with their authors. */
 export function sitePaths(lang: BlogLanguage, live: Iterable<{ slug: string; author: string }>) {
   const paths = new Set<string>([...linkableSitePaths, blogPath(lang), ...blogPolicyPages.map((page) => blogPolicyPath(page, lang))]);
@@ -69,9 +90,10 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
    */
   liveAt?: Date | "now";
   /**
-   * Going live by the owner's approval of a go-live plan: a linked draft with a plan counts as
-   * going live at its plan's time, and going live "now" waits for linked posts instead of
-   * failing (`waits`). Never for the public publish and schedule, which stay strict.
+   * Going live by the owner's approval (a go-live plan, a proposed update, a change set): a
+   * linked draft with a plan counts as going live at its plan's time, and going live "now"
+   * waits for linked posts instead of failing (`waits`). Never for the public publish and
+   * schedule, nor for the final write that puts something live, which stay strict.
    */
   linkedPlans?: boolean;
 } = {}): Promise<{ post: BlogPost; problems: string[]; pending: PendingLink[]; waits: LinkWait[] }> {
@@ -133,5 +155,5 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
       problems.push(`internal link ${link} points to ${slug}, which goes live at ${goesLiveAt.toISOString()}, after this post`);
     }
   }
-  return { post: rendered.post, problems, pending, waits };
+  return { post: rendered.post, problems, pending, waits: mergeWaits(waits) };
 }

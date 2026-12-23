@@ -5,10 +5,12 @@
 // each changed field and every changed line with the changed words marked,
 // and the article as readers would see it. Accepting asks once more; the CMS
 // then applies exactly the version reviewed, and refuses when the live post
-// changed since the proposal. Readers see it with the next site build.
+// changed since the proposal. Readers see it with the next site build. An
+// update linking to posts not live yet is approved instead and waits for them
+// (review/waits.tsx): the CMS applies it once they are live.
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Bot, Check, ExternalLink, Sparkles, TriangleAlert, User, X } from "lucide-react";
+import { ArrowLeft, Bot, CalendarClock, Check, CircleAlert, ExternalLink, Sparkles, TriangleAlert, User, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -27,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { articleUrl } from "@/lib/article-url";
 import { ago, proposer } from "@/review/proposer";
 import { FieldDiff, TextDiff, diffRows } from "@/review/text-diff";
+import { WaitList } from "@/review/waits";
 
 export const Route = createFileRoute("/_app/review/$id")({ component: ReviewUpdate });
 
@@ -72,6 +75,9 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
   const fields = labels.filter(([key]) => shown(proposal.fields[key]) !== shown(post[key]));
   const text = diffRows(post.markdown, proposal.fields.markdown);
   const stale = !proposal.current;
+  const approval = proposal.approval;
+  // Accepting an update that links to posts not live yet approves it; it goes live after them.
+  const waits = approval ? [] : proposal.waits;
   const preview = useQuery({
     queryKey: ["review-preview", post.id, proposal.contentHash],
     queryFn: async () => (await previewPost(post.id, proposal.fields)).data as Preview,
@@ -91,9 +97,11 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
     setWorking("apply");
     setError("");
     try {
-      await applyProposal(post.id, { contentHash: proposal.contentHash });
+      const result = (await applyProposal(post.id, { contentHash: proposal.contentHash })).data as Post;
       setConfirming(false);
-      await settle(`Updated “${heading}”. Readers see it with the next site build.`);
+      await settle(result.proposal?.approval
+        ? `Approved the update to “${heading}”. It goes live once the posts it links to are live.`
+        : `Updated “${heading}”. Readers see it with the next site build.`);
     } catch (failure) {
       setConfirming(false);
       setError(reason(failure));
@@ -117,7 +125,9 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
   const actions = (
     <>
       <Button variant="outline" disabled={Boolean(working)} onClick={() => void discard()}><X />{working === "discard" ? "Discarding…" : "Discard"}</Button>
-      <Button disabled={Boolean(working) || stale} onClick={() => setConfirming(true)}><Check />Accept update</Button>
+      {approval
+        ? <span className="flex h-(--control-height) items-center gap-1.5 px-2.5 text-sm font-medium text-state-success"><Check className="size-4" />Approved</span>
+        : <Button disabled={Boolean(working) || stale} onClick={() => setConfirming(true)}><Check />{waits.length ? "Approve update" : "Accept update"}</Button>}
     </>
   );
   const Icon = who.agent ? Bot : User;
@@ -171,6 +181,35 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
           <AlertDescription>Accepting would overwrite that change, so it is blocked. Discard this update and ask the agent for a new one.</AlertDescription>
         </Alert>
       )}
+      {approval && (approval.refusal ? (
+        <Alert variant="destructive" className="mt-6" data-testid="proposal-refusal">
+          <CircleAlert />
+          <AlertTitle>Approved, but it could not go live</AlertTitle>
+          <AlertDescription>
+            <p>{approval.refusal.message} Readers still see the post as it is; the CMS tries again every minute.</p>
+            {approval.refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{approval.refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert className="mt-6 *:[svg]:text-green" data-testid="proposal-approved">
+          <CalendarClock />
+          <AlertTitle>Approved, goes live once the posts it links to are live</AlertTitle>
+          <AlertDescription>
+            <WaitList waits={proposal.waits} />
+            <p className="mt-1">Until then readers see the post as it is. Discard it to stop it; a newer update from the agent needs your approval again.</p>
+          </AlertDescription>
+        </Alert>
+      ))}
+      {waits.length > 0 && !stale && (
+        <Alert className="mt-6" data-testid="proposal-waits">
+          <CalendarClock />
+          <AlertTitle>Links to posts that are not live yet</AlertTitle>
+          <AlertDescription>
+            <WaitList waits={waits} />
+            <p className="mt-1">You can approve it now: it goes live as soon as the last of them is live, never before.</p>
+          </AlertDescription>
+        </Alert>
+      )}
       {error && <p role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</p>}
 
       <Tabs defaultValue="changes" variant="underline" className="mt-8">
@@ -222,14 +261,18 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
       <AlertDialog open={confirming} onOpenChange={(open) => { if (!working) setConfirming(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Update the live post?</AlertDialogTitle>
+            <AlertDialogTitle>{waits.length ? "Approve the update?" : "Update the live post?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              &ldquo;{heading}&rdquo; takes this update, and today becomes its last update date. Readers see it with the next site build, within about 20 minutes.
+              {waits.length
+                ? <>&ldquo;{heading}&rdquo; takes this update as soon as the posts it links to are live, and that day becomes its last update date. Until then readers see the post as it is.</>
+                : <>&ldquo;{heading}&rdquo; takes this update, and today becomes its last update date. Readers see it with the next site build, within about 20 minutes.</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={Boolean(working)}>Cancel</AlertDialogCancel>
-            <Button disabled={Boolean(working)} onClick={() => void apply()}>{working === "apply" ? "Updating…" : "Yes, update"}</Button>
+            <Button disabled={Boolean(working)} onClick={() => void apply()}>
+              {working === "apply" ? (waits.length ? "Approving…" : "Updating…") : waits.length ? "Yes, approve" : "Yes, update"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
