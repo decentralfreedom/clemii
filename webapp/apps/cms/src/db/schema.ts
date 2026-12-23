@@ -107,6 +107,17 @@ export const siteState = pgTable("site_state", {
   deployRequestedAt: timestamp("deploy_requested_at", { withTimezone: true }),
 }, (table) => [check("site_state_single_row", sql`${table.id} = 1`)]);
 
+/**
+ * The scheduler's alerts (alerts/webhook.ts), one row per occurrence it told
+ * the owner about, such as "set-failed:<id>:<approved at>": inserting the key
+ * first makes each alert go out once, however many rounds or instances see the
+ * same failure. A new approval or a new time is a new occurrence.
+ */
+export const schedulerAlerts = pgTable("scheduler_alerts", {
+  key: text("key").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** The public pages each site revision changed. */
 export const siteChanges = pgTable("site_changes", {
   revision: bigint("revision", { mode: "number" }).notNull(),
@@ -205,11 +216,13 @@ export const postProposals = pgTable("post_proposals", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   /** The linked posts it waits for, as the CMS last checked (contract.ts LinkWait). */
   waits: jsonb("waits").$type<StoredWait[]>(),
-  /** Why applying the approved update was last refused, as a go-live plan keeps it. */
+  /** Why applying the approved update was last refused, as a go-live plan keeps it; refused_at is when the refusals began. */
   refusalCode: text("refusal_code"),
   refusalMessage: text("refusal_message"),
   refusalProblems: jsonb("refusal_problems").$type<string[]>(),
   refusedAt: timestamp("refused_at", { withTimezone: true }),
+  /** When the scheduler gave up on it (posts/service.ts applyWaitingProposals): it is not tried again until approved again. */
+  failedAt: timestamp("failed_at", { withTimezone: true }),
 });
 
 /** A linked post an approved update or set waits for: its slug, and when it goes live (null: once the owner approves it). */
@@ -262,11 +275,13 @@ export const changeSets = pgTable("change_sets", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   /** When a change left the approval lapsed, so the audit log records each lapse once. */
   approvalLapsedAt: timestamp("approval_lapsed_at", { withTimezone: true }),
-  /** Why applying the approved set was last refused: the CMS's error code, message and the contract's problems. */
+  /** Why applying the approved set was last refused: the CMS's error code, message and the contract's problems; refused_at is when the refusals began. */
   refusalCode: text("refusal_code"),
   refusalMessage: text("refusal_message"),
   refusalProblems: jsonb("refusal_problems").$type<string[]>(),
   refusedAt: timestamp("refused_at", { withTimezone: true }),
+  /** When the scheduler gave up on it (sets/service.ts applyDueSets): it is not tried again until the owner tries it or approves it again. */
+  failedAt: timestamp("failed_at", { withTimezone: true }),
   /**
    * The linked posts outside the set an approved set to go live when approved
    * waits for, as the CMS last checked; null when it waits for none. The

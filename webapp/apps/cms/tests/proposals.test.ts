@@ -160,7 +160,7 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     expect(actions).not.toContain("post.update_applied");
 
     // The scheduler leaves it waiting while any linked post is not live.
-    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], held: [], waiting: [{ slug: "waiting-pillar" }] });
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], failed: [], held: [], waiting: [{ slug: "waiting-pillar" }] });
     await publishPost(cms, planned.id, systemActor("test"));
     expect((await applyWaitingProposals(cms)).waiting).toEqual([expect.objectContaining({ slug: "waiting-pillar", waits: [{ slug: "waiting-scheduled", at }] })]);
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal.waits.map((wait: { slug: string }) => wait.slug)).toEqual(["waiting-scheduled"]);
@@ -182,18 +182,23 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     const proposed = await proposeLinks(post.id, post.markdown, ["held-target"]);
     await apply(post.id, proposed.body.proposal.contentHash);
 
-    // The owner takes the linked post back to a draft: the update stays approved, is not applied and says why.
+    // The owner takes the linked post back to a draft: the update fails, is not applied and says why.
     expect((await call("POST", `/v1/posts/${target.id}/unpublish`, owner)).status).toBe(200);
     const before = await revision();
     const reason = "internal link /blog/held-target points to held-target, which is not live yet (a draft); publish or schedule it first";
-    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], held: [{ slug: "held-pillar", code: "contract_failed", problems: [reason] }] });
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], failed: [], refused: [{ slug: "held-pillar", code: "contract_failed", first: true }] });
+    // Tried again for the grace (a moved post comes back); once that is over, it fails.
+    await cms.db.execute(sql`update post_proposals set refused_at = refused_at - interval '31 minutes' where post_id = ${post.id}`);
+    expect(await applyWaitingProposals(cms)).toMatchObject({ applied: [], failed: [{ slug: "held-pillar", code: "contract_failed", problems: [reason] }] });
     expect(await revision()).toBe(before);
     const held = (await call("GET", `/v1/posts/${post.id}`, owner)).body;
     expect(held.markdown).toBe(post.markdown);
     expect(held.proposal.approval.refusal).toMatchObject({ code: "contract_failed", problems: [reason] });
 
-    // Scheduled again, it waits again, without the refusal; once live, it goes live.
+    // Scheduled again, it stays failed and is not tried; approved again, it waits, without the refusal.
     await schedulePost(cms, target.id, new Date(Date.now() + 3600_000), systemActor("test"));
+    expect((await applyWaitingProposals(cms)).waiting.map((item) => item.slug)).toEqual([]);
+    await apply(post.id, proposed.body.proposal.contentHash);
     expect((await applyWaitingProposals(cms)).waiting.map((item) => item.slug)).toEqual(["held-pillar"]);
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.proposal.approval.refusal).toBeNull();
 
@@ -213,7 +218,7 @@ describe.skipIf(!serverUrl)("CMS proposed updates", () => {
     await call("PATCH", `/v1/posts/${post.id}`, owner, { imageAlt: "A Mac, edited by its owner." });
     await due(target2.id);
     await publishDuePosts(cms.db);
-    expect((await applyWaitingProposals(cms)).held).toEqual([expect.objectContaining({ slug: "held-pillar", code: "live_changed" })]);
+    expect((await applyWaitingProposals(cms)).refused).toEqual([expect.objectContaining({ slug: "held-pillar", code: "live_changed" })]);
     expect((await call("GET", `/v1/posts/${post.id}`, owner)).body.rendition.html).not.toContain("/blog/held-later");
   });
 });

@@ -251,10 +251,13 @@ describe.skipIf(!serverUrl)("Change sets", () => {
     const before = await revision();
     await Bun.sleep(2_500);
 
-    const { applied, held } = await applyDueSets(cms);
+    // Refused, it is tried again for the grace (a moved post comes back); once that is over, it fails.
+    expect((await applyDueSets(cms)).refused.map((item) => item.id)).toContain(set.id);
+    await db.execute(sql`update change_sets set refused_at = refused_at - interval '31 minutes' where id = ${set.id}`);
+    const { applied, failed } = await applyDueSets(cms);
     expect(applied.map((item) => item.id)).not.toContain(set.id);
     const reason = "en/blocked-cluster: internal link /blog/blocked-linked points to blocked-linked, which is not live yet (a draft); publish or schedule it first";
-    expect(held.find((item) => item.id === set.id)).toMatchObject({ code: "contract_failed", problems: [reason] });
+    expect(failed.find((item) => item.id === set.id)).toMatchObject({ code: "contract_failed", problems: [reason] });
     // Nothing of the set changed: the draft is a draft, the proposal waits, the live post and the site are as they were.
     expect(await revision()).toBe(before);
     expect((await post(cluster.id)).status).toBe("draft");
@@ -266,9 +269,10 @@ describe.skipIf(!serverUrl)("Change sets", () => {
     const again = await call("POST", `/v1/sets/${set.id}/apply`, owner);
     expect([again.status, again.body.error.problems]).toEqual([422, [reason]]);
 
-    // Once the linked post is live again, the next round applies the set.
+    // It failed: once the linked post is live again, the scheduler still leaves it; the owner's try again applies it.
     await publishPost(cms, linked.id, systemActor("test"));
-    expect((await applyDueSets(cms)).applied.map((item) => item.id)).toEqual([set.id]);
+    expect(await applyDueSets(cms)).toMatchObject({ applied: [], failed: [] });
+    expect((await call("POST", `/v1/sets/${set.id}/apply`, owner)).status).toBe(200);
     expect(await getSet(set.id)).toMatchObject({ status: "applied", refusal: null });
   }, 20_000);
 
@@ -358,17 +362,21 @@ describe.skipIf(!serverUrl)("Change sets", () => {
     const early = await call("POST", `/v1/sets/${set.id}/apply`, owner);
     expect([early.status, early.body.error.code]).toEqual([409, "waiting"]);
     expect((await getSet(set.id)).refusal).toBeNull();
-    expect(await applyDueSets(cms)).toMatchObject({ applied: [], held: [], waiting: [{ id: set.id }] });
+    expect(await applyDueSets(cms)).toMatchObject({ applied: [], failed: [], held: [], waiting: [{ id: set.id }] });
 
-    // Taken back to a draft meanwhile: the scheduler refuses the set and says why; nothing goes live.
+    // Taken back to a draft meanwhile: the set fails and says why; nothing goes live.
     expect((await call("POST", `/v1/posts/${later.id}/unpublish`, owner)).status).toBe(200);
+    await applyDueSets(cms);
+    await db.execute(sql`update change_sets set refused_at = refused_at - interval '31 minutes' where id = ${set.id}`);
     const refused = await applyDueSets(cms);
-    expect(refused.held.find((item) => item.id === set.id)?.problems).toContain("en/waits-cluster: internal link /blog/waits-later points to waits-later, which is not live yet (a draft); publish or schedule it first");
+    expect(refused.failed.find((item) => item.id === set.id)?.problems).toContain("en/waits-cluster: internal link /blog/waits-later points to waits-later, which is not live yet (a draft); publish or schedule it first");
     expect(await getSet(set.id)).toMatchObject({ status: "approved", refusal: { code: "contract_failed" } });
     expect(await revision()).toBe(before);
 
-    // Scheduled again and due: the round that publishes it applies the set too.
+    // Scheduled again, it stays failed until the owner tries it again; then it waits, and the round that publishes the post applies the set too.
     await schedulePost(cms, later.id, new Date(Date.now() + 3600_000), systemActor("test"));
+    expect((await applyDueSets(cms)).waiting.map((item) => item.id)).toEqual([]);
+    expect((await call("POST", `/v1/sets/${set.id}/apply`, owner)).body.error.code).toBe("waiting");
     expect((await applyDueSets(cms)).waiting.map((item) => item.id)).toEqual([set.id]);
     expect((await getSet(set.id)).refusal).toBeNull();
     await db.execute(sql`update posts set published_at = now() - interval '1 second' where id = ${later.id}`);

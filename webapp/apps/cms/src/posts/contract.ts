@@ -96,6 +96,8 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
    * schedule, nor for the final write that puts something live, which stay strict.
    */
   linkedPlans?: boolean;
+  /** The clock a planned draft's time is compared with: the scheduler's round passes the database's. */
+  now?: Date;
 } = {}): Promise<{ post: BlogPost; problems: string[]; pending: PendingLink[]; waits: LinkWait[] }> {
   const { markdown, ...metadata } = fields;
   const problems: string[] = [];
@@ -136,12 +138,13 @@ export async function checkPost({ db, ...cms }: Cms, id: string, fields: PostFie
   const pending: PendingLink[] = [];
   const waits: LinkWait[] = [];
   const { liveAt, linkedPlans } = options;
+  const now = options.now ?? new Date();
   for (const link of rendered.pendingLinks) {
     const { slug, status, publishedAt: at, planned, plannedAt } = waiting.get(link)!;
     const goesLiveAt = status === "scheduled" ? at : null;
     if (liveAt !== undefined && linkedPlans && (goesLiveAt || (status === "draft" && planned))) {
       // A planned draft goes live when the owner approves it, at its time if that is later.
-      const linkedAt = goesLiveAt ?? (plannedAt && plannedAt.getTime() > Date.now() ? plannedAt : null);
+      const linkedAt = goesLiveAt ?? (plannedAt && plannedAt > now ? plannedAt : null);
       if (liveAt === "now") waits.push({ slug, at: linkedAt });
       else if (linkedAt && linkedAt > liveAt) problems.push(`internal link ${link} points to ${slug}, which goes live at ${linkedAt.toISOString()}, after this post`);
     } else if (liveAt === undefined) {

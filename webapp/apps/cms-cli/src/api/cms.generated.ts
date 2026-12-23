@@ -1257,13 +1257,14 @@ export type PostApproval = {
 } | null;
 
 /**
- * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * Why the scheduler cannot apply it now (a linked post taken back or deleted, the live post changed since, the contract). It is tried again every round, and waiting again clears this, until the refusals have lasted 30 minutes; then it fails (failedAt).
  * @nullable
  */
 export type PostProposalApprovalRefusal = {
   code: string;
   message: string;
   problems: string[];
+  /** When the refusals began */
   at: string;
 } | null;
 
@@ -1275,10 +1276,15 @@ export type PostProposalApproval = {
   approvedBy: string;
   approvedAt: string;
   /**
-     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * Why the scheduler cannot apply it now (a linked post taken back or deleted, the live post changed since, the contract). It is tried again every round, and waiting again clears this, until the refusals have lasted 30 minutes; then it fails (failedAt).
      * @nullable
      */
   refusal: PostProposalApprovalRefusal;
+  /**
+     * When the scheduler gave up on it: its refusal lasted 30 minutes, or (refusal code wait_expired) it still waited 14 days after the approval for a draft that goes live only once the owner approves it. Not tried again until the owner approves it again (POST /v1/posts/{id}/proposal/apply) or discards it.
+     * @nullable
+     */
+  failedAt: string | null;
 } | null;
 
 export interface LinkWait {
@@ -1640,13 +1646,14 @@ export type ProposalFields = {
 };
 
 /**
- * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * Why the scheduler cannot apply it now (a linked post taken back or deleted, the live post changed since, the contract). It is tried again every round, and waiting again clears this, until the refusals have lasted 30 minutes; then it fails (failedAt).
  * @nullable
  */
 export type ProposalApprovalRefusal = {
   code: string;
   message: string;
   problems: string[];
+  /** When the refusals began */
   at: string;
 } | null;
 
@@ -1658,10 +1665,15 @@ export type ProposalApproval = {
   approvedBy: string;
   approvedAt: string;
   /**
-     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * Why the scheduler cannot apply it now (a linked post taken back or deleted, the live post changed since, the contract). It is tried again every round, and waiting again clears this, until the refusals have lasted 30 minutes; then it fails (failedAt).
      * @nullable
      */
   refusal: ProposalApprovalRefusal;
+  /**
+     * When the scheduler gave up on it: its refusal lasted 30 minutes, or (refusal code wait_expired) it still waited 14 days after the approval for a draft that goes live only once the owner approves it. Not tried again until the owner approves it again (POST /v1/posts/{id}/proposal/apply) or discards it.
+     * @nullable
+     */
+  failedAt: string | null;
 } | null;
 
 export interface Proposal {
@@ -1706,13 +1718,14 @@ export type ChangeSetApproval = {
 } | null;
 
 /**
- * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+ * Why applying the approved set is refused; nothing of it went live. The scheduler tries a due or waiting set again every round (a waiting set again clears this) until its refusals have lasted 30 minutes, then it fails (failedAt). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again.
  * @nullable
  */
 export type ChangeSetRefusal = {
   code: string;
   message: string;
   problems: string[];
+  /** When the refusals began */
   at: string;
 } | null;
 
@@ -1878,10 +1891,15 @@ export interface ChangeSet {
   /** @nullable */
   approval: ChangeSetApproval;
   /**
-     * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+     * Why applying the approved set is refused; nothing of it went live. The scheduler tries a due or waiting set again every round (a waiting set again clears this) until its refusals have lasted 30 minutes, then it fails (failedAt). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again.
      * @nullable
      */
   refusal: ChangeSetRefusal;
+  /**
+     * When the scheduler gave up on the approved set: its refusal lasted 30 minutes, or (refusal code wait_expired) it still waited 14 days after the approval for a draft that goes live only once the owner approves it. Not tried again until the owner tries it again (apply) or approves it again.
+     * @nullable
+     */
+  failedAt: string | null;
   /** For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise. */
   waits: LinkWait[];
   /** @nullable */
@@ -5576,7 +5594,7 @@ export const getApplyProposalUrl = (id: string,) => {
 }
 
 /**
- * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
+ * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. One that failed (proposal.approval.failedAt) is approved again the same way. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
  */
 export const applyProposal = async (id: string,
     applyProposalBody: ApplyProposalBody, options?: Parameters<typeof cmsFetch>[1]): Promise<applyProposalResponse> => {
@@ -6113,7 +6131,7 @@ export const getApplySetUrl = (id: string,) => {
 }
 
 /**
- * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.
+ * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal: a failed set that now waits again clears its refusal, and the scheduler takes it up again with its wait counted from now). Tokens are refused, also with posts:publish, and the attempt is recorded.
  */
 export const applySet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<applySetResponse> => {
 

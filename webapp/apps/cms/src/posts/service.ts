@@ -25,18 +25,24 @@
 // (scheduled, or drafts with a go-live plan), as a draft's plan may: the owner
 // approves it at once, and the scheduler applies it as soon as every post it
 // links to is live (applyWaitingProposals), with applying's own strict checks.
-// One whose linked post is taken back meanwhile stays approved and says why.
+// While a linked post is still going live it waits; one refused (a linked post
+// taken back or deleted, the live post changed since) keeps why and is tried
+// again for refusalGraceMinutes, as a post moved by unscheduling and scheduling
+// it again comes back; then, or when it waited too long for a linked draft, it
+// fails: not tried again until the owner approves it again or discards it. Whatever puts a
+// version live locks the posts it links to in its transaction
+// (requireLinksLive), so none is taken back before it commits.
 //
 // A post in an open change set (sets/service.ts) goes live only with its set:
 // publishing, scheduling, its own plan or applying its proposal alone is
 // refused (409 in_change_set). Every change to a post tells its sets
 // (sets/members.ts), so a lapsed set approval is in the audit log.
 import { linkedSitePaths } from "@clemii/article/markdown";
-import { blogLanguages, blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
-import { and, asc, desc, eq, inArray, like, lte, or, sql } from "drizzle-orm";
+import { blogLanguages, blogPath, blogPolicyPages, blogPolicyPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { and, asc, desc, eq, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits, type AuditAction } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
-import type { Database } from "../db/client";
+import { sameMillisecond, type Database } from "../db/client";
 import { media, postApprovals, postGoLivePlans, postProposals, postRenditions, postRevisions, postSecondaryKeywords, posts, siteChanges, siteState } from "../db/schema";
 import { writeRenditions, type Cms } from "../media/service";
 import { notePostChanges, noteSetChanges, openSetsOf } from "../sets/members";
@@ -94,8 +100,10 @@ export type ProposalSummary = {
 
 export type ProposalApproval = {
   approvedBy: string; approvedAt: Date;
-  /** Why the scheduler could not apply it last; it tries again every round. */
+  /** Why the scheduler could not apply it, since `at` (applyWaitingProposals); it tries again until it fails. */
   refusal: { code: string; message: string; problems: string[]; at: Date } | null;
+  /** When the scheduler gave up on it: not tried again until the owner approves it again or discards it. */
+  failedAt: Date | null;
 };
 
 export { PostError };
@@ -155,6 +163,7 @@ const compose = (liveRevision: number) => ({ secondaryKeywords, media, approval,
       approval: proposal.approvedHash === proposal.contentHash && proposal.approvedBy && proposal.approvedAt ? {
         approvedBy: proposal.approvedBy, approvedAt: proposal.approvedAt,
         refusal: proposal.refusedAt ? { code: proposal.refusalCode ?? "refused", message: proposal.refusalMessage ?? "", problems: proposal.refusalProblems ?? [], at: proposal.refusedAt } : null,
+        failedAt: proposal.failedAt,
       } : null,
     },
   };
@@ -209,6 +218,8 @@ async function write(db: Database | Transaction, actor: Actor, change: {
   alsoInTransaction?: (tx: Transaction, current: Post) => Promise<void>;
   /** More writes after the post's, such as the audit entries that follow its own. */
   afterwards?: (tx: Transaction) => Promise<void>;
+  /** The version goes live now: lock the posts it links to and refuse unless each is published (requireLinksLive). */
+  linksLive?: boolean;
 }) {
   try {
     return await db.transaction(async (tx) => {
@@ -240,6 +251,7 @@ async function write(db: Database | Transaction, actor: Actor, change: {
           await tx.insert(postSecondaryKeywords).values(secondaryKeywords.map((keyword, position) => ({ postId: id, position, keyword })));
         }
       }
+      if (change.linksLive) await requireLinksLive(tx, [id]);
       if (change.rendition === null) await tx.delete(postRenditions).where(eq(postRenditions.postId, id));
       else if (change.rendition) {
         const rendition = { ...change.rendition, renderedAt: new Date() };
@@ -281,6 +293,48 @@ async function write(db: Database | Transaction, actor: Actor, change: {
 
 /** How the audit log names a post: its title, or its slug while it has none. */
 const subjectOf = (post: { title: string; slug: string }) => post.title.trim() || post.slug;
+
+/** The blog posts a post links to, by language and slug; links to the site's other pages are left out. */
+function linkedPosts(post: { lang: string; markdown: string }) {
+  const lang = post.lang as BlogLanguage;
+  const base = `${blogPath(lang)}/`;
+  const policies = new Set(blogPolicyPages.map((page) => blogPolicyPath(page, lang)));
+  return linkedSitePaths(post.markdown).filter((link) => link.startsWith(base) && !policies.has(link) && !link.slice(base.length).includes("/"))
+    .map((link) => ({ link, lang, slug: link.slice(base.length) }));
+}
+
+const lockNotAvailable = (error: unknown) => ((error as { cause?: { code?: string } }).cause?.code ?? (error as { code?: string }).code) === "55P03";
+
+/**
+ * In the transaction that puts versions of these posts live (as they are written
+ * in it): locks every post they link to FOR SHARE, so none is unpublished or
+ * renamed until this commits, and refuses (422 contract_failed) unless each is
+ * published. The render before the transaction checked the same on a snapshot;
+ * this closes the gap, as publishDuePosts does for due posts. A linked post
+ * being written right now refuses at once with 409 changed (NOWAIT), never a
+ * deadlock between two posts going live that link to each other.
+ */
+async function requireLinksLive(tx: Transaction, ids: string[]) {
+  const going = await tx.select({ id: posts.id, lang: posts.lang, markdown: posts.markdown }).from(posts).where(inArray(posts.id, ids));
+  const links = going.flatMap(linkedPosts);
+  if (!links.length) return;
+  let targets: Array<{ lang: string; slug: string; status: PostStatus }>;
+  try {
+    targets = await tx.select({ lang: posts.lang, slug: posts.slug, status: posts.status }).from(posts)
+      .where(or(...links.map((link) => and(eq(posts.lang, link.lang), eq(posts.slug, link.slug)))))
+      .orderBy(asc(posts.id)).for("share", { noWait: true });
+  } catch (error) {
+    if (lockNotAvailable(error)) throw new PostError(409, "changed", "A post it links to is changing right now; try again.");
+    throw error;
+  }
+  const status = new Map(targets.map((target) => [`${target.lang}\n${target.slug}`, target.status]));
+  const problems = [...new Set(links.flatMap(({ link, lang, slug }) => {
+    const found = status.get(`${lang}\n${slug}`);
+    if (found === "published") return [];
+    return [found ? `internal link ${link} points to ${slug}, which is not live` : `internal link ${link} does not resolve to a published page`];
+  }))];
+  if (problems.length) throw new PostError(422, "contract_failed", "A post it links to is not live; nothing went live.", problems);
+}
 
 /** Refuses a change prepared from `seen` (a rendition, a status) when the post's status changed since. */
 const sameStatus = (seen: Post) => (current: Post) => {
@@ -440,6 +494,8 @@ export async function publishPost(cms: Cms, id: string, actor: Actor, dates?: { 
   return write(cms.db, actor, {
     action: "post.published", id, row: { status: "published", publishedAt, updatedAt }, rendition, sitePaths: [pagePath(post)],
     check: (current) => { sameContent(post)(current); requireApproval(actor, current); outsideSet(current); },
+    // An import's articles link to each other and go live one by one: its own check counts them as live.
+    linksLive: !coPublished.length,
   });
 }
 
@@ -457,7 +513,7 @@ export async function unpublishPost(db: Database, id: string, actor: Actor) {
 }
 
 /** What carrying out a plan writes: the post published now, or scheduled at a time. */
-type GoLive = { action: "post.published" | "post.scheduled"; row: Partial<typeof posts.$inferInsert>; rendition: Omit<Rendition, "renderedAt" | "publishedRevision">; sitePaths?: string[] };
+type GoLive = { action: "post.published" | "post.scheduled"; row: Partial<typeof posts.$inferInsert>; rendition: Omit<Rendition, "renderedAt" | "publishedRevision">; sitePaths?: string[]; linksLive?: boolean };
 
 const sameMoment = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
@@ -482,7 +538,7 @@ async function prepareGoLive(cms: Cms, post: Post, plan: GoLivePlan): Promise<Go
   }
   const publishedAt = post.publishedAt && post.publishedAt <= now ? post.publishedAt : now;
   const { rendition, waits } = await renderFor(cms, post.id, fields, publishedAt, post.updatedAt, { liveAt: "now", linkedPlans: true });
-  if (!waits.length) return { action: "post.published", row: { status: "published", publishedAt, updatedAt: post.updatedAt }, rendition, sitePaths: [pagePath(post)] };
+  if (!waits.length) return { action: "post.published", row: { status: "published", publishedAt, updatedAt: post.updatedAt }, rendition, sitePaths: [pagePath(post)], linksLive: true };
   const at = latest(now, waits);
   const scheduled = await renderFor(cms, post.id, fields, at, at, { liveAt: at, linkedPlans: true });
   return { action: "post.scheduled", row: { status: "scheduled", publishedAt: at }, rendition: scheduled.rendition };
@@ -585,7 +641,7 @@ export async function clearGoLivePlan(db: Database, id: string, actor: Actor) {
 const noProposal = () => new PostError(404, "no_proposal", "This post has no proposed update.");
 /** A proposal without the owner's approval, or one whose approval is gone (replaced, or its post joined a set). */
 export const noApproval = {
-  approvedHash: null, approvedBy: null, approvedAt: null, refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+  approvedHash: null, approvedBy: null, approvedAt: null, refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null, failedAt: null,
 };
 const liveChanged = () => new PostError(409, "live_changed", "The live post changed after this update was proposed; discard it and propose it again.");
 
@@ -728,50 +784,113 @@ function writeProposal(db: Database, post: Post, fields: PostFields, reviewedHas
     action: "post.update_applied", id: post.id, fields, row: { updatedAt }, rendition, sitePaths,
     check: (current) => { sameStatus(post)(current); outsideSet(current); },
     alsoInTransaction: proposalAsReviewed(post.id, reviewedHash),
+    // A scheduled post's links are checked again when it is due (publishDuePosts).
+    linksLive: post.status === "published",
   });
 }
 
-/** Records why an approved update could not be applied, unless it says that already; it stays approved. */
-async function refuseApproved(db: Database, id: string, approvedHash: string, refusal: PostError) {
-  const [row] = await db.select({ code: postProposals.refusalCode, message: postProposals.refusalMessage, problems: postProposals.refusalProblems })
-    .from(postProposals).where(eq(postProposals.postId, id));
-  if (row && row.code === refusal.code && row.message === refusal.message && JSON.stringify(row.problems) === JSON.stringify(refusal.problems)) return;
-  await db.update(postProposals).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: new Date() })
-    .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approvedHash)));
+/** How long an approved update or set waits for a linked draft that goes live only once the owner approves it. */
+export const undatedWaitDays = 14;
+
+/**
+ * Bounds waiting for a draft with a go-live plan but no time (it goes live only
+ * once the owner approves it): an update or a set still waiting for one
+ * `undatedWaitDays` after its approval fails (409 wait_expired). Waiting for a
+ * scheduled post, or a draft planned for a time, has its end in sight and is
+ * not bounded. Approving again starts the days afresh.
+ */
+export function requireWaitBound(waits: LinkWait[], approvedAt: Date, now: Date) {
+  const undated = waits.filter((wait) => !wait.at).map((wait) => wait.slug);
+  if (!undated.length || now.getTime() - approvedAt.getTime() < undatedWaitDays * 86_400_000) return;
+  throw new PostError(409, "wait_expired", `It waited ${undatedWaitDays} days for ${undated.join(", ")}, which goes live only once the owner approves it. Approve or schedule ${undated.length > 1 ? "those posts" : "that post"}, then approve this again.`);
 }
 
 /**
- * The scheduler's part: applies every approved update whose linked posts are
- * all live now, as `scheduler`, through applying's strict checks. One still
- * waiting keeps the posts it waits for up to date. One that cannot be applied
- * (a linked post taken back to a draft without a plan or deleted, the live
- * post changed since, the contract) stays approved and records why, and is
- * tried again every round, so nothing goes live with a link to a page that is
- * not live.
+ * How long the scheduler keeps trying something approved that is refused before
+ * it fails. Unscheduling a post and scheduling it again is how the admin moves
+ * its time, so a linked post may be a draft for a moment; a refusal that lasts
+ * this long is not that. A refusal of `wait_expired` fails at once: it already waited.
  */
-export async function applyWaitingProposals(cms: Cms) {
+export const refusalGraceMinutes = 30;
+
+/**
+ * How the scheduler takes a refusal of something approved. "retry": a race with
+ * a writer at this moment (the post, or a post it links to, being written),
+ * tried again next round. "superseded": another run or the owner got there
+ * first (applied, replaced or withdrawn meanwhile), nothing to record. "refused":
+ * it cannot go live as approved now; it keeps why and is tried again until the
+ * refusals have lasted refusalGraceMinutes, then it fails. Errors that are no
+ * refusal (the database, the bucket) are thrown and tried again next round.
+ */
+export function refusalKind(code: string, superseded: ReadonlyArray<string>) {
+  return code === "changed" ? "retry" as const : superseded.includes(code) ? "superseded" as const : "refused" as const;
+}
+
+/** Whether refusals that began at `refusedAt` (or `code` itself) mean it fails now. */
+export const failsNow = (code: string, refusedAt: Date, now: Date) => code === "wait_expired" || now.getTime() - refusedAt.getTime() >= refusalGraceMinutes * 60_000;
+
+/**
+ * Records why an approved update is refused, keeping when the refusals began, and
+ * fails it once they have lasted refusalGraceMinutes. Only for the approval
+ * evaluated (its hash and time), so an owner approving again meanwhile is never
+ * failed for the old one. Answers "failed" when this call failed it.
+ */
+async function refuseApproved(db: Database, id: string, approval: { hash: string; at: Date }, refusal: PostError, now: Date) {
+  const own = and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approval.hash), eq(postProposals.contentHash, approval.hash),
+    sameMillisecond(postProposals.approvedAt, approval.at), isNull(postProposals.failedAt));
+  const [row] = await db.update(postProposals)
+    .set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: sql`coalesce(${postProposals.refusedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(own).returning({ refusedAt: postProposals.refusedAt });
+  if (!row) return undefined;
+  if (!failsNow(refusal.code, row.refusedAt!, now)) return row.refusedAt!.getTime() === now.getTime() ? "first" as const : "again" as const;
+  const failed = await db.update(postProposals).set({ failedAt: now }).where(own).returning({ id: postProposals.postId });
+  return failed.length ? "failed" as const : undefined;
+}
+
+/** An approved update or set the scheduler could not apply: why, and the approval it was. */
+export type Refused = { code: string; message: string; problems: string[]; approvedAt: Date };
+
+/**
+ * The scheduler's part: applies every approved update whose linked posts are
+ * all live now, as `scheduler`, through applying's strict checks, on the
+ * round's clock (`now`, the database's). One still waiting for posts going live
+ * keeps them up to date and is tried again next round. One refused (a linked
+ * post taken back to a draft without a plan or deleted, the live post changed
+ * since, the contract) keeps why and is tried again; once its refusals have
+ * lasted refusalGraceMinutes, or it waited too long for an undated draft
+ * (requireWaitBound), it fails: it is not tried again until the owner approves
+ * it again (applyProposal) or discards it. `refused` lists the refused ones
+ * (`first` when this run began the refusals), `failed` only those this run
+ * failed, so each is said once; `held` the races it tries again.
+ */
+export async function applyWaitingProposals(cms: Cms, now = new Date()) {
   const approved = await cms.db.select({ id: postProposals.postId }).from(postProposals)
-    .where(eq(postProposals.approvedHash, postProposals.contentHash));
+    .where(and(eq(postProposals.approvedHash, postProposals.contentHash), isNull(postProposals.failedAt)));
   const scheduler = systemActor("scheduler");
   const applied: Post[] = [];
   const waiting: Array<{ id: string; lang: string; slug: string; waits: LinkWait[] }> = [];
+  const refused: Array<{ id: string; lang: string; slug: string; first: boolean } & Refused> = [];
+  const failed: Array<{ id: string; lang: string; slug: string } & Refused> = [];
   const held: Array<{ id: string; lang: string; slug: string; code: string; message: string; problems: string[] }> = [];
   for (const { id } of approved) {
-    const post = await load(cms.db, id);
-    const proposal = post.proposal;
-    if (!proposal?.approval) continue;
+    const post = await load(cms.db, id).catch((error: unknown) => { if (error instanceof PostError) return undefined; throw error; });
+    const proposal = post?.proposal;
+    if (!post || !proposal?.approval || proposal.approval.failedAt) continue;
+    const approval = { hash: proposal.contentHash, at: proposal.approval.approvedAt };
     try {
       if (post.status !== "published") throw new PostError(409, "not_live", "The post is no longer published; the approved update no longer applies.");
       outsideSet(post);
       if (!proposal.current) throw liveChanged();
       const { fields } = await getProposal(cms.db, id);
-      const now = new Date();
-      const { problems, waits } = await checkPost(cms, id, fields, post.publishedAt!, now, { liveAt: "now", linkedPlans: true });
+      const { problems, waits } = await checkPost(cms, id, fields, post.publishedAt!, now, { liveAt: "now", linkedPlans: true, now });
       if (problems.length) throw new PostError(422, "contract_failed", "The approved update does not meet the article contract.", problems);
       if (waits.length) {
-        const unchanged = !proposal.approval.refusal && JSON.stringify(storedWaits(waits)) === JSON.stringify(storedWaits(proposal.waits));
-        if (!unchanged) await cms.db.update(postProposals).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
-          .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, proposal.contentHash)));
+        requireWaitBound(waits, approval.at, now);
+        // Waiting again (a linked post scheduled again in time) ends a refusal.
+        if (proposal.approval.refusal || JSON.stringify(storedWaits(waits)) !== JSON.stringify(storedWaits(proposal.waits))) {
+          await cms.db.update(postProposals).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
+            .where(and(eq(postProposals.postId, id), eq(postProposals.approvedHash, approval.hash), sameMillisecond(postProposals.approvedAt, approval.at), isNull(postProposals.failedAt)));
+        }
         waiting.push({ id, lang: post.lang, slug: post.slug, waits });
         continue;
       }
@@ -779,11 +898,16 @@ export async function applyWaitingProposals(cms: Cms) {
       applied.push(await writeProposal(cms.db, post, fields, proposal.contentHash, rendition, now, scheduler));
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      await refuseApproved(cms.db, id, proposal.contentHash, error);
-      held.push({ id, lang: post.lang, slug: post.slug, code: error.code, message: error.message, problems: error.problems });
+      const item = { id, lang: post.lang, slug: post.slug, code: error.code, message: error.message, problems: error.problems, approvedAt: approval.at };
+      const kind = refusalKind(error.code, ["no_proposal", "changed_since_review", "not_found"]);
+      if (kind === "retry") held.push(item);
+      if (kind !== "refused") continue;
+      const outcome = await refuseApproved(cms.db, id, approval, error, now);
+      if (outcome === "failed") failed.push(item);
+      else if (outcome) refused.push({ ...item, first: outcome === "first" });
     }
   }
-  return { applied, waiting, held };
+  return { applied, waiting, refused, failed, held };
 }
 
 /**
@@ -795,8 +919,7 @@ export async function applyWaitingProposals(cms: Cms) {
  */
 export type GoingLive = { post: Post; path: string | null; publishes: boolean; change: Parameters<typeof write>[2] };
 
-export async function prepareGoingLive(cms: Cms, post: Post, coPublished: CoPublished): Promise<GoingLive> {
-  const now = new Date();
+export async function prepareGoingLive(cms: Cms, post: Post, coPublished: CoPublished, now = new Date()): Promise<GoingLive> {
   if (post.status === "draft") {
     const publishedAt = post.publishedAt && post.publishedAt <= now ? post.publishedAt : now;
     const rendition = await render(cms, post.id, editableFields(post), publishedAt, post.updatedAt, "now", coPublished);
@@ -817,6 +940,8 @@ export async function prepareGoingLive(cms: Cms, post: Post, coPublished: CoPubl
 /** Writes prepared posts in the caller's transaction, then takes one site revision for every page they change. */
 export async function writeTogether(tx: Transaction, actor: Actor, going: GoingLive[]) {
   for (const item of going) await write(tx, actor, item.change);
+  // Once every member is written, so members linking to each other count as live.
+  await requireLinksLive(tx, going.filter((item) => item.post.status === "published" || item.publishes).map((item) => item.post.id));
   const paths = going.flatMap((item) => (item.path ? [item.path] : []));
   if (!paths.length) return null;
   const revision = await recordSiteChange(tx, paths);
@@ -838,18 +963,19 @@ export async function restoreRevision(cms: Cms, id: string, revisionId: string, 
 }
 
 /**
- * Publishes every scheduled post that is due, on the database clock, so
+ * Publishes every scheduled post that is due, on the database clock (or the
+ * round's `now`, read from it), so
  * concurrent or repeated runs never publish twice. A due post that links to a
  * post neither live nor going live in this run is held: it stays scheduled and
  * goes live with the first run after that post is live. Scheduling checked its
  * links, but a linked post may have been taken back or rescheduled since.
  */
-export async function publishDuePosts(db: Database) {
+export async function publishDuePosts(db: Database, now?: Date) {
   return db.transaction(async (tx) => {
-    const due = await tx.select({ id: posts.id, lang: posts.lang, slug: posts.slug, author: posts.author, markdown: posts.markdown }).from(posts)
-      .where(and(eq(posts.status, "scheduled"), lte(posts.publishedAt, sql`now()`)))
+    const due = await tx.select({ id: posts.id, lang: posts.lang, slug: posts.slug, author: posts.author, markdown: posts.markdown, publishedAt: posts.publishedAt }).from(posts)
+      .where(and(eq(posts.status, "scheduled"), lte(posts.publishedAt, now ?? sql`now()`)))
       .for("update");
-    const held: Array<{ id: string; lang: string; slug: string; links: string[] }> = [];
+    const held: Array<{ id: string; lang: string; slug: string; links: string[]; publishedAt: Date }> = [];
     if (!due.length) return { published: [], held };
     // The posts they link to stay published until this run ends.
     const live = await tx.select({ lang: posts.lang, slug: posts.slug, author: posts.author }).from(posts)
@@ -861,7 +987,7 @@ export async function publishDuePosts(db: Database) {
       const missing = going.map((post) => ({ ...post, links: links.get(post.id)!.filter((path) => !known.get(post.lang as BlogLanguage)!.has(path)) }))
         .filter((post) => post.links.length);
       if (!missing.length) break;
-      held.push(...missing.map(({ id, lang, slug, links: broken }) => ({ id, lang, slug, links: broken })));
+      held.push(...missing.map(({ id, lang, slug, links: broken, publishedAt }) => ({ id, lang, slug, links: broken, publishedAt: publishedAt! })));
       going = going.filter((post) => !missing.some((other) => other.id === post.id));
     }
     if (!going.length) return { published: [], held };

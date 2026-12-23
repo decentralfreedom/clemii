@@ -64,8 +64,9 @@ const setSchema = z.object({
     approvedBy: z.string(), approvedAt: z.iso.datetime(),
     current: z.boolean().describe("Whether it covers the set as it is now; any change to a post, a post added or removed, or another time leaves it lapsed. Always true once applied: the set went live as approved."),
   }).nullable(),
-  refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime() }).nullable()
-    .describe("Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval."),
+  refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime().describe("When the refusals began") }).nullable()
+    .describe("Why applying the approved set is refused; nothing of it went live. The scheduler tries a due or waiting set again every round (a waiting set again clears this) until its refusals have lasted 30 minutes, then it fails (failedAt). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again."),
+  failedAt: z.iso.datetime().nullable().describe("When the scheduler gave up on the approved set: its refusal lasted 30 minutes, or (refusal code wait_expired) it still waited 14 days after the approval for a draft that goes live only once the owner approves it. Not tried again until the owner tries it again (apply) or approves it again."),
   waits: z.array(linkWaitSchema).describe("For an approved set to go live when approved: the posts outside it that it links to and that are not live yet, as the scheduler last checked. The scheduler applies the set once they are all live. Empty otherwise."),
   appliedAt: z.iso.datetime().nullable(),
   appliedRevision: z.number().int().nullable().describe("The site revision that put the set live"),
@@ -84,6 +85,7 @@ function setSerializer(siteUrl?: string) {
     createdAt: set.createdAt.toISOString(), publishAt: iso(set.publishAt),
     approval: set.approval && { ...set.approval, approvedAt: set.approval.approvedAt.toISOString() },
     refusal: set.refusal && { ...set.refusal, at: set.refusal.at.toISOString() },
+    failedAt: set.failedAt?.toISOString() ?? null,
     waits: serializeWaits(set.waits),
     appliedAt: iso(set.appliedAt), withdrawnAt: iso(set.withdrawnAt),
     members: set.members.map((member) => ({
@@ -185,7 +187,7 @@ export function setRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/sets/{id}/apply", operationId: "applySet", tags: ["Change sets"], security,
-    description: "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.",
+    description: "The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal: a failed set that now waits again clears its refusal, and the scheduler takes it up again with its wait counted from now). Tokens are refused, also with posts:publish, and the attempt is recorded.",
     request: { params: idParam },
     responses: { 200: json(setSchema, "The applied set"), 401: errors[401], 403: json(errorSchema, "Not the owner"), 404: errors[404], 409: errors[409], 422: errors[422] },
   }), async (context) => context.json(serialize(await applySet(cms, context.req.valid("param").id, context.var.actor)), 200));

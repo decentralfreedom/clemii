@@ -4,9 +4,9 @@
 // The CMS's clock, run as its own process (cms-scheduler in Compose; a CronJob
 // on Kubernetes): every minute it applies approved change sets whose time has
 // come (sets/service.ts), publishes scheduled posts that are due, then applies
-// approved updates and sets that waited for those posts (posts/service.ts
-// applyWaitingProposals),
-// deploys the website when it is behind the CMS and tells search engines about
+// approved updates and sets that waited for those posts (jobs/round.ts, shared
+// with cms:publish-due under the same lock; what fails for good is alerted once
+// to CMS_ALERT_WEBHOOK_URL, alerts/webhook.ts), deploys the website when it is behind the CMS and tells search engines about
 // changed pages (src/site/deploy.ts), and whenever the newest backup is a day
 // old it takes a new one, and likewise a Markdown export of every post
 // (backups/markdown-export.ts). Each step is
@@ -29,9 +29,9 @@ import { loadConfig } from "../config";
 import { storeCheck, watchConfiguration } from "../config-check";
 import { connectDatabase } from "../db/client";
 import { databaseIsNewer, migrateDatabase } from "../db/migrate";
+import { webhookAlert } from "../alerts/webhook";
+import { jsonLog, publishingRound, roundLock } from "./round";
 import { singleRunner } from "./single-runner";
-import { applyWaitingProposals, publishDuePosts } from "../posts/service";
-import { applyDueSets } from "../sets/service";
 import { searchConsoleClient } from "../search/console";
 import { importSearchConsole, searchImportDue } from "../search/import";
 import { syncSite } from "../site/deploy";
@@ -52,8 +52,8 @@ const searchConsole = config.searchConsole && searchConsoleClient(config.searchC
 const umami = config.umami && umamiClient(config.umami);
 // Not ready until the backup bucket answers with these credentials (config-check.ts).
 const configuration = watchConfiguration([storeCheck("backup bucket", backups)]);
-const log = (level: "info" | "warn" | "error", message: string, details: Record<string, unknown> = {}) =>
-  console[level](JSON.stringify({ level, message, ...details }));
+const log = jsonLog;
+const alert = webhookAlert(config.alertWebhookUrl, log);
 
 let stopping = false;
 process.on("SIGTERM", () => { stopping = true; });
@@ -75,49 +75,13 @@ const health = Bun.serve({
 
 // Another instance holding the round is healthy standby: this one is ready to take over.
 async function tick() {
-  if (!(await singleRunner(db, "hush-cms scheduler round", round).catch((error: unknown) => { log("error", "The scheduler round failed", { error: String(error) }); return true; }))) {
+  if (!(await singleRunner(db, roundLock, round).catch((error: unknown) => { log("error", "The scheduler round failed", { error: String(error) }); return true; }))) {
     lastHealthyTick = Date.now();
   }
 }
 
-async function applySets() {
-  try {
-    const { applied, held } = await applyDueSets({ db, media });
-    if (applied.length) log("info", "Applied due change sets", { sets: applied.map((set) => set.title), revisions: applied.map((set) => set.appliedRevision) });
-    // Logged every round: the set stays approved and is tried again until its posts pass.
-    for (const set of held) log("warn", "Holding a due change set: a post of it was refused", { set: set.title, code: set.code, problems: set.problems });
-    return true;
-  } catch (error) {
-    log("error", "Applying due change sets failed", { error: String(error) });
-    return false;
-  }
-}
-
 async function round() {
-  // Sets first: a scheduled post linking to a post of a set then goes live in the same round.
-  let healthy = await applySets();
-  let published = 0;
-  try {
-    const due = await publishDuePosts(db);
-    published = due.published.length;
-    if (published) log("info", "Published due posts", { slugs: due.published.map((post) => `${post.lang}/${post.slug}`) });
-    // Logged every round until the linked posts are live, as the post stays scheduled.
-    for (const post of due.held) log("warn", "Holding a due post: it links to posts that are not live", { slug: `${post.lang}/${post.slug}`, links: post.links });
-  } catch (error) {
-    healthy = false;
-    log("error", "Publishing due posts failed", { error: String(error) });
-  }
-  // Approved updates and sets waiting for posts just published follow in the same round.
-  if (published && !(await applySets())) healthy = false;
-  try {
-    const { applied, held } = await applyWaitingProposals({ db, media });
-    if (applied.length) log("info", "Applied approved updates whose linked posts are live", { slugs: applied.map((post) => `${post.lang}/${post.slug}`) });
-    // Logged every round: the update stays approved and says why until it can be applied.
-    for (const post of held) log("warn", "Holding an approved update: it cannot be applied", { slug: `${post.lang}/${post.slug}`, code: post.code, problems: post.problems });
-  } catch (error) {
-    healthy = false;
-    log("error", "Applying approved updates failed", { error: String(error) });
-  }
+  let healthy = await publishingRound({ db, media }, { log, alert, adminUrl: config.admin?.publicUrl });
   if (config.site) {
     try {
       const { live, notified, deployRequested } = await syncSite(db, config.site);
