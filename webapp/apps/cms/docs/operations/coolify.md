@@ -224,6 +224,17 @@ a session.
 Protect the allowed GitHub accounts with a passkey or two-factor
 authentication: the admin inherits their sign-in.
 
+## Failure alerts
+
+The scheduler posts one message when an approved update or change set fails for
+good, or a due post is held for a link to a page that is not live (README,
+"Failures and alerts"). In hush-cms-scheduler (and wherever `cms:publish-due`
+runs) add `CMS_ALERT_WEBHOOK_URL`, locked and runtime only: a Slack incoming
+webhook URL, or a Discord channel's webhook URL (Channel settings >
+Integrations > Webhooks) with `/slack` appended. Copy it straight from Slack or
+Discord into Coolify; it is a secret and must not pass through Git or chat. The
+API does not need it.
+
 ## Short links at go.clemii.com
 
 The same app answers `go.clemii.com/<code>` with a 302 to the tracked link's

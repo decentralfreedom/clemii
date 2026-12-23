@@ -4,9 +4,9 @@
 // The CMS's clock, run as its own process (cms-scheduler in Compose; a CronJob
 // on Kubernetes): every minute it applies approved change sets whose time has
 // come (sets/service.ts), publishes scheduled posts that are due, then applies
-// approved updates and sets that waited for those posts (posts/service.ts
-// applyWaitingProposals),
-// deploys the website when it is behind the CMS and tells search engines about
+// approved updates and sets that waited for those posts (jobs/round.ts, shared
+// with cms:publish-due under the same lock; what fails for good is alerted once
+// to CMS_ALERT_WEBHOOK_URL, alerts/webhook.ts), deploys the website when it is behind the CMS and tells search engines about
 // changed pages (src/site/deploy.ts), and whenever the newest backup is a day
 // old it takes a new one, and likewise a Markdown export of every post
 // (backups/markdown-export.ts). Each step is
@@ -29,6 +29,7 @@ import { loadConfig } from "../config";
 import { storeCheck, watchConfiguration } from "../config-check";
 import { connectDatabase } from "../db/client";
 import { databaseIsNewer, migrateDatabase } from "../db/migrate";
+import { webhookAlert } from "../alerts/webhook";
 import { jsonLog, publishingRound, roundLock } from "./round";
 import { singleRunner } from "./single-runner";
 import { searchConsoleClient } from "../search/console";
@@ -52,6 +53,7 @@ const umami = config.umami && umamiClient(config.umami);
 // Not ready until the backup bucket answers with these credentials (config-check.ts).
 const configuration = watchConfiguration([storeCheck("backup bucket", backups)]);
 const log = jsonLog;
+const alert = webhookAlert(config.alertWebhookUrl, log);
 
 let stopping = false;
 process.on("SIGTERM", () => { stopping = true; });
@@ -79,7 +81,7 @@ async function tick() {
 }
 
 async function round() {
-  let healthy = await publishingRound({ db, media }, log);
+  let healthy = await publishingRound({ db, media }, { log, alert, adminUrl: config.admin?.publicUrl });
   if (config.site) {
     try {
       const { live, notified, deployRequested } = await syncSite(db, config.site);

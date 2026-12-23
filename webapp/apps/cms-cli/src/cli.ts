@@ -315,7 +315,7 @@ function setText(set: ChangeSet) {
     ["created by", `${set.createdBy}, ${when(set.createdAt)}`],
     ["approval", !set.approval ? "not approved by the owner"
       : `${set.approval.current ? "approved" : "lapsed: changed since it was approved"} by ${set.approval.approvedBy}, ${when(set.approval.approvedAt)}`],
-    ...(set.refusal ? [["refused", `${when(set.refusal.at)}: ${set.refusal.message}`]] : []),
+    ...(set.refusal ? [["failed", `${when(set.refusal.at)}: ${set.refusal.message} Not tried again until the owner tries it again or approves it again.`]] : []),
     ...(set.status === "approved" && set.waits.length ? [["waits for", set.waits.map((wait) => wait.message.replace(/^waits for /, "")).join("; ")]] : []),
   ]);
   const members = set.members.length
@@ -397,7 +397,7 @@ async function postsCommand(action: string | undefined, args: string[], values: 
         ["change set", post.changeSet ? `"${post.changeSet.title}" (${post.changeSet.id}): goes live with the set` : "none"],
         ["proposed update", !post.proposal ? "none"
           : `"${post.proposal.note}" by ${post.proposal.proposedBy}, ${when(post.proposal.proposedAt)}${!post.proposal.current ? ", outdated: the live post changed since"
-            : post.proposal.approval?.refusal ? `, approved by ${post.proposal.approval.approvedBy} but refused ${when(post.proposal.approval.refusal.at)}: ${post.proposal.approval.refusal.message}${post.proposal.approval.refusal.problems.length ? ` (${post.proposal.approval.refusal.problems.join("; ")})` : ""}`
+            : post.proposal.approval?.refusal ? `, approved by ${post.proposal.approval.approvedBy} but failed ${when(post.proposal.approval.refusal.at)}: ${post.proposal.approval.refusal.message}${post.proposal.approval.refusal.problems.length ? ` (${post.proposal.approval.refusal.problems.join("; ")})` : ""}; not tried again until the owner approves it again or discards it`
             : post.proposal.approval ? `, approved by ${post.proposal.approval.approvedBy}, ${post.proposal.waits.map((wait) => wait.message).join("; ")}`
             : ", waiting for the owner"}`],
       ];

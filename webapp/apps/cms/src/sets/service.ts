@@ -18,13 +18,15 @@
 // waits for, and the scheduler applies it once they are live. Applying runs in one transaction: every draft is
 // published and every proposal applied, through publishing's and applying's own
 // checks, then one site revision records every changed page. If any member is
-// refused, nothing changes and the set keeps why; the approval stands. Only the
+// refused, nothing changes and the set keeps why; the approval stands, but the
+// scheduler no longer tries it (it failed) until the owner tries it again or
+// approves it again (applyDueSets). Only the
 // owner approves or applies (routes/sets.ts); agents create, fill, read and
 // withdraw their sets. Withdrawing leaves every draft and proposal as it is.
 // Every step writes its audit entry with the set's hash, in its transaction.
 import { linkedSitePaths } from "@clemii/article/markdown";
 import { blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { recordAudit } from "../audit/log";
 import { isAgent, systemActor, type Actor } from "../auth/tokens";
 import type { Database } from "../db/client";
@@ -33,7 +35,7 @@ import { writeRenditions, type Cms } from "../media/service";
 import { checkPost, describeWait, loadedWaits, mergeWaits, storedWaits, type CoPublished, type LinkWait } from "../posts/contract";
 import { PostError } from "../posts/errors";
 import { editableFields, postFields, type PostFields, type PostPatch } from "../posts/fields";
-import { loadPosts, noApproval, prepareGoingLive, proposeUpdate, waitsFor, writeTogether, type GoingLive, type Post } from "../posts/service";
+import { loadPosts, noApproval, prepareGoingLive, proposeUpdate, refusalKind, requireWaitBound, waitsFor, writeTogether, type GoingLive, type Post, type Refused } from "../posts/service";
 import { currentSetHash, memberKind, noteSetChanges, setHash } from "./members";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -140,7 +142,7 @@ const goingLiveFields = (member: SetMember) => (member.kind === "proposal" && me
 const coPublishedOf = (set: ChangeSet): CoPublished => set.members.filter((member) => member.kind !== "missing").map(goingLiveFields)
   .map(({ lang, slug, author }) => ({ lang, slug, author }));
 /** When the set goes live: at its time, or now when it has none or the time has passed. */
-const goLiveAt = (set: Pick<ChangeSet, "publishAt">) => (set.publishAt && set.publishAt.getTime() > Date.now() ? set.publishAt : "now" as const);
+const goLiveAt = (set: Pick<ChangeSet, "publishAt">, now = new Date()) => (set.publishAt && set.publishAt > now ? set.publishAt : "now" as const);
 /** How problems of a member are named among the set's. */
 const named = (member: SetMember) => (problem: string) => `${member.post.lang}/${member.post.slug}: ${problem}`;
 
@@ -167,8 +169,8 @@ function setProblems(set: ChangeSet) {
  * would go live at the set's time, and renders it for the review (also when
  * something is refused, as the preview does). Saves nothing but image renditions.
  */
-export async function checkSet(cms: Cms, set: ChangeSet) {
-  const liveAt = goLiveAt(set);
+export async function checkSet(cms: Cms, set: ChangeSet, now = new Date()) {
+  const liveAt = goLiveAt(set, now);
   const coPublished = coPublishedOf(set);
   const memberPaths = new Map(set.members.map((member) => {
     const { lang, slug } = goingLiveFields(member);
@@ -184,11 +186,10 @@ export async function checkSet(cms: Cms, set: ChangeSet) {
       checks.set(member.post.id, { problems: ["is live without a proposed update"], waits: [], links, rendition: null });
       continue;
     }
-    const now = new Date();
     // A scheduled post's update goes live no earlier than the post itself.
     const own = member.post.status === "scheduled" ? member.post.publishedAt! : "now" as const;
     const at = own === "now" ? liveAt : liveAt === "now" || own > liveAt ? own : liveAt;
-    const result = await checkPost(cms, member.post.id, fields, member.post.publishedAt ?? (liveAt === "now" ? now : liveAt), now, { liveAt: at, coPublished, linkedPlans: waitsFor(at) });
+    const result = await checkPost(cms, member.post.id, fields, member.post.publishedAt ?? (liveAt === "now" ? now : liveAt), now, { liveAt: at, coPublished, linkedPlans: waitsFor(at), now });
     await writeRenditions(cms, result.post.images);
     const { heading, html, toc, readingMinutes, titleImage } = result.post;
     checks.set(member.post.id, { problems: result.problems, waits: result.waits, links, rendition: { heading, html, toc, readingMinutes, titleImage: titleImage ?? null } });
@@ -199,13 +200,13 @@ export async function checkSet(cms: Cms, set: ChangeSet) {
 }
 
 /** Prepares every member's going live now, with publishing's and applying's checks; refuses with every member's problems at once. */
-async function prepareSet(cms: Cms, set: ChangeSet) {
+async function prepareSet(cms: Cms, set: ChangeSet, now = new Date()) {
   const problems = setProblems(set);
   const coPublished = coPublishedOf(set);
   const going: GoingLive[] = [];
   for (const member of set.members.filter((item) => item.kind !== "missing")) {
     try {
-      going.push(await prepareGoingLive(cms, member.post, coPublished));
+      going.push(await prepareGoingLive(cms, member.post, coPublished, now));
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
       problems.push(...(error.problems.length ? error.problems : [error.message]).map(named(member)));
@@ -236,6 +237,9 @@ async function lockSet(tx: Transaction, id: string) {
   return loadSet(tx, id);
 }
 
+/** A refusal the set keeps: not waiting, and not a race with a writer at this moment, which is tried again. */
+const recorded = (error: PostError) => error.code !== "waiting" && error.code !== "changed";
+
 async function recordRefusal(db: Executor, id: string, refusal: PostError) {
   await db.update(changeSets).set({ refusalCode: refusal.code, refusalMessage: refusal.message, refusalProblems: refusal.problems, refusedAt: new Date() })
     .where(and(eq(changeSets.id, id), eq(changeSets.state, "open")));
@@ -244,16 +248,21 @@ async function recordRefusal(db: Executor, id: string, refusal: PostError) {
 /**
  * Refuses (409 waiting) a set going live now while posts outside it that it links to go live
  * later, keeping what it waits for; the scheduler then applies it once they are live. A set that
- * waited before and now meets a problem (a linked post taken back) keeps waiting for the
- * scheduler, which records the refusal.
+ * waited before and now meets a problem (a linked post taken back) is refused, which the
+ * caller records. The owner trying a failed set again that now waits restarts its wait: its
+ * approval counts from now (requireWaitBound), and the scheduler takes it up again.
  */
-async function requireNoWaits(cms: Cms, set: ChangeSet) {
-  const { problems, waits } = await checkSet(cms, set);
+async function requireNoWaits(cms: Cms, set: ChangeSet, actor: Actor, now: Date) {
+  const { problems, waits } = await checkSet(cms, set, now);
   if (problems.length) throw new PostError(422, "contract_failed", "A post of the set does not meet the article contract; nothing went live.", problems);
   if (!waits.length) return;
   const unchanged = !set.refusal && JSON.stringify(storedWaits(waits)) === JSON.stringify(storedWaits(set.waits));
-  if (!unchanged) await cms.db.update(changeSets).set({ waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null })
-    .where(and(eq(changeSets.id, set.id), eq(changeSets.state, "open")));
+  if (!unchanged) {
+    await cms.db.update(changeSets).set({
+      waits: storedWaits(waits), refusalCode: null, refusalMessage: null, refusalProblems: null, refusedAt: null,
+      ...(set.refusal ? { approvedBy: actor.name, approvedAt: now } : {}),
+    }).where(and(eq(changeSets.id, set.id), eq(changeSets.state, "open")));
+  }
   throw new PostError(409, "waiting", `The set goes live once the posts it links to are live: ${waits.map(describeWait).join("; ")}.`);
 }
 
@@ -414,9 +423,9 @@ export async function approveSet(cms: Cms, id: string, reviewedHash: string, act
  * is (409 approval_required, approval_lapsed), every member pass its final
  * check, or nothing changes and the refusal is kept on the set. A set that
  * still waits for posts outside it is refused with 409 waiting, which keeps
- * what it waits for, not a refusal.
+ * what it waits for, not a refusal; so is a race with a writer (409 changed).
  */
-export async function applySet(cms: Cms, id: string, actor: Actor) {
+export async function applySet(cms: Cms, id: string, actor: Actor, now = new Date()) {
   if (isAgent(actor)) throw new PostError(403, "owner_only", "Only the owner applies a change set, in the admin.");
   const seen = await loadSet(cms.db, id);
   requireOpen(seen);
@@ -425,10 +434,10 @@ export async function applySet(cms: Cms, id: string, actor: Actor) {
   if (seen.status === "outdated") throw outdated();
   let going: GoingLive[];
   try {
-    if (goLiveAt(seen) === "now") await requireNoWaits(cms, seen);
-    going = await prepareSet(cms, seen);
+    if (goLiveAt(seen, now) === "now") await requireNoWaits(cms, seen, actor, now);
+    going = await prepareSet(cms, seen, now);
   } catch (error) {
-    if (error instanceof PostError && error.code !== "waiting") await recordRefusal(cms.db, id, error);
+    if (error instanceof PostError && recorded(error)) await recordRefusal(cms.db, id, error);
     throw error;
   }
   const { set, refusal } = await cms.db.transaction(async (tx) => {
@@ -440,7 +449,7 @@ export async function applySet(cms: Cms, id: string, actor: Actor) {
       await tx.transaction((inner) => applyInTransaction(inner, actor, locked, going));
       return { set: await loadSet(tx, id), refusal: undefined };
     } catch (error) {
-      if (!(error instanceof PostError)) throw error;
+      if (!(error instanceof PostError) || !recorded(error)) throw error;
       await recordRefusal(tx, id, error);
       return { set: locked, refusal: error };
     }
@@ -450,33 +459,52 @@ export async function applySet(cms: Cms, id: string, actor: Actor) {
 }
 
 /**
- * The scheduler's part: applies every approved set whose time has come, as
- * applySet does, and every approved set to go live when approved that waits
- * for posts outside it, once they are live. A set whose approval lapsed waits
- * for the owner; one refused (a linked post taken back meanwhile) keeps why and
- * is tried again every round. Other sets to go live at approval are the
- * owner's: a refused one waits for them.
+ * The scheduler's part, on the round's clock (`now`, the database's): applies
+ * every approved set whose time has come, as applySet does, and every approved
+ * set to go live when approved that waits for posts outside it, once they are
+ * live. A set whose approval lapsed waits for the owner. One that cannot go live
+ * as approved (a linked post taken back, a member refused, waiting too long for
+ * an undated draft, requireWaitBound) fails: it keeps why and is not tried
+ * again until the owner tries it again or approves it again. `failed` lists
+ * only those this run failed; `held` those it tries again (a race with a writer).
  */
-export async function applyDueSets(cms: Cms) {
+export async function applyDueSets(cms: Cms, now = new Date()) {
   const due = await cms.db.select({ id: changeSets.id }).from(changeSets)
-    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), or(
-      and(isNotNull(changeSets.publishAt), lte(changeSets.publishAt, sql`now()`)),
+    .where(and(eq(changeSets.state, "open"), isNotNull(changeSets.approvedHash), isNull(changeSets.refusedAt), or(
+      and(isNotNull(changeSets.publishAt), lte(changeSets.publishAt, now)),
       and(isNull(changeSets.publishAt), isNotNull(changeSets.waits)),
     )));
   const applied: ChangeSet[] = [];
   const waiting: Array<{ id: string; title: string; waits: LinkWait[] }> = [];
+  const failed: Array<{ id: string; title: string } & Refused> = [];
   const held: Array<{ id: string; title: string; code: string; message: string; problems: string[] }> = [];
   const scheduler = systemActor("scheduler");
   for (const { id } of due) {
     const set = await loadSet(cms.db, id);
-    if (set.status !== "approved") continue;
+    if (set.status !== "approved" || set.refusal || !set.approval) continue;
+    const approvedAt = set.approval.approvedAt;
     try {
-      applied.push(await applySet(cms, id, scheduler));
+      applied.push(await applySet(cms, id, scheduler, now));
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      if (error.code === "waiting") waiting.push({ id, title: set.title, waits: (await loadSet(cms.db, id)).waits });
-      else held.push({ id, title: set.title, code: error.code, message: error.message, problems: error.problems });
+      let refusal = error;
+      if (error.code === "waiting") {
+        const { waits } = await loadSet(cms.db, id);
+        try {
+          requireWaitBound(waits, approvedAt, now);
+          waiting.push({ id, title: set.title, waits });
+          continue;
+        } catch (expired) {
+          if (!(expired instanceof PostError)) throw expired;
+          refusal = expired;
+          await recordRefusal(cms.db, id, expired);
+        }
+      }
+      const item = { id, title: set.title, code: refusal.code, message: refusal.message, problems: refusal.problems };
+      const kind = refusalKind(refusal.code, ["not_open", "approval_lapsed", "approval_required", "outdated", "not_found"]);
+      if (kind === "retry") held.push(item);
+      else if (kind === "failed") failed.push({ ...item, approvedAt });
     }
   }
-  return { applied, waiting, held };
+  return { applied, waiting, failed, held };
 }

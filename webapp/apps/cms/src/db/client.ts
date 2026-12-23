@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
@@ -10,3 +11,13 @@ export function connectDatabase(url: string) {
 }
 
 export type Database = ReturnType<typeof connectDatabase>["db"];
+
+/**
+ * The database's clock. The scheduler reads it once per round, so every due and
+ * wait comparison in the round agrees with the due posts' `now()`, whatever the
+ * clock of the machine it runs on says.
+ */
+export async function databaseNow(db: Database) {
+  const [row] = await db.execute<{ now: string | Date }>(sql`select now() as now`);
+  return new Date(row!.now);
+}

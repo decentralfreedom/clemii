@@ -30,7 +30,7 @@ export const serializeWaits = (waits: LinkWait[]) => waits.map((wait) => ({ slug
 const proposalApprovalSchema = z.object({
   approvedBy: z.string(), approvedAt: z.iso.datetime(),
   refusal: z.object({ code: z.string(), message: z.string(), problems: z.array(z.string()), at: z.iso.datetime() }).nullable()
-    .describe("Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round"),
+    .describe("Why it failed: the scheduler found it can never go live as approved (a linked post taken back or deleted, the live post changed since, the contract, or wait_expired: still waiting 14 days after the approval for a draft that goes live only once the owner approves it). It is not tried again; the owner approves it again (POST /v1/posts/{id}/proposal/apply), which clears this, or discards it. Null while it waits."),
 }).nullable().describe("The owner approved the update while it links to posts not live yet (waits): the scheduler applies it once they are all live. Null until then, and for an update the owner applied at once.");
 
 const goLivePlanSchema = z.object({
@@ -363,7 +363,7 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/proposal/apply", operationId: "applyProposal", tags: ["Proposed updates"], security,
-    description: "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
+    description: "The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. One that failed (proposal.approval.refusal) is approved again the same way. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).",
     request: {
       params: idParam,
       body: { required: true, content: { "application/json": { schema: z.object({ contentHash: z.string().describe("The proposal's contentHash as the owner reviewed it") }) } } },

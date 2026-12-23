@@ -31,7 +31,7 @@ function SetRow({ set, login }: { set: ChangeSet; login: string }) {
   const at = set.publishAt && new Date(set.publishAt).getTime() > Date.now() ? new Date(set.publishAt) : null;
   const first = set.members[0]?.post;
   const state = set.status === "approved" && set.refusal
-    ? <span className="flex items-start gap-1.5 font-medium text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Approved, but it could not go live: {set.refusal.problems[0] ?? set.refusal.message}</span></span>
+    ? <span className="flex items-start gap-1.5 font-medium text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Failed, the CMS stopped trying: {set.refusal.problems[0] ?? set.refusal.message}</span></span>
     : set.status === "approved" && set.waits.length > 0
       ? <span className="flex items-start gap-1.5 font-medium text-foreground"><CalendarClock className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden /><span className="line-clamp-2">Approved, {waitLine(set.waits)}</span></span>
     : set.status === "approved"
@@ -85,7 +85,7 @@ function ProposalRow({ post, login }: { post: ProposedPost; login: string }) {
           <span className="truncate text-md font-semibold text-foreground">{post.rendition?.heading ?? post.title}</span>
           <span className="line-clamp-2 text-sm text-foreground/80">{post.proposal.note}</span>
           {approval && (approval.refusal
-            ? <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-destructive" data-testid="update-line"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Approved, but it could not go live: {approval.refusal.problems[0] ?? approval.refusal.message}</span></span>
+            ? <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-destructive" data-testid="update-line"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2">Failed, the CMS stopped trying: {approval.refusal.problems[0] ?? approval.refusal.message}</span></span>
             : <span className="flex min-w-0 items-start gap-1.5 text-sm font-medium text-foreground" data-testid="update-line"><CalendarClock className="mt-0.5 size-3.5 shrink-0 text-green" aria-hidden /><span className="line-clamp-2">Approved, {waitLine(post.proposal.waits)}</span></span>)}
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-secondary">
             <Icon className="size-3.5 shrink-0 text-purple" aria-hidden />

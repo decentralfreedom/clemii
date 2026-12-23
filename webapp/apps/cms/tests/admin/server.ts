@@ -5,8 +5,10 @@
 // development (bun run dev in apps/cms-admin). It serves the built admin when
 // apps/cms-admin/dist exists, and uses a fresh database
 // (CLEMII_TEST_DATABASE_URL), media on disk and two seeded posts. GET
-// /__e2e/sign-in signs the browser in through the CMS's own session code; that
-// route exists only in this test server, never in the CMS.
+// /__e2e/sign-in signs the browser in through the CMS's own session code, and
+// POST /__e2e/scheduler-round runs one publishing round of the scheduler
+// (jobs/round.ts) as the minute tick would; both exist only in this test
+// server, never in the CMS.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +18,7 @@ import { systemActor } from "../../src/auth/tokens";
 import { siteState, searchConsoleState, searchDaily, searchQueries, searchSiteDaily, trafficDaily, trafficPageDaily, trafficSiteDaily, trafficSourceDaily, trafficState } from "../../src/db/schema";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { publishingRound } from "../../src/jobs/round";
 import { createDraft, publishPost } from "../../src/posts/service";
 import { proposeObjective } from "../../src/goals/service";
 import { LocalObjectStore } from "../../src/storage/object-store";
@@ -112,6 +115,7 @@ app.get("/__e2e/sign-in", async (context) => {
   setSessionCookie(context, session.token, session.expiresAt);
   return context.redirect(context.req.query("to") ?? "/");
 });
+app.post("/__e2e/scheduler-round", async (context) => context.json({ healthy: await publishingRound(cms, { log: () => {} }) }));
 const adminDir = join(import.meta.dir, "../../../cms-admin/dist");
 app.route("/", createApp(cms, { siteUrl: "https://clemii.com", admin, adminDir: await Bun.file(join(adminDir, "index.html")).exists() ? adminDir : undefined }));
 // HTTPS with a throwaway self-signed certificate: every browser, WebKit too,

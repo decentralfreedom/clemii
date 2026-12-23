@@ -107,6 +107,17 @@ export const siteState = pgTable("site_state", {
   deployRequestedAt: timestamp("deploy_requested_at", { withTimezone: true }),
 }, (table) => [check("site_state_single_row", sql`${table.id} = 1`)]);
 
+/**
+ * The scheduler's alerts (alerts/webhook.ts), one row per occurrence it told
+ * the owner about, such as "set-failed:<id>:<approved at>": inserting the key
+ * first makes each alert go out once, however many rounds or instances see the
+ * same failure. A new approval or a new time is a new occurrence.
+ */
+export const schedulerAlerts = pgTable("scheduler_alerts", {
+  key: text("key").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** The public pages each site revision changed. */
 export const siteChanges = pgTable("site_changes", {
   revision: bigint("revision", { mode: "number" }).notNull(),

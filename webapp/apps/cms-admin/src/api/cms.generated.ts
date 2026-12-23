@@ -1276,7 +1276,7 @@ export type PostApproval = {
 } | null;
 
 /**
- * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * Why it failed: the scheduler found it can never go live as approved (a linked post taken back or deleted, the live post changed since, the contract, or wait_expired: still waiting 14 days after the approval for a draft that goes live only once the owner approves it). It is not tried again; the owner approves it again (POST /v1/posts/{id}/proposal/apply), which clears this, or discards it. Null while it waits.
  * @nullable
  */
 export type PostProposalApprovalRefusal = {
@@ -1294,7 +1294,7 @@ export type PostProposalApproval = {
   approvedBy: string;
   approvedAt: string;
   /**
-     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * Why it failed: the scheduler found it can never go live as approved (a linked post taken back or deleted, the live post changed since, the contract, or wait_expired: still waiting 14 days after the approval for a draft that goes live only once the owner approves it). It is not tried again; the owner approves it again (POST /v1/posts/{id}/proposal/apply), which clears this, or discards it. Null while it waits.
      * @nullable
      */
   refusal: PostProposalApprovalRefusal;
@@ -1659,7 +1659,7 @@ export type ProposalFields = {
 };
 
 /**
- * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+ * Why it failed: the scheduler found it can never go live as approved (a linked post taken back or deleted, the live post changed since, the contract, or wait_expired: still waiting 14 days after the approval for a draft that goes live only once the owner approves it). It is not tried again; the owner approves it again (POST /v1/posts/{id}/proposal/apply), which clears this, or discards it. Null while it waits.
  * @nullable
  */
 export type ProposalApprovalRefusal = {
@@ -1677,7 +1677,7 @@ export type ProposalApproval = {
   approvedBy: string;
   approvedAt: string;
   /**
-     * Why the scheduler could not apply it in its last try (a linked post taken back, the live post changed); it stays approved and is tried again every round
+     * Why it failed: the scheduler found it can never go live as approved (a linked post taken back or deleted, the live post changed since, the contract, or wait_expired: still waiting 14 days after the approval for a draft that goes live only once the owner approves it). It is not tried again; the owner approves it again (POST /v1/posts/{id}/proposal/apply), which clears this, or discards it. Null while it waits.
      * @nullable
      */
   refusal: ProposalApprovalRefusal;
@@ -1725,7 +1725,7 @@ export type ChangeSetApproval = {
 } | null;
 
 /**
- * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+ * Why applying the approved set was refused; nothing of it went live. The set failed: the scheduler no longer tries it (code wait_expired: it still waited 14 days after the approval for a draft that goes live only once the owner approves it). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again.
  * @nullable
  */
 export type ChangeSetRefusal = {
@@ -1897,7 +1897,7 @@ export interface ChangeSet {
   /** @nullable */
   approval: ChangeSetApproval;
   /**
-     * Why applying the approved set was last refused; nothing of it went live. Cleared by the next approval.
+     * Why applying the approved set was refused; nothing of it went live. The set failed: the scheduler no longer tries it (code wait_expired: it still waited 14 days after the approval for a draft that goes live only once the owner approves it). Cleared by the next approval, or by trying it again (POST /v1/sets/{id}/apply) once it can go live or wait again.
      * @nullable
      */
   refusal: ChangeSetRefusal;
@@ -8803,7 +8803,7 @@ export const getApplyProposalUrl = (id: string,) => {
 }
 
 /**
- * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
+ * The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. One that failed (proposal.approval.refusal) is approved again the same way. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed).
  */
 export const applyProposal = async (id: string,
     applyProposalBody: ApplyProposalBody, options?: Parameters<typeof cmsFetch>[1]): Promise<applyProposalResponse> => {
@@ -8855,7 +8855,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApplyProposalMutationError = Error
     export type ApplyProposalMutationVariables = {id: string;data: ApplyProposalBody}
 
-    /** The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed). */
+    /** The owner, signed in to the admin, applies the proposed update as reviewed: the live post takes its fields and today's update date. An update that links to posts not live yet (proposal.waits) is approved instead (proposal.approval) and the scheduler applies it, as the scheduler, once they are all live; until then it can be discarded or replaced, which ends the approval. One that failed (proposal.approval.refusal) is approved again the same way. Tokens are refused, also with posts:publish. Refused when the proposal changed after the review (409 changed_since_review) or the live post changed after the proposal (409 live_changed). */
 export const useApplyProposal = <TError = Error,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyProposal>>, TError,ApplyProposalMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -9830,7 +9830,7 @@ export const getApplySetUrl = (id: string,) => {
 }
 
 /**
- * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded.
+ * The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal: a failed set that now waits again clears its refusal, and the scheduler takes it up again with its wait counted from now). Tokens are refused, also with posts:publish, and the attempt is recorded.
  */
 export const applySet = async (id: string, options?: Parameters<typeof cmsFetch>[1]): Promise<applySetResponse> => {
 
@@ -9881,7 +9881,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApplySetMutationError = Error
     export type ApplySetMutationVariables = {id: string}
 
-    /** The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal). Tokens are refused, also with posts:publish, and the attempt is recorded. */
+    /** The owner applies an approved set now, such as one whose going live was refused before: every post goes live in one transaction with one site revision, or none does (422 with every post's problems, kept on the set). Refused unless the owner's approval covers the set as it is (409 approval_required, approval_lapsed), and while it waits for posts outside it to go live (409 waiting, which is no refusal: a failed set that now waits again clears its refusal, and the scheduler takes it up again with its wait counted from now). Tokens are refused, also with posts:publish, and the attempt is recorded. */
 export const useApplySet = <TError = Error,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applySet>>, TError,ApplySetMutationVariables, TContext>, request?: SecondParameter<typeof cmsFetch>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -10,7 +10,7 @@
 // (review/waits.tsx): the CMS applies it once they are live.
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Bot, CalendarClock, Check, CircleAlert, ExternalLink, Sparkles, TriangleAlert, User, X } from "lucide-react";
+import { ArrowLeft, Bot, CalendarClock, Check, CircleAlert, ExternalLink, RotateCw, Sparkles, TriangleAlert, User, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -76,6 +76,8 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
   const text = diffRows(post.markdown, proposal.fields.markdown);
   const stale = !proposal.current;
   const approval = proposal.approval;
+  // The CMS stopped trying an approved update that cannot go live as approved: the owner approves it again or discards it.
+  const failed = Boolean(approval?.refusal);
   // Accepting an update that links to posts not live yet approves it; it goes live after them.
   const waits = approval ? [] : proposal.waits;
   const preview = useQuery({
@@ -100,7 +102,7 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
       const result = (await applyProposal(post.id, { contentHash: proposal.contentHash })).data as Post;
       setConfirming(false);
       await settle(result.proposal?.approval
-        ? `Approved the update to “${heading}”. It goes live once the posts it links to are live.`
+        ? `${failed ? "Approved again" : "Approved"} the update to “${heading}”. It goes live once the posts it links to are live.`
         : `Updated “${heading}”. Readers see it with the next site build.`);
     } catch (failure) {
       setConfirming(false);
@@ -125,7 +127,9 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
   const actions = (
     <>
       <Button variant="outline" disabled={Boolean(working)} onClick={() => void discard()}><X />{working === "discard" ? "Discarding…" : "Discard"}</Button>
-      {approval
+      {failed
+        ? <Button disabled={Boolean(working) || stale} onClick={() => setConfirming(true)}><RotateCw />Approve again</Button>
+        : approval
         ? <span className="flex h-(--control-height) items-center gap-1.5 px-2.5 text-sm font-medium text-state-success"><Check className="size-4" />Approved</span>
         : <Button disabled={Boolean(working) || stale} onClick={() => setConfirming(true)}><Check />{waits.length ? "Approve update" : "Accept update"}</Button>}
     </>
@@ -184,9 +188,9 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
       {approval && (approval.refusal ? (
         <Alert variant="destructive" className="mt-6" data-testid="proposal-refusal">
           <CircleAlert />
-          <AlertTitle>Approved, but it could not go live</AlertTitle>
+          <AlertTitle>Failed: it could not go live as approved</AlertTitle>
           <AlertDescription>
-            <p>{approval.refusal.message} Readers still see the post as it is; the CMS tries again every minute.</p>
+            <p>{approval.refusal.message} Readers still see the post as it is. The CMS stopped trying: fix the cause, then approve it again, or discard it.</p>
             {approval.refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{approval.refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
           </AlertDescription>
         </Alert>
@@ -261,9 +265,11 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
       <AlertDialog open={confirming} onOpenChange={(open) => { if (!working) setConfirming(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{waits.length ? "Approve the update?" : "Update the live post?"}</AlertDialogTitle>
+            <AlertDialogTitle>{failed ? "Approve the update again?" : waits.length ? "Approve the update?" : "Update the live post?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {waits.length
+              {failed
+                ? <>The CMS checks it again now: &ldquo;{heading}&rdquo; takes this update at once if every post it links to is live, waits for those still going live, or says why it still cannot.</>
+                : waits.length
                 ? <>&ldquo;{heading}&rdquo; takes this update as soon as the posts it links to are live, and that day becomes its last update date. Until then readers see the post as it is.</>
                 : <>&ldquo;{heading}&rdquo; takes this update, and today becomes its last update date. Readers see it with the next site build, within about 20 minutes.</>}
             </AlertDialogDescription>
@@ -271,7 +277,7 @@ function Review({ post, proposal }: { post: Post; proposal: Proposal }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={Boolean(working)}>Cancel</AlertDialogCancel>
             <Button disabled={Boolean(working)} onClick={() => void apply()}>
-              {working === "apply" ? (waits.length ? "Approving…" : "Updating…") : waits.length ? "Yes, approve" : "Yes, update"}
+              {working === "apply" ? (failed || waits.length ? "Approving…" : "Updating…") : failed ? "Yes, approve again" : waits.length ? "Yes, approve" : "Yes, update"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

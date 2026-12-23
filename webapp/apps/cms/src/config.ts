@@ -25,6 +25,12 @@ export type CmsConfig = {
   umami?: UmamiConfig;
   /** The short links' origin (PRD: short links), e.g. https://go.clemii.com; absent, links have no short URL and no host redirects. */
   shortLinkUrl?: string;
+  /**
+   * Where the scheduler posts a short message when something approved fails for good or a due
+   * post is held (alerts/webhook.ts): a Slack incoming webhook, or a Discord webhook URL ending
+   * in /slack. A secret; absent, failures are only logged and shown in the admin.
+   */
+  alertWebhookUrl?: string;
 };
 
 /** Read access to one Umami website, behind Cloudflare Access when a service token is given. */
@@ -81,7 +87,22 @@ export function loadConfig(env: Env = process.env): CmsConfig {
     searchConsole: searchConsoleConfig(env),
     umami: umamiConfig(env),
     shortLinkUrl: shortLinkUrl(env),
+    alertWebhookUrl: alertWebhookUrl(env),
   };
+}
+
+/** CMS_ALERT_WEBHOOK_URL: an HTTPS URL; its errors never repeat the value, which is a secret. */
+function alertWebhookUrl(env: Env) {
+  const value = env.CMS_ALERT_WEBHOOK_URL;
+  if (!value) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("CMS_ALERT_WEBHOOK_URL must be a URL");
+  }
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") throw new Error("CMS_ALERT_WEBHOOK_URL must use HTTPS");
+  return url.toString();
 }
 
 /** CMS_SHORT_LINK_URL: its own host, on HTTPS, leading only to the website, so it needs CMS_SITE_URL. */

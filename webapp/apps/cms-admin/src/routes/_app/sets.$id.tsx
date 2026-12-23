@@ -77,7 +77,7 @@ function statusLine(set: ChangeSet) {
   switch (set.status) {
     case "applied": return { dot: "bg-green", text: `Live since ${day(set.appliedAt!)}` };
     case "withdrawn": return { dot: "bg-muted-foreground", text: `Withdrawn ${day(set.withdrawnAt!)}` };
-    case "approved": return { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : set.waits.length ? "Approved, goes live once the posts it links to are live" : "Approved" };
+    case "approved": return set.refusal ? { dot: "bg-destructive", text: "Failed: it could not go live as approved" } : { dot: "bg-green", text: at ? `Approved, goes live ${atTime(at)}` : set.waits.length ? "Approved, goes live once the posts it links to are live" : "Approved" };
     case "outdated": return { dot: "bg-orange", text: "Outdated: a live post changed after its update was proposed" };
     default: return { dot: "bg-purple", text: at ? `Goes live ${atTime(at)} once you approve it` : "Goes live as soon as you approve it" };
   }
@@ -248,9 +248,9 @@ function Checks({ set, ready, lapsed, waits }: { set: ChangeSet; ready: boolean;
     alerts.push(
       <Alert key="refusal" variant="destructive" data-testid="set-refusal">
         <CircleAlert />
-        <AlertTitle>Approved, but it could not go live</AlertTitle>
+        <AlertTitle>Failed: it could not go live as approved</AlertTitle>
         <AlertDescription>
-          <p>{set.refusal.message} Nothing of the set changed.</p>
+          <p>{set.refusal.message} Nothing of the set changed, and the CMS stopped trying. Fix the cause, then try it again, or withdraw it.</p>
           {set.refusal.problems.length > 0 && <ul className="mt-1 list-disc pl-4">{set.refusal.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
         </AlertDescription>
       </Alert>,
