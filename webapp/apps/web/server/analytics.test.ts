@@ -287,3 +287,46 @@ describe("analytics configuration", () => {
     expect(() => loadConfig({ ...base, CLEMII_UMAMI_URL: "https://umami.example", CLEMII_UMAMI_WEBSITE_ID: "behu.sh" })).toThrow(/UUID/);
   });
 });
+
+describe("audio-to-text events", () => {
+  const post = (app: Hono, query: string, headers: Record<string, string> = {}) => app.request(`/events/transcription?${query}`, {
+    method: "POST", headers: { "user-agent": "Mozilla/5.0 Safari", "cf-connecting-ip": "203.0.113.7", "sec-fetch-site": "same-origin", ...headers },
+  });
+  const started = "page=%2Faudio-to-text&step=started&duration=1-10-min";
+
+  test("counts a start or completion with the page, length bucket and model only", async () => {
+    const { app, sent } = setup();
+    const response = await post(app, started);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await post(app, "page=%2Fde%2Faudio-transkribieren&step=completed&duration=over-60-min");
+    await Bun.sleep(0);
+    expect(events(sent)).toEqual([
+      { type: "event", payload: { website: analytics.websiteId, hostname: "behu.sh", url: "/audio-to-text", name: "transcription-started", data: { duration: "1-10-min", model: "parakeet-tdt-0.6b-v3-int8" }, ip: "203.0.113.0" } },
+      { type: "event", payload: { website: analytics.websiteId, hostname: "behu.sh", url: "/de/audio-transkribieren", name: "transcription-completed", data: { duration: "over-60-min", model: "parakeet-tdt-0.6b-v3-int8" }, ip: "203.0.113.0" } },
+    ]);
+  });
+
+  test("counts nothing else, such as an exact length, another page or step, or another site's request, and answers the same", async () => {
+    const { app, sent } = setup();
+    for (const query of [
+      "page=%2Faudio-to-text&step=started&duration=312",
+      "page=%2F&step=started&duration=1-10-min",
+      "page=%2Faudio-to-text&step=download&duration=1-10-min",
+      "page=%2Faudio-to-text&step=started",
+    ]) expect((await post(app, query)).status).toBe(204);
+    expect((await post(app, started, { "sec-fetch-site": "cross-site" })).status).toBe(204);
+    await Bun.sleep(0);
+    expect(events(sent)).toEqual([]);
+  });
+
+  test("counts nothing with Do Not Track or Global Privacy Control, or without analytics", async () => {
+    const { app, sent } = setup();
+    expect((await post(app, started, { dnt: "1" })).status).toBe(204);
+    expect((await post(app, started, { "sec-gpc": "1" })).status).toBe(204);
+    const off = setup({ analytics: undefined });
+    expect((await post(off.app, started)).status).toBe(204);
+    await Bun.sleep(0);
+    expect([...events(sent), ...events(off.sent)]).toEqual([]);
+  });
+});

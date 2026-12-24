@@ -29,6 +29,14 @@ export type ServerConfig = {
    * downloads, on the server only: there is no browser tracker.
    */
   analytics?: { umamiUrl: string; websiteId: string };
+  /**
+   * Where the audio-to-text tool's speech model comes from (server/http/model-files.ts):
+   * CLEMII_MODEL_DIR, a directory with its files, and CLEMII_MODEL_UPSTREAM, the host
+   * that serves the pinned files otherwise (https://huggingface.co outside tests;
+   * "none" turns it off). Parts verified from upstream are kept under the data directory
+   * (outside tests), so each comes from upstream once.
+   */
+  models: { directory?: string; upstream?: string; cacheDirectory?: string };
   s3?: {
     bucket: string;
     region: string;
@@ -72,8 +80,18 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
     readOnly: env.CLEMII_READ_ONLY === "1",
     shutdownDrainMs: boundedInteger(env.CLEMII_SHUTDOWN_DRAIN_MS, 10_000, 0, 60_000, "CLEMII_SHUTDOWN_DRAIN_MS"),
     analytics: loadAnalytics(env, environment),
+    models: { ...loadModelSource(env, environment), ...(environment === "test" ? {} : { cacheDirectory: join(dataDirectory, "models") }) },
     s3,
   };
+}
+
+function loadModelSource(env: Record<string, string | undefined>, environment: ServerConfig["environment"]): ServerConfig["models"] {
+  const directory = env.CLEMII_MODEL_DIR ? resolve(env.CLEMII_MODEL_DIR) : undefined;
+  const setting = env.CLEMII_MODEL_UPSTREAM ?? (environment === "test" ? "none" : "https://huggingface.co");
+  if (setting === "none") return { directory };
+  const url = new URL(setting);
+  if (url.protocol !== "https:" && environment === "production") throw new Error("CLEMII_MODEL_UPSTREAM must use HTTPS");
+  return { directory, upstream: url.origin };
 }
 
 function loadAnalytics(env: Record<string, string | undefined>, environment: ServerConfig["environment"]): ServerConfig["analytics"] {

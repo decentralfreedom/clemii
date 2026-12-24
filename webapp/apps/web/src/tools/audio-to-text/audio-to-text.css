@@ -1,0 +1,160 @@
+/* The audio-to-text tool: one calm card that does the work, then plain reading.
+   It follows the system's appearance; the shared header and footer follow through their tokens. */
+.att-page {
+  --att-bg: #fafbfc;
+  --att-card: #ffffff;
+  --att-ink: #24272b;
+  --att-heading: #273463;
+  --att-muted: #5d6470;
+  --att-line: #e3e7ee;
+  --att-soft: #f2f4f8;
+  --att-accent: #4a3fdc;
+  --att-accent-ink: #ffffff;
+  --att-focus: #4a3fdc;
+  --att-good: #247a57;
+  --att-bad: #b42318;
+  --att-width: 760px;
+  min-height: 100vh;
+  background: var(--att-bg);
+  color: var(--att-ink);
+  overflow-x: clip;
+}
+@media (prefers-color-scheme: dark) {
+  :root:has(.att-page) { color-scheme: dark; background: #111827; }
+  .att-page {
+    --att-bg: #111827;
+    --att-card: #1a2233;
+    --att-ink: #e8edf3;
+    --att-heading: #eef0ff;
+    --att-muted: #a9b5c4;
+    --att-line: #2c3649;
+    --att-soft: #222c3f;
+    --att-accent: #b7b0ff;
+    --att-accent-ink: #141a2b;
+    --att-focus: #b7b0ff;
+    --att-good: #7fd6a8;
+    --att-bad: #ffb4a8;
+    /* The shared footer's utilities read these. */
+    --color-stone: #0d1320;
+    --color-ink: #e8edf3;
+    --color-muted: #a9b5c4;
+  }
+  .att-page footer .border-black\/8 { border-color: #ffffff14; }
+  .att-page .language-switcher-track { background: #ffffff0f; box-shadow: none; }
+  .att-page .language-switcher-thumb { background: #2c3649; box-shadow: none; }
+  .att-page .language-hint { background: #1d2440; border-bottom-color: #ffffff14; }
+  .att-page .language-hint a { color: #c9c3ff; }
+}
+.att-page :focus-visible { outline: 2px solid var(--att-focus); outline-offset: 3px; }
+.att-page h1, .att-page h2, .att-page h3 { text-wrap: balance; }
+.att-page p, .att-page dd { text-wrap: pretty; }
+
+.att-hero { max-width: var(--att-width); margin: 0 auto; padding: 40px 16px 24px; text-align: center; }
+.att-eyebrow { margin: 0 0 14px; font-size: 13px; font-weight: 550; letter-spacing: .02em; color: var(--att-muted); }
+.att-hero h1 { margin: 0; font-size: clamp(36px, 7vw, 64px); line-height: 1.02; font-weight: 600; letter-spacing: -.05em; color: var(--att-heading); }
+.att-hero h1 > span { display: block; }
+.att-hero h1 > span + span { color: var(--att-accent); }
+.att-lead { max-width: 560px; margin: 18px auto 32px; font-size: 18px; line-height: 1.55; color: var(--att-muted); }
+
+/* The tool card. */
+.att-tool { position: relative; text-align: left; padding: 20px; border: 1px solid var(--att-line); border-radius: 24px; background: var(--att-card); box-shadow: 0 24px 60px -36px #1b2a5a40; }
+.att-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.att-drop { display: grid; justify-items: center; gap: 6px; padding: 36px 16px 28px; border: 1.5px dashed var(--att-line); border-radius: 18px; background: var(--att-soft); text-align: center; transition: border-color .15s, background .15s; }
+.att-drop.is-dragging { border-color: var(--att-accent); background: color-mix(in srgb, var(--att-accent) 10%, var(--att-soft)); }
+.att-drop-icon { width: 44px; height: 44px; margin-bottom: 6px; fill: none; stroke: var(--att-accent); stroke-width: 2.4; stroke-linecap: round; }
+.att-drop-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+.att-drop-or { margin: 2px 0 6px; font-size: 13px; color: var(--att-muted); }
+.att-formats { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--att-muted); }
+.att-error { margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: var(--att-bad); }
+
+.att-primary, .att-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 100px; font: inherit; font-size: 15px; font-weight: 550; cursor: pointer; white-space: nowrap; }
+.att-primary { border: 1px solid var(--att-accent); background: var(--att-accent); color: var(--att-accent-ink); }
+.att-secondary { border: 1px solid var(--att-line); background: var(--att-card); color: var(--att-ink); }
+.att-primary:hover { filter: brightness(1.06); }
+.att-secondary:hover { background: var(--att-soft); }
+.att-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+.att-confirm { padding: 8px 4px 4px; }
+.att-confirm h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.att-confirm p { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--att-muted); }
+
+/* The status line, with the little brother quietly listening beside it. */
+.att-status-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; min-height: 44px; }
+.att-tool[data-phase="preparing"] .att-status-row, .att-tool[data-phase="analyzing"] .att-status-row, .att-tool[data-phase="writing"] .att-status-row, .att-tool[data-phase="done"] .att-status-row { margin-top: 0; }
+.att-helper.clemii-avatar { flex-shrink: 0; width: 36px; height: 36px; }
+.att-helper.is-working { animation: att-listen 1.8s ease-in-out infinite; }
+@keyframes att-listen { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--att-accent) 0%, transparent); } 50% { transform: scale(1.06); box-shadow: 0 0 0 6px color-mix(in srgb, var(--att-accent) 18%, transparent); } }
+.att-status { flex: 1; min-width: 0; }
+.att-status-text { margin: 0; font-size: 15px; font-weight: 550; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.att-progress { display: block; width: 100%; height: 6px; margin-top: 8px; border: 0; border-radius: 6px; overflow: hidden; appearance: none; background: var(--att-soft); }
+.att-progress::-webkit-progress-bar { background: var(--att-soft); border-radius: 6px; }
+.att-progress::-webkit-progress-value { background: var(--att-accent); border-radius: 6px; transition: width .2s; }
+.att-progress::-moz-progress-bar { background: var(--att-accent); border-radius: 6px; }
+.att-stop { flex-shrink: 0; }
+.att-stays { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; font-size: 13px; color: var(--att-good); }
+.att-stays svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.att-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+/* The transcript, line by line as it is written. */
+.att-result { margin-top: 16px; }
+.att-transcript { max-height: 420px; margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; border-top: 1px solid var(--att-line); border-bottom: 1px solid var(--att-line); }
+.att-transcript li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 8px 2px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.att-transcript time { padding-top: 2px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--att-muted); }
+.att-empty { margin: 0; font-size: 15px; color: var(--att-muted); }
+.att-proof { margin-top: 18px; padding: 14px 16px; border-radius: 16px; background: var(--att-soft); font-size: 13px; line-height: 1.55; color: var(--att-muted); }
+.att-proof p { margin: 0; }
+.att-proof p + p { margin-top: 6px; }
+.att-proof-count { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--att-ink); }
+.att-proof-count strong { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--att-good); }
+.att-link-button, .att-how-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 550; color: var(--att-accent); cursor: pointer; }
+.att-how-button { margin-top: 10px; color: var(--att-muted); }
+.att-how-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.att-how-button:hover, .att-link-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* "How it works": a dialog, never an expanding block. */
+.att-dialog { position: fixed; inset: 0; height: fit-content; margin: auto; overflow: auto; box-sizing: border-box; width: min(calc(100% - 32px), 520px); max-height: calc(100dvh - 32px); padding: 28px 24px 24px; border: 1px solid var(--att-line); border-radius: 24px; background: var(--att-card); color: var(--att-ink); box-shadow: 0 30px 80px #0b122640; }
+.att-dialog::backdrop { background: #11182770; }
+.att-dialog h2 { margin: 0 48px 12px 0; font-size: 22px; font-weight: 600; letter-spacing: -.03em; color: var(--att-heading); }
+.att-dialog h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 600; }
+.att-dialog p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--att-muted); }
+.att-dialog p + p { margin-top: 10px; }
+.att-dialog a { color: var(--att-accent); text-decoration: underline; text-underline-offset: 3px; }
+.att-dialog-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--att-soft); color: var(--att-muted); cursor: pointer; }
+.att-dialog-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+/* Reading below the tool. */
+.att-content { max-width: var(--att-width); margin: 0 auto; padding: 40px 16px 72px; }
+.att-content section { padding: 28px 0; border-top: 1px solid var(--att-line); }
+.att-content h2 { margin: 0 0 12px; font-size: clamp(24px, 4vw, 30px); line-height: 1.2; font-weight: 600; letter-spacing: -.03em; color: var(--att-heading); }
+.att-content p { margin: 0; font-size: 17px; line-height: 1.65; }
+.att-content p + p { margin-top: 12px; }
+.att-cards { display: grid; gap: 12px; margin-top: 18px; }
+.att-cards article { padding: 18px; border: 1px solid var(--att-line); border-radius: 18px; background: var(--att-card); }
+.att-cards h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.att-cards p { font-size: 15px; line-height: 1.6; color: var(--att-muted); }
+.att-more { color: var(--att-accent); font-weight: 550; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--att-accent) 40%, transparent); text-underline-offset: 4px; }
+.att-arrow { display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.att-faq { margin: 0; }
+.att-faq > div + div { margin-top: 20px; }
+.att-faq dt { font-size: 17px; font-weight: 600; }
+.att-faq dd { margin: 6px 0 0; font-size: 16px; line-height: 1.65; color: var(--att-muted); }
+.att-cta { text-align: center; }
+.att-cta p { max-width: 520px; margin: 0 auto; color: var(--att-muted); }
+.att-cta-button { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 22px; padding: 0 26px; border-radius: 100px; background: var(--att-ink); color: var(--att-bg); font-size: 16px; font-weight: 550; }
+.att-cta-button svg { width: 17px; height: 20px; }
+.att-cta-req { display: block; margin-top: 10px; font-size: 13px; color: var(--att-muted); }
+
+@media (min-width: 720px) {
+  .att-hero { padding-top: 64px; }
+  .att-tool { padding: 24px; }
+  .att-drop { padding: 48px 24px 36px; }
+  .att-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  .att-status-row { flex-wrap: wrap; }
+  .att-actions > button { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .att-helper.is-working { animation: none; }
+  .att-progress::-webkit-progress-value { transition: none; }
+}

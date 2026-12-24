@@ -45,6 +45,8 @@ const pageModules: Record<string, string> = {
   "/de/ueber-clemii": "src/about/AboutPage.tsx",
   "/mic-test": "src/mic-test/MicTestPage.tsx",
   "/de/mikrofon-test": "src/mic-test/MicTestPage.tsx",
+  "/audio-to-text": "src/tools/audio-to-text/AudioToTextPage.tsx",
+  "/de/audio-transkribieren": "src/tools/audio-to-text/AudioToTextPage.tsx",
   "/releases": "src/releases/ReleaseNotesPage.tsx",
   "/releases/latest": "src/releases/ReleaseNotesPage.tsx",
   "/impressum": "src/legal/LegalPages.tsx",

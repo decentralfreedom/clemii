@@ -53,6 +53,16 @@ const germanMicTestRoute = createRoute({
   path: "/de/mikrofon-test",
   component: lazyRouteComponent(() => import("../mic-test/MicTestPage"), "GermanMicTestPage"),
 });
+const audioToTextRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/audio-to-text",
+  component: lazyRouteComponent(() => import("../tools/audio-to-text/AudioToTextPage"), "AudioToTextPage"),
+});
+const germanAudioToTextRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/de/audio-transkribieren",
+  component: lazyRouteComponent(() => import("../tools/audio-to-text/AudioToTextPage"), "GermanAudioToTextPage"),
+});
 const releasesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/releases",
@@ -96,6 +106,8 @@ const routeTree = rootRoute.addChildren([
     germanAboutRoute,
     micTestRoute,
     germanMicTestRoute,
+    audioToTextRoute,
+    germanAudioToTextRoute,
     proofRoute,
     releasesRoute,
     latestReleaseRoute,

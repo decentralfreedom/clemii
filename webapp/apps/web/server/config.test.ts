@@ -127,3 +127,14 @@ describe("proof short-link configuration", () => {
     expect(() => loadConfig({ NODE_ENV: "test", CLEMII_SHUTDOWN_DRAIN_MS: "90000" })).toThrow("CLEMII_SHUTDOWN_DRAIN_MS");
   });
 });
+
+describe("audio-to-text model source", () => {
+  test("uses the pinned upstream outside tests, a local directory when given, and nothing upstream in tests", () => {
+    expect(loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com", CLEMII_DATA_DIR: "/app/data" }).models).toEqual({ directory: undefined, upstream: "https://huggingface.co", cacheDirectory: "/app/data/models" });
+    expect(loadConfig({ NODE_ENV: "test" }).models).toEqual({ directory: undefined });
+    expect(loadConfig({ NODE_ENV: "test", CLEMII_MODEL_DIR: "/srv/models" }).models).toEqual({ directory: "/srv/models" });
+    expect(loadConfig({ NODE_ENV: "development", CLEMII_MODEL_UPSTREAM: "none" }).models.upstream).toBeUndefined();
+    expect(loadConfig({ NODE_ENV: "development", CLEMII_MODEL_UPSTREAM: "https://models.example/path" }).models.upstream).toBe("https://models.example");
+    expect(() => loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com", CLEMII_MODEL_UPSTREAM: "http://models.example" })).toThrow("HTTPS");
+  });
+});

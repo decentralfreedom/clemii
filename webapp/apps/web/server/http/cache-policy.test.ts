@@ -15,6 +15,11 @@ describe("website cache policy", () => {
     );
   });
 
+  test("keeps the audio-to-text tool's hashed worker and runtime immutable", () => {
+    expect(cacheControlForStaticPath("./dist/tools/transcribe/transcribe.worker-abc123.js")).toBe("public, max-age=31536000, immutable");
+    expect(cacheControlForStaticPath("./dist/tools/transcribe/ort-wasm-simd-threaded-abc123.wasm")).toBe("public, max-age=31536000, immutable");
+  });
+
   test("briefly caches other public files", () => {
     expect(cacheControlForStaticPath("/robots.txt")).toBe(
       "public, max-age=300",

@@ -18,7 +18,8 @@ export function Header({
   navigationLabel = m.nav_primary(),
   progress = false,
 }: {
-  theme?: "light" | "dark";
+  /** "auto" follows the system appearance, for a page with a dark mode of its own. */
+  theme?: "light" | "dark" | "auto";
   currentPage?: "verified-messages";
   navigationLabel?: string;
   /** The scroll progress line; only the main landing page shows it. */

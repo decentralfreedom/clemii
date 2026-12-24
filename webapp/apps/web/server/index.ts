@@ -14,6 +14,7 @@ import { latestRelease, releasePath } from "../shared/releases";
 import { notFoundDocumentKey, sitePages } from "../shared/site";
 import { blogRedirects } from "../shared/blog-redirects.generated";
 import { registerBlogRedirects } from "./http/blog-redirects";
+import { registerModelFiles } from "./http/model-files";
 import {
   HTML_CACHE_CONTROL,
   cacheControlForStaticPath,
@@ -94,6 +95,8 @@ app.get("/releases/*", async (context) => {
   return context.html(await html.text(), 404);
 });
 app.get("/index.html", context => context.redirect("/", 308));
+// The audio-to-text tool's speech model, in parts from this origin.
+registerModelFiles(app, config.models);
 app.use("*", serveStatic({
   root: "./dist",
   onFound: (path, context) => context.header("cache-control", cacheControlForStaticPath(path)),

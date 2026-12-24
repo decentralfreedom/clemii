@@ -67,6 +67,8 @@
     "@vitejs/plugin-react": "6.0.5",
     "concurrently": "10.0.7",
     "drizzle-kit": "0.31.11",
+    "onnxruntime-web": "1.24.1",
+    "parakeet.js": "1.4.4",
     "parse5": "8.1.1",
     "schema-dts": "2.1.0",
     "sharp": "0.35.5",

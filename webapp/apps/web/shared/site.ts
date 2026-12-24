@@ -8,6 +8,7 @@ import { blogPosts } from "./blog-posts.generated.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
 
 import { siteOrigin } from "./origin.ts";
+import { audioToTextPaths } from "./transcription.ts";
 
 export { siteOrigin };
 export type SiteLanguage = "en" | "de";
@@ -92,6 +93,18 @@ export const sitePages: Record<string, PageMetadata> = {
     description: "Teste dein Mikrofon im Browser: Pegel in dBFS, Grundrauschen, eine 10-Sekunden-Aufnahme zum Anhören und Mithören. Kein Ton verlässt dein Gerät.",
     canonicalPath: micTestPaths.de, indexable: true, language: "de",
     alternatePaths: micTestPaths,
+  },
+  [audioToTextPaths.en]: {
+    title: "Transcribe Audio to Text Free, On Your Device - clemii",
+    description: "Transcribe audio and video to text free, in your browser: MP3, M4A, voice memos, MP4. No upload, no account, no minute limit. Timestamps, TXT and SRT.",
+    canonicalPath: audioToTextPaths.en, indexable: true, language: "en",
+    alternatePaths: audioToTextPaths,
+  },
+  [audioToTextPaths.de]: {
+    title: "Audio transkribieren, kostenlos auf deinem Gerät - clemii",
+    description: "Audio und Video kostenlos in Text umwandeln, direkt im Browser: MP3, M4A, Sprachmemos, MP4. Kein Upload, kein Konto, kein Minutenlimit. Mit TXT und SRT.",
+    canonicalPath: audioToTextPaths.de, indexable: true, language: "de",
+    alternatePaths: audioToTextPaths,
   },
   "/releases": {
     title: "clemii release notes",

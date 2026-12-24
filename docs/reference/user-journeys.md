@@ -28,6 +28,7 @@ references, not a list of marketing claims.
 | Download the correct signed build | [Alpha download](../../webapp/apps/web/docs/user-journeys/private-alpha-download.md) |
 | Learn what clemii stands for, who builds it and how to join in | [About page](../../webapp/apps/web/docs/user-journeys/about.md) |
 | Test a microphone in the browser: level, noise, recording, hearing yourself | [Microphone test](../../webapp/apps/web/docs/user-journeys/mic-test.md) |
+| Transcribe an audio or video file on the device, then save it | [Audio to text](../../webapp/apps/web/docs/user-journeys/audio-to-text.md) |
 | Understand the signed-message story | [Verified Messages landing](../../webapp/apps/web/docs/user-journeys/verified-messages-landing.md) |
 | Open, decrypt and verify a private proof | [Proof recipient](../../webapp/apps/web/docs/user-journeys/proof-recipient.md) |
 | Read legal and privacy information | [Legal information](../../webapp/apps/web/docs/user-journeys/legal-information.md) |

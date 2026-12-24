@@ -47,6 +47,7 @@ MIT material with AGPL contributions.
 | Dependencies and bundled libraries | Their own licenses, copyright notices and any exceptions. Resolve the checked-in Swift and Bun lockfiles and retain required upstream notices. |
 | AI model weights and conversions | Each exact model distribution's license and attribution. A runtime library's license does not license its model weights. |
 | Bundled Whisper base model | [Model provenance](macos/Clemii/BundledModels/openai_whisper-base/NOTICE.md) and [OpenAI MIT license](macos/Clemii/BundledModels/openai_whisper-base/LICENSE.OpenAI). |
+| Speech model of the website's audio-to-text tool (served, not in Git) | NVIDIA Parakeet TDT 0.6B v3 and istupakov's int8 ONNX conversion, both CC BY 4.0: [notice](webapp/apps/web/public/third-party/parakeet-tdt-0.6b-v3-NOTICE.txt). Its runtime: [ONNX Runtime Web](webapp/apps/web/public/third-party/onnxruntime-web-LICENSE.txt) and [parakeet.js](webapp/apps/web/public/third-party/parakeet.js-LICENSE.txt), MIT. |
 | Editorial photographs, artwork, adaptations and rose geometry | [Artwork credits](webapp/apps/web/public/art/CREDITS.md), including public-domain, CC0 and CC BY-SA material. Those terms remain in force for the listed adaptations. |
 | Third-party app icons, names and logos | Their owners' applicable rights and notices. The hush license grants no rights on their behalf. |
 
