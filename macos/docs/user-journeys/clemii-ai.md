@@ -47,7 +47,7 @@ Given the Assistant page, the user sees an `AI model` list (Qwen 3.5 4B recommen
 
 ### AI-007 - Live Write steps aside where text is a command, code, a prompt or a secret
 
-Given Live Write is on, when the user dictates into a terminal, a code editor, an AI chat (app or website) or a password manager, then the words go in as spoken, without Live Write or a persona. The standard list covers Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, Alacritty, Xcode, Visual Studio Code, Cursor, Zed, Sublime Text, IntelliJ IDEA, ChatGPT, Claude, Perplexity, 1Password and Bitwarden, and the websites chatgpt.com, claude.ai, perplexity.ai and gemini.google.com. On the Live Write page, `Apps` shows how many apps on this Mac and websites are listed, and `Manage…` opens a sheet that lists only apps on this Mac. The user adds apps with `Add Apps…`, adds websites by name, removes any entry, and `Reset to Standard` restores the standard lists.
+Given Live Write is on, when the user dictates into a terminal, a code editor, an AI chat (app or website) or a password manager, then the words go in as spoken, without Live Write or a persona. The standard list covers Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, Alacritty, Xcode, Visual Studio Code, Grok Build (formerly Cursor), Zed, Sublime Text, IntelliJ IDEA, ChatGPT, Claude, Perplexity, 1Password and Bitwarden, and the websites chatgpt.com, claude.ai, perplexity.ai and gemini.google.com. On the Live Write page, `Apps` shows how many apps on this Mac and websites are listed, and `Manage…` opens a sheet that lists only apps on this Mac. The user adds apps with `Add Apps…`, adds websites by name, removes any entry, and `Reset to Standard` restores the standard lists.
 
 ### AI-008 - The assistant says it is AI
 
