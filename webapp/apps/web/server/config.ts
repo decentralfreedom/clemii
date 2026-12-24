@@ -1,6 +1,7 @@
 import { withFormerNames } from "../shared/former-names";
 import { link, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { modelOriginFrom } from "../shared/transcription";
 import {
   createEphemeralServiceKey,
   importServiceKey,
@@ -29,6 +30,13 @@ export type ServerConfig = {
    * downloads, on the server only: there is no browser tracker.
    */
   analytics?: { umamiUrl: string; websiteId: string };
+  /**
+   * The origin that serves the audio-to-text tool's speech model (an R2 bucket behind
+   * models.clemii.com, docs/operations/transcription-model.md): CLEMII_MODEL_ORIGIN.
+   * The tool's pages may connect to it, and only they; the page is built with the same
+   * value (vite.config.ts).
+   */
+  modelOrigin: string;
   s3?: {
     bucket: string;
     region: string;
@@ -72,6 +80,7 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
     readOnly: env.CLEMII_READ_ONLY === "1",
     shutdownDrainMs: boundedInteger(env.CLEMII_SHUTDOWN_DRAIN_MS, 10_000, 0, 60_000, "CLEMII_SHUTDOWN_DRAIN_MS"),
     analytics: loadAnalytics(env, environment),
+    modelOrigin: modelOriginFrom(env),
     s3,
   };
 }

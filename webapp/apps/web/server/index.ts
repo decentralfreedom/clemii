@@ -42,6 +42,7 @@ const proofService = new ProofService(
 let draining = false;
 const app = createApp({
   proofService,
+  modelOrigin: config.modelOrigin,
   allowedOrigin: config.allowedOrigin,
   registerRootAlias: false,
   readOnly: config.readOnly,

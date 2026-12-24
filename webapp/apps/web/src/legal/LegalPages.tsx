@@ -202,7 +202,7 @@ export function PrivacyPolicyPage({
           ? "How clemii handles data on the website, during downloads and for optional Verified Messages."
           : "Wie clemii auf der Website, beim Download und bei optionalen Verified Messages mit Daten umgeht."
       }
-      updatedAt={english ? "18 December 2026" : "18. Dezember 2026"}
+      updatedAt={english ? "24 December 2026" : "24. Dezember 2026"}
     >
       <Section title={english ? "1. Controller" : "1. Verantwortlicher"}>
         <Contact language={language} />
@@ -257,8 +257,8 @@ export function PrivacyPolicyPage({
         <p>Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA.</p>
         <p>
           {english
-            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.clemii.com (and updates.behu.sh for builds released under the former name hush). Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
-            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.clemii.com ausgeliefert (und über updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
+            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.clemii.com (and updates.behu.sh for builds released under the former name hush). The speech model of the audio-to-text tool (section 10) is stored in Cloudflare R2 and delivered through models.clemii.com. Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
+            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.clemii.com ausgeliefert (und über updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Das Sprachmodell des Audio-Transkriptions-Tools (Ziffer 10) liegt in Cloudflare R2 und wird über models.clemii.com ausgeliefert. Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
         </p>
         <p>
           {english
@@ -380,8 +380,13 @@ export function PrivacyPolicyPage({
       <Section title={english ? "10. Cookies, local storage and visit counting" : "10. Cookies, lokale Speicherung und Besuchszählung"}>
         <p>
           {english
-            ? "The public website uses no advertising, sets no non-essential cookies and stores nothing in your browser. It runs no analytics script in your browser."
-            : "Die öffentliche Website verwendet keine Werbung, setzt keine nicht erforderlichen Cookies und speichert nichts in deinem Browser. Sie führt kein Analyse-Skript in deinem Browser aus."}
+            ? "The public website uses no advertising, sets no non-essential cookies and, apart from the audio-to-text tool described next, stores nothing in your browser. It runs no analytics script in your browser."
+            : "Die öffentliche Website verwendet keine Werbung, setzt keine nicht erforderlichen Cookies und speichert, abgesehen vom unten beschriebenen Audio-Transkriptions-Tool, nichts in deinem Browser. Sie führt kein Analyse-Skript in deinem Browser aus."}
+        </p>
+        <p>
+          {english
+            ? "Audio-to-text tool (/audio-to-text, /de/audio-transkribieren): the file you add is read and transcribed only in your browser and is never sent to us. When you agree to it, your browser downloads the speech model (about 660 MB) once from models.clemii.com, our file storage at Cloudflare (Cloudflare R2, section 4), and keeps it in its storage (Cache Storage), so it does not download it again; clearing this site's data in your browser removes it. The tool's page tells our server when a transcription starts and when it is complete, with the page, the rough length of the audio (for example 1 to 10 minutes) and the model's name. These two events are counted like the microphone test's events below, with the same User-Agent and shortened IP address, and not at all if your browser sends Do Not Track or Global Privacy Control."
+            : "Audio-Transkriptions-Tool (/de/audio-transkribieren, /audio-to-text): Die Datei, die du hinzufügst, wird nur in deinem Browser gelesen und transkribiert und nie an uns gesendet. Wenn du zustimmst, lädt dein Browser das Sprachmodell (etwa 660 MB) einmal von models.clemii.com, unserem Dateispeicher bei Cloudflare (Cloudflare R2, Ziffer 4), und behält es in seinem Speicher (Cache Storage), damit er es nicht erneut lädt; löschst du die Daten dieser Website in deinem Browser, wird es entfernt. Die Seite des Tools teilt unserem Server mit, wann eine Transkription beginnt und wann sie fertig ist, mit der Seite, der ungefähren Länge des Audios (zum Beispiel 1 bis 10 Minuten) und dem Namen des Modells. Diese beiden Ereignisse werden wie die Ereignisse des Mikrofontests unten gezählt, mit demselben User-Agent und derselben gekürzten IP-Adresse, und gar nicht, wenn dein Browser „Do Not Track“ oder „Global Privacy Control“ sendet."}
         </p>
         <p>
           {english
@@ -395,8 +400,8 @@ export function PrivacyPolicyPage({
         </p>
         <p>
           {english
-            ? "The legal basis is Article 6(1)(f) GDPR. The legitimate interest is learning which pages are read, which lead to downloads and whether the microphone test is used, so we can improve the website and the articles. You can object at any time (section 12), for example by turning on Global Privacy Control. The events are kept as long as we compare pages over time; an automatic deletion period has not been set yet and will be added here."
-            : "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, zu erfahren, welche Seiten gelesen werden, welche zu Downloads führen und ob der Mikrofontest genutzt wird, um Website und Artikel zu verbessern. Du kannst jederzeit widersprechen (Ziffer 12), zum Beispiel indem du „Global Privacy Control“ einschaltest. Die Ereignisse werden aufbewahrt, solange wir Seiten über die Zeit vergleichen; eine automatische Löschfrist ist noch nicht festgelegt und wird hier ergänzt."}
+            ? "The legal basis is Article 6(1)(f) GDPR. The legitimate interest is learning which pages are read, which lead to downloads and whether the microphone test and the audio-to-text tool are used, so we can improve the website and the articles. You can object at any time (section 12), for example by turning on Global Privacy Control. The events are kept as long as we compare pages over time; an automatic deletion period has not been set yet and will be added here."
+            : "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, zu erfahren, welche Seiten gelesen werden, welche zu Downloads führen und ob der Mikrofontest und das Audio-Transkriptions-Tool genutzt werden, um Website und Artikel zu verbessern. Du kannst jederzeit widersprechen (Ziffer 12), zum Beispiel indem du „Global Privacy Control“ einschaltest. Die Ereignisse werden aufbewahrt, solange wir Seiten über die Zeit vergleichen; eine automatische Löschfrist ist noch nicht festgelegt und wird hier ergänzt."}
         </p>
       </Section>
 

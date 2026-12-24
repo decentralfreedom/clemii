@@ -95,6 +95,23 @@ Noindex is an indexing choice, not a substitute for legal obligations.
      policy names it. It is the one place where the page's own script, not a
      navigation, triggers a count; confirm that this stays outside section 25
      TDDDG (nothing is read from or stored on the device).
+   - **Audio-to-text tool (December 2026, open for review):** the on-device
+     transcription tool (`/audio-to-text`, `/de/audio-transkribieren`) asks
+     this server to count `transcription-started` before and
+     `transcription-completed` after a transcription
+     (`POST /events/transcription`, `server/analytics.ts`), with the page, a
+     length bucket and the model id; files and transcripts never leave the
+     browser. Unlike the microphone test, it stores something on the device:
+     after the visitor agrees to the stated 660 MB download, the speech model
+     is kept in Cache Storage so it is not downloaded again. The model comes
+     from `models.clemii.com`, a public Cloudflare R2 bucket under clemii's own
+     domain, so Cloudflare (section 4 of the policy) sees the download request
+     with the visitor's IP address; section 4 now names it. Confirm that this
+     is strictly necessary for the service the visitor asked for (section 25(2)
+     no. 2 TDDDG). Section 10 of the privacy policy names both. The model is
+     NVIDIA's Parakeet TDT 0.6B v3 in istupakov's int8 conversion, both CC BY
+     4.0; the attribution is in the tool's How it works dialog and in
+     `public/third-party/parakeet-tdt-0.6b-v3-NOTICE.txt`.
    - **No browser tracker:** it was removed (2026-11-22). It would have read
      screen size and language in the browser, which may need consent under
      section 25 TDDDG, and it would have counted page views and downloads a

@@ -16,6 +16,7 @@ import {
   shortProofCodeSchema,
 } from "../shared/contracts/proof";
 import { rateLimiter } from "./http/rate-limiter";
+import { siteContentSecurityPolicy, toolHeaders } from "./http/tool-headers";
 import { ProofService } from "./services/proof-service";
 import { ServiceError } from "./services/service-error";
 
@@ -184,6 +185,8 @@ export function createApp(input: {
   readiness?: () => Promise<boolean>;
   /** Rejects proof writes with 503 and Retry-After while reads keep working. */
   readOnly?: boolean;
+  /** The origin the audio-to-text tool downloads its model from (shared/transcription.ts). */
+  modelOrigin?: string;
 }) {
   const app = new OpenAPIHono<AppEnvironment>();
 
@@ -193,17 +196,10 @@ export function createApp(input: {
     context.header("x-request-id", requestId);
     await next();
   });
+  // The audio-to-text tool's pages and worker files allow WebAssembly and are cross-origin isolated (see the module).
+  app.use("*", toolHeaders(input.modelOrigin));
   app.use("*", secureHeaders({
-    contentSecurityPolicy: {
-      defaultSrc: ["'self'"],
-      connectSrc: ["'self'"],
-      imgSrc: ["'self'", "data:"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      objectSrc: ["'none'"],
-      baseUri: ["'none'"],
-      frameAncestors: ["'none'"],
-    },
+    contentSecurityPolicy: siteContentSecurityPolicy,
     referrerPolicy: "no-referrer",
     xFrameOptions: "DENY",
     crossOriginResourcePolicy: false,

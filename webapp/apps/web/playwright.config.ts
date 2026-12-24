@@ -38,9 +38,18 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"] },
     },
   ],
-  webServer: {
-    command: `NODE_ENV=test PORT=${port} CLEMII_PUBLIC_BASE_URL=${baseURL} bun server/index.ts`,
-    url: `${baseURL}/health/ready`,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: `NODE_ENV=test PORT=${port} CLEMII_PUBLIC_BASE_URL=${baseURL} bun server/index.ts`,
+      url: `${baseURL}/health/ready`,
+      reuseExistingServer: false,
+    },
+    // The audio-to-text tool's model, from a second origin like models.clemii.com, when
+    // CLEMII_MODEL_PARTS_DIR holds its parts (tests/audio-to-text.spec.ts explains the setup).
+    ...(process.env.CLEMII_MODEL_PARTS_DIR ? [{
+      command: `CLEMII_SITE_ORIGIN=${baseURL} CLEMII_MODEL_PARTS_PORT=${new URL(process.env.CLEMII_MODEL_ORIGIN ?? "http://127.0.0.1:4174").port} bun scripts/models/serve-model-parts.ts`,
+      url: `${process.env.CLEMII_MODEL_ORIGIN ?? "http://127.0.0.1:4174"}/health`,
+      reuseExistingServer: false,
+    }] : []),
+  ],
 });

@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { sitePages, privatePageMetadata } from "./shared/site.ts";
 import { renderPageHead } from "./shared/site-head.ts";
+import { modelOriginFrom } from "./shared/transcription.ts";
 
 export default defineConfig({
   plugins: [paraglideVitePlugin({ project: "./project.inlang", ...paraglideConfig }), react(), tailwindcss(), {
@@ -27,9 +28,30 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/models": "http://127.0.0.1:3000",
+      "/events": "http://127.0.0.1:3000",
       "/v1": "http://127.0.0.1:3000",
       "/health": "http://127.0.0.1:3000",
       "/openapi.json": "http://127.0.0.1:3000",
+    },
+  },
+  // The audio-to-text tool's worker, its chunks and the speech runtime's WebAssembly
+  // live apart from the site's code, under the one prefix that gets the tool's
+  // headers (server/http/tool-headers.ts). Nothing here loads before a person adds a file.
+  // Where the audio-to-text tool downloads its model: models.clemii.com, or CLEMII_MODEL_ORIGIN
+  // for a local test; the server allows the same origin on the tool's pages (server/config.ts).
+  define: { __CLEMII_MODEL_ORIGIN__: JSON.stringify(modelOriginFrom(process.env)) },
+  // parakeet.js imports the full runtime (with its 25 MB WebGPU build); the tool runs the
+  // WebAssembly build only (12 MB), so both resolve to that one module.
+  resolve: { alias: [{ find: /^onnxruntime-web$/, replacement: "onnxruntime-web/wasm" }] },
+  worker: {
+    format: "es",
+    rolldownOptions: {
+      output: {
+        entryFileNames: "tools/transcribe/[name]-[hash].js",
+        chunkFileNames: "tools/transcribe/[name]-[hash].js",
+        assetFileNames: "tools/transcribe/[name]-[hash][extname]",
+      },
     },
   },
   build: {

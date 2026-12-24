@@ -44,7 +44,7 @@ export function Footer() {
             </div>
           </nav>
         </div>
-        <div className="mt-12 border-t border-black/8 pt-6 text-xs text-soft">
+        <div className="mt-12 border-t border-black/8 pt-6 text-xs text-muted">
           <span>© {new Date().getFullYear()} clemii</span>
         </div>
       </div>

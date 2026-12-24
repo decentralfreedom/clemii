@@ -15,7 +15,8 @@
 .language-switcher-track[data-selected="de"] .language-switcher-thumb { translate: 100% 0; }
 .language-switcher-track a {
   position: relative; z-index: 1; min-width: 84px; padding: 7px 16px; border-radius: 999px; text-align: center;
-  font-size: 13px; font-weight: 600; color: var(--color-muted); transition: color 0.2s;
+  /* Darker than --color-muted: on the track's tint, muted text falls short of 4.5:1 (WCAG AA). */
+  font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--color-muted) 82%, var(--color-ink)); transition: color 0.2s;
 }
 .language-switcher-track a:hover { color: var(--color-ink); }
 .language-switcher-track a:focus-visible { outline: 2px solid #7667d7; outline-offset: 1px; }

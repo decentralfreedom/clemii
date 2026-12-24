@@ -127,3 +127,13 @@ describe("proof short-link configuration", () => {
     expect(() => loadConfig({ NODE_ENV: "test", CLEMII_SHUTDOWN_DRAIN_MS: "90000" })).toThrow("CLEMII_SHUTDOWN_DRAIN_MS");
   });
 });
+
+describe("audio-to-text model origin", () => {
+  test("is models.clemii.com unless set, and only an origin over HTTPS, or HTTP on this machine for tests", () => {
+    expect(loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com" }).modelOrigin).toBe("https://models.clemii.com");
+    expect(loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "http://127.0.0.1:4174" }).modelOrigin).toBe("http://127.0.0.1:4174");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "https://models.example/path" })).toThrow("CLEMII_MODEL_ORIGIN");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "http://models.example" })).toThrow("CLEMII_MODEL_ORIGIN");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "https://x.example; script-src *" })).toThrow("CLEMII_MODEL_ORIGIN");
+  });
+});

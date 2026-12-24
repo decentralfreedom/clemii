@@ -8,7 +8,8 @@
 // by it) and the address shortened to its network (coarseAddress), so Umami
 // can tell the country, region or city, and the full address never leaves
 // this server. There is no browser tracker: it would count each page view and
-// download a second time.
+// download a second time. The microphone test and the audio-to-text tool are
+// the exceptions: only their pages know when a test or a transcription starts.
 import { isIPv4, isIPv6 } from "node:net";
 import type { Env, Hono } from "hono";
 import type { ServerConfig } from "./config";
@@ -17,6 +18,12 @@ import { mobileUserAgent } from "../shared/devices";
 import { RateLimitStore, clientKey } from "./http/rate-limiter";
 import { validSource } from "./download-source";
 import { micTestPaths } from "../shared/site";
+import { audioToTextPaths, durationBuckets, transcriptionModel } from "../shared/transcription";
+
+/** The audio-to-text tool's two events (shared/transcription.ts): the page, the length bucket and the model, nothing else. */
+const transcriptionSteps = new Set(["started", "completed"]);
+const transcriptionPages = new Set<string>(Object.values(audioToTextPaths));
+const transcriptionDurations = new Set<string>(durationBuckets);
 
 export type Analytics = NonNullable<ServerConfig["analytics"]>;
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -85,6 +92,33 @@ export function registerAnalytics<E extends Env>(app: Hono<E>, input: {
       );
     });
   }
+
+  // The audio-to-text tool (src/tools/audio-to-text) reports that a transcription started or
+  // completed, as the microphone test does: the page, the audio's length bucket and the model, never
+  // a file name, an exact length or any content, which stay in the browser. It sends the start before
+  // and the completion after the span it proves has no requests. Only this site's own pages may
+  // report it, and the answer is the same whether or not it is counted.
+  const transcriptions = new RateLimitStore({ windowMs: 60_000, limit: 20 });
+  app.post("/events/transcription", (context) => {
+    context.header("cache-control", "no-store");
+    const { page, step, duration } = context.req.query();
+    const fetchSite = context.req.header("sec-fetch-site");
+    const { analytics } = input;
+    if (analytics && page && transcriptionPages.has(page) && step && transcriptionSteps.has(step) && duration && transcriptionDurations.has(duration)
+      && (!fetchSite || fetchSite === "same-origin") && !declinesTracking(context.req.raw.headers) && transcriptions.consume(clientKey(context)).allowed) {
+      void send(fetcher, analytics, {
+        type: "event",
+        payload: {
+          website: analytics.websiteId, hostname, url: page, name: `transcription-${step}`,
+          data: { duration, model: transcriptionModel.id }, ip: coarseAddress(context.req.header("cf-connecting-ip")),
+        },
+      }, context.req.header("user-agent") ?? "").then(
+        (response) => { if (!response.ok) log(`Umami refused a transcription event: ${response.status}`); },
+        (error: unknown) => log(`Umami unreachable for a transcription event: ${String(error)}`),
+      );
+    }
+    return context.body(null, 204);
+  });
 
   app.get("/download", (context) => {
     context.header("cache-control", "no-store");
