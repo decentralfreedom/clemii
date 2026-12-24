@@ -85,6 +85,16 @@ Noindex is an indexing choice, not a substitute for legal obligations.
      - The legal basis given is Article 6(1)(f) GDPR. The basis for this
        choice is the CNIL's audience-measurement criteria: location no finer
        than a city, address shortened.
+   - **Microphone test starts (December 2026, open for review):** the
+     on-device microphone test (`/mic-test`, `/de/mikrofon-test`) asks this
+     server to count one `mic-test` event when a test starts
+     (`POST /events/mic-test`, `server/analytics.ts`). The request carries only
+     the page; audio, device names and levels never leave the browser. The
+     server treats it like a download event: same fields, Do Not Track and
+     Global Privacy Control honoured, rate-limited. Section 10 of the privacy
+     policy names it. It is the one place where the page's own script, not a
+     navigation, triggers a count; confirm that this stays outside section 25
+     TDDDG (nothing is read from or stored on the device).
    - **No browser tracker:** it was removed (2026-11-22). It would have read
      screen size and language in the browser, which may need consent under
      section 25 TDDDG, and it would have counted page views and downloads a

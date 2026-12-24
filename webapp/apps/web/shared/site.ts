@@ -48,6 +48,9 @@ export const communityLinks = {
 /** The about page in each language; the German address is German, as the blog's are. */
 export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const satisfies Record<SiteLanguage, string>;
 
+/** The microphone test in each language, an on-device tool page. */
+export const micTestPaths = { en: "/mic-test", de: "/de/mikrofon-test" } as const satisfies Record<SiteLanguage, string>;
+
 export const sitePages: Record<string, PageMetadata> = {
   "/": {
     title: "clemii - Free Dictation App for Mac, Speech to Text",
@@ -77,6 +80,18 @@ export const sitePages: Record<string, PageMetadata> = {
     description: "Kostenlose Open-Source-App für den Mac: Diktat, Live Write und ein Assistent, standardmäßig lokal. Lerne die Brüder, den Entwickler und die Community kennen.",
     canonicalPath: aboutPaths.de, indexable: true, language: "de",
     alternatePaths: aboutPaths, about: { founder: "clemens-kressmann" },
+  },
+  [micTestPaths.en]: {
+    title: "Mic Test for Mac: Check Your Microphone Online - clemii",
+    description: "Test your microphone in the browser: live level in dBFS, background noise, a 10-second recording to play back and hear yourself. Nothing leaves your device.",
+    canonicalPath: micTestPaths.en, indexable: true, language: "en",
+    alternatePaths: micTestPaths,
+  },
+  [micTestPaths.de]: {
+    title: "Mikrofon testen: Online-Mikrofontest, auch für den Mac",
+    description: "Teste dein Mikrofon im Browser: Pegel in dBFS, Grundrauschen, eine 10-Sekunden-Aufnahme zum Anhören und Mithören. Kein Ton verlässt dein Gerät.",
+    canonicalPath: micTestPaths.de, indexable: true, language: "de",
+    alternatePaths: micTestPaths,
   },
   "/releases": {
     title: "clemii release notes",

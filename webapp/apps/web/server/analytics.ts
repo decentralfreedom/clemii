@@ -16,6 +16,7 @@ import { campaignOf } from "../shared/campaign";
 import { mobileUserAgent } from "../shared/devices";
 import { RateLimitStore, clientKey } from "./http/rate-limiter";
 import { validSource } from "./download-source";
+import { micTestPaths } from "../shared/site";
 
 export type Analytics = NonNullable<ServerConfig["analytics"]>;
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -113,7 +114,32 @@ export function registerAnalytics<E extends Env>(app: Hono<E>, input: {
     }
     return context.redirect(input.downloadURL, 302);
   });
+
+  // The microphone test (src/mic-test) reports that a test started: the event carries the page only,
+  // never audio, device names or levels, which stay in the browser. Only this site's own pages may
+  // report it, and the answer is the same whether or not it is counted.
+  const started = new RateLimitStore({ windowMs: 60_000, limit: 5 });
+  app.post("/events/mic-test", (context) => {
+    context.header("cache-control", "no-store");
+    const page = context.req.query("page");
+    const fetchSite = context.req.header("sec-fetch-site");
+    const { analytics } = input;
+    if (analytics && page && micTestPages.has(page) && (!fetchSite || fetchSite === "same-origin")
+      && !declinesTracking(context.req.raw.headers) && started.consume(clientKey(context)).allowed) {
+      void send(fetcher, analytics, {
+        type: "event",
+        payload: { website: analytics.websiteId, hostname, url: page, name: "mic-test", ip: coarseAddress(context.req.header("cf-connecting-ip")) },
+      }, context.req.header("user-agent") ?? "").then(
+        (response) => { if (!response.ok) log(`Umami refused a mic test event: ${response.status}`); },
+        (error: unknown) => log(`Umami unreachable for a mic test event: ${String(error)}`),
+      );
+    }
+    return context.body(null, 204);
+  });
 }
+
+/** The page a microphone test started on, as its script sends it; anything else is not recorded. */
+const micTestPages = new Set<string>(Object.values(micTestPaths));
 
 /** Where the visitor came from, without its query or fragment; browsers send only the origin of another site. */
 function referrerOf(referer: string | null) {

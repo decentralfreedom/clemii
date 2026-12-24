@@ -43,6 +43,16 @@ const germanAboutRoute = createRoute({
   path: "/de/ueber-clemii",
   component: lazyRouteComponent(() => import("../about/AboutPage"), "GermanAboutPage"),
 });
+const micTestRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/mic-test",
+  component: lazyRouteComponent(() => import("../mic-test/MicTestPage"), "MicTestPage"),
+});
+const germanMicTestRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/de/mikrofon-test",
+  component: lazyRouteComponent(() => import("../mic-test/MicTestPage"), "GermanMicTestPage"),
+});
 const releasesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/releases",
@@ -84,6 +94,8 @@ const routeTree = rootRoute.addChildren([
     verifiedMessagesRoute,
     aboutRoute,
     germanAboutRoute,
+    micTestRoute,
+    germanMicTestRoute,
     proofRoute,
     releasesRoute,
     latestReleaseRoute,

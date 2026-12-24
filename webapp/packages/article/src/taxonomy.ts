@@ -61,5 +61,6 @@ export function howWeComparePath(lang: BlogLanguage) {
  */
 export const linkableSitePaths: readonly string[] = [
   "/", "/de", "/verified-messages", "/releases", "/about", "/de/ueber-clemii",
+  "/mic-test", "/de/mikrofon-test",
   "/impressum", "/datenschutz", "/de/impressum", "/de/datenschutz",
 ];
