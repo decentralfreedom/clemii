@@ -1,6 +1,7 @@
 import { withFormerNames } from "../shared/former-names";
 import { link, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { modelOriginFrom } from "../shared/transcription";
 import {
   createEphemeralServiceKey,
   importServiceKey,
@@ -30,13 +31,12 @@ export type ServerConfig = {
    */
   analytics?: { umamiUrl: string; websiteId: string };
   /**
-   * Where the audio-to-text tool's speech model comes from (server/http/model-files.ts):
-   * CLEMII_MODEL_DIR, a directory with its files, and CLEMII_MODEL_UPSTREAM, the host
-   * that serves the pinned files otherwise (https://huggingface.co outside tests;
-   * "none" turns it off). Parts verified from upstream are kept under the data directory
-   * (outside tests), so each comes from upstream once.
+   * The origin that serves the audio-to-text tool's speech model (an R2 bucket behind
+   * models.clemii.com, docs/operations/transcription-model.md): CLEMII_MODEL_ORIGIN.
+   * The tool's pages may connect to it, and only they; the page is built with the same
+   * value (vite.config.ts).
    */
-  models: { directory?: string; upstream?: string; cacheDirectory?: string };
+  modelOrigin: string;
   s3?: {
     bucket: string;
     region: string;
@@ -80,18 +80,9 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
     readOnly: env.CLEMII_READ_ONLY === "1",
     shutdownDrainMs: boundedInteger(env.CLEMII_SHUTDOWN_DRAIN_MS, 10_000, 0, 60_000, "CLEMII_SHUTDOWN_DRAIN_MS"),
     analytics: loadAnalytics(env, environment),
-    models: { ...loadModelSource(env, environment), ...(environment === "test" ? {} : { cacheDirectory: join(dataDirectory, "models") }) },
+    modelOrigin: modelOriginFrom(env),
     s3,
   };
-}
-
-function loadModelSource(env: Record<string, string | undefined>, environment: ServerConfig["environment"]): ServerConfig["models"] {
-  const directory = env.CLEMII_MODEL_DIR ? resolve(env.CLEMII_MODEL_DIR) : undefined;
-  const setting = env.CLEMII_MODEL_UPSTREAM ?? (environment === "test" ? "none" : "https://huggingface.co");
-  if (setting === "none") return { directory };
-  const url = new URL(setting);
-  if (url.protocol !== "https:" && environment === "production") throw new Error("CLEMII_MODEL_UPSTREAM must use HTTPS");
-  return { directory, upstream: url.origin };
 }
 
 function loadAnalytics(env: Record<string, string | undefined>, environment: ServerConfig["environment"]): ServerConfig["analytics"] {

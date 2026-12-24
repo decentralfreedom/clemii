@@ -6,7 +6,7 @@ import type { Cue } from "./formats";
 export const modelCacheName = "clemii-transcription-model-v1";
 
 export type ToWorker =
-  | { type: "prepare"; threads: number }
+  | { type: "prepare"; threads: number; modelOrigin: string }
   | { type: "transcribe"; channels: Float32Array[]; sampleRate: number; windowStart: number };
 
 export type FromWorker =

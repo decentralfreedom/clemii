@@ -6,7 +6,8 @@ video) without uploading it anywhere, and wants to save it as text or subtitles.
 AUDIO-001: `/audio-to-text` (English) and `/de/audio-transkribieren` (German, du
 form) and the tool's worker files under `/tools/transcribe/` are the only
 responses whose Content-Security-Policy differs from the site's: `script-src`
-adds `'wasm-unsafe-eval'`, nothing else changes. They also send
+adds `'wasm-unsafe-eval'` and `connect-src` adds the model origin
+(`https://models.clemii.com`); nothing else changes. They also send
 `Cross-Origin-Embedder-Policy: require-corp`, which with the site-wide
 `Cross-Origin-Opener-Policy: same-origin` makes the page cross-origin isolated,
 so the speech runtime can use several CPU threads. Every other response keeps
@@ -62,25 +63,27 @@ AUDIO-006: with the site's strict policy on the worker, WebAssembly cannot
 compile and the tool says the model could not be loaded: the path-scoped policy
 is needed and sufficient.
 
+AUDIO-007: the model comes from another origin, so the page accepts a part only
+with the model origin's CORS header for clemii.com; without it the tool says the
+model could not be loaded and uses nothing.
+
 ## Model delivery
 
-The page may connect only to its own origin, so the model is served by this
-server at `/models/<id>/<revision>/<file>.<nn>.bin` in parts of 32 MiB
-(`server/http/model-files.ts`): from `CLEMII_MODEL_DIR` when that directory has
-the file, otherwise as a byte range of the file at the pinned upstream commit
-(`CLEMII_MODEL_UPSTREAM`, `https://huggingface.co` unless set). The server checks
-each part's SHA-256 before sending it, keeps verified parts under
-`<data directory>/models` so upstream is asked once per server (660 MB on the
-data volume), answers `public, max-age=31536000, immutable` and never caches a
-failure. Parts stay under Cloudflare's 512 MB
-per-file cache limit, and `.bin` is an extension Cloudflare caches by default,
-so the edge keeps them; visitors' browsers only ever talk to clemii.com.
+The model's 21 parts of 32 MiB live in the R2 bucket `clemii-models` behind
+`https://models.clemii.com`, with the CORS header for `https://clemii.com` and
+an immutable cache header ([hosting and publishing](../operations/transcription-model.md)).
+The worker fetches them in CORS mode without credentials and checks each against
+the SHA-256 manifest in `shared/transcription.ts`. The website's server serves
+no model files. `CLEMII_MODEL_ORIGIN` points the build and the server at another
+origin for tests; `scripts/models/serve-model-parts.ts` plays the model origin
+on a second local port with the same headers.
 
 ## Measurements (24 December 2026)
 
 MacBook Pro, Apple M5, 16 GB, macOS 27.2.1, while the owner was using it.
 Chromium 151 (Playwright's headless shell), the tool page from the test server
-with the model from a local directory.
+with the model from a local server (before the model moved to its own origin;
+the cross-origin download path was then tested by AUDIO-005 and AUDIO-007).
 
 | What | Result |
 | --- | --- |
@@ -102,6 +105,7 @@ Normalisation: NFKC, lower case, punctuation removed (apostrophes kept), scored
 with jiwer, as `benchmarks/speech-models`. FLEURS is clean read speech and 40
 clips are a small sample; noisy recordings score worse.
 
-Tests: `tests/audio-to-text.spec.ts` (AUDIO-005 and AUDIO-006 need
-`CLEMII_MODEL_DIR` with the model and are skipped otherwise), `server/http/tool-headers.test.ts`,
-`server/http/model-files.test.ts`, `server/analytics.test.ts`, `server/config.test.ts`.
+Tests: `tests/audio-to-text.spec.ts` (AUDIO-005 to AUDIO-007 need the model's
+parts in `CLEMII_MODEL_PARTS_DIR` and a build with `CLEMII_MODEL_ORIGIN`, as the
+spec's header explains, and are skipped otherwise), `server/http/tool-headers.test.ts`,
+`server/analytics.test.ts`, `server/config.test.ts`.

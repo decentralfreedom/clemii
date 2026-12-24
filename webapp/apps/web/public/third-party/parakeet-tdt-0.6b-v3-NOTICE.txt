@@ -10,5 +10,6 @@ as converted to ONNX and quantized to 8-bit integers
   by istupakov, https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
   (revision 14bad591109f9512ad41f964d38c55b3c5d4a67e), CC BY 4.0
 
-clemii serves the files unchanged, in 32 MiB parts, from clemii.com.
+clemii serves the files unchanged, in 32 MiB parts, from models.clemii.com
+(Cloudflare R2).
 No endorsement by NVIDIA or istupakov is implied.

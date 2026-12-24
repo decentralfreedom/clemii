@@ -8,7 +8,7 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { ParakeetModel } from "parakeet.js/parakeet";
 import { JsPreprocessor } from "parakeet.js/mel";
-import { modelFiles, modelPartPath, modelPartRange, transcriptionModel, type ModelFile } from "../../../shared/transcription";
+import { modelFiles, modelPartRange, modelPartUrl, transcriptionModel, type ModelFile } from "../../../shared/transcription";
 import { chunkSpeech, downmix, normalizeLoudness } from "./audio";
 import { cueWords, type Word } from "./formats";
 import { modelCacheName, type FromWorker, type ToWorker } from "./protocol";
@@ -26,11 +26,15 @@ async function sha256(bytes: Uint8Array) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** One file, part by part: from the cache when it is there and intact, otherwise from this origin. */
-async function readFile(file: ModelFile, cache: Cache | undefined, progress: (bytes: number) => void) {
+/**
+ * One file, part by part: from the cache when it is there and intact, otherwise from the
+ * model origin. The request is a CORS request without credentials; the origin allows
+ * clemii.com, which is what Cross-Origin-Embedder-Policy needs to let the bytes in.
+ */
+async function readFile(origin: string, file: ModelFile, cache: Cache | undefined, progress: (bytes: number) => void) {
   const whole = new Uint8Array(file.size);
   for (let index = 0; index < file.parts.length; index++) {
-    const path = modelPartPath(file, index);
+    const path = modelPartUrl(origin, file, index);
     const { start, end } = modelPartRange(file, index);
     const cached = await cache?.match(path);
     if (cached) {
@@ -42,7 +46,7 @@ async function readFile(file: ModelFile, cache: Cache | undefined, progress: (by
       }
       await cache?.delete(path);
     }
-    const response = await fetch(path);
+    const response = await fetch(path, { mode: "cors", credentials: "omit" });
     if (!response.ok || !response.body) throw new Error(`model:${response.status}`);
     const reader = response.body.getReader();
     let offset = start;
@@ -79,7 +83,7 @@ function tokenizerFrom(text: string) {
   };
 }
 
-async function prepare(threads: number) {
+async function prepare(threads: number, origin: string) {
   let cache: Cache | undefined;
   try { cache = await caches.open(modelCacheName); } catch { cache = undefined; }
   const total = modelFiles.reduce((sum, file) => sum + file.size, 0);
@@ -94,9 +98,9 @@ async function prepare(threads: number) {
   ort.env.wasm.numThreads = self.crossOriginIsolated ? threads : 1;
   ort.env.logLevel = "error";
   const [encoderBytes, decoderBytes, vocabulary] = [
-    await readFile(transcriptionModel.files.encoder, cache, progress),
-    await readFile(transcriptionModel.files.decoder, cache, progress),
-    new TextDecoder().decode(await readFile(transcriptionModel.files.vocabulary, cache, progress)),
+    await readFile(origin, transcriptionModel.files.encoder, cache, progress),
+    await readFile(origin, transcriptionModel.files.decoder, cache, progress),
+    new TextDecoder().decode(await readFile(origin, transcriptionModel.files.vocabulary, cache, progress)),
   ];
   post({ type: "loading" });
   const options: InferenceSession.SessionOptions = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
@@ -136,7 +140,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const message = event.data;
   try {
     if (message.type === "prepare") {
-      preparing ??= prepare(message.threads);
+      preparing ??= prepare(message.threads, message.modelOrigin);
       await preparing;
     } else if (message.type === "transcribe") {
       await transcribe(message.channels, message.sampleRate, message.windowStart);

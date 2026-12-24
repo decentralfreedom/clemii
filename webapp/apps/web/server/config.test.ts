@@ -128,13 +128,12 @@ describe("proof short-link configuration", () => {
   });
 });
 
-describe("audio-to-text model source", () => {
-  test("uses the pinned upstream outside tests, a local directory when given, and nothing upstream in tests", () => {
-    expect(loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com", CLEMII_DATA_DIR: "/app/data" }).models).toEqual({ directory: undefined, upstream: "https://huggingface.co", cacheDirectory: "/app/data/models" });
-    expect(loadConfig({ NODE_ENV: "test" }).models).toEqual({ directory: undefined });
-    expect(loadConfig({ NODE_ENV: "test", CLEMII_MODEL_DIR: "/srv/models" }).models).toEqual({ directory: "/srv/models" });
-    expect(loadConfig({ NODE_ENV: "development", CLEMII_MODEL_UPSTREAM: "none" }).models.upstream).toBeUndefined();
-    expect(loadConfig({ NODE_ENV: "development", CLEMII_MODEL_UPSTREAM: "https://models.example/path" }).models.upstream).toBe("https://models.example");
-    expect(() => loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com", CLEMII_MODEL_UPSTREAM: "http://models.example" })).toThrow("HTTPS");
+describe("audio-to-text model origin", () => {
+  test("is models.clemii.com unless set, and only an origin over HTTPS, or HTTP on this machine for tests", () => {
+    expect(loadConfig({ NODE_ENV: "production", CLEMII_PUBLIC_BASE_URL: "https://clemii.com" }).modelOrigin).toBe("https://models.clemii.com");
+    expect(loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "http://127.0.0.1:4174" }).modelOrigin).toBe("http://127.0.0.1:4174");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "https://models.example/path" })).toThrow("CLEMII_MODEL_ORIGIN");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "http://models.example" })).toThrow("CLEMII_MODEL_ORIGIN");
+    expect(() => loadConfig({ NODE_ENV: "test", CLEMII_MODEL_ORIGIN: "https://x.example; script-src *" })).toThrow("CLEMII_MODEL_ORIGIN");
   });
 });

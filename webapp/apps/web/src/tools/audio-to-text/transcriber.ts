@@ -4,7 +4,8 @@
 // The audio-to-text tool's steps, apart from its look: get the model ready
 // once, read the file, write it down chunk by chunk, and count every request
 // the page and its worker make while that happens.
-import { durationBucket, modelBytes, modelFiles, modelPartPath } from "../../../shared/transcription";
+import { durationBucket, modelBytes, modelFiles, modelPartUrl } from "../../../shared/transcription";
+import { modelOrigin } from "./model-origin";
 import { decodeFile, modelSampleRate } from "./audio";
 import type { Cue } from "./formats";
 import { modelCacheName, type FromWorker, type ToWorker } from "./protocol";
@@ -44,7 +45,7 @@ export async function modelIsCached() {
     const cache = await caches.open(modelCacheName);
     for (const file of modelFiles) {
       for (let index = 0; index < file.parts.length; index++) {
-        if (!(await cache.match(modelPartPath(file, index)))) return false;
+        if (!(await cache.match(modelPartUrl(modelOrigin, file, index)))) return false;
       }
     }
     return true;
@@ -153,7 +154,7 @@ export class Transcriber {
         const prepared = this.until(run, "ready", (message) => {
           if (message.type === "download" && !fromCache) this.set({ download: { loaded: message.loaded, total: message.total } });
         });
-        this.send({ type: "prepare", threads: threadCount() });
+        this.send({ type: "prepare", threads: threadCount(), modelOrigin });
         await prepared;
         if (!fromCache) navigator.storage?.persist?.().catch(() => undefined);
         this.ready = true;

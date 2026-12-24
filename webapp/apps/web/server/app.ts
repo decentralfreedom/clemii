@@ -185,6 +185,8 @@ export function createApp(input: {
   readiness?: () => Promise<boolean>;
   /** Rejects proof writes with 503 and Retry-After while reads keep working. */
   readOnly?: boolean;
+  /** The origin the audio-to-text tool downloads its model from (shared/transcription.ts). */
+  modelOrigin?: string;
 }) {
   const app = new OpenAPIHono<AppEnvironment>();
 
@@ -195,7 +197,7 @@ export function createApp(input: {
     await next();
   });
   // The audio-to-text tool's pages and worker files allow WebAssembly and are cross-origin isolated (see the module).
-  app.use("*", toolHeaders());
+  app.use("*", toolHeaders(input.modelOrigin));
   app.use("*", secureHeaders({
     contentSecurityPolicy: siteContentSecurityPolicy,
     referrerPolicy: "no-referrer",

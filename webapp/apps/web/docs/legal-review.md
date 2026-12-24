@@ -103,7 +103,10 @@ Noindex is an indexing choice, not a substitute for legal obligations.
      length bucket and the model id; files and transcripts never leave the
      browser. Unlike the microphone test, it stores something on the device:
      after the visitor agrees to the stated 660 MB download, the speech model
-     is kept in Cache Storage so it is not downloaded again. Confirm that this
+     is kept in Cache Storage so it is not downloaded again. The model comes
+     from `models.clemii.com`, a public Cloudflare R2 bucket under clemii's own
+     domain, so Cloudflare (section 4 of the policy) sees the download request
+     with the visitor's IP address; section 4 now names it. Confirm that this
      is strictly necessary for the service the visitor asked for (section 25(2)
      no. 2 TDDDG). Section 10 of the privacy policy names both. The model is
      NVIDIA's Parakeet TDT 0.6B v3 in istupakov's int8 conversion, both CC BY

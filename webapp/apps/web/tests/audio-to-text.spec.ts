@@ -6,10 +6,16 @@ import { audioToTextPaths } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
 const strictPolicy = "default-src 'self'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-const toolPolicy = strictPolicy.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
-// The real model (660 MB) is served only when the test server has it locally:
-// CLEMII_MODEL_DIR=<directory with the model's files> bunx playwright test tests/audio-to-text.spec.ts
-const modelDirectory = process.env.CLEMII_MODEL_DIR;
+// The model comes from its own origin, models.clemii.com in production. For the real-model
+// journeys, prepare its parts once and build and test with a local stand-in origin:
+//   bun scripts/models/publish-transcription-model.ts prepare <dir>
+//   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 bun run build
+//   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 CLEMII_MODEL_PARTS_DIR=<dir> bunx playwright test tests/audio-to-text.spec.ts
+const modelOrigin = process.env.CLEMII_MODEL_ORIGIN ?? "https://models.clemii.com";
+const toolPolicy = strictPolicy
+  .replace("connect-src 'self'", `connect-src 'self' ${modelOrigin}`)
+  .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+const modelParts = process.env.CLEMII_MODEL_PARTS_DIR;
 
 async function workerFile() {
   const files = await readdir("dist/tools/transcribe");
@@ -50,7 +56,7 @@ test("AUDIO-002 loads no runtime or model until a file is added, and fits the sc
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Transcribe audio to text");
   await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  expect(requests.filter((path) => path.startsWith("/tools/") || path.startsWith("/models/"))).toEqual([]);
+  expect(requests.filter((path) => path.startsWith("/tools/") || path.includes("parakeet"))).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://clemii.com/audio-to-text");
   await expect(page.locator('link[hreflang="de"]')).toHaveAttribute("href", "https://clemii.com/de/audio-transkribieren");
@@ -87,7 +93,7 @@ test("AUDIO-003 works by keyboard, states the download before it starts, and exp
 
 test("AUDIO-004 shows the download honestly and stops it at once", async ({ page }) => {
   // The model's first part never arrives, so the download is caught mid-way.
-  await page.route("**/models/**", () => undefined);
+  await page.context().route("**/parakeet-tdt-0.6b-v3-int8/**", () => undefined);
   await page.goto(audioToTextPaths.en);
   await chooseFixture(page);
   await page.getByRole("button", { name: "Download and start" }).click();
@@ -101,12 +107,19 @@ test("AUDIO-004 shows the download honestly and stops it at once", async ({ page
 });
 
 test.describe("with the real model", () => {
-  test.skip(!modelDirectory, "needs CLEMII_MODEL_DIR with the 660 MB model; run locally");
+  test.skip(!modelParts, "needs CLEMII_MODEL_PARTS_DIR with the model's 660 MB of parts; run locally (see the top of this file)");
   test.setTimeout(240_000);
+  test.beforeAll(async () => {
+    const files = await readdir("dist/tools/transcribe");
+    const built = await Promise.all(files.filter((name) => name.endsWith(".js")).map((name) => readFile(`dist/tools/transcribe/${name}`, "utf8")));
+    const page = (await readdir("dist/assets")).filter((name) => name.startsWith("AudioToTextPage-") && name.endsWith(".js"));
+    const pageCode = await Promise.all(page.map((name) => readFile(`dist/assets/${name}`, "utf8")));
+    if (![...built, ...pageCode].some((code) => code.includes(modelOrigin))) throw new Error(`Build the site with CLEMII_MODEL_ORIGIN=${modelOrigin} first`);
+  });
 
   test("AUDIO-005 transcribes on the device with zero requests while transcribing, saves TXT and SRT, and starts instantly next time", async ({ page, context, browserName }) => {
-    const seen: { path: string; at: number }[] = [];
-    const record = (request: Request) => seen.push({ path: new URL(request.url()).pathname, at: Date.now() });
+    const seen: { path: string; url: string; at: number }[] = [];
+    const record = (request: Request) => seen.push({ path: new URL(request.url()).pathname, url: request.url(), at: Date.now() });
     context.on("request", record);
     await page.goto(audioToTextPaths.en);
     await page.evaluate(() => {
@@ -129,9 +142,10 @@ test.describe("with the real model", () => {
     // The page's own count, and the browser's request log for the same span, agree: nothing.
     await expect(page.getByTestId("network-requests")).toHaveText("0");
     expect(seen.filter((entry) => entry.at >= writingFrom && entry.at <= doneAt && entry.path !== "/events/transcription")).toEqual([]);
-    // After the page loaded, only the model's parts, the runtime and the two counts went out, all to this origin.
-    const after = seen.slice(afterLoad).map((entry) => entry.path);
-    expect(after.filter((path) => !/^\/(models|tools\/transcribe)\//.test(path) && path !== "/events/transcription")).toEqual([]);
+    // After the page loaded, only the model's parts (from the model origin), the runtime and the two counts went out.
+    const after = seen.slice(afterLoad).map((entry) => entry.url);
+    expect(after.filter((url) => !url.startsWith(`${modelOrigin}/parakeet-tdt-0.6b-v3-int8/`) && !/^\/(tools\/transcribe\/|events\/transcription$)/.test(new URL(url).pathname))).toEqual([]);
+    expect(after.filter((url) => url.startsWith(modelOrigin))).toHaveLength(21);
     await expect.poll(() => seen.slice(afterLoad).filter((entry) => entry.path === "/events/transcription").length).toBe(2);
     expect(await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks.filter((duration) => duration > 200))).toEqual([]);
 
@@ -161,7 +175,7 @@ test.describe("with the real model", () => {
     await chooseFixture(page);
     await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 60_000 });
     await expect(page.getByText("The speech model came from this browser's storage.")).toBeVisible();
-    expect(seen.slice(before).filter((entry) => entry.path.startsWith("/models/"))).toEqual([]);
+    expect(seen.slice(before).filter((entry) => entry.url.startsWith(modelOrigin))).toEqual([]);
     await expect(page.getByTestId("network-requests")).toHaveText("0");
   });
 
@@ -175,5 +189,15 @@ test.describe("with the real model", () => {
     await chooseFixture(page);
     await page.getByRole("button", { name: "Download and start" }).click();
     await expect(page.getByRole("alert")).toContainText("could not be loaded", { timeout: 180_000 });
+  });
+
+  test("AUDIO-007 cannot use a model the model origin does not share with the site (CORS)", async ({ page, baseURL }) => {
+    // The same page from another origin (localhost instead of 127.0.0.1): the model origin's
+    // CORS rule names only the site, so the browser keeps the bytes from this page.
+    const elsewhere = baseURL!.replace("127.0.0.1", "localhost");
+    await page.goto(`${elsewhere}${audioToTextPaths.en}`);
+    await chooseFixture(page);
+    await page.getByRole("button", { name: "Download and start" }).click();
+    await expect(page.getByRole("alert")).toContainText("could not be loaded", { timeout: 60_000 });
   });
 });

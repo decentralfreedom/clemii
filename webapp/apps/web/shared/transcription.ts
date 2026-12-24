@@ -15,10 +15,27 @@ export const audioToTextPaths = { en: "/audio-to-text", de: "/de/audio-transkrib
  */
 export const transcriberAssetPrefix = "/tools/transcribe/";
 
-/** Where the model's parts are served from this origin. */
-export const modelPathPrefix = "/models/";
+/**
+ * The origin that serves the model's parts: a Cloudflare R2 bucket behind clemii's own
+ * domain (docs/operations/transcription-model.md). The tool's pages may connect to it
+ * (server/http/tool-headers.ts); tests point both the page and the server elsewhere
+ * with CLEMII_MODEL_ORIGIN.
+ */
+export const defaultModelOrigin = "https://models.clemii.com";
 
-/** Each file is served in parts of this size, well under Cloudflare's 512 MB per-file cache limit. */
+/** CLEMII_MODEL_ORIGIN as an origin, or the default: HTTPS, or HTTP on this machine for tests. */
+export function modelOriginFrom(env: Record<string, string | undefined>) {
+  const value = env.CLEMII_MODEL_ORIGIN || defaultModelOrigin;
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("CLEMII_MODEL_ORIGIN must be an origin such as https://models.clemii.com"); }
+  const local = url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !local) || url.origin !== value.replace(/\/$/, "")) {
+    throw new Error("CLEMII_MODEL_ORIGIN must be an origin such as https://models.clemii.com");
+  }
+  return url.origin;
+}
+
+/** Each file is stored in parts of this size, well under Cloudflare's 512 MB per-file cache limit. */
 export const modelPartBytes = 32 * 1024 * 1024;
 
 export type ModelFile = {
@@ -33,9 +50,9 @@ export type ModelFile = {
 
 /**
  * NVIDIA's Parakeet TDT 0.6B v3 (CC BY 4.0), as istupakov's int8 ONNX
- * conversion (CC BY 4.0), pinned to one commit. The page checks every part
- * against these hashes before it keeps or uses it, and so does the server
- * before it serves one.
+ * conversion (CC BY 4.0), pinned to one commit. The publishing script checks
+ * every part against these hashes before it uploads it, and the page checks
+ * it again before it keeps or uses it.
  */
 export const transcriptionModel = {
   id: "parakeet-tdt-0.6b-v3-int8",
@@ -97,25 +114,20 @@ export const modelFiles: readonly ModelFile[] = Object.values(transcriptionModel
 /** The download's size in bytes. */
 export const modelBytes = modelFiles.reduce((sum, file) => sum + file.size, 0);
 
-/** The site path of one part: /models/<id>/<revision>/<file>.<nn>.bin. */
-export function modelPartPath(file: ModelFile, index: number, model: TranscriptionModel = transcriptionModel) {
-  return `${modelPathPrefix}${model.id}/${model.revision.slice(0, 12)}/${file.name}.${String(index).padStart(2, "0")}.bin`;
+/** The object key of one part: <id>/<revision>/<file>.<nn>.bin. The revision in the key keeps it immutable. */
+export function modelPartKey(file: ModelFile, index: number, model: TranscriptionModel = transcriptionModel) {
+  return `${model.id}/${model.revision.slice(0, 12)}/${file.name}.${String(index).padStart(2, "0")}.bin`;
+}
+
+/** The address of one part at the model origin. */
+export function modelPartUrl(origin: string, file: ModelFile, index: number) {
+  return `${origin}/${modelPartKey(file, index)}`;
 }
 
 /** The byte range of one part within its file, end exclusive. */
 export function modelPartRange(file: ModelFile, index: number) {
   const start = index * modelPartBytes;
   return { start, end: Math.min(file.size, start + modelPartBytes) };
-}
-
-/** Finds the file and part a site path names, or undefined. */
-export function modelPartOf(path: string, model: TranscriptionModel = transcriptionModel): { file: ModelFile; index: number } | undefined {
-  for (const file of Object.values(model.files)) {
-    for (let index = 0; index < file.parts.length; index++) {
-      if (modelPartPath(file, index, model) === path) return { file, index };
-    }
-  }
-  return undefined;
 }
 
 /** The upstream address of a whole file, at the pinned commit. */
