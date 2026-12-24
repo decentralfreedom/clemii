@@ -12,8 +12,8 @@ test.use({
 });
 
 const pages = [
-  { language: "en", path: "/mic-test", counterpart: "/de/mikrofon-test", title: "Mic Test for Mac: Check Your Microphone Online - clemii", heading: "Mic test", start: "Start mic test", stop: "Stop", device: "Microphone", meter: "Input level", record: "Record 10 s", stopRecording: "Stop recording", recorded: /s recorded/, play: "Play back", playing: "Playing your recording", monitor: "Hear yourself live", volume: "Volume", live: "Your microphone is on.", private: "No audio leaves your device", question: "Why is my microphone suddenly not working on my Mac?", faq: "Does the mic test work on a phone?" },
-  { language: "de", path: "/de/mikrofon-test", counterpart: "/mic-test", title: "Mikrofon testen: Online-Mikrofontest, auch für den Mac", heading: "Mikrofon-Test", start: "Mikrofon testen", stop: "Stopp", device: "Mikrofon", meter: "Eingangspegel", record: "10 s aufnehmen", stopRecording: "Aufnahme beenden", recorded: /s aufgenommen/, play: "Anhören", playing: "Deine Aufnahme läuft", monitor: "Mich live hören", volume: "Lautstärke", live: "Dein Mikrofon ist an.", private: "Kein Ton verlässt dein Gerät", question: "Warum funktioniert mein Mikrofon am Mac plötzlich nicht mehr?", faq: "Kann man das Mikrofon am Handy testen?" },
+  { language: "en", path: "/mic-test", counterpart: "/de/mikrofon-test", title: "Mic Test for Mac: Check Your Microphone Online - clemii", heading: "Mic test", start: "Start mic test", stop: "Stop", device: "Microphone", meter: "Input level", record: "Record 10 s", stopRecording: "Stop recording", recorded: /s recorded/, play: "Play back", playing: "Playing your recording", monitor: "Hear yourself live", volume: "Volume", live: "Listening. Speak at your normal volume.", private: "No audio leaves your device", question: "Why is my microphone suddenly not working on my Mac?", faq: "Does the mic test work on a phone?" },
+  { language: "de", path: "/de/mikrofon-test", counterpart: "/mic-test", title: "Mikrofon testen: Online-Mikrofontest, auch für den Mac", heading: "Mikrofon-Test", start: "Mikrofon testen", stop: "Stopp", device: "Mikrofon", meter: "Eingangspegel", record: "10 s aufnehmen", stopRecording: "Aufnahme beenden", recorded: /s aufgenommen/, play: "Anhören", playing: "Deine Aufnahme läuft", monitor: "Mich live hören", volume: "Lautstärke", live: "Läuft. Sprich in normaler Lautstärke.", private: "Kein Ton verlässt dein Gerät", question: "Warum funktioniert mein Mikrofon am Mac plötzlich nicht mehr?", faq: "Kann man das Mikrofon am Handy testen?" },
 ] as const;
 
 /** Keeps every stream and audio context the page creates, so the test can see them released. */
@@ -57,8 +57,27 @@ for (const mic of pages) {
     await expect(meter).toHaveAttribute("aria-valuetext", /./);
     await expect(page.getByRole("button", { name: mic.record })).toBeDisabled();
 
+    // The helper beside the status is decoration: hidden from assistive technology, small, and
+    // never part of the status message. Going live must not move the tool's layout.
+    const helper = page.locator(".mic-helper");
+    await expect(helper).toHaveAttribute("aria-hidden", "true");
+    const helperBox = await helper.boundingBox();
+    expect(helperBox!.width).toBeGreaterThanOrEqual(32);
+    expect(helperBox!.width).toBeLessThanOrEqual(40);
+    await expect(page.getByRole("status").first().locator("img, .clemii-avatar")).toHaveCount(0);
+    const deviceTop = () => page.locator(".mic-device").evaluate((element) => element.getBoundingClientRect().top + scrollY);
+    await page.evaluate(() => document.fonts.ready);
+    const idleTop = await deviceTop();
+
     await page.getByRole("button", { name: mic.start }).click();
     await expect(page.getByRole("status").first()).toContainText(mic.live);
+    expect(await deviceTop()).toBe(idleTop);
+    // A gentle pulse while listening, and none for visitors who ask for reduced motion.
+    const pulse = () => helper.evaluate((element) => getComputedStyle(element, "::before").animationName);
+    expect(await pulse()).toBe("mic-listening");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await pulse()).toBe("none");
+    await page.emulateMedia({ reducedMotion: null });
     // The analytics event names the page only.
     const event = await started;
     expect(new URL(event.url()).search).toBe(`?page=${encodeURIComponent(mic.path)}`);
