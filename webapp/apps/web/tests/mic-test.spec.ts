@@ -66,6 +66,7 @@ for (const mic of pages) {
     expect(helperBox!.width).toBeLessThanOrEqual(40);
     await expect(page.getByRole("status").first().locator("img, .clemii-avatar")).toHaveCount(0);
     const deviceTop = () => page.locator(".mic-device").evaluate((element) => element.getBoundingClientRect().top + scrollY);
+    await page.evaluate(() => document.fonts.ready);
     const idleTop = await deviceTop();
 
     await page.getByRole("button", { name: mic.start }).click();
