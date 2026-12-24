@@ -195,6 +195,18 @@ export type ArticleContext = {
    * to one is not a problem but a pending link: the caller decides whether it is live in time.
    */
   pendingPaths?: ReadonlySet<string>;
+  /**
+   * Former addresses of live articles (old path to current path), which redirect there
+   * (301). A link to one is known and is rendered to the current address, so readers and
+   * crawlers never take the redirect.
+   */
+  movedPaths?: ReadonlyMap<string, string>;
+  /**
+   * Addresses of articles taken off the site (unpublished in the CMS) that live articles
+   * still link to: such a link is rendered as its text, without a link, so the site never
+   * links to a missing page. Any other unknown path stays a problem.
+   */
+  unlinkedPaths?: ReadonlySet<string>;
   /** Reads an image referenced as media/<slug>/<file>; `source` is passed through to the rendition. */
   loadImage(url: string): Promise<{ bytes: Uint8Array; source: string } | undefined>;
 };
@@ -223,6 +235,7 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
   let chartCount = 0;
   let chartWords = 0;
   let tldrCount = 0;
+  const unlinked = new Set<MdNode>();
   walk(tree, (node) => {
     if (node.type === "code" && node.lang === chartLanguage) {
       const parsed = parseChart(node.value ?? "");
@@ -249,10 +262,17 @@ export async function renderArticle({ front, body }: ParsedArticle, context: Art
         const otherLanguage = lang === "en" ? path.startsWith("/de/blog") : path.startsWith("/blog");
         if (otherLanguage) problems.push(`internal link ${url} points to the other language's blog`);
         else if (context.pendingPaths?.has(path) && !knownPaths.has(path)) pendingLinks.add(path);
+        else if (!knownPaths.has(path) && context.movedPaths?.has(path)) node.url = context.movedPaths.get(path)! + url.slice(url.search(/[?#]|$/));
+        else if (!knownPaths.has(path) && context.unlinkedPaths?.has(path)) unlinked.add(node);
         else if (!knownPaths.has(path)) problems.push(`internal link ${url} does not resolve to a published page`);
       }
     }
     if (node.type === "html") problems.push("raw HTML is not allowed in articles");
+  });
+
+  // A link to an article taken off the site keeps its words and loses its link.
+  if (unlinked.size) walk(tree, (node) => {
+    if (node.children?.some((child) => unlinked.has(child))) node.children = node.children.flatMap((child) => (unlinked.has(child) ? child.children ?? [] : [child]));
   });
 
   if (tldrCount > 1) problems.push(`only one ${tldrMarker} summary is allowed`);

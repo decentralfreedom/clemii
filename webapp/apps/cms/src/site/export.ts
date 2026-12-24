@@ -11,11 +11,14 @@ import { formatArticle } from "@clemii/article";
 import type { Database } from "../db/client";
 import { siteState } from "../db/schema";
 import { listMedia } from "../media/service";
+import { linkedSitePaths } from "@clemii/article/markdown";
+import { blogPath, type BlogLanguage } from "@clemii/article/taxonomy";
+import { movedPaths, offSitePaths } from "../posts/addresses";
 import { frontMatterOf } from "../posts/fields";
 import { editableFields, listPosts, type Post } from "../posts/service";
 
 export type ExportFile = { path: string; markdown: string; media: Array<{ path: string; sha256: string; contentType: string }> };
-export type SiteExport = { revision: number; files: ExportFile[] };
+export type SiteExport = { revision: number; files: ExportFile[]; redirects: Array<{ from: string; to: string }>; unlinked: string[] };
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -32,7 +35,9 @@ export function postFile(post: Post) {
 }
 
 /**
- * Published posts in a stable order, with the site revision they reflect. One
+ * Published posts in a stable order, with the site revision they reflect, the
+ * redirects from their former addresses and the links to posts not on the
+ * site, which the website renders as plain text (posts/addresses.ts). One
  * repeatable-read snapshot, so the revision and the posts always agree.
  */
 export function exportSite(db: Database): Promise<SiteExport> {
@@ -49,6 +54,13 @@ export function exportSite(db: Database): Promise<SiteExport> {
         media: media.map((row) => ({ path: `${post.lang}/media/${post.slug}/${row.name}`, sha256: row.sha256, contentType: row.contentType })),
       });
     }
-    return { revision: state!.revision, files };
+    // Former addresses redirect to the current one (301), never through another.
+    const moved = await movedPaths(tx);
+    const live = new Set(posts.map((post) => blogPath(post.lang as BlogLanguage, post.slug)));
+    const redirects = [...moved].filter(([from]) => !live.has(from)).map(([from, to]) => ({ from, to })).sort((a, b) => a.from.localeCompare(b.from));
+    // Links to posts not on the site show as plain text there (posts/addresses.ts).
+    const offSite = await offSitePaths(tx);
+    const unlinked = [...new Set(posts.flatMap((post) => linkedSitePaths(post.markdown)).filter((path) => offSite.has(path) && !live.has(path) && !moved.has(path)))].sort();
+    return { revision: state!.revision, files, redirects, unlinked };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

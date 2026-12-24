@@ -84,11 +84,11 @@ CMD ["sh", "-c", "if [ -n \"${DATABASE_URL:-}\" ]; then bun run db:migrate; fi; 
 FROM runtime-base AS runtime-cms
 COPY --from=build-cms /app/apps/web/dist ./dist
 COPY --from=build-cms /app/apps/web/dist-pages ./dist-pages
-COPY --from=build-cms /app/apps/web/shared/blog-posts.generated.ts ./shared/blog-posts.generated.ts
+COPY --from=build-cms /app/apps/web/shared/blog-posts.generated.ts /app/apps/web/shared/blog-redirects.generated.ts ./shared/
 USER bun
 
 FROM runtime-base AS runtime
 COPY --from=build /app/apps/web/dist ./dist
 COPY --from=build /app/apps/web/dist-pages ./dist-pages
-COPY --from=build /app/apps/web/shared/blog-posts.generated.ts ./shared/blog-posts.generated.ts
+COPY --from=build /app/apps/web/shared/blog-posts.generated.ts /app/apps/web/shared/blog-redirects.generated.ts ./shared/
 USER bun

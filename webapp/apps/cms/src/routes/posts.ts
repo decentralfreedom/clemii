@@ -18,6 +18,9 @@ import {
 
 const statusSchema = z.enum(["draft", "scheduled", "published"]);
 
+/** The owner confirms a change that affects posts linking to this one (409 linked_from without it). */
+const forceQuery = z.object({ force: z.enum(["true", "false"]).optional().describe("true: the owner saw the posts that link to this one (409 linked_from) and confirms") });
+
 /** A linked post not live yet that an approved update or set waits for. */
 export const linkWaitSchema = z.object({
   slug: z.string(),
@@ -178,16 +181,16 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "patch", path: "/v1/posts/{id}", operationId: "updatePost", tags: ["Posts"], security,
-    description: "Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post).",
-    request: { params: idParam, query: z.object({ autosave: z.enum(["true", "false"]).optional() }), body: { required: true, content: { "application/json": { schema: postPatch } } } },
+    description: "Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post). A published post that changes its language or slug keeps its old address, which the website redirects to the new one (301), and that no other post may take (409 slug_taken); while live or scheduled posts link to it, the change is refused (409 linked_from, problems name them) unless force=true.",
+    request: { params: idParam, query: z.object({ autosave: z.enum(["true", "false"]).optional() }).merge(forceQuery), body: { required: true, content: { "application/json": { schema: postPatch } } } },
     responses: { 200: json(postSchema, "The updated post"), ...errors },
   }), async (context) => context.json(serialize(await updatePost(
-    cms, context.req.valid("param").id, context.req.valid("json"), context.var.actor, { autosave: context.req.valid("query").autosave === "true" },
+    cms, context.req.valid("param").id, context.req.valid("json"), context.var.actor, { autosave: context.req.valid("query").autosave === "true", force: context.req.valid("query").force === "true" },
   )), 200));
 
   app.openapi(createRoute({
     method: "delete", path: "/v1/posts/{id}", operationId: "deletePost", tags: ["Posts"], security,
-    description: "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first.",
+    description: "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first. A draft that live or scheduled posts still link to (at its address or a former one) is refused (409 linked_from, problems name them): remove those links first.",
     request: { params: idParam },
     responses: { 204: { description: "The draft is gone" }, 401: errors[401], 403: errors[403], 404: errors[404], 409: errors[409] },
   }), async (context) => {
@@ -251,10 +254,10 @@ export function postRoutes(cms: Cms, siteUrl?: string) {
 
   app.openapi(createRoute({
     method: "post", path: "/v1/posts/{id}/unpublish", operationId: "unpublishPost", tags: ["Lifecycle"], security,
-    description: "Returns the post to draft. Only the owner; tokens get 403 owner_only.",
-    request: { params: idParam },
-    responses: { 200: json(postSchema, "The post, back to draft"), 401: errors[401], 403: errors[403], 404: errors[404] },
-  }), async (context) => context.json(serialize(await unpublishPost(db, context.req.valid("param").id, context.var.actor)), 200));
+    description: "Returns the post to draft. Only the owner; tokens get 403 owner_only. A published post that live or scheduled posts link to is refused (409 linked_from, problems name them) unless force=true: their links to it then show on the website as plain text until it is back or the link is edited.",
+    request: { params: idParam, query: forceQuery },
+    responses: { 200: json(postSchema, "The post, back to draft"), 401: errors[401], 403: errors[403], 404: errors[404], 409: errors[409] },
+  }), async (context) => context.json(serialize(await unpublishPost(db, context.req.valid("param").id, context.var.actor, { force: context.req.valid("query").force === "true" })), 200));
 
   const renditionSchema = z.object({
     heading: z.string(), html: z.string(), toc: z.array(z.object({ id: z.string(), text: z.string() })), readingMinutes: z.number().int(),

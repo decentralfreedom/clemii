@@ -17,6 +17,7 @@ apps/web/src/paraglide/
 # Blog output and the files listing it: generated at build time from the CMS
 # (production) or from content/blog, never committed
 apps/web/shared/blog-posts.generated.ts
+apps/web/shared/blog-redirects.generated.ts
 apps/web/src/blog/generated/
 apps/web/public/blog/
 apps/web/public/de/blog/

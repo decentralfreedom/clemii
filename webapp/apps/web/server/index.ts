@@ -12,6 +12,8 @@ import { LocalProofObjectStore } from "./storage/local-object-store";
 import { S3ProofObjectStore } from "./storage/s3-object-store";
 import { latestRelease, releasePath } from "../shared/releases";
 import { notFoundDocumentKey, sitePages } from "../shared/site";
+import { blogRedirects } from "../shared/blog-redirects.generated";
+import { registerBlogRedirects } from "./http/blog-redirects";
 import {
   HTML_CACHE_CONTROL,
   cacheControlForStaticPath,
@@ -59,6 +61,8 @@ const ownHost = new URL(config.publicBaseUrl).hostname;
 const withSource = (html: string, headers: Headers) => declinesTracking(headers) ? html : withDownloadSource(html, sourceOfPageView({
   referer: headers.get("referer"), fetchSite: headers.get("sec-fetch-site"), ownHost,
 }));
+// Former article addresses first: they redirect (301) to where the article lives now.
+registerBlogRedirects(app, blogRedirects);
 for (const [path, metadata] of Object.entries(sitePages)) {
   app.get(path, (context) => {
     const html = renderedPages[path];

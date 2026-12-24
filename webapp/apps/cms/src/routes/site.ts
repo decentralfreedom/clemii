@@ -31,6 +31,11 @@ const exportSchema = z.object({
       contentType: z.string(),
     })),
   })),
+  redirects: z.array(z.object({
+    from: z.string().describe("A former address of a published post, such as /blog/old-slug"),
+    to: z.string().describe("Its current address"),
+  })).describe("Former addresses of published posts (a language or slug changed while live): the website answers each with a 301 to the current address, and links to them lead there."),
+  unlinked: z.array(z.string()).describe("Addresses of posts not on the website (taken off it, or not live yet) that the exported posts link to: the website renders those links as their words, without a link, until the post is back or the link is edited."),
 }).openapi("SiteExport");
 
 export function siteRoutes(cms: Cms) {
@@ -50,7 +55,7 @@ export function siteRoutes(cms: Cms) {
 
   app.openapi(createRoute({
     method: "get", path: "/v1/site/export", operationId: "exportSite", tags: ["Site"], security,
-    description: "Every published post as a hush-seo Markdown file, with the images it references. The website build writes these files into a content directory.",
+    description: "Every published post as a hush-seo Markdown file, with the images it references, the redirects from former addresses and the links to posts not on the site. The website build writes these files into a content directory.",
     responses: { 200: json(exportSchema, "The published posts"), ...auth },
   }), async (context) => context.json(await exportSite(cms.db), 200));
 

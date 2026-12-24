@@ -176,6 +176,27 @@ describe("blog content pipeline", () => {
     expect(errors).toContain("points to the other language's blog");
   });
 
+  test("links.json from the CMS: links to a former address lead to the current one, links to a post taken off the site show as text, and redirects must lead to an article", async () => {
+    const body = validBody.replace("The answer comes first.", "Read [the old guide](/blog/old-name#setup) and [the removed one](/blog/taken-off).");
+    const linking = article({ slug: "linking", keyword: "linking" }, body);
+    const target = article({ slug: "new-name", keyword: "new name" });
+    const links = { redirects: [{ from: "/blog/old-name", to: "/blog/new-name" }], unlinked: ["/blog/taken-off"] };
+    const built = await buildBlog(await contentWith({ "en/linking.md": linking, "en/new-name.md": target, "links.json": JSON.stringify(links) }), staticPaths);
+    expect(built.errors).toEqual([]);
+    expect(built.redirects).toEqual(links.redirects);
+    const html = built.posts.find((post) => post.slug === "linking")!.html;
+    expect(html).toContain('href="/blog/new-name#setup"');
+    expect(html).toContain("the removed one");
+    expect(html).not.toContain("/blog/taken-off");
+    // Without links.json (content from the repository) the same links fail the build, as before.
+    expect(await errorsFor({ "en/linking.md": linking, "en/new-name.md": target })).toContain("internal link /blog/taken-off does not resolve");
+    // A redirect to no article, or from a live page, is refused.
+    const bad = { redirects: [{ from: "/blog/gone", to: "/blog/nowhere" }, { from: "/blog/new-name", to: "/blog/linking" }], unlinked: [] };
+    const errors = await errorsFor({ "en/new-name.md": target, "en/linking.md": article({ slug: "linking", keyword: "linking" }), "links.json": JSON.stringify(bad) });
+    expect(errors).toContain("links.json: /blog/gone redirects to /blog/nowhere, which is no published article");
+    expect(errors).toContain("links.json: /blog/new-name redirects, but a page lives there");
+  });
+
   test("rejects two articles of one language targeting the same keyword", async () => {
     const errors = await errorsFor({
       "en/dictate-without-cloud.md": article(),

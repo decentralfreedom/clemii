@@ -453,3 +453,15 @@ test("BLOG-017 draws charts as labelled exhibits with real text and a data table
     expect(problems).toEqual([]);
   }
 });
+
+test("BLOG-019 an article's former address answers 301 straight to its current one, which the browser shows", async ({ page, request }) => {
+  const old = await request.get("/blog/fixture-old-dictation-commands?ref=old-link", { maxRedirects: 0 });
+  expect(old.status()).toBe(301);
+  expect(old.headers()["location"]).toBe("/blog/fixture-dictation-commands?ref=old-link");
+  const response = await page.goto("/blog/fixture-old-dictation-commands");
+  expect(response!.status()).toBe(200);
+  await expect(page).toHaveURL(/\/blog\/fixture-dictation-commands$/);
+  await expect(page.locator("h1")).toHaveCount(1);
+  // The old address is not listed for search engines.
+  expect(await (await request.get("/sitemap.xml")).text()).not.toContain("fixture-old-dictation-commands");
+});

@@ -3786,11 +3786,41 @@
                 "media"
               ]
             }
+          },
+          "redirects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "A former address of a published post, such as /blog/old-slug"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Its current address"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "description": "Former addresses of published posts (a language or slug changed while live): the website answers each with a 301 to the current address, and links to them lead there."
+          },
+          "unlinked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses of posts not on the website (taken off it, or not live yet) that the exported posts link to: the website renders those links as their words, without a link, until the post is back or the link is edited."
           }
         },
         "required": [
           "revision",
-          "files"
+          "files",
+          "redirects",
+          "unlinked"
         ]
       }
     },
@@ -6749,7 +6779,7 @@
             "bearer": []
           }
         ],
-        "description": "Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post).",
+        "description": "Changes fields. A scheduled or published post is re-validated and re-rendered; an invalid change is refused. With autosave=true, the saves of one writing session (same author, up to ten minutes) share one revision. Tokens change drafts only (403 live_post). A published post that changes its language or slug keeps its old address, which the website redirects to the new one (301), and that no other post may take (409 slug_taken); while live or scheduled posts link to it, the change is refused (409 linked_from, problems name them) unless force=true.",
         "parameters": [
           {
             "schema": {
@@ -6770,6 +6800,20 @@
             },
             "required": false,
             "name": "autosave",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true: the owner saw the posts that link to this one (409 linked_from) and confirms"
+            },
+            "required": false,
+            "description": "true: the owner saw the posts that link to this one (409 linked_from) and confirms",
+            "name": "force",
             "in": "query"
           }
         ],
@@ -6925,7 +6969,7 @@
             "bearer": []
           }
         ],
-        "description": "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first.",
+        "description": "Deletes a draft with its history and images. A scheduled or published post is refused; unpublish it first. A draft that live or scheduled posts still link to (at its address or a former one) is refused (409 linked_from, problems name them): remove those links first.",
         "parameters": [
           {
             "schema": {
@@ -7475,7 +7519,7 @@
             "bearer": []
           }
         ],
-        "description": "Returns the post to draft. Only the owner; tokens get 403 owner_only.",
+        "description": "Returns the post to draft. Only the owner; tokens get 403 owner_only. A published post that live or scheduled posts link to is refused (409 linked_from, problems name them) unless force=true: their links to it then show on the website as plain text until it is back or the link is edited.",
         "parameters": [
           {
             "schema": {
@@ -7485,6 +7529,20 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true: the owner saw the posts that link to this one (409 linked_from) and confirms"
+            },
+            "required": false,
+            "description": "true: the owner saw the posts that link to this one (409 linked_from) and confirms",
+            "name": "force",
+            "in": "query"
           }
         ],
         "responses": {
@@ -7520,6 +7578,16 @@
           },
           "404": {
             "description": "No such post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the post's state or another post",
             "content": {
               "application/json": {
                 "schema": {
@@ -9190,7 +9258,7 @@
             "bearer": []
           }
         ],
-        "description": "Every published post as a hush-seo Markdown file, with the images it references. The website build writes these files into a content directory.",
+        "description": "Every published post as a hush-seo Markdown file, with the images it references, the redirects from former addresses and the links to posts not on the site. The website build writes these files into a content directory.",
         "responses": {
           "200": {
             "description": "The published posts",
