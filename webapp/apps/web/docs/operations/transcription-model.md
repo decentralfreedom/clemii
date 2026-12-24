@@ -77,7 +77,7 @@ ZONE=e2595c29fd5de02b8e31f8ff708b89c0   # clemii.com
 cf r2 buckets create --name clemii-models --location-hint weur
 cf r2 buckets cors update clemii-models \
   --rules '[{"allowed":{"origins":["https://clemii.com"],"methods":["GET","HEAD"]},"maxAgeSeconds":86400}]'
-cf r2 buckets domains custom create clemii-models --domain models.clemii.com --zone-id "$ZONE" --min-tls 1.2
+cf r2 buckets domains custom create clemii-models --domain models.clemii.com --zone-id "$ZONE" --min-tls 1.2 --enabled
 
 # 2. Headers and edge caching for models.clemii.com. Both entry points did not exist on
 #    2026-12-24; if `get` now returns rules, add these to them instead of replacing them.
@@ -89,22 +89,22 @@ cf rulesets account-rulesets phases update http_request_cache_settings --zone "$
 # 3. Download the pinned files, check them, split them, check every part, upload.
 bun scripts/models/publish-transcription-model.ts prepare ~/clemii-model-parts
 bun scripts/models/publish-transcription-model.ts upload ~/clemii-model-parts --bucket clemii-models
-cf r2 buckets objects list --bucket-name clemii-models   # 21 keys, with literal slashes
+cf r2 buckets objects list --bucket-name clemii-models   # 21 keys over two pages, with literal slashes
 
 # 4. Check what browsers get, as the page asks for it.
 bun scripts/models/publish-transcription-model.ts check https://models.clemii.com --site https://clemii.com
 ```
 
-Every command above was checked with `--dry-run` on 2026-12-24. Before the
+Every command above was run on 2026-12-24 to set up `clemii-models`; the keys
+keep their literal slashes. `objects list` shows 20 keys per page. Before the
 upload, the script checks every part against the manifest, and `check` fails
 unless all 21 parts return 200 with the right hash, CORS header and cache
 header.
 
-The `--dry-run` output of the upload shows the object key's slashes
-percent-encoded (`%2F`), while `cf`'s own help says they are sent literally.
-`objects list` in step 3 shows which one happened. If the keys come out
-encoded, delete them and upload the same files with the S3 API, as the release
-scripts do. That route can also set the cache header as object metadata:
+The `--dry-run` output of the upload shows the slashes percent-encoded (`%2F`),
+but the real upload sends them literally. Should a later `cf` version encode
+them, delete those keys and upload the same files with the S3 API, as the
+release scripts do. That route can also set the cache header as object metadata:
 
 ```sh
 aws s3 sync ~/clemii-model-parts/ s3://clemii-models/ --endpoint-url "$CLEMII_R2_ENDPOINT" \

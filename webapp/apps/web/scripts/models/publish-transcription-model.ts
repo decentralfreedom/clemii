@@ -75,8 +75,13 @@ async function upload(directory: string) {
       const args = ["cf", "r2", "buckets", "objects", "upload", key, "--bucket-name", bucket, "--file", path,
         "--content-type", "application/octet-stream", "--content-length", String(bytes.byteLength), ...(flag("dry-run") ? ["--dry-run"] : [])];
       console.info(args.join(" "));
-      const run = Bun.spawnSync(args, { stdout: "inherit", stderr: "inherit" });
-      if (run.exitCode !== 0) throw new Error(`Upload of ${key} failed`);
+      // A put of the same bytes to the same key is idempotent, so a timed-out part is sent again.
+      let exitCode = 1;
+      for (let attempt = 1; attempt <= 3 && exitCode !== 0; attempt++) {
+        if (attempt > 1) console.info(`Retrying ${key} (attempt ${attempt} of 3)`);
+        exitCode = Bun.spawnSync(args, { stdout: "inherit", stderr: "inherit" }).exitCode;
+      }
+      if (exitCode !== 0) throw new Error(`Upload of ${key} failed`);
     }
   }
 }
