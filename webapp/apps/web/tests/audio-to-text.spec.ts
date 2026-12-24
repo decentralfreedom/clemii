@@ -12,6 +12,8 @@ const strictPolicy = "default-src 'self'; connect-src 'self'; img-src 'self' dat
 //   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 bun run build
 //   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 CLEMII_MODEL_PARTS_DIR=<dir> bunx playwright test tests/audio-to-text.spec.ts
 const modelOrigin = process.env.CLEMII_MODEL_ORIGIN ?? "https://models.clemii.com";
+// The origin as a whole string literal in the bundle, so a longer host never matches.
+const modelOriginLiteral = new RegExp("[\"'`]" + modelOrigin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"'`/]");
 const toolPolicy = strictPolicy
   .replace("connect-src 'self'", `connect-src 'self' ${modelOrigin}`)
   .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
@@ -114,7 +116,7 @@ test.describe("with the real model", () => {
     const built = await Promise.all(files.filter((name) => name.endsWith(".js")).map((name) => readFile(`dist/tools/transcribe/${name}`, "utf8")));
     const page = (await readdir("dist/assets")).filter((name) => name.startsWith("AudioToTextPage-") && name.endsWith(".js"));
     const pageCode = await Promise.all(page.map((name) => readFile(`dist/assets/${name}`, "utf8")));
-    if (![...built, ...pageCode].some((code) => code.includes(modelOrigin))) throw new Error(`Build the site with CLEMII_MODEL_ORIGIN=${modelOrigin} first`);
+    if (![...built, ...pageCode].some((code) => modelOriginLiteral.test(code))) throw new Error(`Build the site with CLEMII_MODEL_ORIGIN=${modelOrigin} first`);
   });
 
   test("AUDIO-005 transcribes on the device with zero requests while transcribing, saves TXT and SRT, and starts instantly next time", async ({ page, context, browserName }) => {
@@ -144,8 +146,8 @@ test.describe("with the real model", () => {
     expect(seen.filter((entry) => entry.at >= writingFrom && entry.at <= doneAt && entry.path !== "/events/transcription")).toEqual([]);
     // After the page loaded, only the model's parts (from the model origin), the runtime and the two counts went out.
     const after = seen.slice(afterLoad).map((entry) => entry.url);
-    expect(after.filter((url) => !url.startsWith(`${modelOrigin}/parakeet-tdt-0.6b-v3-int8/`) && !/^\/(tools\/transcribe\/|events\/transcription$)/.test(new URL(url).pathname))).toEqual([]);
-    expect(after.filter((url) => url.startsWith(modelOrigin))).toHaveLength(21);
+    expect(after.filter((url) => !(new URL(url).origin === modelOrigin && new URL(url).pathname.startsWith("/parakeet-tdt-0.6b-v3-int8/")) && !/^\/(tools\/transcribe\/|events\/transcription$)/.test(new URL(url).pathname))).toEqual([]);
+    expect(after.filter((url) => new URL(url).origin === modelOrigin)).toHaveLength(21);
     await expect.poll(() => seen.slice(afterLoad).filter((entry) => entry.path === "/events/transcription").length).toBe(2);
     expect(await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks.filter((duration) => duration > 200))).toEqual([]);
 
@@ -175,7 +177,7 @@ test.describe("with the real model", () => {
     await chooseFixture(page);
     await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 60_000 });
     await expect(page.getByText("The speech model came from this browser's storage.")).toBeVisible();
-    expect(seen.slice(before).filter((entry) => entry.url.startsWith(modelOrigin))).toEqual([]);
+    expect(seen.slice(before).filter((entry) => new URL(entry.url).origin === modelOrigin)).toEqual([]);
     await expect(page.getByTestId("network-requests")).toHaveText("0");
   });
 
