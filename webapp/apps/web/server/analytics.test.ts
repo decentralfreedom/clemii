@@ -230,6 +230,41 @@ describe("the visitor's address, shortened to its network", () => {
   });
 });
 
+describe("microphone test starts (src/mic-test)", () => {
+  const start = (app: Hono, page: string, headers: Record<string, string> = {}) =>
+    app.request(`/events/mic-test?page=${encodeURIComponent(page)}`, { method: "POST", headers: { "user-agent": "Mozilla/5.0 Safari", "sec-fetch-site": "same-origin", ...headers } });
+
+  test("records one event with the test's page, the User-Agent and the shortened address only", async () => {
+    const { app, sent } = setup();
+    const response = await start(app, "/de/mikrofon-test", { "cf-connecting-ip": "203.0.113.7" });
+    expect([response.status, response.headers.get("cache-control")]).toEqual([204, "no-store"]);
+    await Bun.sleep(0);
+    expect(events(sent)).toEqual([{ type: "event", payload: { website: analytics.websiteId, hostname: "behu.sh", url: "/de/mikrofon-test", name: "mic-test", ip: "203.0.113.0" } }]);
+    expect(new Headers(sent[0]!.init?.headers).get("user-agent")).toBe("Mozilla/5.0 Safari");
+  });
+
+  test("counts nothing for another page, another site, a declining browser or without analytics, and answers the same", async () => {
+    const { app, sent } = setup();
+    const answers = [
+      await start(app, "/blog/dictate-on-mac"),
+      await start(app, "/mic-test", { "sec-fetch-site": "cross-site" }),
+      await start(app, "/mic-test", { "sec-gpc": "1" }),
+      await start(app, "/mic-test", { dnt: "1" }),
+      await start(setup({ analytics: undefined }).app, "/mic-test"),
+    ];
+    expect(answers.map((response) => response.status)).toEqual([204, 204, 204, 204, 204]);
+    await Bun.sleep(0);
+    expect(events(sent)).toEqual([]);
+  });
+
+  test("counts a few starts a minute per visitor at most", async () => {
+    const { app, sent } = setup();
+    for (let index = 0; index < 8; index++) await start(app, "/mic-test");
+    await Bun.sleep(0);
+    expect(events(sent)).toHaveLength(5);
+  });
+});
+
 describe("only this server counts", () => {
   test("has no browser tracker, so a page view or download is never counted twice", async () => {
     const { app } = setup();
