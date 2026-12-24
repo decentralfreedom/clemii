@@ -2,7 +2,7 @@
 
 A visitor wants to check that their microphone works, how loud it is and how it sounds, without installing anything.
 
-MIC-001: `/mic-test` in English and `/de/mikrofon-test` in German (du form) offer a microphone test that runs only in the browser with the Web Audio API. Start asks for the microphone in the click (the `AudioContext` is created in the same gesture, as Safari requires). The tool then shows:
+MIC-001: `/mic-test` in English and `/de/mikrofon-test` in German (du form) offer a microphone test that runs only in the browser with the Web Audio API. Start asks for the microphone in the click (the `AudioContext` is created in the same gesture, as Safari requires). The status line speaks to the visitor in short, calm words ("Listening. Speak at your normal volume.") and keeps technical terms such as dBFS for the readings. Beside it sits a small clemii avatar (40px, the little brother who listens): decorative and `aria-hidden`, never a control. Its ring is grey while idle, amber while waiting for access and green while live, with a gentle CSS pulse that stops under `prefers-reduced-motion`. The status row keeps the height of its longest line, so starting the test moves nothing below it. The tool then shows:
 - a live level meter (`role="meter"`, average level and the peak of the last two seconds in dBFS, with an accessible text value updated a few times a second) and a hint: too quiet (peak below -30 dBFS), good, or too loud (peak at -1 dBFS or above, clipping);
 - a microphone picker listing the inputs by name once access is granted; choosing one restarts the stream on it;
 - a background noise reading over three silent seconds (the quieter half of the frames, so a click does not count);

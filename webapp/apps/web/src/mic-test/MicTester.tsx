@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { micTestPaths, siteOrigin, type SiteLanguage } from "../../shared/site";
+import { ClemiiAvatar } from "../landing/ClemiiMascot";
 import { m } from "../paraglide/messages";
 import {
   MicEngine, capability, failureOf, floorDb, levelHint, noiseVerdict, recordSeconds,
@@ -219,12 +220,21 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
 
   return <section className="mic-tool" aria-label={m.mic_tool_label()} data-phase={phase.kind}>
     <div className="mic-tool-head">
-      <div className="mic-status" role="status">
-        {failure
-          ? <div className="mic-failure"><strong>{failure.title}</strong><p>{failure.body}</p>
-            {phase.kind === "failed" && phase.failure === "denied" && <button ref={helpButton} type="button" className="mic-link-button" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>{m.mic_denied_help()}</button>}
+      <div className="mic-status-row">
+        {/* clemii, the little brother who listens: decoration beside the status, which stays the message. */}
+        <span className="mic-helper" aria-hidden="true"><ClemiiAvatar /></span>
+        <div className="mic-status-stack">
+          <div className="mic-status" role="status">
+            {failure
+              ? <div className="mic-failure"><strong>{failure.title}</strong><p>{failure.body}</p>
+                {phase.kind === "failed" && phase.failure === "denied" && <button ref={helpButton} type="button" className="mic-link-button" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>{m.mic_denied_help()}</button>}
+              </div>
+              : <p>{status}</p>}
           </div>
-          : <p><span className="mic-status-dot" aria-hidden="true" />{status}</p>}
+          {/* Invisible copies of every status line in the same cell: the row keeps the height of the
+              longest one, so nothing below moves when the test starts, at any width or language. */}
+          {[m.mic_state_idle(), m.mic_state_starting(), m.mic_state_live()].map((text) => <p key={text} className="mic-status-sizer" aria-hidden="true">{text}</p>)}
+        </div>
       </div>
       <button type="button" className={`mic-primary${live ? " is-live" : ""}`} aria-disabled={phase.kind === "starting" || undefined} onClick={() => void start()}>
         {live ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg> : <MicIcon />}

@@ -26,12 +26,26 @@
 
 .mic-tool { margin-top: 40px; padding: 28px; border-radius: 28px; background: #fff; border: 1px solid #0000000f; box-shadow: 0 1px 2px #00000008, 0 24px 60px -24px #1a1a5c33; }
 .mic-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.mic-status { min-width: 0; flex: 1; }
-.mic-status > p { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 16px; line-height: 1.5; color: var(--mic-muted); }
-.mic-status-dot { flex: none; align-self: flex-start; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: #c3c8d2; }
-.mic-tool[data-phase="starting"] .mic-status-dot { background: #ffb020; }
-.mic-tool[data-phase="live"] .mic-status-dot { background: var(--color-success); box-shadow: 0 0 0 4px #33b36b2b; }
+.mic-status-row { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; }
+.mic-tool[data-phase="failed"] .mic-status-row { align-items: flex-start; }
+.mic-status-stack { display: grid; min-width: 0; flex: 1; }
+.mic-status-stack > * { grid-area: 1 / 1; min-width: 0; }
+.mic-status-sizer { visibility: hidden; }
+.mic-tool:not([data-phase="failed"]) .mic-status { align-self: center; }
+.mic-status > p, .mic-status-sizer { margin: 0; font-size: 16px; line-height: 1.5; color: var(--mic-muted); }
 .mic-tool[data-phase="live"] .mic-status > p { color: var(--mic-ink); }
+/* The helper: a fixed 40px picture whose ring shows the state. The ring and the pulse are painted
+   outside the box (box-shadow, a scaled pseudo-element), so nothing around it moves between states. */
+.mic-helper { position: relative; flex: none; width: 40px; height: 40px; pointer-events: none; user-select: none; }
+.mic-helper .clemii-avatar { width: 100%; height: 100%; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #dfe3ea; transition: box-shadow .3s; }
+.mic-helper::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--color-success); opacity: 0; }
+.mic-tool[data-phase="starting"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ffb020; }
+.mic-tool[data-phase="live"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-success); }
+.mic-tool[data-phase="live"] .mic-helper::before { animation: mic-listening 2.4s ease-out infinite; }
+@keyframes mic-listening {
+  0% { transform: scale(1); opacity: .55; }
+  70%, 100% { transform: scale(1.35); opacity: 0; }
+}
 .mic-failure strong { display: block; font-size: 17px; font-weight: 600; color: #b4235f; }
 .mic-failure p { margin: 4px 0 0; font-size: 15px; line-height: 1.55; color: var(--mic-muted); }
 .mic-link-button { margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #1c5d8a; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
@@ -150,5 +164,7 @@
   .mic-page .mic-download { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .mic-tool[data-phase="live"] .mic-helper::before { animation: none; }
+  .mic-helper .clemii-avatar,
   .mic-switch input, .mic-switch input::after, .mic-progress span, .mic-meter-peak { transition: none; }
 }
