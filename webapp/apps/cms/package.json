@@ -29,7 +29,7 @@
     "@hono/zod-openapi": "1.1.5",
     "arctic": "3.7.0",
     "drizzle-orm": "0.45.2",
-    "hono": "4.13.18",
+    "hono": "4.13.26",
     "postgres": "3.4.7",
     "sharp": "0.35.5",
     "zod": "4.6.6"

@@ -40,7 +40,7 @@
     "@tanstack/react-router": "1.170.46",
     "diff": "8.0.3",
     "drizzle-orm": "0.45.2",
-    "hono": "4.13.18",
+    "hono": "4.13.26",
     "ktx-parse": "2.0.0",
     "motion": "12.43.0",
     "postgres": "3.4.7",
