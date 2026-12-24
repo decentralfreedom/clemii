@@ -31,6 +31,12 @@ const compareSeconds = 5;
 const peakWindowMs = 2000;
 /** How often the readouts and the meter's accessible value change; the bar itself moves every frame. */
 const readoutMs = 250;
+/**
+ * How fast the bar falls, in dB a second. It rises at once and falls like a hardware peak meter
+ * (IEC 60268-10 type II falls 24 dB in 2.8 s; this is a little quicker), so the pauses between
+ * words do not blank it.
+ */
+const fallDbPerSecond = 20;
 /** Peaks above this light the meter's warning: the top of the target zone. */
 const hotDb = -3;
 const hearChoices: Hear[] = ["off", "0", "0.5", "1", "2"];
@@ -90,8 +96,11 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const resetMeter = useCallback(() => {
     if (fill.current) fill.current.style.clipPath = "inset(0 100% 0 0)";
     if (peakMark.current) peakMark.current.style.left = "0px";
-    if (levelText.current) levelText.current.textContent = "-";
-    if (peakText.current) peakText.current.textContent = "-";
+    for (const text of [levelText.current, peakText.current]) {
+      if (!text) continue;
+      text.textContent = m.mic_not_measured();
+      text.dataset.empty = "";
+    }
     meter.current?.removeAttribute("data-hot");
     meter.current?.setAttribute("aria-valuenow", String(floorDb));
     meter.current?.setAttribute("aria-valuetext", m.mic_meter_silent());
@@ -195,7 +204,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   // every frame also feeds the readiness check until it has its verdict.
   useEffect(() => {
     if (!live) return;
-    let frame = 0, lastReadout = 0, lastFrame = 0, shownSeconds = -1;
+    let frame = 0, lastReadout = 0, lastFrame = 0, shownSeconds = -1, shown = floorDb;
     let shownCheck: ReadinessCheck | undefined;
     const peaks: Array<{ at: number; db: number }> = [];
     let shownHint: LevelHint | undefined;
@@ -211,7 +220,8 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       peaks.push({ at: now, db: peak });
       while (peaks.length && peaks[0]!.at < now - peakWindowMs) peaks.shift();
       const recentPeak = Math.max(...peaks.map((entry) => entry.db));
-      if (fill.current) fill.current.style.clipPath = `inset(0 ${100 - meterShare(level) * 100}% 0 0)`;
+      shown = Math.max(level, shown - fallDbPerSecond * seconds);
+      if (fill.current) fill.current.style.clipPath = `inset(0 ${100 - meterShare(shown) * 100}% 0 0)`;
       // Kept inside the track: the mark is 2px wide.
       if (peakMark.current) peakMark.current.style.left = `calc(${meterShare(recentPeak)} * (100% - 2px))`;
       const check = readinessCheck.current;
@@ -226,11 +236,15 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       }
       if (now - lastReadout < readoutMs) return;
       lastReadout = now;
-      if (levelText.current) levelText.current.textContent = formatDb(level);
-      if (peakText.current) peakText.current.textContent = formatDb(recentPeak);
+      // The level reads what the bar shows, so the number and the bar never disagree.
+      for (const [text, db] of [[levelText.current, shown], [peakText.current, recentPeak]] as const) {
+        if (!text) continue;
+        text.textContent = formatDb(db);
+        delete text.dataset.empty;
+      }
       meter.current?.toggleAttribute("data-hot", recentPeak >= hotDb);
-      meter.current?.setAttribute("aria-valuenow", String(Math.round(Math.max(floorDb, level))));
-      meter.current?.setAttribute("aria-valuetext", m.mic_meter_value({ level: formatDb(level), peak: formatDb(recentPeak) }));
+      meter.current?.setAttribute("aria-valuenow", String(Math.round(Math.max(floorDb, shown))));
+      meter.current?.setAttribute("aria-valuetext", m.mic_meter_value({ level: formatDb(shown), peak: formatDb(recentPeak) }));
       const next = levelHint(recentPeak);
       if (next !== shownHint) { shownHint = next; setHint(next); }
     };
@@ -398,25 +412,25 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
 
     <div className="mic-readouts">
       <Cell label={m.mic_level()} caption={m.mic_level_caption()}>
-        <span ref={levelText}>-</span><small>dBFS</small>
+        <span ref={levelText} data-empty="">{m.mic_not_measured()}</span><small>dBFS</small>
       </Cell>
       <Cell label={m.mic_peak()} caption={<span className="mic-hint" data-hint={live ? hint : undefined} aria-live="polite">{live && hintText ? hintText : m.mic_peak_caption()}</span>}>
-        <span ref={peakText}>-</span><small>dBFS</small>
+        <span ref={peakText} data-empty="">{m.mic_not_measured()}</span><small>dBFS</small>
       </Cell>
       <Cell label={m.mic_noise_title()}
-        action={<button type="button" className="mic-text-button" disabled={!live || noise.kind === "measuring"} onClick={measureNoise}>{m.mic_noise_measure()}</button>}
+        action={<button type="button" className="mic-text-button" disabled={!live || noise.kind === "measuring"} aria-label={m.mic_noise_measure()} onClick={measureNoise}>{m.mic_noise_measure_short()}</button>}
         caption={<span aria-live="polite">{noise.kind === "measuring" ? m.mic_noise_measuring({ seconds: noise.left })
           : noise.kind === "done" ? noiseCaption(noise.db) : m.mic_noise_none()}</span>}>
-        <span>{noise.kind === "done" ? dbText(noise.db) : "-"}</span><small>dBFS</small>
+        {noise.kind === "done" ? <><span>{dbText(noise.db)}</span><small>dBFS</small></> : <span data-empty="">{m.mic_not_measured()}</span>}
       </Cell>
       <Cell label={m.mic_ready_label()}
-        action={<button type="button" className="mic-text-button" aria-haspopup="dialog" aria-disabled={!live || !result || undefined} onClick={(event) => { if (live && result) openDialog("readiness", event.currentTarget); }}>{m.mic_ready_details()}</button>}
+        action={<button type="button" className="mic-text-button" aria-haspopup="dialog" onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_details()}</button>}
         caption={!live ? m.mic_ready_idle()
           : result ? m.mic_ready_numbers({ peak: dbText(result.speechPeak), noise: dbText(result.noiseFloor), snr: number(Math.round(result.snr)) })
           : m.mic_ready_listening()}>
         {/* Announced once, when the verdict arrives; the seconds counting up are not. */}
         <span className="mic-sr" aria-live="polite">{live && result ? verdictTitle(result.verdict) : ""}</span>
-        <span className="mic-verdict" data-verdict={live ? result?.verdict : undefined}>{!live ? "-"
+        <span className="mic-verdict" data-verdict={live ? result?.verdict : undefined}>{!live ? <span data-empty="">{m.mic_not_checked()}</span>
           : result ? verdictTitle(result.verdict)
           : <>{number(readiness.kind === "listening" ? readiness.seconds : 0)}<small>{m.mic_ready_of({ seconds: readinessSpeechSeconds })}</small></>}</span>
       </Cell>
@@ -488,21 +502,26 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
           onChange={(value) => void reopen(deviceId, { ...processing, [key]: value })} />)}
       </div>
     </Sheet>}
-    {dialog === "readiness" && result && <Sheet title={m.mic_ready_title()} onClose={closeDialog}>
-      <p className="mic-sheet-verdict" data-verdict={result.verdict}><strong>{verdictTitle(result.verdict)}.</strong> {verdictAdvice(result.verdict)}</p>
+    {/* Before a verdict, Details explains what the check measures and against which targets. */}
+    {dialog === "readiness" && <Sheet title={m.mic_ready_title()} onClose={closeDialog}>
+      {live && result
+        ? <p className="mic-sheet-verdict" data-verdict={result.verdict}><strong>{verdictTitle(result.verdict)}.</strong> {verdictAdvice(result.verdict)}</p>
+        : <p>{m.mic_ready_intro({ seconds: readinessSpeechSeconds })}</p>}
       <table className="mic-table">
-        <thead><tr><th scope="col">{m.mic_ready_measure()}</th><th scope="col">{m.mic_ready_yours()}</th><th scope="col">{m.mic_ready_target()}</th></tr></thead>
+        <thead><tr><th scope="col">{m.mic_ready_measure()}</th>{live && result && <th scope="col">{m.mic_ready_yours()}</th>}<th scope="col">{m.mic_ready_target()}</th></tr></thead>
         <tbody>
-          <tr><th scope="row">{m.mic_ready_peak()}</th><td>{dbText(result.speechPeak)} dBFS</td><td>{m.mic_ready_peak_target({ min: quietPeakDb, max: hotDb })}</td></tr>
-          <tr><th scope="row">{m.mic_noise_title()}</th><td>{dbText(result.noiseFloor)} dBFS</td><td>{m.mic_ready_noise_target({ max: noiseFloorMaxDb })}</td></tr>
-          <tr><th scope="row">{m.mic_ready_snr()}</th><td>{number(Math.round(result.snr))} dB</td><td>{m.mic_ready_snr_target({ min: minSnrDb })}</td></tr>
-          <tr><th scope="row">{m.mic_ready_clipping()}</th><td>{number(result.clipShare * 100, 1)} %</td><td>{m.mic_ready_clip_target({ max: number(clipShareMax * 100) })}</td></tr>
-          <tr><th scope="row">{m.mic_ready_speech()}</th><td>{number(result.speechSeconds, 1)} s</td><td>{number(readinessSpeechSeconds)} s</td></tr>
+          {([
+            [m.mic_ready_peak(), (r: ReadinessResult) => `${dbText(r.speechPeak)} dBFS`, m.mic_ready_peak_target({ min: quietPeakDb, max: hotDb })],
+            [m.mic_noise_title(), (r: ReadinessResult) => `${dbText(r.noiseFloor)} dBFS`, m.mic_ready_noise_target({ max: noiseFloorMaxDb })],
+            [m.mic_ready_snr(), (r: ReadinessResult) => `${number(Math.round(r.snr))} dB`, m.mic_ready_snr_target({ min: minSnrDb })],
+            [m.mic_ready_clipping(), (r: ReadinessResult) => `${number(r.clipShare * 100, 1)} %`, m.mic_ready_clip_target({ max: number(clipShareMax * 100) })],
+            [m.mic_ready_speech(), (r: ReadinessResult) => `${number(r.speechSeconds, 1)} s`, `${number(readinessSpeechSeconds)} s`],
+          ] as const).map(([name, yours, target]) => <tr key={name}><th scope="row">{name}</th>{live && result && <td>{yours(result)}</td>}<td>{target}</td></tr>)}
         </tbody>
       </table>
-      <div className="mic-sheet-actions">
+      {live && result && <div className="mic-sheet-actions">
         <button type="button" className="mic-button" onClick={() => { restartReadiness(); closeDialog(); }}>{m.mic_ready_again()}</button>
-      </div>
+      </div>}
       <p className="mic-sheet-note"><ClemiiNote lang={lang} /></p>
     </Sheet>}
   </section>;

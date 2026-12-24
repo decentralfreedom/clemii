@@ -63,10 +63,10 @@ const layout = (page: Page) => page.evaluate(() => {
   };
 });
 
-type Signal = { tone: number; noise: number };
+type Signal = { tone: number; noise: number; steady?: boolean };
 /**
  * A stand-in microphone with a known signal: a 220 Hz tone switched on for 0.4 s of every 0.5 s,
- * like speech with short pauses, over steady white noise. Chromium's own fake microphone only
+ * like speech with short pauses (or held, with `steady`), over steady white noise. Chromium's own fake microphone only
  * beeps at full scale, which always clips.
  */
 async function syntheticMic(page: Page, signal: Signal) {
@@ -78,8 +78,8 @@ async function syntheticMic(page: Page, signal: Signal) {
       const tone = context.createOscillator();
       tone.frequency.value = 220;
       const gate = context.createGain();
-      gate.gain.value = 0;
-      for (let at = 0; at < 120; at += 0.5) {
+      gate.gain.value = signal.steady ? signal.tone : 0;
+      for (let at = 0; !signal.steady && at < 120; at += 0.5) {
         gate.gain.setValueAtTime(signal.tone, context.currentTime + at);
         gate.gain.setValueAtTime(0, context.currentTime + at + 0.4);
       }
@@ -284,10 +284,14 @@ for (const verdict of verdicts) {
     await expect(dialog).toContainText("Apple silicon");
     await dialog.getByRole("button", { name: "Check again" }).click();
     await expect(dialog).toBeHidden();
-    // Focus returns to Details, which waits, still focusable, for the next verdict.
     await expect(cell.getByRole("button", { name: "Details" })).toBeFocused();
-    await expect(cell.getByRole("button", { name: "Details" })).toHaveAttribute("aria-disabled", "true");
     await expect(cell.locator(".mic-verdict")).toContainText("of 10 s");
+    // Before the next verdict, Details explains the measures and their targets, with no values.
+    await cell.getByRole("button", { name: "Details" }).click();
+    await expect(dialog).toContainText("The check listens until it has heard 10");
+    await expect(dialog.getByRole("columnheader")).toHaveText(["Measure", "Target"]);
+    await expect(dialog.getByRole("button", { name: "Check again" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
   });
 }
 
@@ -408,4 +412,34 @@ test("MIC-009 two microphones are compared by recording A and B, then playing A,
   await expect(status).toContainText(`Playing A: ${options[0]}`);
   await expect(status).toContainText(`Playing B: ${second}`, { timeout: 5_000 });
   await expect(status).toContainText("Listening", { timeout: 5_000 });
+});
+
+test("MIC-010 the meter's fill follows the level while live, and empty readings say so in words", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001, steady: true });
+  await page.goto("/mic-test");
+  const cells = page.locator(".mic-cell");
+  for (const index of [0, 1, 2]) {
+    await expect(cells.nth(index).locator(".mic-value [data-empty]")).toHaveText("Not measured");
+    await expect(cells.nth(index).locator(".mic-value small")).toBeHidden();
+  }
+  await expect(cells.nth(3).locator(".mic-value [data-empty]")).toHaveText("Not checked");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  const meter = page.getByRole("meter", { name: "Input level" });
+  await expect(cells.nth(0).locator(".mic-value")).toHaveText(/^-\d+\s*dBFS$/);
+  await expect(cells.nth(0).locator(".mic-value small")).toBeVisible();
+  // A 0.1 amplitude sine is -23 dBFS RMS: the bar fills (60 - 23) / 60 of the track.
+  const reading = () => meter.evaluate((element) => {
+    const fill = element.querySelector(".mic-meter-fill")!, track = element.querySelector(".mic-meter-track")!;
+    const right = Number(/inset\(0(?:px)? ([\d.]+)%/.exec(getComputedStyle(fill).clipPath)?.[1] ?? 100);
+    return { share: 1 - right / 100, level: Number(element.getAttribute("aria-valuenow")), visible: track.getBoundingClientRect().width * (1 - right / 100) };
+  });
+  await expect.poll(async () => (await reading()).level).toBeGreaterThan(-26);
+  const { share, level, visible } = await reading();
+  expect(Math.abs(share - (level + 60) / 60)).toBeLessThan(0.05);
+  expect(share).toBeGreaterThan(0.55);
+  expect(visible).toBeGreaterThan(150);
+  // The fill is ink on a light track and on the target band.
+  const colours = await meter.evaluate((element) => [".mic-meter-fill", ".mic-meter-track", ".mic-meter-zone"].map((selector) => getComputedStyle(element.querySelector(selector)!).backgroundColor));
+  expect(colours).toEqual(["rgb(31, 32, 30)", "rgb(239, 239, 235)", "rgb(226, 227, 220)"]);
 });
