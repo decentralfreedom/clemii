@@ -24,7 +24,7 @@ nonisolated enum LiveWriteApps {
         // Code editors
         .init(bundleIdentifier: "com.apple.dt.Xcode", displayName: "Xcode"),
         .init(bundleIdentifier: "com.microsoft.VSCode", displayName: "Visual Studio Code"),
-        .init(bundleIdentifier: "com.todesktop.230313mzl4w4u92", displayName: "Cursor"),
+        .init(bundleIdentifier: "com.todesktop.230313mzl4w4u92", displayName: "Grok Build (formerly Cursor)"),
         .init(bundleIdentifier: "dev.zed.Zed", displayName: "Zed"),
         .init(bundleIdentifier: "com.sublimetext.4", displayName: "Sublime Text"),
         .init(bundleIdentifier: "com.jetbrains.intellij", displayName: "IntelliJ IDEA"),
