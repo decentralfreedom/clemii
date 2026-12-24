@@ -338,7 +338,8 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     if (kind === "device" && engine.current) setSettings(engine.current.settings());
     setDialog(kind);
   }
-  const closeDialog = () => { setDialog(undefined); opener.current?.focus({ preventScroll: true }); };
+  // Focus goes back once the modal dialog has closed: nothing outside it can take focus before.
+  const closeDialog = () => { setDialog(undefined); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
 
   const failure = phase.kind === "failed" ? failureCopy(phase.failure, lang) : undefined;
   const playingSample = playing === "a" || playing === "b" ? samples[playing] : undefined;
@@ -409,11 +410,13 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         <span>{noise.kind === "done" ? dbText(noise.db) : "-"}</span><small>dBFS</small>
       </Cell>
       <Cell label={m.mic_ready_label()}
-        action={<button type="button" className="mic-text-button" aria-haspopup="dialog" disabled={!live || !result} onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_details()}</button>}
+        action={<button type="button" className="mic-text-button" aria-haspopup="dialog" aria-disabled={!live || !result || undefined} onClick={(event) => { if (live && result) openDialog("readiness", event.currentTarget); }}>{m.mic_ready_details()}</button>}
         caption={!live ? m.mic_ready_idle()
           : result ? m.mic_ready_numbers({ peak: dbText(result.speechPeak), noise: dbText(result.noiseFloor), snr: number(Math.round(result.snr)) })
           : m.mic_ready_listening()}>
-        <span className="mic-verdict" data-verdict={live ? result?.verdict : undefined} aria-live="polite">{!live ? "-"
+        {/* Announced once, when the verdict arrives; the seconds counting up are not. */}
+        <span className="mic-sr" aria-live="polite">{live && result ? verdictTitle(result.verdict) : ""}</span>
+        <span className="mic-verdict" data-verdict={live ? result?.verdict : undefined}>{!live ? "-"
           : result ? verdictTitle(result.verdict)
           : <>{number(readiness.kind === "listening" ? readiness.seconds : 0)}<small>{m.mic_ready_of({ seconds: readinessSpeechSeconds })}</small></>}</span>
       </Cell>

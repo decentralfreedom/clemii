@@ -284,6 +284,9 @@ for (const verdict of verdicts) {
     await expect(dialog).toContainText("Apple silicon");
     await dialog.getByRole("button", { name: "Check again" }).click();
     await expect(dialog).toBeHidden();
+    // Focus returns to Details, which waits, still focusable, for the next verdict.
+    await expect(cell.getByRole("button", { name: "Details" })).toBeFocused();
+    await expect(cell.getByRole("button", { name: "Details" })).toHaveAttribute("aria-disabled", "true");
     await expect(cell.locator(".mic-verdict")).toContainText("of 10 s");
   });
 }

@@ -102,22 +102,25 @@
 .mic-readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--mic-line); }
 .mic-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 32px 18px; border-left: 1px solid var(--mic-line); }
 .mic-cell:first-child { border-left: 0; }
-.mic-cell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+/* Label, value, caption, then the cell's one action: the label never shares its line. */
+.mic-cell-head { display: contents; }
+.mic-cell .mic-label { min-height: 20px; }
+.mic-cell .mic-text-button { order: 3; align-self: flex-start; margin: -8px -10px -10px; }
 .mic-value { display: flex; align-items: baseline; gap: 6px; height: 48px; font-size: 36px; line-height: 44px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--mic-ink); white-space: nowrap; }
 .mic-value small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--mic-quiet); }
 /* No unit beside an empty reading. */
 .mic-tool:not([data-phase="live"]) .mic-value small { visibility: hidden; }
 .mic-verdict { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.mic-verdict[data-verdict] { align-self: center; font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -.015em; white-space: normal; text-wrap: balance; color: var(--mic-warn); }
+.mic-verdict[data-verdict] { align-self: center; font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -.015em; white-space: normal; text-wrap: balance; hyphens: auto; overflow-wrap: anywhere; color: var(--mic-warn); }
 .mic-verdict[data-verdict="ready"] { color: var(--mic-good); }
-/* Fixed heights: a new reading or caption never moves the panel. */
-.mic-cell .mic-caption { height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fixed heights: a new reading or caption never moves the panel. Two caption lines fit every language. */
+.mic-cell .mic-caption { height: 38px; overflow: hidden; }
 .mic-hint[data-hint="good"] { color: var(--mic-good); font-weight: 600; }
 .mic-hint[data-hint="loud"] { color: var(--mic-warn); font-weight: 600; }
 .mic-hint[data-hint="quiet"] { color: var(--mic-caution); font-weight: 600; }
 .mic-text-button { min-height: 44px; margin: -8px -10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--mic-ink); text-decoration: underline; text-decoration-color: var(--mic-field); text-underline-offset: 4px; cursor: pointer; white-space: nowrap; }
-.mic-text-button:hover:not(:disabled) { text-decoration-color: currentColor; }
-.mic-text-button:disabled { color: var(--color-soft); text-decoration: none; cursor: not-allowed; }
+.mic-text-button:hover:not(:disabled):not([aria-disabled="true"]) { text-decoration-color: currentColor; }
+.mic-text-button:disabled, .mic-text-button[aria-disabled="true"] { color: var(--color-soft); text-decoration: none; cursor: not-allowed; }
 
 /* Controls: four equal groups with the anatomy of a readout. */
 .mic-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--mic-line); }
@@ -211,6 +214,12 @@ fieldset.mic-group { min-inline-size: 0; }
 .mic-cta-card > .mic-cta-more { margin-top: 16px; font-size: 15px; }
 .mic-cta-more a { color: var(--mic-ink); text-decoration: underline; text-underline-offset: 3px; }
 
+/* Readouts go 2 by 2 before their cells get too narrow for a verdict. */
+@media (max-width: 999px) {
+  .mic-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mic-cell:nth-child(odd) { border-left: 0; }
+  .mic-cell:nth-child(n + 3) { border-top: 1px solid var(--mic-line); }
+}
 /* Groups go full width before their buttons run out of room for their labels. */
 @media (max-width: 1139px) {
   .mic-controls { grid-template-columns: minmax(0, 1fr); }
@@ -233,16 +242,10 @@ fieldset.mic-group { min-inline-size: 0; }
   .mic-status > p, .mic-status-sizer { font-size: 15px; }
   .mic-helper { width: 32px; height: 32px; }
   .mic-meter { height: 36px; }
-  .mic-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mic-cell, .mic-cell:first-child { padding: 14px 16px; }
-  /* The cell's action moves under its caption, so the label never wraps beside it. */
-  .mic-cell-head { display: contents; }
-  .mic-cell .mic-text-button { order: 3; align-self: flex-start; margin: -6px -10px -10px; }
-  .mic-cell:nth-child(odd) { border-left: 0; }
-  .mic-cell:nth-child(n + 3) { border-top: 1px solid var(--mic-line); }
-  .mic-value { font-size: 28px; }
-  .mic-verdict[data-verdict] { font-size: 17px; line-height: 22px; }
-  .mic-cell .mic-caption { white-space: normal; height: 38px; }
+  .mic-value { height: 57px; font-size: 28px; }
+  .mic-verdict[data-verdict] { font-size: 15px; line-height: 19px; }
+  .mic-cell .mic-caption { height: 57px; }
   .mic-group, .mic-group:nth-child(odd) { padding: 16px; }
   .mic-group .mic-caption { white-space: normal; height: 38px; }
   .mic-segments { gap: 6px; }

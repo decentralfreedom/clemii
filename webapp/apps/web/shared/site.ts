@@ -84,13 +84,13 @@ export const sitePages: Record<string, PageMetadata> = {
   },
   [micTestPaths.en]: {
     title: "Mic Test for Mac: Check Your Microphone Online - clemii",
-    description: "Test your microphone in the browser: live level in dBFS, background noise, a 10-second recording to play back and hear yourself. Nothing leaves your device.",
+    description: "Test your microphone in the browser: live level in dBFS, background noise, a dictation check, a 10-second recording to play back or save, and hear yourself. No audio leaves your device.",
     canonicalPath: micTestPaths.en, indexable: true, language: "en",
     alternatePaths: micTestPaths,
   },
   [micTestPaths.de]: {
     title: "Mikrofon testen: Online-Mikrofontest, auch für den Mac",
-    description: "Teste dein Mikrofon im Browser: Pegel in dBFS, Grundrauschen, eine 10-Sekunden-Aufnahme zum Anhören und Mithören. Kein Ton verlässt dein Gerät.",
+    description: "Teste dein Mikrofon im Browser: Pegel in dBFS, Grundrauschen, ein Diktat-Check, eine 10-Sekunden-Aufnahme zum Anhören oder Sichern und Mithören. Kein Ton verlässt dein Gerät.",
     canonicalPath: micTestPaths.de, indexable: true, language: "de",
     alternatePaths: micTestPaths,
   },
