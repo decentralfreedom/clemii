@@ -50,16 +50,15 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
     <DocumentMetadata {...sitePages[micTestPaths[lang]]!} />
     <Header />
     <main id="main">
-      <section className="mic-hero" aria-labelledby="mic-title">
-        <div className="mic-hero-copy">
+      <section className="mic-shell mic-top" aria-labelledby="mic-title">
+        <header className="mic-intro">
           <h1 id="mic-title">{m.mic_title()}</h1>
-          <p className="mic-lead">{m.mic_lead()}</p>
-        </div>
+          <p className="mic-private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>{m.mic_private()}</p>
+        </header>
         <MicTester lang={lang} />
-        <p className="mic-private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>{m.mic_private()}</p>
       </section>
 
-      <article className="mic-guide blog-prose" aria-label={m.mic_answer_title()}>
+      <article className="mic-shell mic-guide blog-prose" aria-label={m.mic_answer_title()}>
         <section>
           <h2>{m.mic_answer_title()}</h2>
           <p>{m.mic_answer_body()}</p>
@@ -106,7 +105,7 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
         </section>
       </article>
 
-      <section className="mic-cta" aria-labelledby="mic-cta-title">
+      <section className="mic-shell mic-cta" aria-labelledby="mic-cta-title">
         <div className="mic-cta-card">
           <h2 id="mic-cta-title">{m.mic_cta_title()}</h2>
           <p>{m.mic_cta_body()}</p>

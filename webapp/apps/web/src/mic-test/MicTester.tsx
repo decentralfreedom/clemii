@@ -1,25 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { micTestPaths, siteOrigin, type SiteLanguage } from "../../shared/site";
 import { ClemiiAvatar } from "../landing/ClemiiMascot";
 import { m } from "../paraglide/messages";
 import {
-  MicEngine, capability, failureOf, floorDb, levelHint, noiseVerdict, recordSeconds,
-  type LevelHint, type MicFailure,
+  MicEngine, ReadinessCheck, capability, clipShareMax, encodeWav, failureOf, floorDb, levelHint, minSnrDb,
+  noiseFloorMaxDb, noiseVerdict, quietPeakDb, rawProcessing, readinessSpeechSeconds, recordSeconds,
+  type LevelHint, type MicFailure, type Processing, type ReadinessResult,
 } from "./mic-engine";
 
 type Phase = { kind: "idle" } | { kind: "starting" } | { kind: "live" } | { kind: "failed"; failure: MicFailure };
 type Device = { id: string; label: string };
 type Noise = { kind: "none" } | { kind: "measuring"; left: number } | { kind: "done"; db: number };
-type Take = { kind: "none" } | { kind: "recording"; seconds: number } | { kind: "recorded"; seconds: number } | { kind: "playing"; seconds: number };
+type Take = { kind: "none" } | { kind: "recording"; seconds: number } | { kind: "recorded"; seconds: number };
+type Readiness = { kind: "listening"; seconds: number } | { kind: "done"; result: ReadinessResult };
+type Slot = "a" | "b";
+type Target = "take" | Slot;
+type Sample = { buffer: AudioBuffer; seconds: number; label: string };
+type Download = { url: string; name: string };
+type Dialog = "help" | "device" | "readiness";
+type Hear = "off" | "0" | "0.5" | "1" | "2";
+type Settings = MediaTrackSettings & { label?: string; latency?: number };
 
 const noiseSeconds = 3;
+/** Each side of a comparison: long enough for a sentence, short enough to remember the first. */
+const compareSeconds = 5;
 /** How long a peak counts for the level hint and the peak readout. */
 const peakWindowMs = 2000;
-/** How often the readout and its accessible value change; the bar itself moves every frame. */
+/** How often the readouts and the meter's accessible value change; the bar itself moves every frame. */
 const readoutMs = 250;
+/** Peaks above this light the meter's warning: the top of the target zone. */
+const hotDb = -3;
+const hearChoices: Hear[] = ["off", "0", "0.5", "1", "2"];
 
 // One count per page load, when the microphone first goes live (server/analytics.ts). It carries
 // the page only: no audio, device names or levels.
@@ -33,8 +47,14 @@ function reportStart(lang: SiteLanguage) {
 // Samples can exceed full scale before the browser clips them; the readout stops at 0 dBFS.
 const formatDb = (db: number) => db <= floorDb ? `< ${floorDb}` : Math.round(Math.min(0, db)).toString();
 const meterShare = (db: number) => Math.min(1, Math.max(0, (db - floorDb) / -floorDb));
+const zone = { left: `${meterShare(quietPeakDb) * 100}%`, right: `${(1 - meterShare(hotDb)) * 100}%` };
+const pad = (value: number) => String(value).padStart(2, "0");
+/** mic-test-2026-12-24-15-30-05.wav, in the visitor's local time. */
+function fileName(date = new Date()) {
+  return `mic-test-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}.wav`;
+}
 
-/** The page's microphone test: Start, pick a microphone, watch the level, measure noise, record, hear yourself. */
+/** The page's microphone test: one instrument panel with the Start button beside the meter it controls. */
 export function MicTester({ lang }: { lang: SiteLanguage }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [devices, setDevices] = useState<Device[]>([]);
@@ -42,42 +62,74 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const [hint, setHint] = useState<LevelHint | undefined>();
   const [noise, setNoise] = useState<Noise>({ kind: "none" });
   const [take, setTake] = useState<Take>({ kind: "none" });
+  const [recording, setRecording] = useState<Target | undefined>();
+  const [playing, setPlaying] = useState<Target | undefined>();
+  const [samples, setSamples] = useState<Partial<Record<Slot, Sample>>>({});
+  const [compareProgress, setCompareProgress] = useState(0);
+  const [download, setDownload] = useState<Download | undefined>();
   const [canRecord, setCanRecord] = useState(true);
-  const [monitoring, setMonitoring] = useState(false);
-  const [volume, setVolume] = useState(60);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [hear, setHear] = useState<Hear>("off");
+  const [readiness, setReadiness] = useState<Readiness>({ kind: "listening", seconds: 0 });
+  const [dialog, setDialog] = useState<Dialog | undefined>();
+  const [settings, setSettings] = useState<Settings>({});
+  const [processing, setProcessing] = useState<Processing>(rawProcessing);
   const engine = useRef<MicEngine | undefined>(undefined);
+  const takeBuffer = useRef<AudioBuffer | undefined>(undefined);
+  const readinessCheck = useRef(new ReadinessCheck());
   const meter = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLSpanElement>(null);
   const peakMark = useRef<HTMLSpanElement>(null);
   const levelText = useRef<HTMLSpanElement>(null);
   const peakText = useRef<HTMLSpanElement>(null);
   const noisePower = useRef<number[] | undefined>(undefined);
-  const helpButton = useRef<HTMLButtonElement>(null);
-  const ids = { device: useId(), monitor: useId(), volume: useId(), meterLabel: useId() };
+  const opener = useRef<HTMLElement | null>(null);
+  const ids = { device: useId(), meterLabel: useId(), hear: useId() };
   const live = phase.kind === "live";
+  const busy = recording !== undefined;
 
   const resetMeter = useCallback(() => {
     if (fill.current) fill.current.style.clipPath = "inset(0 100% 0 0)";
     if (peakMark.current) peakMark.current.style.left = "0px";
     if (levelText.current) levelText.current.textContent = "-";
     if (peakText.current) peakText.current.textContent = "-";
+    meter.current?.removeAttribute("data-hot");
     meter.current?.setAttribute("aria-valuenow", String(floorDb));
     meter.current?.setAttribute("aria-valuetext", m.mic_meter_silent());
   }, []);
 
-  /** Releases the microphone and returns the tool to its start. */
+  const restartReadiness = useCallback(() => {
+    readinessCheck.current = new ReadinessCheck();
+    setReadiness({ kind: "listening", seconds: 0 });
+  }, []);
+
+  const replaceDownload = useCallback((next: Download | undefined) => {
+    setDownload((previous) => {
+      if (previous) URL.revokeObjectURL(previous.url);
+      return next;
+    });
+  }, []);
+
+  /** Releases the microphone and returns the tool to its start; recordings go with it. */
   const release = useCallback((next: Phase = { kind: "idle" }) => {
     engine.current?.close();
     engine.current = undefined;
     noisePower.current = undefined;
+    takeBuffer.current = undefined;
     setPhase(next);
     setHint(undefined);
     setNoise({ kind: "none" });
     setTake({ kind: "none" });
-    setMonitoring(false);
+    setRecording(undefined);
+    setPlaying(undefined);
+    setSamples({});
+    setHear("off");
+    setSettings({});
+    setProcessing(rawProcessing);
+    setDialog((open) => open === "help" ? open : undefined);
+    replaceDownload(undefined);
+    restartReadiness();
     resetMeter();
-  }, [resetMeter]);
+  }, [replaceDownload, resetMeter, restartReadiness]);
 
   const refreshDevices = useCallback(async () => {
     const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
@@ -107,29 +159,44 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     setPhase({ kind: "live" });
     reportStart(lang);
     setDeviceId(current.deviceId ?? "");
+    setSettings(current.settings());
+    restartReadiness();
     void refreshDevices();
     void current.canRecord().then((supported) => { if (engine.current === current) setCanRecord(supported); });
   }
 
-  async function chooseDevice(id: string) {
+  /** Opens the microphone again, on another device or with other processing; what played stops. */
+  async function reopen(id: string, next: Processing) {
     const current = engine.current;
     if (!current) return;
     current.stopPlayback();
     current.stopRecording();
-    setDeviceId(id);
+    setPlaying(undefined);
     setNoise({ kind: "none" });
+    // The switches show the request at once; the dialog then shows what the browser applied.
+    setProcessing(next);
     try {
-      await current.open(id);
-      if (engine.current === current) setDeviceId(current.deviceId ?? id);
+      await current.open(id || undefined, next);
+      if (engine.current !== current) return;
+      setDeviceId(current.deviceId ?? id);
+      setSettings(current.settings());
+      restartReadiness();
     } catch (error) {
       if (engine.current === current) release({ kind: "failed", failure: failureOf(error) });
     }
   }
 
-  // The meter: every frame while live. Peaks of the last two seconds drive the hint and readout.
+  function chooseDevice(id: string) {
+    setDeviceId(id);
+    void reopen(id, processing);
+  }
+
+  // The meter: every frame while live. Peaks of the last two seconds drive the hint and readout;
+  // every frame also feeds the readiness check until it has its verdict.
   useEffect(() => {
     if (!live) return;
-    let frame = 0, lastReadout = 0;
+    let frame = 0, lastReadout = 0, lastFrame = 0, shownSeconds = -1;
+    let shownCheck: ReadinessCheck | undefined;
     const peaks: Array<{ at: number; db: number }> = [];
     let shownHint: LevelHint | undefined;
     const tick = (now: number) => {
@@ -137,17 +204,31 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       const current = engine.current;
       if (!current) return;
       const { level, peak, power } = current.measure();
+      // A hidden tab pauses frames; a long gap must not count as seconds of speech.
+      const seconds = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+      lastFrame = now;
       noisePower.current?.push(power);
       peaks.push({ at: now, db: peak });
       while (peaks.length && peaks[0]!.at < now - peakWindowMs) peaks.shift();
       const recentPeak = Math.max(...peaks.map((entry) => entry.db));
       if (fill.current) fill.current.style.clipPath = `inset(0 ${100 - meterShare(level) * 100}% 0 0)`;
-      // Kept inside the track: the mark is 3px wide.
-      if (peakMark.current) peakMark.current.style.left = `calc(${meterShare(recentPeak)} * (100% - 3px))`;
+      // Kept inside the track: the mark is 2px wide.
+      if (peakMark.current) peakMark.current.style.left = `calc(${meterShare(recentPeak)} * (100% - 2px))`;
+      const check = readinessCheck.current;
+      if (check !== shownCheck) { shownCheck = check; shownSeconds = -1; }
+      if (seconds && !check.done) {
+        const result = check.add(level, peak, seconds);
+        if (result) setReadiness({ kind: "done", result });
+        else if (Math.floor(check.speechSeconds) !== shownSeconds) {
+          shownSeconds = Math.floor(check.speechSeconds);
+          setReadiness({ kind: "listening", seconds: shownSeconds });
+        }
+      }
       if (now - lastReadout < readoutMs) return;
       lastReadout = now;
-      if (levelText.current) levelText.current.textContent = `${formatDb(level)} dBFS`;
-      if (peakText.current) peakText.current.textContent = `${formatDb(recentPeak)} dBFS`;
+      if (levelText.current) levelText.current.textContent = formatDb(level);
+      if (peakText.current) peakText.current.textContent = formatDb(recentPeak);
+      meter.current?.toggleAttribute("data-hot", recentPeak >= hotDb);
       meter.current?.setAttribute("aria-valuenow", String(Math.round(Math.max(floorDb, level))));
       meter.current?.setAttribute("aria-valuetext", m.mic_meter_value({ level: formatDb(level), peak: formatDb(recentPeak) }));
       const next = levelHint(recentPeak);
@@ -165,7 +246,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     return () => navigator.mediaDevices.removeEventListener("devicechange", changed);
   }, [live, refreshDevices]);
 
-  useEffect(() => { engine.current?.setMonitor(monitoring ? volume / 100 : 0); }, [monitoring, volume, live]);
+  useEffect(() => { engine.current?.setMonitor(hear === "off" ? undefined : Number(hear)); }, [hear, live]);
 
   // Leaving the page, by link, history or closing the tab, releases the microphone.
   useEffect(() => {
@@ -193,33 +274,88 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     }, 1000);
   }
 
-  async function toggleRecording() {
+  async function toggleRecording(target: Target) {
     const current = engine.current;
     if (!current) return;
-    if (take.kind === "recording") return current.stopRecording();
-    setTake({ kind: "recording", seconds: 0 });
+    if (recording === target) return current.stopRecording();
+    if (recording) return;
+    current.stopPlayback();
+    setPlaying(undefined);
+    setRecording(target);
+    if (target === "take") setTake({ kind: "recording", seconds: 0 });
+    else setCompareProgress(0);
+    const label = devices.find((device) => device.id === deviceId)?.label || current.settings().label || "";
     const started = await current.record(
-      (seconds) => { if (engine.current === current) setTake({ kind: "recording", seconds }); },
-      ({ seconds }) => { if (engine.current === current) setTake({ kind: "recorded", seconds }); },
+      (seconds) => {
+        if (engine.current !== current) return;
+        if (target === "take") setTake({ kind: "recording", seconds });
+        else setCompareProgress(seconds);
+      },
+      ({ seconds, buffer }) => {
+        if (engine.current !== current) return;
+        setRecording(undefined);
+        if (target !== "take") return setSamples((previous) => ({ ...previous, [target]: { buffer, seconds, label } }));
+        takeBuffer.current = buffer;
+        setTake({ kind: "recorded", seconds });
+        // Encoded here from the captured samples; it becomes a file only if the visitor saves it.
+        const wav = new Blob([encodeWav(buffer.getChannelData(0), buffer.sampleRate)], { type: "audio/wav" });
+        replaceDownload({ url: URL.createObjectURL(wav), name: fileName() });
+      },
+      target === "take" ? recordSeconds : compareSeconds,
     );
-    if (!started && engine.current === current) { setCanRecord(false); setTake({ kind: "none" }); }
+    if (!started && engine.current === current) {
+      setCanRecord(false);
+      setRecording(undefined);
+      setTake({ kind: "none" });
+    }
   }
 
-  function togglePlayback() {
-    const current = engine.current;
-    if (!current || (take.kind !== "recorded" && take.kind !== "playing")) return;
-    const seconds = take.seconds;
-    if (take.kind === "playing") { current.stopPlayback(); return setTake({ kind: "recorded", seconds }); }
-    if (current.play(() => { if (engine.current === current) setTake({ kind: "recorded", seconds }); })) setTake({ kind: "playing", seconds });
+  function stopPlaying() {
+    engine.current?.stopPlayback();
+    setPlaying(undefined);
   }
+
+  function playTake() {
+    const current = engine.current, buffer = takeBuffer.current;
+    if (playing) return stopPlaying();
+    if (current && buffer && current.play(buffer, () => { if (engine.current === current) setPlaying(undefined); })) setPlaying("take");
+  }
+
+  /** A, then B, from memory: the quickest way to hear two microphones side by side. */
+  function playComparison() {
+    const current = engine.current, a = samples.a, b = samples.b;
+    if (playing) return stopPlaying();
+    if (!current || !a || !b) return;
+    const playB = () => {
+      if (engine.current !== current) return;
+      if (current.play(b.buffer, () => { if (engine.current === current) setPlaying(undefined); })) setPlaying("b");
+    };
+    if (current.play(a.buffer, playB)) setPlaying("a");
+  }
+
+  function openDialog(kind: Dialog, from: HTMLElement) {
+    opener.current = from;
+    if (kind === "device" && engine.current) setSettings(engine.current.settings());
+    setDialog(kind);
+  }
+  const closeDialog = () => { setDialog(undefined); opener.current?.focus({ preventScroll: true }); };
 
   const failure = phase.kind === "failed" ? failureCopy(phase.failure, lang) : undefined;
-  const status = phase.kind === "idle" ? m.mic_state_idle() : phase.kind === "starting" ? m.mic_state_starting() : phase.kind === "live" ? m.mic_state_live() : "";
+  const playingSample = playing === "a" || playing === "b" ? samples[playing] : undefined;
+  const status = phase.kind === "idle" ? m.mic_state_idle()
+    : phase.kind === "starting" ? m.mic_state_starting()
+    : recording ? m.mic_state_recording()
+    : playing === "take" ? m.mic_playing()
+    : playingSample ? m.mic_compare_playing({ slot: playing!.toUpperCase(), name: playingSample.label || "-" })
+    : phase.kind === "live" ? m.mic_state_live() : "";
   const hintText = hint === "quiet" ? m.mic_hint_quiet() : hint === "loud" ? m.mic_hint_loud() : hint === "good" ? m.mic_hint_good() : "";
-  const shownSeconds = (seconds: number) => (Math.floor(seconds * 10) / 10).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const number = (value: number, digits = 0) => value.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const shownSeconds = (seconds: number) => number(Math.floor(seconds * 10) / 10, 1);
+  const result = readiness.kind === "done" ? readiness.result : undefined;
+  const dbText = (db: number) => db < -90 ? "< -90" : number(Math.round(db));
 
-  return <section className="mic-tool" aria-label={m.mic_tool_label()} data-phase={phase.kind}>
-    <div className="mic-tool-head">
+  return <section className="mic-tool" aria-label={m.mic_tool_label()} data-phase={phase.kind} data-activity={recording ? "recording" : playing ? "playing" : undefined}>
+    <div className="mic-main">
       <div className="mic-status-row">
         {/* clemii, the little brother who listens: decoration beside the status, which stays the message. */}
         <span className="mic-helper" aria-hidden="true"><ClemiiAvatar /></span>
@@ -227,83 +363,203 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
           <div className="mic-status" role="status">
             {failure
               ? <div className="mic-failure"><strong>{failure.title}</strong><p>{failure.body}</p>
-                {phase.kind === "failed" && phase.failure === "denied" && <button ref={helpButton} type="button" className="mic-link-button" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>{m.mic_denied_help()}</button>}
+                {phase.kind === "failed" && phase.failure === "denied" && <button type="button" className="mic-link-button" aria-haspopup="dialog" onClick={(event) => openDialog("help", event.currentTarget)}>{m.mic_denied_help()}</button>}
               </div>
               : <p>{status}</p>}
           </div>
           {/* Invisible copies of every status line in the same cell: the row keeps the height of the
-              longest one, so nothing below moves when the test starts, at any width or language. */}
-          {[m.mic_state_idle(), m.mic_state_starting(), m.mic_state_live()].map((text) => <p key={text} className="mic-status-sizer" aria-hidden="true">{text}</p>)}
+              longest one, so nothing below moves when the state changes, at any width or language. */}
+          {[m.mic_state_idle(), m.mic_state_starting(), m.mic_state_live(), m.mic_state_recording(), m.mic_playing()].map((text) => <p key={text} className="mic-status-sizer" aria-hidden="true">{text}</p>)}
         </div>
       </div>
-      <button type="button" className={`mic-primary${live ? " is-live" : ""}`} aria-disabled={phase.kind === "starting" || undefined} onClick={() => void start()}>
-        {live ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg> : <MicIcon />}
-        {live ? m.mic_stop() : phase.kind === "failed" ? m.mic_try_again() : m.mic_start()}
+
+      <button type="button" className="mic-power" aria-disabled={phase.kind === "starting" || undefined} onClick={() => void start()}>
+        <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <MicIcon />}</span>
+        <span className="mic-power-label">{live ? m.mic_stop() : phase.kind === "failed" ? m.mic_try_again() : m.mic_start()}</span>
       </button>
+
+      <div className="mic-meter-area">
+        <span className="mic-sr" id={ids.meterLabel}>{m.mic_meter_label()}</span>
+        <div ref={meter} className="mic-meter" role="meter" aria-labelledby={ids.meterLabel} aria-valuemin={floorDb} aria-valuemax={0} aria-valuenow={floorDb} aria-valuetext={m.mic_meter_silent()}>
+          <span className="mic-meter-track">
+            <span className="mic-meter-zone" style={zone} />
+            {[-50, -40, -30, -20, -10].map((db) => <span key={db} className="mic-meter-tick" style={{ left: `${meterShare(db) * 100}%` }} />)}
+            <span ref={fill} className="mic-meter-fill" />
+          </span>
+          <span ref={peakMark} className="mic-meter-peak" aria-hidden="true" />
+        </div>
+        <div className="mic-scale" aria-hidden="true">
+          {[-60, -50, -40, -30, -20, -10, 0].map((db) => <span key={db} className="mic-scale-tick" style={{ left: `${meterShare(db) * 100}%` }}>{db}</span>)}
+        </div>
+        <div className="mic-zone-label" aria-hidden="true"><span style={zone}>{m.mic_meter_target({ min: quietPeakDb, max: hotDb })}</span></div>
+      </div>
     </div>
 
-    <div className="mic-device">
-      <label htmlFor={ids.device}>{m.mic_device_label()}</label>
-      <select id={ids.device} disabled={!live || !devices.length} value={live ? deviceId : ""} onChange={(event) => void chooseDevice(event.currentTarget.value)}>
-        {live && devices.length ? devices.map((device) => <option key={device.id} value={device.id}>{device.label}</option>) : <option value="">{m.mic_device_default()}</option>}
-      </select>
+    <div className="mic-readouts">
+      <Cell label={m.mic_level()} caption={m.mic_level_caption()}>
+        <span ref={levelText}>-</span><small>dBFS</small>
+      </Cell>
+      <Cell label={m.mic_peak()} caption={<span className="mic-hint" data-hint={live ? hint : undefined} aria-live="polite">{live && hintText ? hintText : m.mic_peak_caption()}</span>}>
+        <span ref={peakText}>-</span><small>dBFS</small>
+      </Cell>
+      <Cell label={m.mic_noise_title()}
+        action={<button type="button" className="mic-text-button" disabled={!live || noise.kind === "measuring"} onClick={measureNoise}>{m.mic_noise_measure()}</button>}
+        caption={<span aria-live="polite">{noise.kind === "measuring" ? m.mic_noise_measuring({ seconds: noise.left })
+          : noise.kind === "done" ? noiseCaption(noise.db) : m.mic_noise_none()}</span>}>
+        <span>{noise.kind === "done" ? dbText(noise.db) : "-"}</span><small>dBFS</small>
+      </Cell>
+      <Cell label={m.mic_ready_label()}
+        action={<button type="button" className="mic-text-button" aria-haspopup="dialog" disabled={!live || !result} onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_details()}</button>}
+        caption={!live ? m.mic_ready_idle()
+          : result ? m.mic_ready_numbers({ peak: dbText(result.speechPeak), noise: dbText(result.noiseFloor), snr: number(Math.round(result.snr)) })
+          : m.mic_ready_listening()}>
+        <span className="mic-verdict" data-verdict={live ? result?.verdict : undefined} aria-live="polite">{!live ? "-"
+          : result ? verdictTitle(result.verdict)
+          : <>{number(readiness.kind === "listening" ? readiness.seconds : 0)}<small>{m.mic_ready_of({ seconds: readinessSpeechSeconds })}</small></>}</span>
+      </Cell>
     </div>
 
-    <div className="mic-meter-block">
-      <span className="mic-meter-label" id={ids.meterLabel}>{m.mic_meter_label()}</span>
-      <div ref={meter} className="mic-meter" role="meter" aria-labelledby={ids.meterLabel} aria-valuemin={floorDb} aria-valuemax={0} aria-valuenow={floorDb} aria-valuetext={m.mic_meter_silent()}>
-        <span className="mic-meter-track"><span ref={fill} className="mic-meter-fill" /></span>
-        <span ref={peakMark} className="mic-meter-peak" aria-hidden="true" />
-      </div>
-      <div className="mic-scale" aria-hidden="true">{[-60, -45, -30, -15, 0].map((db) => <span key={db} style={{ left: `${meterShare(db) * 100}%` }}>{db}</span>)}</div>
-      <div className="mic-readout">
-        <span>{m.mic_level()} <b ref={levelText}>-</b></span>
-        <span>{m.mic_peak()} <b ref={peakText}>-</b></span>
-      </div>
-      <p className="mic-hint" data-hint={live ? hint : undefined} aria-live="polite">{live ? hintText : ""}</p>
+    <div className="mic-controls">
+      <Group label={<label htmlFor={ids.device}>{m.mic_device_label()}</label>}
+        caption={live && settings.sampleRate ? m.mic_device_caption({ rate: number(settings.sampleRate / 1000, 1), channels: settings.channelCount ?? 1 }) : m.mic_device_hint()}>
+        <div className="mic-row">
+          <select id={ids.device} className="mic-select" disabled={!live || !devices.length || busy} value={live ? deviceId : ""} onChange={(event) => chooseDevice(event.currentTarget.value)}>
+            {live && devices.length ? devices.map((device) => <option key={device.id} value={device.id}>{device.label}</option>) : <option value="">{m.mic_device_default()}</option>}
+          </select>
+          <button type="button" className="mic-button" aria-haspopup="dialog" disabled={!live} onClick={(event) => openDialog("device", event.currentTarget)}>{m.mic_details()}</button>
+        </div>
+      </Group>
+
+      <fieldset className="mic-group" disabled={!live}>
+        <legend className="mic-label"><HeadphonesIcon />{m.mic_monitor_title()}</legend>
+        <div className="mic-segments">
+          {hearChoices.map((choice) => <label key={choice} className="mic-segment">
+            <input type="radio" name={ids.hear} value={choice} checked={hear === choice} onChange={() => setHear(choice)} />
+            <span>{choice === "off" ? m.mic_monitor_off() : choice === "0" ? m.mic_monitor_live() : m.mic_monitor_delay({ seconds: number(Number(choice), choice === "0.5" ? 1 : 0) })}</span>
+          </label>)}
+        </div>
+        <p className="mic-caption">{m.mic_monitor_warning()}</p>
+        <span className="mic-progress" aria-hidden="true" />
+      </fieldset>
+
+      <Group label={<span>{m.mic_record_title()}</span>} caption={<span aria-live="polite">{!canRecord ? m.mic_record_unavailable()
+        : take.kind === "recording" ? m.mic_recording({ seconds: Math.floor(take.seconds) })
+        : take.kind === "recorded" ? m.mic_recorded({ seconds: shownSeconds(take.seconds) }) : m.mic_record_none()}</span>}
+        progress={take.kind === "recording" ? take.seconds / recordSeconds : undefined}>
+        <div className="mic-segments mic-actions mic-actions-first">
+          <button type="button" className="mic-button" data-active={recording === "take" || undefined} disabled={!live || !canRecord || (busy && recording !== "take")} onClick={() => void toggleRecording("take")}>
+            <span className="mic-dot" aria-hidden="true" />{recording === "take" ? m.mic_record_stop() : m.mic_record()}
+          </button>
+          <button type="button" className="mic-button" disabled={!live || busy || take.kind !== "recorded" || (playing !== undefined && playing !== "take")} onClick={playTake}>{playing === "take" ? m.mic_play_stop() : m.mic_play()}</button>
+          {download && live && !busy
+            ? <a className="mic-button" href={download.url} download={download.name}><DownloadIcon />{m.mic_save()}</a>
+            : <span className="mic-button" aria-disabled="true"><DownloadIcon />{m.mic_save()}</span>}
+        </div>
+      </Group>
+
+      <Group label={<span>{m.mic_compare_title()}</span>} caption={<span aria-live="polite">{compareCaption(samples)}</span>}
+        progress={recording === "a" || recording === "b" ? compareProgress / compareSeconds : undefined}>
+        <div className="mic-segments mic-actions mic-actions-last">
+          {(["a", "b"] as const).map((slot) => <button key={slot} type="button" className="mic-button" data-active={recording === slot || undefined} disabled={!live || !canRecord || (busy && recording !== slot) || playing !== undefined} onClick={() => void toggleRecording(slot)}>
+            <span className="mic-dot" aria-hidden="true" />{recording === slot ? m.mic_record_stop() : m.mic_compare_record({ slot: slot.toUpperCase() })}
+          </button>)}
+          <button type="button" className="mic-button" disabled={!live || busy || !samples.a || !samples.b || playing === "take"} onClick={playComparison}>{playing === "a" || playing === "b" ? m.mic_play_stop() : m.mic_compare_play()}</button>
+        </div>
+      </Group>
     </div>
 
-    <div className="mic-panels">
-      <div className="mic-panel">
-        <h2>{m.mic_noise_title()}</h2>
-        <p aria-live="polite">{noise.kind === "measuring" ? m.mic_noise_measuring({ seconds: noise.left })
-          : noise.kind === "done" ? noiseText(noise.db, lang) : m.mic_noise_none()}</p>
-        <button type="button" className="mic-secondary" disabled={!live || noise.kind === "measuring"} onClick={measureNoise}>{m.mic_noise_measure()}</button>
+    {dialog === "help" && <AccessHelp onClose={closeDialog} />}
+    {dialog === "device" && <Sheet title={m.mic_details_title()} onClose={closeDialog}>
+      <p>{m.mic_details_intro()}</p>
+      <dl className="mic-facts">
+        <Fact term={m.mic_device_label()} value={settings.label || m.mic_not_reported()} />
+        <Fact term={m.mic_details_rate()} value={settings.sampleRate ? `${number(settings.sampleRate)} Hz` : m.mic_not_reported()} />
+        <Fact term={m.mic_details_channels()} value={settings.channelCount ? number(settings.channelCount) : m.mic_not_reported()} />
+        <Fact term={m.mic_details_latency()} value={typeof settings.latency === "number" ? `${number(settings.latency * 1000, 1)} ms` : m.mic_not_reported()} />
+      </dl>
+      <h3>{m.mic_details_processing()}</h3>
+      <div className="mic-switches">
+        {(["echoCancellation", "noiseSuppression", "autoGainControl"] as const).map((key) => <ProcessingSwitch key={key}
+          label={key === "echoCancellation" ? m.mic_details_echo() : key === "noiseSuppression" ? m.mic_details_noise() : m.mic_details_gain()}
+          requested={processing[key]} applied={settings[key] as boolean | undefined}
+          onChange={(value) => void reopen(deviceId, { ...processing, [key]: value })} />)}
       </div>
-      <div className="mic-panel">
-        <h2>{m.mic_record_title()}</h2>
-        <p aria-live="polite">{!canRecord ? m.mic_record_unavailable()
-          : take.kind === "recording" ? m.mic_recording({ seconds: Math.floor(take.seconds) })
-          : take.kind === "playing" ? m.mic_playing()
-          : take.kind === "recorded" ? m.mic_recorded({ seconds: shownSeconds(take.seconds) }) : m.mic_record_none()}</p>
-        {take.kind === "recording" && <span className="mic-progress" aria-hidden="true"><span style={{ transform: `scaleX(${take.seconds / recordSeconds})` }} /></span>}
-        <div className="mic-panel-actions">
-          <button type="button" className="mic-secondary" disabled={!live || !canRecord || take.kind === "playing"} onClick={() => void toggleRecording()}>{take.kind === "recording" ? m.mic_record_stop() : m.mic_record()}</button>
-          <button type="button" className="mic-secondary" disabled={!live || (take.kind !== "recorded" && take.kind !== "playing")} onClick={togglePlayback}>{take.kind === "playing" ? m.mic_play_stop() : m.mic_play()}</button>
-        </div>
+    </Sheet>}
+    {dialog === "readiness" && result && <Sheet title={m.mic_ready_title()} onClose={closeDialog}>
+      <p className="mic-sheet-verdict" data-verdict={result.verdict}><strong>{verdictTitle(result.verdict)}.</strong> {verdictAdvice(result.verdict)}</p>
+      <table className="mic-table">
+        <thead><tr><th scope="col">{m.mic_ready_measure()}</th><th scope="col">{m.mic_ready_yours()}</th><th scope="col">{m.mic_ready_target()}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{m.mic_ready_peak()}</th><td>{dbText(result.speechPeak)} dBFS</td><td>{m.mic_ready_peak_target({ min: quietPeakDb, max: hotDb })}</td></tr>
+          <tr><th scope="row">{m.mic_noise_title()}</th><td>{dbText(result.noiseFloor)} dBFS</td><td>{m.mic_ready_noise_target({ max: noiseFloorMaxDb })}</td></tr>
+          <tr><th scope="row">{m.mic_ready_snr()}</th><td>{number(Math.round(result.snr))} dB</td><td>{m.mic_ready_snr_target({ min: minSnrDb })}</td></tr>
+          <tr><th scope="row">{m.mic_ready_clipping()}</th><td>{number(result.clipShare * 100, 1)} %</td><td>{m.mic_ready_clip_target({ max: number(clipShareMax * 100) })}</td></tr>
+          <tr><th scope="row">{m.mic_ready_speech()}</th><td>{number(result.speechSeconds, 1)} s</td><td>{number(readinessSpeechSeconds)} s</td></tr>
+        </tbody>
+      </table>
+      <div className="mic-sheet-actions">
+        <button type="button" className="mic-button" onClick={() => { restartReadiness(); closeDialog(); }}>{m.mic_ready_again()}</button>
       </div>
-      <div className="mic-panel">
-        <h2>{m.mic_monitor_title()}</h2>
-        <p className="mic-warning"><HeadphonesIcon />{m.mic_monitor_warning()}</p>
-        <div className="mic-switch">
-          <input id={ids.monitor} type="checkbox" role="switch" checked={monitoring} disabled={!live} onChange={(event) => setMonitoring(event.currentTarget.checked)} />
-          <label htmlFor={ids.monitor}>{m.mic_monitor_toggle()}</label>
-        </div>
-        <div className="mic-volume">
-          <label htmlFor={ids.volume}>{m.mic_monitor_volume()}</label>
-          <input id={ids.volume} type="range" min={0} max={100} step={5} value={volume} disabled={!live || !monitoring} aria-valuetext={`${volume} %`} onChange={(event) => setVolume(Number(event.currentTarget.value))} />
-        </div>
-      </div>
-    </div>
-    {helpOpen && <AccessHelp onClose={() => { setHelpOpen(false); helpButton.current?.focus({ preventScroll: true }); }} />}
+      <p className="mic-sheet-note"><ClemiiNote lang={lang} /></p>
+    </Sheet>}
   </section>;
 }
 
-function noiseText(db: number, lang: SiteLanguage) {
-  // Digital silence (a muted or virtual device) reads as below the meter's floor, not as -100.
-  const value = db < -90 ? `< -90` : Math.round(db).toLocaleString(lang);
+/** One readout: a quiet label, a large value in tabular figures, one line of explanation. */
+function Cell({ label, action, caption, children }: { label: string; action?: ReactNode; caption: ReactNode; children: ReactNode }) {
+  return <div className="mic-cell">
+    <div className="mic-cell-head"><span className="mic-label">{label}</span>{action}</div>
+    <span className="mic-value">{children}</span>
+    <div className="mic-caption">{caption}</div>
+  </div>;
+}
+
+/** One group of controls with the anatomy of a readout: label, controls, one caption line. */
+function Group({ label, caption, progress, children }: { label: ReactNode; caption: ReactNode; progress?: number; children: ReactNode }) {
+  return <div className="mic-group">
+    <span className="mic-label">{label}</span>
+    {children}
+    <div className="mic-caption">{caption}</div>
+    <span className="mic-progress" aria-hidden="true" data-on={progress !== undefined || undefined}><span style={{ transform: `scaleX(${progress ?? 0})` }} /></span>
+  </div>;
+}
+
+function Fact({ term, value }: { term: string; value: string }) {
+  return <div><dt>{term}</dt><dd>{value}</dd></div>;
+}
+
+function ProcessingSwitch({ label, requested, applied, onChange }: { label: string; requested: boolean; applied: boolean | undefined; onChange: (value: boolean) => void }) {
+  const id = useId();
+  return <div className="mic-switch">
+    <input id={id} type="checkbox" role="switch" checked={requested} onChange={(event) => onChange(event.currentTarget.checked)} />
+    <label htmlFor={id}>{label}</label>
+    <span className="mic-applied">{m.mic_details_applied({ value: applied === undefined ? m.mic_not_reported() : applied ? m.mic_on() : m.mic_off() })}</span>
+  </div>;
+}
+
+/** The honest pointer to clemii: what it does and which computers it runs on. */
+function ClemiiNote({ lang }: { lang: SiteLanguage }) {
+  const [before, link, after] = m.mic_ready_clemii().split(/\[([^\]]+)\]/);
+  return <>{before}<a href={lang === "de" ? "/de" : "/"}>{link}</a>{after}</>;
+}
+
+function verdictTitle(verdict: ReadinessResult["verdict"]) {
+  return verdict === "ready" ? m.mic_ready_ok() : verdict === "quiet" ? m.mic_ready_quiet() : verdict === "noise" ? m.mic_ready_noise() : m.mic_ready_clip();
+}
+
+function verdictAdvice(verdict: ReadinessResult["verdict"]) {
+  return verdict === "ready" ? m.mic_ready_ok_advice() : verdict === "quiet" ? m.mic_ready_quiet_advice() : verdict === "noise" ? m.mic_ready_noise_advice() : m.mic_ready_clip_advice();
+}
+
+function noiseCaption(db: number) {
   const verdict = noiseVerdict(db);
-  return verdict === "quiet" ? m.mic_noise_quiet({ value }) : verdict === "ok" ? m.mic_noise_ok({ value }) : m.mic_noise_loud({ value });
+  return verdict === "quiet" ? m.mic_noise_quiet() : verdict === "ok" ? m.mic_noise_ok() : m.mic_noise_loud();
+}
+
+function compareCaption(samples: Partial<Record<Slot, Sample>>) {
+  if (!samples.a && !samples.b) return m.mic_compare_none();
+  const side = (slot: Slot) => `${slot.toUpperCase()}: ${samples[slot]?.label || "-"}`;
+  return `${side("a")} · ${side("b")}`;
 }
 
 function failureCopy(failure: MicFailure, lang: SiteLanguage) {
@@ -317,8 +573,8 @@ function failureCopy(failure: MicFailure, lang: SiteLanguage) {
   }
 }
 
-/** How to allow the microphone, in a dialog: the page itself never expands. */
-function AccessHelp({ onClose }: { onClose: () => void }) {
+/** A modal sheet: detail opens here, the page itself never expands. */
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -328,6 +584,19 @@ function AccessHelp({ onClose }: { onClose: () => void }) {
     element.showModal();
     return () => { element.close(); document.body.style.overflow = overflow; };
   }, []);
+  return createPortal(<dialog ref={dialog} className="mic-sheet" aria-labelledby={titleId} onClose={onClose} onClick={(event) => {
+    if (event.target !== event.currentTarget) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+  }}>
+    <button className="mic-sheet-close" type="button" aria-label={m.mic_help_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+    <h2 id={titleId}>{title}</h2>
+    {children}
+  </dialog>, document.body);
+}
+
+/** How to allow the microphone. */
+function AccessHelp({ onClose }: { onClose: () => void }) {
   const steps = [
     [m.mic_help_safari_title(), m.mic_help_safari()],
     [m.mic_help_chrome_title(), m.mic_help_chrome()],
@@ -335,20 +604,22 @@ function AccessHelp({ onClose }: { onClose: () => void }) {
     [m.mic_help_macos_title(), m.mic_help_macos()],
     [m.mic_help_iphone_title(), m.mic_help_iphone()],
   ];
-  return createPortal(<dialog ref={dialog} className="mic-help" aria-labelledby={titleId} onClose={onClose} onClick={(event) => {
-    if (event.target !== event.currentTarget) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
-  }}>
-    <button className="mic-help-close" type="button" aria-label={m.mic_help_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-    <h2 id={titleId}>{m.mic_help_title()}</h2>
+  return <Sheet title={m.mic_help_title()} onClose={onClose}>
     <p>{m.mic_help_intro()}</p>
-    <dl>{steps.map(([title, body]) => <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}</dl>
-  </dialog>, document.body);
+    <dl className="mic-steps">{steps.map(([title, body]) => <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}</dl>
+  </Sheet>;
 }
 
 function MicIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /></svg>;
+  return <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /></svg>;
+}
+
+function StopIcon() {
+  return <svg viewBox="0 0 24 24" className="is-solid"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg>;
+}
+
+function DownloadIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" /></svg>;
 }
 
 function HeadphonesIcon() {

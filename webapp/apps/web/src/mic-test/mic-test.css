@@ -1,170 +1,263 @@
 @import "@clemii/article/article.css";
-/* The microphone test: the about page's porcelain and ink, one white instrument card, then a
-   reading column in the blog's type. Light only, like the rest of the site; no CSS filters. */
+/* The microphone test: one instrument panel on a strict grid, then the guide in the blog's type.
+   Neutral surfaces and hairlines; the brand's ember is the one filled accent, on the Start button.
+   Light only, like the rest of the site; no shadows, no gradients. */
+/* The sheets are portalled to <body>, outside the page, so they carry the tokens too. */
+.mic-page, .mic-sheet {
+  --mic-ink: #1f201e;
+  --mic-muted: #686963;
+  --mic-quiet: #8d8e87;
+  --mic-line: #e4e4df;
+  --mic-field: #d5d6d0;
+  --mic-track: #efefeb;
+  --mic-accent: var(--color-brand-ember);
+  --mic-accent-hover: #f27a0a;
+  --mic-good: #1f7a48;
+  --mic-warn: #b4235f;
+  --mic-caution: #8a5a00;
+  --mic-focus: var(--color-brand-indigo);
+  --mic-radius: 10px;
+}
 .mic-page {
-  --mic-ink: #24272b;
-  --mic-muted: #5d6470;
-  --mic-heading: #273463;
-  --mic-line: #e3e7ee;
-  --mic-panel: #f5f6f9;
-  --mic-focus: #4a3fdc;
-  background: #fafbfc;
+  background: var(--color-canvas);
   color: var(--mic-ink);
   overflow: clip;
 }
 .mic-page :focus-visible { outline: 2px solid var(--mic-focus); outline-offset: 3px; }
 .mic-page h1, .mic-page h2, .mic-page h3 { text-wrap: balance; }
 .mic-page p { text-wrap: pretty; }
+.mic-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Opening and the instrument */
-.mic-hero { position: relative; max-width: 960px; margin: 0 auto; padding: 64px 24px 24px; }
-.mic-hero::before { content: ""; position: absolute; inset: -10% -40% 10%; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 34% 30% at 22% 18%, #16b4f81c, transparent 70%), radial-gradient(ellipse 34% 34% at 82% 30%, #a52efc1a, transparent 70%); }
-.mic-hero > * { position: relative; z-index: 1; }
-.mic-hero-copy { text-align: center; }
-.mic-hero h1 { margin: 0; font-size: clamp(46px, 7vw, 88px); line-height: 1; font-weight: 550; letter-spacing: -.055em; color: var(--mic-heading); }
-.mic-lead { max-width: 640px; margin: 22px auto 0; font-size: 19px; line-height: 1.6; color: var(--mic-muted); }
+/* The site's widest content measure, shared by the panel, the guide and the download. */
+.mic-shell { box-sizing: border-box; width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+.mic-top { padding-top: 24px; }
+.mic-intro { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 32px; margin-bottom: 20px; }
+.mic-intro h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -.035em; color: var(--mic-ink); }
+.mic-private { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--mic-muted); }
+.mic-private svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.mic-tool { margin-top: 40px; padding: 28px; border-radius: 28px; background: #fff; border: 1px solid #0000000f; box-shadow: 0 1px 2px #00000008, 0 24px 60px -24px #1a1a5c33; }
-.mic-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.mic-status-row { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; }
+/* The panel */
+.mic-tool { border: 1px solid var(--mic-line); border-radius: 16px; background: #fff; }
+.mic-label { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; white-space: nowrap; font-size: 11px; line-height: 1.2; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--mic-muted); }
+.mic-label svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mic-caption { margin: 0; font-size: 13px; line-height: 19px; color: var(--mic-muted); }
+
+/* Reading line: status above, then the Start button beside the meter it controls. */
+.mic-main { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-areas: "status status" "power meter"; gap: 20px 32px; padding: 24px 32px 28px; }
+.mic-status-row { grid-area: status; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .mic-tool[data-phase="failed"] .mic-status-row { align-items: flex-start; }
 .mic-status-stack { display: grid; min-width: 0; flex: 1; }
 .mic-status-stack > * { grid-area: 1 / 1; min-width: 0; }
 .mic-status-sizer { visibility: hidden; }
 .mic-tool:not([data-phase="failed"]) .mic-status { align-self: center; }
-.mic-status > p, .mic-status-sizer { margin: 0; font-size: 16px; line-height: 1.5; color: var(--mic-muted); }
+.mic-status > p, .mic-status-sizer { margin: 0; font-size: 16px; line-height: 1.45; color: var(--mic-muted); }
 .mic-tool[data-phase="live"] .mic-status > p { color: var(--mic-ink); }
-/* The helper: a fixed 40px picture whose ring shows the state. The ring and the pulse are painted
+.mic-failure strong { display: block; font-size: 16px; font-weight: 600; color: var(--mic-warn); }
+.mic-failure p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--mic-muted); }
+.mic-link-button { min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--mic-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* The helper: a fixed 36px picture whose ring shows the state. The ring and the pulse are painted
    outside the box (box-shadow, a scaled pseudo-element), so nothing around it moves between states. */
-.mic-helper { position: relative; flex: none; width: 40px; height: 40px; pointer-events: none; user-select: none; }
-.mic-helper .clemii-avatar { width: 100%; height: 100%; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #dfe3ea; transition: box-shadow .3s; }
-.mic-helper::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--color-success); opacity: 0; }
-.mic-tool[data-phase="starting"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ffb020; }
-.mic-tool[data-phase="live"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-success); }
+.mic-helper { position: relative; flex: none; width: 36px; height: 36px; pointer-events: none; user-select: none; }
+.mic-helper .clemii-avatar { width: 100%; height: 100%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--mic-line); transition: box-shadow .3s; }
+.mic-helper::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--color-success); opacity: 0; }
+.mic-tool[data-phase="starting"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #ffb020; }
+.mic-tool[data-phase="live"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--color-success); }
 .mic-tool[data-phase="live"] .mic-helper::before { animation: mic-listening 2.4s ease-out infinite; }
+.mic-tool[data-activity="recording"] .mic-helper .clemii-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--mic-warn); }
 @keyframes mic-listening {
   0% { transform: scale(1); opacity: .55; }
   70%, 100% { transform: scale(1.35); opacity: 0; }
 }
-.mic-failure strong { display: block; font-size: 17px; font-weight: 600; color: #b4235f; }
-.mic-failure p { margin: 4px 0 0; font-size: 15px; line-height: 1.55; color: var(--mic-muted); }
-.mic-link-button { margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #1c5d8a; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
 
-.mic-primary, .mic-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
-.mic-primary { flex: none; min-height: 52px; padding: 0 26px; border: 1px solid var(--mic-ink); background: var(--mic-ink); color: #fff; font-size: 15px; box-shadow: 0 10px 24px -14px #1a1a5c99; }
-.mic-primary:hover { background: #000; }
-.mic-primary[aria-disabled="true"] { opacity: .6; cursor: progress; }
-.mic-primary.is-live { background: #fff; color: #b4235f; border-color: #e8b8cc; box-shadow: none; }
-.mic-primary.is-live:hover { background: #fdf3f7; }
-.mic-primary svg, .mic-secondary svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.mic-primary.is-live svg { fill: currentColor; stroke: none; }
-.mic-secondary { min-height: 44px; padding: 0 18px; border: 1px solid #d9dde5; background: #fff; color: var(--mic-ink); font-size: 14px; }
-.mic-secondary:hover:not(:disabled) { border-color: #9aa1ae; }
-.mic-secondary:disabled { color: #9aa1ae; background: #fbfbfc; cursor: not-allowed; }
+/* The primary control: round, the one filled accent, the same place in every state. */
+.mic-power { grid-area: power; align-self: start; justify-self: start; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 112px; height: 112px; padding: 12px; border: 0; border-radius: 50%; background: var(--mic-accent); color: var(--mic-ink); font: inherit; cursor: pointer; transition: background .15s, transform .1s; }
+.mic-power:hover { background: var(--mic-accent-hover); }
+.mic-power:active { transform: translateY(1px); }
+.mic-power[aria-disabled="true"] { opacity: .65; cursor: progress; }
+.mic-page .mic-power:focus-visible { outline: 3px solid var(--mic-focus); outline-offset: 4px; }
+.mic-power-face svg { display: block; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mic-power-face svg.is-solid { fill: currentColor; stroke: none; }
+.mic-power-label { max-width: 88px; font-size: 13px; line-height: 1.2; font-weight: 650; text-align: center; text-wrap: balance; }
 
-.mic-device { display: flex; align-items: center; gap: 14px; margin-top: 24px; }
-.mic-device label { flex: none; font-size: 14px; font-weight: 600; color: var(--mic-muted); }
-.mic-device select { min-width: 0; flex: 1; max-width: 420px; min-height: 44px; padding: 0 40px 0 14px; border: 1px solid #d9dde5; border-radius: 12px; font: inherit; font-size: 15px; color: var(--mic-ink); text-overflow: ellipsis;
-  appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235d6470' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 14px center / 16px; }
-.mic-device select:disabled { color: #9aa1ae; background-color: #fbfbfc; }
-
-/* The meter: the average level fills the bar, a thin mark holds the peak of the last two seconds. */
-.mic-meter-block { margin-top: 26px; }
-.mic-meter-label { display: block; margin-bottom: 10px; font-size: 14px; font-weight: 600; color: var(--mic-muted); }
-.mic-meter { position: relative; height: 22px; }
-.mic-meter-track { position: absolute; inset: 0; overflow: hidden; border-radius: 999px; background: #eceef3; box-shadow: inset 0 1px 2px #0000000d; }
-.mic-meter-fill { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); background: linear-gradient(90deg, #9fd9b6 0%, #33b36b 42%, #33b36b 72%, #ffb020 92%, #ee2a8f 100%); }
-.mic-meter-peak { position: absolute; top: -4px; bottom: -4px; left: 0; width: 3px; border-radius: 2px; background: var(--mic-ink); opacity: 0; transition: opacity .2s; }
+/* The meter: the average level fills the bar, a hairline holds the peak of the last two seconds,
+   and the target zone for speech peaks sits behind both. */
+/* Starts so that the bar's centre line meets the button's: one reading line. */
+.mic-meter-area { grid-area: meter; align-self: start; min-width: 0; padding-top: 34px; }
+.mic-meter { position: relative; height: 44px; }
+.mic-meter-track { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; background: var(--mic-track); }
+.mic-meter-zone { position: absolute; top: 0; bottom: 0; background: #e2e3dc; }
+.mic-meter-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: #0000000d; }
+.mic-meter-fill { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); background: var(--mic-ink); }
+.mic-meter-peak { position: absolute; top: -5px; bottom: -5px; left: 0; width: 2px; background: var(--mic-ink); opacity: 0; transition: opacity .2s; }
 .mic-tool[data-phase="live"] .mic-meter-peak { opacity: 1; }
-.mic-scale { position: relative; height: 18px; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: #8a91a0; }
-.mic-scale span { position: absolute; top: 0; translate: -50% 0; }
-.mic-scale span:first-child { translate: 0 0; }
-.mic-scale span:last-child { translate: -100% 0; }
-.mic-readout { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 10px; font-size: 15px; color: var(--mic-muted); }
-.mic-readout b { display: inline-block; min-width: 9.5ch; margin-left: 4px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mic-ink); }
-.mic-hint { min-height: 1.5em; margin: 10px 0 0; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--mic-ink); }
-.mic-tool:not([data-phase="live"]) .mic-hint { display: none; }
-.mic-hint[data-hint="good"] { color: #1f7a48; }
-.mic-hint[data-hint="loud"] { color: #b4235f; }
-.mic-hint[data-hint="quiet"] { color: #8a5a00; }
+.mic-meter[data-hot] .mic-meter-peak { background: var(--mic-warn); }
+.mic-scale { position: relative; height: 16px; margin-top: 8px; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--mic-quiet); }
+.mic-scale-tick { position: absolute; top: 0; translate: -50% 0; }
+.mic-scale-tick:first-child { translate: 0 0; }
+.mic-scale-tick:last-child { translate: -100% 0; }
+.mic-zone-label { position: relative; height: 22px; margin-top: 4px; }
+.mic-zone-label span { position: absolute; top: 0; box-sizing: border-box; padding-top: 4px; border-top: 1px solid #b9bab3; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; text-align: center; white-space: nowrap; color: var(--mic-quiet); }
 
-.mic-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
-.mic-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; border-radius: 18px; background: var(--mic-panel); }
-.mic-panel h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: var(--mic-ink); }
-.mic-panel p { flex: 1; margin: 0; font-size: 14px; line-height: 1.55; color: var(--mic-muted); }
-.mic-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.mic-progress { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: #dfe2ea; }
-.mic-progress span { display: block; height: 100%; background: #b4235f; transform-origin: left; transition: transform .2s linear; }
-.mic-warning { display: flex; gap: 8px; }
-.mic-warning svg { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: #8a5a00; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.mic-switch { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.mic-switch label { font-size: 14px; font-weight: 600; color: var(--mic-ink); cursor: pointer; }
-.mic-switch input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: #c9ced8; cursor: pointer; transition: background .2s; }
-.mic-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0000002e; transition: translate .2s; }
-.mic-switch input:checked { background: var(--color-success); }
+/* Readouts: fixed cells with tabular figures. */
+.mic-readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--mic-line); }
+.mic-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 32px 18px; border-left: 1px solid var(--mic-line); }
+.mic-cell:first-child { border-left: 0; }
+.mic-cell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.mic-value { display: flex; align-items: baseline; gap: 6px; height: 48px; font-size: 36px; line-height: 44px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--mic-ink); white-space: nowrap; }
+.mic-value small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--mic-quiet); }
+/* No unit beside an empty reading. */
+.mic-tool:not([data-phase="live"]) .mic-value small { visibility: hidden; }
+.mic-verdict { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mic-verdict[data-verdict] { align-self: center; font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -.015em; white-space: normal; text-wrap: balance; color: var(--mic-warn); }
+.mic-verdict[data-verdict="ready"] { color: var(--mic-good); }
+/* Fixed heights: a new reading or caption never moves the panel. */
+.mic-cell .mic-caption { height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mic-hint[data-hint="good"] { color: var(--mic-good); font-weight: 600; }
+.mic-hint[data-hint="loud"] { color: var(--mic-warn); font-weight: 600; }
+.mic-hint[data-hint="quiet"] { color: var(--mic-caution); font-weight: 600; }
+.mic-text-button { min-height: 44px; margin: -8px -10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--mic-ink); text-decoration: underline; text-decoration-color: var(--mic-field); text-underline-offset: 4px; cursor: pointer; white-space: nowrap; }
+.mic-text-button:hover:not(:disabled) { text-decoration-color: currentColor; }
+.mic-text-button:disabled { color: var(--color-soft); text-decoration: none; cursor: not-allowed; }
+
+/* Controls: four equal groups with the anatomy of a readout. */
+.mic-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--mic-line); }
+.mic-group { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 18px 32px 20px; border: 0; border-left: 1px solid var(--mic-line); }
+.mic-group:nth-child(odd) { border-left: 0; }
+.mic-group:nth-child(n + 3) { border-top: 1px solid var(--mic-line); }
+fieldset.mic-group { min-inline-size: 0; }
+.mic-group > legend { float: left; width: 100%; padding: 0; }
+.mic-group > legend + * { clear: both; }
+.mic-group .mic-caption { overflow: hidden; height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.mic-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mic-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.mic-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
+.mic-progress span { display: block; height: 100%; background: var(--mic-ink); transform-origin: left; transform: scaleX(0); transition: transform .2s linear; }
+
+.mic-button { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--mic-field); border-radius: var(--mic-radius); background: #fff; color: var(--mic-ink); font: inherit; font-size: 14px; font-weight: 550; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: border-color .15s, background .15s; }
+.mic-button:hover:not(:disabled):not([aria-disabled="true"]) { border-color: #9a9b94; }
+.mic-button:disabled, .mic-button[aria-disabled="true"] { color: var(--color-soft); background: #fafaf8; border-color: var(--mic-line); cursor: not-allowed; }
+.mic-button svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mic-button[data-active], .mic-button[data-active]:hover:not(:disabled) { border-color: var(--mic-warn); color: var(--mic-warn); }
+.mic-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.mic-button[data-active] .mic-dot { animation: mic-blink 1s steps(2, jump-none) infinite; }
+@keyframes mic-blink { 50% { opacity: .25; } }
+
+.mic-select { min-width: 0; min-height: 44px; padding: 0 38px 0 14px; border: 1px solid var(--mic-field); border-radius: var(--mic-radius); font: inherit; font-size: 14px; color: var(--mic-ink); text-overflow: ellipsis;
+  appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23686963' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; }
+.mic-select:disabled { color: var(--color-soft); background-color: #fafaf8; border-color: var(--mic-line); }
+
+/* Hear yourself: one segmented control, a radio group underneath. */
+.mic-segment { position: relative; display: flex; }
+.mic-segment input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.mic-segment span { box-sizing: border-box; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 44px; padding: 0 6px; border: 1px solid var(--mic-field); border-radius: var(--mic-radius); font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mic-ink); background: #fff; transition: background .15s, color .15s, border-color .15s; }
+.mic-segment input:hover + span { border-color: #9a9b94; }
+.mic-segment input:checked + span { border-color: var(--mic-ink); box-shadow: inset 0 0 0 1px var(--mic-ink); background: var(--mic-track); font-weight: 650; }
+.mic-segment input:focus-visible + span { outline: 2px solid var(--mic-focus); outline-offset: 3px; }
+.mic-segment input:disabled { cursor: not-allowed; }
+.mic-segment input:disabled + span { color: var(--color-soft); background: #fafaf8; border-color: var(--mic-line); }
+.mic-segment input:disabled:checked + span { border-color: var(--color-soft); box-shadow: none; }
+
+/* Detail opens in a sheet: the download handoff's dialog, in the panel's materials. */
+.mic-sheet { position: fixed; inset: auto 0 0; box-sizing: border-box; width: min(100%, 560px); max-width: none; max-height: calc(100dvh - 24px); overflow: auto; margin: auto auto 0; padding: 32px 24px max(24px, env(safe-area-inset-bottom)); border: 1px solid var(--mic-line); border-radius: 20px 20px 0 0; color: var(--mic-ink); background: #fff; }
+.mic-sheet::backdrop { background: #1f201e66; }
+.mic-sheet h2 { margin: 0 48px 0 0; font-size: 24px; font-weight: 600; letter-spacing: -.03em; line-height: 1.2; }
+.mic-sheet h3 { margin: 24px 0 8px; font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--mic-muted); }
+.mic-sheet > p { margin: 10px 0 18px; font-size: 15px; line-height: 1.55; color: var(--mic-muted); }
+.mic-sheet :focus-visible { outline: 2px solid var(--mic-focus); outline-offset: 3px; }
+.mic-sheet-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--mic-track); color: var(--mic-muted); cursor: pointer; }
+.mic-sheet-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.mic-steps { display: grid; margin: 0; border-top: 1px solid var(--mic-line); }
+.mic-steps > div { padding: 12px 0; border-bottom: 1px solid var(--mic-line); }
+.mic-steps dt { font-size: 14px; font-weight: 600; }
+.mic-steps dd { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--mic-muted); }
+.mic-facts { display: grid; margin: 0; border-top: 1px solid var(--mic-line); }
+.mic-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--mic-line); font-size: 14px; }
+.mic-facts dt { color: var(--mic-muted); }
+.mic-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; }
+.mic-switches { display: grid; border-top: 1px solid var(--mic-line); }
+.mic-switch { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--mic-line); }
+.mic-switch label { font-size: 14px; font-weight: 550; cursor: pointer; }
+.mic-applied { font-size: 13px; color: var(--mic-muted); font-variant-numeric: tabular-nums; }
+.mic-switch input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: var(--mic-field); cursor: pointer; transition: background .2s; }
+.mic-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: translate .2s; }
+.mic-switch input:checked { background: var(--mic-ink); }
 .mic-switch input:checked::after { translate: 18px 0; }
-.mic-switch input:disabled { opacity: .5; cursor: not-allowed; }
-.mic-switch input:disabled + label { color: #9aa1ae; cursor: not-allowed; }
-.mic-volume { display: flex; align-items: center; gap: 12px; width: 100%; }
-.mic-volume label { flex: none; font-size: 14px; color: var(--mic-muted); }
-.mic-volume input { min-width: 0; flex: 1; accent-color: var(--color-brand-indigo); }
-.mic-volume input:disabled { opacity: .45; }
+.mic-sheet-verdict strong { color: var(--mic-warn); }
+.mic-sheet-verdict[data-verdict="ready"] strong { color: var(--mic-good); }
+.mic-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mic-table th, .mic-table td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--mic-line); text-align: left; vertical-align: top; }
+.mic-table thead th { padding-top: 0; font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--mic-muted); }
+.mic-table tbody th { font-weight: 500; color: var(--mic-muted); }
+.mic-table td:nth-child(2) { font-weight: 600; white-space: nowrap; }
+.mic-sheet-actions { margin-top: 18px; }
+.mic-sheet > .mic-sheet-note { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--mic-line); font-size: 13px; }
+.mic-sheet-note a { color: var(--mic-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 640px) { .mic-sheet { inset: 0; height: fit-content; margin: auto; padding: 32px; border-radius: 20px; } }
 
-.mic-private { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 18px auto 0; max-width: 640px; font-size: 14px; line-height: 1.5; color: var(--mic-muted); text-align: center; }
-.mic-private svg { flex: none; width: 17px; height: 17px; fill: none; stroke: #1f7a48; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-
-/* How to allow the microphone: the download handoff's sheet. */
-.mic-help { position: fixed; inset: auto 0 0; box-sizing: border-box; width: min(100%, 520px); max-width: none; max-height: calc(100dvh - 24px); overflow: auto; margin: auto auto 0; padding: 34px 24px max(24px, env(safe-area-inset-bottom)); border: 1px solid #e0e4ec; border-radius: 28px 28px 0 0; color: var(--color-ink); background: #f8fafb; box-shadow: 0 -16px 70px #11182718; }
-.mic-help::backdrop { background: #11182770; }
-.mic-help h2 { margin: 0 48px 0 0; font-size: 26px; font-weight: 550; letter-spacing: -.04em; line-height: 1.15; }
-.mic-help > p { margin: 12px 0 18px; font-size: 15px; line-height: 1.55; color: #626973; }
-.mic-help dl { display: grid; gap: 10px; margin: 0; }
-.mic-help dl > div { padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid #e3e7ee; }
-.mic-help dt { font-size: 14px; font-weight: 600; }
-.mic-help dd { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: #4c5360; }
-.mic-help-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #e9edf2; color: #566174; cursor: pointer; }
-.mic-help-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.mic-help :focus-visible { outline: 2px solid #536cc4; outline-offset: 3px; }
-@media (min-width: 620px) { .mic-help { inset: 0; height: fit-content; margin: auto; border-radius: 28px; } }
-
-/* The guide: the blog's reading column. */
-.mic-guide { max-width: 740px; margin: 72px auto 0; padding: 0 24px; }
+/* The guide: the blog's reading column, on the panel's left edge. */
+.mic-guide { margin-top: 88px; }
+.mic-guide > section { max-width: 720px; }
 .mic-guide > section:first-child h2 { margin-top: 0; }
 
-/* The download, honest about what clemii needs. */
-.mic-cta { padding: 80px 24px 96px; }
-.mic-cta-card { max-width: 740px; margin: 0 auto; padding: 44px 40px; border-radius: 28px; text-align: center; border: 1px solid #0000000f;
-  background: radial-gradient(70% 90% at 100% 0%, #c9b8ff38, transparent 70%), radial-gradient(60% 80% at 0% 100%, #9ec9ff29, transparent 70%), #fff;
-  box-shadow: 0 1px 2px #00000008, 0 16px 40px #1f201e0d; }
-.mic-cta-card h2 { margin: 0; font-size: clamp(28px, 4vw, 38px); line-height: 1.12; font-weight: 600; letter-spacing: -.035em; color: var(--mic-heading); }
-.mic-cta-card > p { max-width: 520px; margin: 14px auto 0; font-size: 16px; line-height: 1.65; color: var(--mic-muted); }
-.mic-page .mic-download { gap: 10px; min-height: 54px; margin-top: 26px; padding: 0 28px; border-radius: 16px; background: var(--mic-ink); color: #fff; font-size: 15px; box-shadow: 0 14px 28px -14px #1a1a5c99; }
+/* The download, honest about what clemii needs: a hairline panel, not a banner. */
+.mic-cta { padding-top: 72px; padding-bottom: 96px; }
+.mic-cta-card { display: grid; justify-items: start; padding: 40px; border: 1px solid var(--mic-line); border-radius: 16px; background: #fff; }
+.mic-cta-card h2 { margin: 0; font-size: clamp(26px, 3.4vw, 34px); line-height: 1.15; font-weight: 600; letter-spacing: -.03em; color: var(--mic-ink); }
+.mic-cta-card > p { max-width: 620px; margin: 12px 0 0; font-size: 16px; line-height: 1.6; color: var(--mic-muted); }
+.mic-page .mic-download { gap: 10px; min-height: 52px; margin-top: 24px; padding: 0 26px; border-radius: 999px; background: var(--mic-ink); color: #fff; font-size: 15px; }
 .mic-page .mic-download:hover { background: #000; }
 .mic-cta-card > .mic-cta-req { margin-top: 12px; font-size: 13px; }
 .mic-cta-req span { white-space: nowrap; }
-.mic-cta-card > .mic-cta-more { margin-top: 18px; font-size: 15px; }
-.mic-cta-more a { color: #1c5d8a; text-decoration: underline; text-underline-offset: 3px; }
+.mic-cta-card > .mic-cta-more { margin-top: 16px; font-size: 15px; }
+.mic-cta-more a { color: var(--mic-ink); text-decoration: underline; text-underline-offset: 3px; }
 
-@media (max-width: 900px) {
-  .mic-panels { grid-template-columns: 1fr; }
+/* Groups go full width before their buttons run out of room for their labels. */
+@media (max-width: 1139px) {
+  .mic-controls { grid-template-columns: minmax(0, 1fr); }
+  .mic-group, .mic-group:nth-child(odd) { border-left: 0; }
+  .mic-group:nth-child(n + 2) { border-top: 1px solid var(--mic-line); }
 }
 @media (max-width: 639px) {
-  .mic-hero { padding: 40px 16px 16px; }
-  .mic-lead { font-size: 17px; }
-  .mic-tool { margin-top: 28px; padding: 20px 16px; border-radius: 22px; }
-  .mic-tool-head { flex-direction: column; align-items: stretch; gap: 16px; }
-  .mic-primary { width: 100%; }
-  .mic-device { flex-direction: column; align-items: stretch; gap: 8px; }
-  .mic-device select { max-width: none; }
-  .mic-panel { padding: 16px; }
-  .mic-private { align-items: flex-start; text-align: left; }
-  .mic-guide { margin-top: 56px; padding: 0 16px; }
-  .mic-cta { padding: 56px 16px 72px; }
-  .mic-cta-card { padding: 32px 20px; border-radius: 22px; }
+  .mic-shell { padding-inline: 16px; }
+  .mic-top { padding-top: 8px; }
+  .mic-intro { margin-bottom: 14px; }
+  .mic-intro h1 { font-size: 30px; }
+  .mic-private { font-size: 13px; }
+  .mic-tool { border-radius: 14px; }
+  .mic-main { grid-template-columns: 88px minmax(0, 1fr); grid-template-areas: "power status" "meter meter"; gap: 16px; padding: 16px; }
+  .mic-power, .mic-status-row { align-self: center; }
+  .mic-meter-area { padding-top: 0; }
+  .mic-power { width: 88px; height: 88px; padding: 8px; }
+  .mic-power-face svg { width: 22px; height: 22px; }
+  .mic-power-label { max-width: 72px; font-size: 12px; }
+  .mic-status > p, .mic-status-sizer { font-size: 15px; }
+  .mic-helper { width: 32px; height: 32px; }
+  .mic-meter { height: 36px; }
+  .mic-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mic-cell, .mic-cell:first-child { padding: 14px 16px; }
+  /* The cell's action moves under its caption, so the label never wraps beside it. */
+  .mic-cell-head { display: contents; }
+  .mic-cell .mic-text-button { order: 3; align-self: flex-start; margin: -6px -10px -10px; }
+  .mic-cell:nth-child(odd) { border-left: 0; }
+  .mic-cell:nth-child(n + 3) { border-top: 1px solid var(--mic-line); }
+  .mic-value { font-size: 28px; }
+  .mic-verdict[data-verdict] { font-size: 17px; line-height: 22px; }
+  .mic-cell .mic-caption { white-space: normal; height: 38px; }
+  .mic-group, .mic-group:nth-child(odd) { padding: 16px; }
+  .mic-group .mic-caption { white-space: normal; height: 38px; }
+  .mic-segments { gap: 6px; }
+  /* Three actions in two rows: the one that starts something gets the full width. */
+  .mic-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mic-actions-first > :first-child, .mic-actions-last > :last-child { grid-column: 1 / -1; }
+  .mic-button { padding: 0 8px; font-size: 13px; }
+  .mic-segment span { font-size: 13px; padding: 0 2px; }
+  .mic-guide { margin-top: 64px; }
+  .mic-cta { padding-top: 56px; padding-bottom: 72px; }
+  .mic-cta-card { padding: 28px 20px; }
   .mic-page .mic-download { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mic-tool[data-phase="live"] .mic-helper::before { animation: none; }
-  .mic-helper .clemii-avatar,
+  .mic-tool[data-phase="live"] .mic-helper::before, .mic-button[data-active] .mic-dot { animation: none; }
+  .mic-helper .clemii-avatar, .mic-power, .mic-segment span,
   .mic-switch input, .mic-switch input::after, .mic-progress span, .mic-meter-peak { transition: none; }
 }
