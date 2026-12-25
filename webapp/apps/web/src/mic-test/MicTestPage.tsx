@@ -44,18 +44,23 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
     [m.mic_faq_private_q(), m.mic_faq_private_a()],
     [m.mic_faq_phone_q(), m.mic_faq_phone_a()],
     [m.mic_faq_permission_q(), m.mic_faq_permission_a()],
-    [m.mic_faq_names_q(), m.mic_faq_names_a()],
+    [m.mic_faq_mac_q(), m.mic_faq_mac_a()],
   ];
   return <div className="mic-page">
     <DocumentMetadata {...sitePages[micTestPaths[lang]]!} />
     <Header />
     <main id="main">
-      <section className="mic-shell mic-top" aria-labelledby="mic-title">
-        <header className="mic-intro">
-          <h1 id="mic-title">{m.mic_title()}</h1>
-          <p className="mic-private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>{m.mic_private()}</p>
-        </header>
-        <MicTester lang={lang} />
+      {/* The tool owns the first screen: a full-width stage, not a card on the page. */}
+      <section className="mic-stage" aria-labelledby="mic-title">
+        <div className="mic-shell mic-top">
+          <header className="mic-intro">
+            <h1 id="mic-title">{m.mic_title()}</h1>
+            <p className="mic-private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>{m.mic_private()}</p>
+          </header>
+          <MicTester lang={lang} />
+          {/* During the test the title folds away; its name and promise sit under the device. */}
+          <p className="mic-live-note" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg><strong>{m.mic_title()}</strong> · {m.mic_private()}</p>
+        </div>
       </section>
 
       <article className="mic-shell mic-guide blog-prose" aria-label={m.mic_answer_title()}>
@@ -96,12 +101,14 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
           <p>{m.mic_quiet_body()}</p>
           <List text={m.mic_quiet_list()} />
         </section>
-        <section>
+        <section className="mic-guide-faq">
           <h2>{m.mic_faq_title()}</h2>
-          {faq.map(([question, answer]) => <Fragment key={question}>
-            <h3>{question}</h3>
-            <p><Rich text={answer!} links={links} /></p>
-          </Fragment>)}
+          <div className="mic-faq">
+            {faq.map(([question, answer]) => <div key={question} className="mic-faq-item">
+              <h3>{question}</h3>
+              <p><Rich text={answer!} links={links} /></p>
+            </div>)}
+          </div>
         </section>
       </article>
 
