@@ -13,8 +13,8 @@ test.use({
 });
 
 const pages = [
-  { language: "en", path: "/mic-test", counterpart: "/de/mikrofon-test", title: "Mic Test for Mac: Check Your Microphone Online - clemii", heading: "Mic test", start: "Start mic test", stop: "Stop", device: "Microphone", meter: "Input level", record: "Record 10 s", stopRecording: "Stop recording", recorded: /s recorded/, play: "Play back", playing: "Playing your recording", monitor: "Hear yourself", live: "Listening. Speak at your normal volume.", save: "Save WAV", details: "Device details", readiness: "Dictation check", private: "No audio leaves your device", question: "Why is my microphone suddenly not working on my Mac?", faq: "Does the mic test work on a phone?" },
-  { language: "de", path: "/de/mikrofon-test", counterpart: "/mic-test", title: "Mikrofon testen: Online-Mikrofontest, auch für den Mac", heading: "Mikrofon-Test", start: "Mikrofon testen", stop: "Stopp", device: "Mikrofon", meter: "Eingangspegel", record: "10 s aufnehmen", stopRecording: "Aufnahme beenden", recorded: /s aufgenommen/, play: "Anhören", playing: "Deine Aufnahme läuft", monitor: "Selbst hören", live: "Läuft. Sprich in normaler Lautstärke.", save: "WAV sichern", details: "Gerätedetails", readiness: "Diktat-Check", private: "Kein Ton verlässt dein Gerät", question: "Warum funktioniert mein Mikrofon am Mac plötzlich nicht mehr?", faq: "Kann man das Mikrofon am Handy testen?" },
+  { language: "en", path: "/mic-test", counterpart: "/de/mikrofon-test", title: "Mic Test Online With Playback - Check Your Microphone", heading: "Mic test", start: "Start mic test", stop: "Stop", device: "Microphone", meter: "Input level", recordKey: "Recording", record: "Record 10 s", stopRecording: "Stop recording", recorded: /s recorded/, play: "Play back", playing: "I am playing your recording.", monitor: "Hear yourself", live: "Speak at your normal volume while I listen.", save: "Save WAV", details: "Device details", readiness: "Dictation check", private: "No audio leaves your device", question: "Why is my microphone not working on my Mac?", faq: "Does the mic test work on a phone?" },
+  { language: "de", path: "/de/mikrofon-test", counterpart: "/mic-test", title: "Mikrofon-Test online - Mikrofon testen und selber hören", heading: "Mikrofon-Test", start: "Mikrofon testen", stop: "Stopp", device: "Mikrofon", meter: "Eingangspegel", recordKey: "Aufnahme", record: "10 s aufnehmen", stopRecording: "Aufnahme beenden", recorded: /s aufgenommen/, play: "Anhören", playing: "Ich spiele deine Aufnahme ab.", monitor: "Selbst hören", live: "Sprich ganz normal und ich höre zu.", save: "WAV sichern", details: "Gerätedetails", readiness: "Diktat-Check", private: "Kein Ton verlässt dein Gerät", question: "Warum funktioniert mein Mikrofon am Mac nicht?", faq: "Kann ich mein Mikrofon am Handy testen?" },
 ] as const;
 
 /** Keeps every stream and audio context the page creates, so the test can see them released. */
@@ -59,7 +59,7 @@ const layout = (page: Page) => page.evaluate(() => {
     power: box(document.querySelector(".mic-power")!),
     meter: box(document.querySelector(".mic-meter")!),
     cells: [...document.querySelectorAll(".mic-cell")].map(box),
-    groups: [...document.querySelectorAll(".mic-group")].map(box),
+    keys: [...document.querySelectorAll(".mic-pill")].map(box),
   };
 });
 
@@ -100,6 +100,16 @@ async function syntheticMic(page: Page, signal: Signal) {
 
 const fakeMic = (browserName: string) => test.skip(browserName !== "chromium", "fake microphones exist in Chromium only");
 
+/** A key on the console, found by its label; each opens its sheet. */
+const key = (page: Page, label: string) => page.locator(".mic-pill").filter({ has: page.locator(".mic-pill-label", { hasText: new RegExp(`^${label}$`) }) });
+/** Opens a key's sheet and returns the dialog. */
+async function openKey(page: Page, label: string, title = label) {
+  await key(page, label).click();
+  const dialog = page.getByRole("dialog", { name: title, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 for (const mic of pages) {
   test(`MIC-001 the ${mic.language} mic test shows a live level, lists the microphone, records, plays back and releases the microphone`, async ({ page, browserName }, testInfo) => {
     test.skip(browserName !== "chromium", "fake microphones exist in Chromium only");
@@ -109,28 +119,36 @@ for (const mic of pages) {
     const started = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/events/mic-test");
     await page.goto(mic.path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(mic.heading);
-    await expect(page.getByText(mic.private)).toBeVisible();
+    await expect(page.locator(".mic-intro").getByText(mic.private)).toBeVisible();
     const meter = page.getByRole("meter", { name: mic.meter });
     await expect(meter).toHaveAttribute("aria-valuetext", /./);
-    await expect(page.getByRole("button", { name: mic.record })).toBeDisabled();
-
-    // The helper beside the status is decoration: hidden from assistive technology, small, and
-    // never part of the status message. Going live must not move the tool's layout.
-    const helper = page.locator(".mic-helper");
-    await expect(helper).toHaveAttribute("aria-hidden", "true");
-    const helperBox = await helper.boundingBox();
-    expect(helperBox!.width).toBeGreaterThanOrEqual(32);
-    expect(helperBox!.width).toBeLessThanOrEqual(40);
-    await expect(page.getByRole("status").first().locator("img, .clemii-avatar")).toHaveCount(0);
-    await page.evaluate(() => document.fonts.ready);
-    const idleLayout = await layout(page);
+    // At rest the tool is one object: the switch inside its dial, and one sentence. No control
+    // waits greyed out.
+    await expect(page.locator(".mic-pill").first()).toBeHidden();
+    await expect(page.locator(".mic-readouts")).toBeHidden();
+    await expect(page.getByRole("button", { name: mic.start })).toBeVisible();
 
     await page.getByRole("button", { name: mic.start }).click();
     await expect(page.getByRole("status").first()).toContainText(mic.live);
-    // Going live, and the readouts filling in, move nothing: same cells, same panel height.
     await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+    // The helper beside the status is decoration: hidden from assistive technology, small, and
+    // never part of the status message.
+    const helper = page.locator(".mic-helper");
+    await expect(helper).toHaveAttribute("aria-hidden", "true");
+    const helperBox = await helper.boundingBox();
+    expect(helperBox!.width).toBeGreaterThanOrEqual(28);
+    expect(helperBox!.width).toBeLessThanOrEqual(40);
+    await expect(page.getByRole("status").first().locator("img, .clemii-avatar")).toHaveCount(0);
+    // Once the instrument has arrived, the readouts filling in move nothing: same cells, same height.
+    await page.evaluate(() => document.fonts.ready);
+    // Measured once the arrival has finished: the keys rise in one after another.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished)));
+    const liveLayout = await layout(page);
     await page.waitForTimeout(1200);
-    expect(await layout(page)).toEqual(idleLayout);
+    expect(await layout(page)).toEqual(liveLayout);
+    // The instrument is the headline now: the title folds away but stays in the page.
+    await expect(page.locator(".mic-intro")).toHaveCSS("opacity", "0");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mic.heading);
     // A gentle pulse while listening, and none for visitors who ask for reduced motion.
     const pulse = () => helper.evaluate((element) => getComputedStyle(element, "::before").animationName);
     expect(await pulse()).toBe("mic-listening");
@@ -144,24 +162,35 @@ for (const mic of pages) {
 
     // The fake tone moves the meter above the floor, and its accessible value says so in words.
     await expect(meter).toHaveAttribute("aria-valuetext", /(peak|Spitze) -?\d+ dBFS/, { timeout: 10_000 });
-    const picker = page.getByLabel(mic.device, { exact: true });
+    // The microphone key names the input; its sheet lists every microphone by name.
+    await expect(key(page, mic.device).locator(".mic-pill-value")).not.toHaveText("");
+    const sheet = await openKey(page, mic.device);
+    const picker = sheet.getByLabel(mic.device, { exact: true });
     await expect(picker).toBeEnabled();
     await expect.poll(() => picker.locator("option").count()).toBeGreaterThan(0);
     expect((await picker.locator("option").first().innerText()).trim()).not.toBe("");
+    await page.keyboard.press("Escape");
+    await expect(key(page, mic.device)).toBeFocused();
 
     // Record a moment, play it back from memory, and let it finish.
-    await page.getByRole("button", { name: mic.record }).click();
+    const recording = await openKey(page, mic.recordKey);
+    await recording.getByRole("button", { name: mic.record }).click();
+    await expect(key(page, mic.recordKey)).toHaveAttribute("data-active", "true");
     await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: mic.stopRecording }).click();
-    await expect(page.getByText(mic.recorded)).toBeVisible();
-    await page.getByRole("button", { name: mic.play, exact: true }).click();
+    await recording.getByRole("button", { name: mic.stopRecording }).click();
+    await expect(recording.getByText(mic.recorded)).toBeVisible();
+    await recording.getByRole("button", { name: mic.play, exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("status").first()).toContainText(mic.playing);
     await expect(page.getByRole("status").first()).toContainText(mic.live, { timeout: 5_000 });
 
-    // Hearing yourself is off until chosen.
-    const monitor = page.getByRole("group", { name: mic.monitor });
+    // Hearing yourself is off until chosen; the key's light shows it on.
+    const hear = await openKey(page, mic.monitor);
+    const monitor = hear.getByRole("group", { name: mic.monitor });
     await expect(monitor.getByRole("radio").first()).toBeChecked();
     await monitor.getByRole("radio", { name: "Live" }).check();
+    await page.keyboard.press("Escape");
+    await expect(key(page, mic.monitor)).toHaveAttribute("data-on", "true");
 
     await page.screenshot({ path: testInfo.outputPath(`mic-test-${mic.language}-live.png`), fullPage: true, scale: "css" });
     for (const width of [320, 390]) {
@@ -172,8 +201,9 @@ for (const mic of pages) {
     await page.getByRole("button", { name: mic.stop, exact: true }).click();
     await expect(page.getByRole("button", { name: mic.start })).toBeVisible();
     await expect.poll(() => released(page)).toEqual({ streams: 1, live: 0, contexts: ["closed"] });
-    await expect(monitor.getByRole("radio").first()).toBeChecked();
-    await expect(page.getByRole("button", { name: mic.record })).toBeDisabled();
+    await expect(page.locator(".mic-pill").first()).toBeHidden();
+    await expect(key(page, mic.monitor)).toHaveCount(1);
+    await expect(page.locator(".mic-intro")).toHaveCSS("opacity", "1");
 
     // Leaving the page releases it too.
     await page.getByRole("button", { name: mic.start }).click();
@@ -225,7 +255,7 @@ test("MIC-003 both mic test pages are prerendered, indexable and described for s
       // The guide is in the HTML itself, not drawn by script.
       await expect(page.getByRole("heading", { level: 2, name: mic.question })).toBeVisible();
       await expect(page.getByRole("heading", { level: 3, name: mic.faq })).toBeVisible();
-      await expect(page.getByText(mic.private)).toBeVisible();
+      await expect(page.locator(".mic-intro").getByText(mic.private)).toBeVisible();
       await expect(page.getByRole("button", { name: mic.start })).toBeVisible();
       expect(await page.content()).not.toContain("—");
       await expect(page.getByRole("contentinfo").getByRole("link", { name: mic.language === "de" ? "English" : "Deutsch" })).toHaveAttribute("href", mic.counterpart);
@@ -236,7 +266,7 @@ test("MIC-003 both mic test pages are prerendered, indexable and described for s
   expect(sitemap).toContain("<loc>https://clemii.com/de/mikrofon-test</loc>");
 });
 
-test("MIC-004 the Start button sits on the meter's reading line, above the fold, on desktop and phone", async ({ page }) => {
+test("MIC-004 the switch sits in the centre of its dial above the fold, and the live instrument fits one screen", async ({ page, browserName }) => {
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto("/mic-test");
@@ -244,14 +274,21 @@ test("MIC-004 the Start button sits on the meter's reading line, above the fold,
     const power = (await page.getByRole("button", { name: "Start mic test" }).boundingBox())!;
     const meter = (await page.getByRole("meter", { name: "Input level" }).boundingBox())!;
     expect(power.y + power.height).toBeLessThanOrEqual(height);
-    expect(meter.y + meter.height).toBeLessThanOrEqual(height);
-    expect(power.width).toBeGreaterThanOrEqual(80);
-    if (width >= 640) {
-      // Left of the meter, its centre on the bar's centre line.
-      expect(power.x + power.width).toBeLessThan(meter.x);
-      expect(Math.abs((power.y + power.height / 2) - (meter.y + meter.height / 2))).toBeLessThanOrEqual(2);
-    } else {
-      expect(power.y + power.height).toBeLessThanOrEqual(meter.y);
+    expect(power.width).toBeGreaterThanOrEqual(160);
+    // The switch is the dial's centre: the meter is the ring round the thing you press.
+    expect(Math.abs((power.x + power.width / 2) - (meter.x + meter.width / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs((power.y + power.height / 2) - (meter.y + meter.height / 2))).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    if (browserName !== "chromium") continue;
+    // Switched on, every control is on screen at once: no scrolling to reach a key.
+    await page.context().grantPermissions(["microphone"]);
+    await page.getByRole("button", { name: "Start mic test" }).click();
+    await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+    await page.waitForTimeout(900);
+    for (const part of [page.getByRole("button", { name: "Stop", exact: true }), page.locator(".mic-readouts"), page.locator(".mic-pill").last()]) {
+      const box = (await part.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   }
@@ -302,13 +339,15 @@ test("MIC-006 a recording downloads as a WAV file made in the browser, under the
   expect(response?.headers()["content-security-policy"]).toBe("default-src 'self'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   const errors: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-  await expect(page.locator(".mic-button", { hasText: "Save WAV" })).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("button", { name: "Start mic test" }).click();
-  await page.getByRole("button", { name: "Record 10 s" }).click();
+  const sheet = await openKey(page, "Recording");
+  await expect(sheet.locator(".mic-button", { hasText: "Save WAV" })).toHaveAttribute("aria-disabled", "true");
+  await sheet.getByRole("button", { name: "Record 10 s" }).click();
   await page.waitForTimeout(1500);
-  await page.getByRole("button", { name: "Stop recording" }).click();
-  await expect(page.getByText(/s recorded/)).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Save WAV" }).click()]);
+  await sheet.getByRole("button", { name: "Stop recording" }).click();
+  await expect(sheet.getByText(/s recorded/)).toBeVisible();
+  await expect(key(page, "Recording").locator(".mic-pill-value")).toContainText("s recorded");
+  const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("link", { name: "Save WAV" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^mic-test-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.wav$/);
   const bytes = readFileSync((await download.path())!);
   expect(bytes.length).toBeGreaterThan(44 + 48_000);
@@ -338,9 +377,10 @@ test("MIC-007 Hear yourself plays the microphone live or after 0.5, 1 or 2 secon
   fakeMic(browserName);
   await observeAudio(page);
   await page.goto("/mic-test");
-  const hear = page.getByRole("group", { name: "Hear yourself" });
-  await expect(hear.getByRole("radio", { name: "Off" })).toBeDisabled();
+  await expect(key(page, "Hear yourself")).toBeHidden();
   await page.getByRole("button", { name: "Start mic test" }).click();
+  const sheet = await openKey(page, "Hear yourself");
+  const hear = sheet.getByRole("group", { name: "Hear yourself" });
   await expect(hear.getByRole("radio", { name: "Off" })).toBeEnabled();
   await expect(hear.getByRole("radio", { name: "Off" })).toBeChecked();
   const delay = () => page.evaluate(() => (window as unknown as { micDelays: DelayNode[] }).micDelays.map((node) => node.delayTime.value));
@@ -349,26 +389,26 @@ test("MIC-007 Hear yourself plays the microphone live or after 0.5, 1 or 2 secon
     await expect(hear.getByRole("radio", { name })).toBeChecked();
     await expect.poll(delay).toEqual([seconds]);
   }
-  await expect(hear).toContainText("Use headphones");
+  await expect(sheet).toContainText("Use headphones");
+  await page.keyboard.press("Escape");
+  await expect(key(page, "Hear yourself").locator(".mic-pill-value")).toHaveText("Live");
 });
 
-test("MIC-008 Device details shows what the browser applied and switches its processing", async ({ page, browserName }) => {
+test("MIC-008 the microphone sheet shows what the browser applied and switches its processing", async ({ page, browserName }) => {
   fakeMic(browserName);
   await observeAudio(page);
   await page.goto("/mic-test");
-  await expect(page.getByRole("button", { name: "Device details" })).toBeDisabled();
+  await expect(key(page, "Microphone")).toBeHidden();
   await page.getByRole("button", { name: "Start mic test" }).click();
-  await expect(page.locator(".mic-group").first()).toContainText(/\d+(\.\d)? kHz · \d ch/);
-  const opener = page.getByRole("button", { name: "Device details" });
-  await opener.click();
-  const dialog = page.getByRole("dialog", { name: "Device details" });
+  const opener = key(page, "Microphone");
+  const dialog = await openKey(page, "Microphone");
   const reported = () => page.evaluate(() => {
     const streams = (window as unknown as { micStreams: MediaStream[] }).micStreams;
     return streams.at(-1)!.getAudioTracks()[0]!.getSettings();
   });
   const settings = await reported();
-  await expect(dialog.getByRole("definition").nth(1)).toHaveText(`${settings.sampleRate!.toLocaleString("en")} Hz`);
-  await expect(dialog.getByRole("definition").nth(2)).toHaveText(String(settings.channelCount));
+  await expect(dialog.getByRole("definition").nth(0)).toHaveText(`${settings.sampleRate!.toLocaleString("en")} Hz`);
+  await expect(dialog.getByRole("definition").nth(1)).toHaveText(String(settings.channelCount));
   const echo = dialog.getByRole("switch", { name: "Echo cancellation" });
   await expect(echo).not.toBeChecked();
   // The test asks for the raw signal first.
@@ -390,31 +430,34 @@ test("MIC-009 two microphones are compared by recording A and B, then playing A,
   fakeMic(browserName);
   await page.goto("/mic-test");
   await page.getByRole("button", { name: "Start mic test" }).click();
-  await expect(page.getByRole("button", { name: "Play A, then B" })).toBeDisabled();
-  const picker = page.getByLabel("Microphone", { exact: true });
+  const sheet = await openKey(page, "Compare two microphones");
+  await expect(sheet.getByRole("button", { name: "Play A, then B" })).toBeDisabled();
+  const picker = sheet.getByLabel("Microphone", { exact: true });
+  await expect.poll(() => picker.locator("option").count()).toBeGreaterThan(0);
   await expect(picker).toBeEnabled();
   const options = await picker.locator("option").allInnerTexts();
-  await page.getByRole("button", { name: "Record A" }).click();
+  await sheet.getByRole("button", { name: "Record A" }).click();
   await page.waitForTimeout(1000);
-  await page.getByRole("button", { name: "Stop recording" }).click();
-  const group = page.locator(".mic-group").filter({ hasText: "Compare two microphones" });
-  await expect(group).toContainText(`A: ${options[0]}`);
+  await sheet.getByRole("button", { name: "Stop recording" }).click();
+  await expect(sheet).toContainText(`A: ${options[0]}`);
   // Another input when there is one; the comparison works with the same one too.
   const second = options[1] ?? options[0]!;
   if (options[1]) await picker.selectOption({ label: second });
-  await expect(page.getByRole("status").first()).toContainText("Listening");
-  await page.getByRole("button", { name: "Record B" }).click();
+  await expect(sheet.getByRole("button", { name: "Record B" })).toBeEnabled();
+  await sheet.getByRole("button", { name: "Record B" }).click();
   await page.waitForTimeout(1000);
-  await page.getByRole("button", { name: "Stop recording" }).click();
-  await expect(group).toContainText(`A: ${options[0]} · B: ${second}`);
-  await page.getByRole("button", { name: "Play A, then B" }).click();
+  await sheet.getByRole("button", { name: "Stop recording" }).click();
+  await expect(sheet).toContainText(`A: ${options[0]} · B: ${second}`);
+  await sheet.getByRole("button", { name: "Play A, then B" }).click();
+  await page.keyboard.press("Escape");
   const status = page.getByRole("status").first();
-  await expect(status).toContainText(`Playing A: ${options[0]}`);
-  await expect(status).toContainText(`Playing B: ${second}`, { timeout: 5_000 });
-  await expect(status).toContainText("Listening", { timeout: 5_000 });
+  await expect(status).toContainText(`I am playing A from ${options[0]}.`);
+  await expect(status).toContainText(`I am playing B from ${second}.`, { timeout: 5_000 });
+  await expect(status).toContainText("while I listen", { timeout: 5_000 });
+  await expect(key(page, "Compare two microphones").locator(".mic-pill-value")).toHaveText(`A: ${options[0]} · B: ${second}`);
 });
 
-test("MIC-010 the meter's fill follows the level while live, and empty readings say so in words", async ({ page, browserName }) => {
+test("MIC-010 the dial's arc follows the level while live, and empty readings say so in words", async ({ page, browserName }) => {
   fakeMic(browserName);
   await syntheticMic(page, { tone: 0.1, noise: 0.001, steady: true });
   await page.goto("/mic-test");
@@ -423,23 +466,23 @@ test("MIC-010 the meter's fill follows the level while live, and empty readings 
     await expect(cells.nth(index).locator(".mic-value [data-empty]")).toHaveText("Not measured");
     await expect(cells.nth(index).locator(".mic-value small")).toBeHidden();
   }
-  await expect(cells.nth(3).locator(".mic-value [data-empty]")).toHaveText("Not checked");
   await page.getByRole("button", { name: "Start mic test" }).click();
   const meter = page.getByRole("meter", { name: "Input level" });
   await expect(cells.nth(0).locator(".mic-value")).toHaveText(/^-\d+\s*dBFS$/);
   await expect(cells.nth(0).locator(".mic-value small")).toBeVisible();
-  // A 0.1 amplitude sine is -23 dBFS RMS: the bar fills (60 - 23) / 60 of the track.
+  // Before it is measured, the noise floor says so in words, without a unit.
+  await expect(cells.nth(2).locator(".mic-value")).toHaveText("Not measured");
+  // A 0.1 amplitude sine is -23 dBFS RMS: the arc fills (60 - 23) / 60 of its length.
   const reading = () => meter.evaluate((element) => {
-    const fill = element.querySelector(".mic-meter-fill")!, track = element.querySelector(".mic-meter-track")!;
-    const right = Number(/inset\(0(?:px)? ([\d.]+)%/.exec(getComputedStyle(fill).clipPath)?.[1] ?? 100);
-    return { share: 1 - right / 100, level: Number(element.getAttribute("aria-valuenow")), visible: track.getBoundingClientRect().width * (1 - right / 100) };
+    const fill = element.querySelector<SVGPathElement>(".mic-arc-fill")!;
+    const share = Number(/^([\d.]+)/.exec(fill.style.strokeDasharray)?.[1] ?? 0) / 100;
+    return { share, level: Number(element.getAttribute("aria-valuenow")) };
   });
   await expect.poll(async () => (await reading()).level).toBeGreaterThan(-26);
-  const { share, level, visible } = await reading();
+  const { share, level } = await reading();
   expect(Math.abs(share - (level + 60) / 60)).toBeLessThan(0.05);
   expect(share).toBeGreaterThan(0.55);
-  expect(visible).toBeGreaterThan(150);
   // The fill is ink on a light track and on the target band.
-  const colours = await meter.evaluate((element) => [".mic-meter-fill", ".mic-meter-track", ".mic-meter-zone"].map((selector) => getComputedStyle(element.querySelector(selector)!).backgroundColor));
-  expect(colours).toEqual(["rgb(31, 32, 30)", "rgb(239, 239, 235)", "rgb(226, 227, 220)"]);
+  const colours = await meter.evaluate((element) => [".mic-arc-fill", ".mic-arc-track", ".mic-arc-zone"].map((selector) => getComputedStyle(element.querySelector(selector)!).stroke));
+  expect(colours).toEqual(["rgb(29, 29, 31)", "rgb(242, 242, 244)", "rgb(232, 232, 236)"]);
 });
