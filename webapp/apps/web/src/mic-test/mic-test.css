@@ -32,8 +32,8 @@
 .mic-page p { text-wrap: pretty; }
 .mic-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The site's widest content measure, shared by the tool, the guide and the download. */
-.mic-shell { box-sizing: border-box; width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+/* The header's own edges (header.css), shared by the tool, the guide and the download. */
+.mic-shell { box-sizing: border-box; width: 100%; max-width: 1920px; margin: 0 auto; padding-inline: clamp(24px, 3.4vw, 72px); }
 
 /* The stage: the tool owns the first screen, edge to edge, on white. */
 /* The stage fills the first screen under the header, so the guide never peeks in at rest. */
@@ -73,15 +73,21 @@
 /* The moving parts (fill, peak tick, the light while the browser asks and the power-on sweep)
    are drawn on this canvas over the static scale (instrument.ts). It and the voice line have
    their own compositing layers, so Safari repaints only them, never the soft shadows around. */
-.mic-dial { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
-.mic-tool[data-phase="starting"] .mic-meter svg { opacity: 1; }
+/* 12 of the box's 320 larger on every side (dialBleed), so the peak tick outside the arc is not cut off. */
+.mic-dial { position: absolute; inset: -3.75%; width: 107.5%; height: 107.5%; pointer-events: none; will-change: transform; }
+/* The ring takes the scale's place while the microphone is prepared. */
+.mic-tool[data-phase="starting"] .mic-meter svg { opacity: 0; transition-duration: .25s; }
 
 /* The switch: round, the one filled accent. */
 .mic-power { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 208px; height: 208px; padding: 16px; border: 0; border-radius: 50%; background: var(--mic-accent); color: var(--mic-ink); font: inherit; cursor: pointer; box-shadow: 0 24px 48px -24px #f9801299; transition: background .15s, transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, width .4s cubic-bezier(.2, .8, .2, 1), height .4s cubic-bezier(.2, .8, .2, 1); }
 .mic-power:hover { background: var(--mic-accent-hover); box-shadow: 0 28px 56px -24px #f98012b3; }
 .mic-power:active { transform: scale(.97); }
-.mic-power[aria-disabled="true"] { cursor: progress; animation: mic-breathe 1.4s ease-in-out infinite; }
-@keyframes mic-breathe { 50% { transform: scale(.96); } }
+.mic-power[aria-disabled="true"] { cursor: progress; }
+/* While the microphone is prepared the switch is no button but the figure in the middle of its ring. */
+.mic-power[data-preparing], .mic-power[data-preparing]:hover { background: #f6f6f7; box-shadow: none; animation: none; transition-duration: .35s; }
+.mic-percent { font-size: 60px; line-height: 1; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--mic-ink); }
+.mic-percent small { margin-left: 3px; font-size: 24px; font-weight: 550; letter-spacing: 0; color: var(--mic-muted); }
+.mic-power[data-preparing] .mic-power-label { font-size: 14px; font-weight: 550; letter-spacing: 0; color: var(--mic-muted); }
 .mic-page .mic-power:focus-visible { outline: 3px solid var(--mic-focus); outline-offset: 6px; }
 .mic-power-face svg { display: block; width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .mic-power-face svg.is-solid { width: 32px; height: 32px; fill: currentColor; stroke: none; }
@@ -325,7 +331,7 @@
   .mic-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
-  .mic-shell { padding-inline: 16px; }
+  .mic-shell { padding-inline: 20px; }
   .mic-top { padding-top: 28px; padding-bottom: 32px; }
   .mic-intro { margin-bottom: 8px; }
   .mic-private { font-size: 13px; }

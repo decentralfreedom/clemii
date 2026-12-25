@@ -9,6 +9,7 @@
 // Only the download uses a blob: link, which is a navigation the policy does not govern; the WAV
 // is encoded here from the captured samples and becomes a file only when the visitor saves it.
 // no-inline: a small file would otherwise become a data: URL, which the policy refuses for scripts.
+import { channelMix } from "./capture-settling";
 import captureWorklet from "./capture-worklet.js?url&no-inline";
 
 export type MicFailure = "denied" | "no-device" | "busy" | "ended" | "insecure" | "unsupported";
@@ -21,10 +22,10 @@ export const recordSeconds = 10;
 export const toDbfs = (amplitude: number) => Math.max(-100, 20 * Math.log10(Math.max(amplitude, 1e-5)));
 
 export type LevelHint = "quiet" | "good" | "loud";
-/** What a recent peak says about the level: speech should peak between -30 and -1 dBFS. */
+/** What a recent peak says about the level: speech should peak between -40 (quietPeakDb) and -1 dBFS. */
 export function levelHint(recentPeakDb: number): LevelHint {
   if (recentPeakDb >= clipDb) return "loud";
-  return recentPeakDb < -30 ? "quiet" : "good";
+  return recentPeakDb < quietPeakDb ? "quiet" : "good";
 }
 
 export type NoiseVerdict = "quiet" | "ok" | "loud";
@@ -45,8 +46,13 @@ export const readinessMinSpeechSeconds = 3;
 export const speechGateDb = -50;
 /** Or this far above the running noise floor, for microphones that are quiet but clean. */
 export const speechOverFloorDb = 10;
-/** Speech peaks (95th percentile) below -30 dBFS leave too little signal over the noise of a typical input. */
-export const quietPeakDb = -30;
+/**
+ * Speech peaks (95th percentile) below -40 dBFS mean the microphone barely picks the voice up. Not
+ * the ideal (-20 to -10 dBFS), only the line for a warning: a normal voice at a MacBook with half
+ * the input volume peaks around -30, a few dB apart from browser to browser. Whether a voice above
+ * the line stands out enough is for the distance to the room to say (minSnrDb).
+ */
+export const quietPeakDb = -40;
 /** A sample at or above -1 dBFS is treated as clipped: converters and browsers start to square the wave there. */
 export const clipDb = -1;
 /** More than 1 % of speech frames clipped is audible distortion, not a single loud plosive. */
@@ -168,6 +174,11 @@ export type Recording = { seconds: number; buffer: AudioBuffer };
 export class MicEngine {
   readonly context: AudioContext;
   private readonly analyser: AnalyserNode;
+  /** The microphone in mono, for the meter, Hear yourself and recordings alike. */
+  private readonly mono: GainNode;
+  private readonly split: ChannelSplitterNode;
+  private readonly channels: Array<{ analyser: AnalyserNode; gain: GainNode; loudest: number }>;
+  private readonly mix = [1, 0];
   private readonly monitor: GainNode;
   private readonly delay: DelayNode;
   /** A silent path to the output, so browsers keep pulling the capture worklet. */
@@ -190,12 +201,27 @@ export class MicEngine {
     this.analyser = this.context.createAnalyser();
     this.analyser.fftSize = 2048;
     this.samples = new Float32Array(this.analyser.fftSize);
+    // Never the browser's own downmix: Safari hands over a Mac's built-in microphone as stereo with
+    // an empty right channel, and averaging the two would halve the voice (6 dB too quiet).
+    this.mono = this.context.createGain();
+    this.split = this.context.createChannelSplitter(2);
+    this.channels = [0, 1].map((index) => {
+      const analyser = this.context.createAnalyser(), gain = this.context.createGain();
+      analyser.fftSize = this.analyser.fftSize;
+      gain.gain.value = this.mix[index]!;
+      this.split.connect(analyser, index);
+      this.split.connect(gain, index);
+      gain.connect(this.mono);
+      return { analyser, gain, loudest: 0 };
+    });
+    this.mono.connect(this.analyser);
     this.monitor = this.context.createGain();
     this.monitor.gain.value = 0;
     this.monitor.connect(this.context.destination);
     // createDelay's ceiling defaults to 1 s; the longest choice is 2 s.
     this.delay = this.context.createDelay(maxMonitorDelay + 0.5);
     this.delay.delayTime.value = 0;
+    this.mono.connect(this.delay);
     this.delay.connect(this.monitor);
     this.sink = this.context.createGain();
     this.sink.gain.value = 0;
@@ -222,9 +248,8 @@ export class MicEngine {
     this.detach();
     this.stream = stream;
     this.source = this.context.createMediaStreamSource(stream);
-    this.source.connect(this.analyser);
-    this.source.connect(this.delay);
-    if (this.capture) this.source.connect(this.capture);
+    for (const channel of this.channels) channel.loudest = 0;
+    this.source.connect(this.split);
     for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (this.stream === stream) this.onEnded(); });
     await this.context.resume();
   }
@@ -242,6 +267,16 @@ export class MicEngine {
 
   /** The current level and peak of the last ~40 ms, in dBFS. */
   measure() {
+    for (const channel of this.channels) {
+      channel.analyser.getFloatTimeDomainData(this.samples);
+      channel.loudest *= 0.99;
+      for (const sample of this.samples) channel.loudest = Math.max(channel.loudest, Math.abs(sample));
+    }
+    channelMix(this.channels[0]!.loudest, this.channels[1]!.loudest).forEach((share, index) => {
+      if (this.mix[index] === share) return;
+      this.mix[index] = share;
+      this.channels[index]!.gain.gain.setTargetAtTime(share, this.context.currentTime, 0.02);
+    });
     this.analyser.getFloatTimeDomainData(this.samples);
     let sum = 0, peak = 0;
     for (const sample of this.samples) {
@@ -280,7 +315,7 @@ export class MicEngine {
       this.capture = undefined;
       capture.port.onmessage = null;
       capture.disconnect();
-      this.source?.disconnect(capture);
+      this.mono.disconnect(capture);
       const total = Math.min(length, limit);
       if (!total || this.closed) return;
       const buffer = this.context.createBuffer(1, total, rate);
@@ -302,7 +337,7 @@ export class MicEngine {
       if (length >= limit) { capture.port.postMessage("stop"); finish(); }
     };
     this.finishRecording = finish;
-    this.source.connect(capture);
+    this.mono.connect(capture);
     capture.connect(this.sink);
     return true;
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { describe, expect, test } from "bun:test";
-import { arcAt, arcPath, dialSize, meterShare, sweepAt, voiceLayout, voiceLevel, voiceLoud } from "./instrument";
+import { arcAt, arcPath, arcRadius, dialBleed, dialSize, meterShare, ringBar, ringBars, ringProgress, sweepAt, voiceBarSeconds, voiceLayout, voiceLevel, VoiceLine, voiceLoud } from "./instrument";
 
 describe("the dial's scale", () => {
   test("runs from -60 dBFS at the left end to 0 dBFS at the right, clamped outside", () => {
@@ -55,7 +55,81 @@ describe("the voice line", () => {
     expect(left).toBeCloseTo((650 - (100 * 6.5 - 3.5)) / 2, 6);
     // At 2x the same CSS width is twice the device pixels and holds the same bars.
     expect(voiceLayout(1300, 2).count).toBe(100);
-    expect(voiceLayout(100000).count).toBe(240);
+    expect(voiceLayout(100000).count).toBe(280);
+  });
+});
+
+describe("the voice line's movement", () => {
+  /** Runs 2 seconds of a held level and returns how many places the line travelled. */
+  const travel = (fps: number) => {
+    const line = new VoiceLine();
+    let places = 0, last = 0, largest = 0;
+    for (let frame = 0; frame < fps * 2; frame++) {
+      line.advance(1 / fps, -20);
+      const step = (line.phase - last + 1) % 1;
+      places += step;
+      largest = Math.max(largest, step);
+      last = line.phase;
+    }
+    return { places, largest, line };
+  };
+
+  test("travels the same distance at 60 and 120 frames a second, a little on every frame", () => {
+    for (const fps of [60, 120]) {
+      const { places, largest, line } = travel(fps);
+      expect(places).toBeCloseTo(2 / voiceBarSeconds, 3);
+      expect(largest).toBeCloseTo(1 / fps / voiceBarSeconds, 3);
+      // Bars that have settled stand at the level's height.
+      expect(line.shown.at(-8)).toBeCloseTo(voiceLevel(-20), 2);
+    }
+  });
+
+  test("lifts a quiet voice to where normal speech stands, and leaves the room's noise as dots", () => {
+    const settled = (db: number) => {
+      const line = new VoiceLine();
+      for (let frame = 0; frame < 120; frame++) line.advance(1 / 60, db);
+      return line.shown.at(-8)!;
+    };
+    expect(settled(-35)).toBeCloseTo(voiceLevel(-20), 2);
+    expect(settled(-10)).toBeCloseTo(voiceLevel(-10), 2);
+    expect(settled(-59)).toBe(0);
+  });
+
+  test("shows a word at once in the bar sliding in, and keeps the peak of its moment", () => {
+    const line = new VoiceLine();
+    line.advance(0.016, -12);
+    expect(line.shown.at(-1)).toBeGreaterThan(0.1);
+    for (let frame = 0; frame < 30; frame++) line.advance(0.016, -60);
+    expect(Math.max(...line.shown)).toBeCloseTo(voiceLevel(-12), 1);
+  });
+});
+
+describe("the ring while the microphone is prepared", () => {
+  test("fills from the left end, always forward, and completes only when told", () => {
+    expect(ringProgress(3)).toBeCloseTo(0.5, 6);
+    let last = 0;
+    for (let seconds = 0; seconds <= 8; seconds += 0.1) {
+      const progress = ringProgress(seconds);
+      expect(progress).toBeGreaterThanOrEqual(last);
+      expect(progress).toBeLessThan(1);
+      last = progress;
+    }
+    const lit = (progress: number) => Array.from({ length: ringBars }, (_, index) => ringBar(index, 1, progress).lit);
+    expect(Math.max(...lit(0))).toBe(0);
+    expect(Math.min(...lit(1))).toBe(1);
+    expect(lit(0.5)[0]).toBe(1);
+    expect(lit(0.5).at(-1)).toBe(0);
+  });
+
+  test("moves softly and stays inside its canvas", () => {
+    let step = 0, longest = 0;
+    for (let seconds = 0; seconds < 8; seconds += 1 / 60) for (let index = 0; index < ringBars; index++) {
+      const now = ringBar(index, seconds, 0.5).length;
+      step = Math.max(step, Math.abs(ringBar(index, seconds + 1 / 60, 0.5).length - now));
+      longest = Math.max(longest, now);
+    }
+    expect(step).toBeLessThan(1.2);
+    expect(longest).toBeLessThan(2 * (dialSize / 2 + dialBleed - arcRadius));
   });
 });
 
