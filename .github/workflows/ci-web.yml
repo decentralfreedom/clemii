@@ -71,7 +71,7 @@ jobs:
         working-directory: webapp/packages/release-notes
       - name: Check the release catalogue is generated from the release notes
         run: bun run releases:check
-      - run: bun test server scripts/prerender scripts/blog scripts/releases
+      - run: bun test server src scripts/prerender scripts/blog scripts/releases
       - run: bun run api:check
       - run: bun run build
       # The build type-checks the app; the browser journeys need their own pass.

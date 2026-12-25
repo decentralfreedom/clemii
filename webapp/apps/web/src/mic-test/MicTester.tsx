@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { createPortal } from "react-dom";
 import { micTestPaths, siteOrigin, type SiteLanguage } from "../../shared/site";
 import { ClemiiAvatar } from "../landing/ClemiiMascot";
+import { arcAt, arcPath, clearCanvas, drawDial, drawVoiceLine, hotDb, meterShare, sweepAt, voiceLevel, voiceMaxBars } from "./instrument";
 import { m } from "../paraglide/messages";
 import {
   MicEngine, ReadinessCheck, capability, clipShareMax, encodeWav, failureOf, floorDb, levelHint, minSnrDb,
@@ -37,8 +38,6 @@ const readoutMs = 250;
  * words do not blank it.
  */
 const fallDbPerSecond = 20;
-/** Peaks above this light the meter's warning: the top of the target zone. */
-const hotDb = -3;
 const hearChoices: Hear[] = ["off", "0", "0.5", "1", "2"];
 
 // One count per page load, when the microphone first goes live (server/analytics.ts). It carries
@@ -52,55 +51,10 @@ function reportStart(lang: SiteLanguage) {
 
 // Samples can exceed full scale before the browser clips them; the readout stops at 0 dBFS.
 const formatDb = (db: number) => db <= floorDb ? `< ${floorDb}` : Math.round(Math.min(0, db)).toString();
-const meterShare = (db: number) => Math.min(1, Math.max(0, (db - floorDb) / -floorDb));
-/** The meter is a 270° arc round the switch, open at the bottom, -60 dBFS at the left end. */
-const arcDegrees = 270;
-const arcRadius = 148;
-const arcAngle = (share: number) => (135 + share * arcDegrees) * Math.PI / 180;
-const arcAt = (share: number, radius = arcRadius) => ({ x: 160 + radius * Math.cos(arcAngle(share)), y: 160 + radius * Math.sin(arcAngle(share)) });
-const arcStart = arcAt(0), arcEnd = arcAt(1);
-const arcPath = `M ${arcStart.x} ${arcStart.y} A ${arcRadius} ${arcRadius} 0 1 1 ${arcEnd.x} ${arcEnd.y}`;
-const arcPoint = (db: number, radius: number) => arcAt(meterShare(db), radius);
-const zoneStart = meterShare(quietPeakDb) * 100;
-const zoneLength = (meterShare(hotDb) - meterShare(quietPeakDb)) * 100;
-/**
- * The voice line, as clemii's composer draws it (ClemiiWaveform in the Mac app): capsules 3 wide
- * with 3.5 between them, a new level about ten times a second, ink, and ember where it is loud.
- */
-const voiceBarWidth = 3;
-const voiceBarGap = 3.5;
-const voiceMaxBars = 240;
+const zone = { from: meterShare(quietPeakDb), to: meterShare(hotDb) };
+/** The voice line takes a new level every few frames, about ten times a second. */
 const framesPerVoiceLevel = 6;
-/** The composer's shaping (HUDModel.pushLevel): room noise stays flat, speech fills the bar. */
-function voiceLevel(peakDb: number) {
-  const gate = 0.02, gain = 1.7;
-  const amplitude = Math.min(1, Math.max(0, 10 ** (peakDb / 20)));
-  return amplitude <= gate ? 0 : Math.min(1, ((amplitude - gate) / (1 - gate)) ** 0.45 * gain);
-}
-
-/** Draws the shown heights, newest on the right, centred on the canvas. */
-function drawVoiceLine(canvas: HTMLCanvasElement | null, shown: Float32Array) {
-  if (!canvas) return;
-  const ratio = Math.min(2, devicePixelRatio || 1);
-  const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
-  if (!width || !height) return;
-  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  context.clearRect(0, 0, width, height);
-  const bar = voiceBarWidth * ratio, pitch = (voiceBarWidth + voiceBarGap) * ratio;
-  const count = Math.min(shown.length, Math.floor((width + voiceBarGap * ratio) / pitch));
-  const left = (width - (count * pitch - voiceBarGap * ratio)) / 2;
-  const rest = 3 * ratio, reach = height - rest;
-  for (let index = 0; index < count; index++) {
-    const level = shown[shown.length - count + index]!;
-    const barHeight = rest + level * reach;
-    context.fillStyle = level > 0.6 ? "#f98012" : "rgba(31, 32, 30, 0.82)";
-    context.beginPath();
-    context.roundRect(left + index * pitch, (height - barHeight) / 2, bar, barHeight, bar / 2);
-    context.fill();
-  }
-}
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 /** mic-test-2026-12-24-15-30-05.wav, in the visitor's local time. */
@@ -132,8 +86,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const readinessCheck = useRef(new ReadinessCheck());
   const scope = useRef<HTMLCanvasElement>(null);
   const meter = useRef<HTMLDivElement>(null);
-  const fill = useRef<SVGPathElement>(null);
-  const peakMark = useRef<SVGGElement>(null);
+  const dial = useRef<HTMLCanvasElement>(null);
   const levelText = useRef<HTMLSpanElement>(null);
   const peakText = useRef<HTMLSpanElement>(null);
   const noisePower = useRef<number[] | undefined>(undefined);
@@ -143,14 +96,13 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const busy = recording !== undefined;
 
   const resetMeter = useCallback(() => {
-    if (fill.current) fill.current.style.strokeDasharray = "0 100";
-    if (peakMark.current) peakMark.current.style.transform = "rotate(0deg)";
+    clearCanvas(dial.current);
     for (const text of [levelText.current, peakText.current]) {
       if (!text) continue;
       text.textContent = m.mic_not_measured();
       text.dataset.empty = "";
     }
-    scope.current?.getContext("2d")?.clearRect(0, 0, scope.current.width, scope.current.height);
+    clearCanvas(scope.current);
     meter.current?.removeAttribute("data-hot");
     meter.current?.setAttribute("aria-valuenow", String(floorDb));
     meter.current?.setAttribute("aria-valuetext", m.mic_meter_silent());
@@ -254,13 +206,16 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   // every frame also feeds the readiness check until it has its verdict.
   useEffect(() => {
     if (!live) return;
+    // What the dial last drew: it is drawn again only when one of these visibly changes.
+    let drawnFill = -1, drawnPeak = -1, drawnHot = false;
+    const liveSince = performance.now(), sweep = !reducedMotion();
     let frame = 0, lastReadout = 0, lastFrame = 0, shownSeconds = -1, shown = floorDb;
     let shownCheck: ReadinessCheck | undefined;
     const peaks: Array<{ at: number; db: number }> = [];
     // The voice line: a level every few frames, newest on the right; the shown heights ease
     // towards them, as the composer's bars do.
     const levels = new Float32Array(voiceMaxBars), shownLevels = new Float32Array(voiceMaxBars);
-    let levelFrames = 0, levelPeak = floorDb;
+    let levelFrames = 0, levelPeak = floorDb, shifted = true;
     let shownHint: LevelHint | undefined;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
@@ -279,15 +234,31 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         levels[voiceMaxBars - 1] = voiceLevel(levelPeak);
         levelFrames = 0;
         levelPeak = floorDb;
+        shifted = true;
       }
+      // Eased like the composer's bars; drawn only while a bar still visibly moves.
       const ease = 1 - Math.exp(-seconds / 0.06);
-      for (let index = 0; index < voiceMaxBars; index++) shownLevels[index]! += (levels[index]! - shownLevels[index]!) * ease;
-      drawVoiceLine(scope.current, shownLevels);
+      let moving = shifted;
+      shifted = false;
+      for (let index = 0; index < voiceMaxBars; index++) {
+        const step = (levels[index]! - shownLevels[index]!) * ease;
+        if (Math.abs(step) > 0.002) moving = true;
+        shownLevels[index]! += step;
+      }
+      if (moving) drawVoiceLine(scope.current, shownLevels);
       while (peaks.length && peaks[0]!.at < now - peakWindowMs) peaks.shift();
       const recentPeak = Math.max(...peaks.map((entry) => entry.db));
       shown = Math.max(level, shown - fallDbPerSecond * seconds);
-      if (fill.current) fill.current.style.strokeDasharray = `${meterShare(shown) * 100} 100`;
-      if (peakMark.current) peakMark.current.style.transform = `rotate(${meterShare(recentPeak) * arcDegrees}deg)`;
+      // The dial: redrawn only when the fill or the peak moves by a visible step (a quarter of a
+      // percent, half a degree), and every frame of the power-on sweep.
+      const fillShare = Math.round(meterShare(shown) * 400) / 400;
+      const peakShare = Math.round(meterShare(recentPeak) * 540) / 540;
+      const hot = recentPeak >= hotDb;
+      const powerOn = sweep ? sweepAt(now - liveSince) : undefined;
+      if (powerOn || fillShare !== drawnFill || peakShare !== drawnPeak || hot !== drawnHot) {
+        drawnFill = fillShare; drawnPeak = peakShare; drawnHot = hot;
+        drawDial(dial.current, { fill: fillShare, peak: peakShare, hot, sweep: powerOn });
+      }
       const check = readinessCheck.current;
       if (check !== shownCheck) { shownCheck = check; shownSeconds = -1; }
       if (seconds && !check.done) {
@@ -306,7 +277,6 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         text.textContent = formatDb(db);
         delete text.dataset.empty;
       }
-      meter.current?.toggleAttribute("data-hot", recentPeak >= hotDb);
       meter.current?.setAttribute("aria-valuenow", String(Math.round(Math.max(floorDb, shown))));
       meter.current?.setAttribute("aria-valuetext", m.mic_meter_value({ level: formatDb(shown), peak: formatDb(recentPeak) }));
       const next = levelHint(recentPeak);
@@ -315,6 +285,19 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [live]);
+
+  // While the browser asks for the microphone, a light circles the dial.
+  useEffect(() => {
+    if (phase.kind !== "starting" || reducedMotion()) return;
+    let frame = 0;
+    const started = performance.now();
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      drawDial(dial.current, { fill: 0, seek: (now - started) / 1400 });
+    };
+    frame = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(frame); clearCanvas(dial.current); };
+  }, [phase.kind]);
 
   // Microphones plugged in or out while the test runs.
   useEffect(() => {
@@ -450,15 +433,14 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     <div className="mic-object">
       <span className="mic-sr" id={ids.meterLabel}>{m.mic_meter_label()}</span>
       <div ref={meter} className="mic-meter" role="meter" aria-labelledby={ids.meterLabel} aria-valuemin={floorDb} aria-valuemax={0} aria-valuenow={floorDb} aria-valuetext={m.mic_meter_silent()}>
+        {/* The scale is static SVG, there before any script runs; what moves is drawn on the
+            canvas above it. */}
         <svg viewBox="0 0 320 320" aria-hidden="true">
-          <path className="mic-arc-track" d={arcPath} pathLength={100} />
-          <path className="mic-arc-zone" d={arcPath} pathLength={100} style={{ strokeDasharray: `${zoneLength} 100`, strokeDashoffset: -zoneStart }} />
-          {/* Searching while the browser asks, then one power-on sweep, like an instrument cluster. */}
-          <path className="mic-arc-sweep" d={arcPath} pathLength={100} />
-          <path ref={fill} className="mic-arc-fill" d={arcPath} pathLength={100} />
-          {[-60, -30, 0].map((db) => <text key={db} className="mic-arc-figure" {...arcPoint(db, 124)}>{db}</text>)}
-          <g ref={peakMark} className="mic-arc-peak"><line x1={arcStart.x} y1={arcStart.y} x2={arcStart.x + (arcStart.x - 160) * .1} y2={arcStart.y + (arcStart.y - 160) * .1} /></g>
+          <path className="mic-arc-track" d={arcPath()} />
+          <path className="mic-arc-zone" d={arcPath(zone.from, zone.to)} />
+          {[-60, -30, 0].map((db) => <text key={db} className="mic-arc-figure" {...arcAt(meterShare(db), 124)}>{db}</text>)}
         </svg>
+        <canvas ref={dial} className="mic-dial" aria-hidden="true" />
       </div>
       <button type="button" className="mic-power" aria-disabled={phase.kind === "starting" || undefined} onClick={() => void start()}>
         <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <MicIcon />}</span>
