@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 /**
- * The mic test's moving parts, drawn on canvas: the dial's fill, peak tick, searching light and
+ * The mic test's moving parts, drawn on canvas: the dial's fill, peak tick, preparing ring and
  * power-on sweep, and the voice line. Changing an SVG every frame is the slow path in Safari
  * (WebKit strokes dashed paths through CGPathApplyStrokedDashedPath, bug 199706), so the static
  * scale stays SVG and everything that moves is a plain arc or capsule here, drawn only when it
@@ -12,6 +12,8 @@
 export const floorDb = -60;
 /** The dial's drawing box, in CSS pixels: the SVG's viewBox and the canvas share it. */
 export const dialSize = 320;
+/** Room round the box for the peak tick, which stands outside the arc; the canvas is this much larger on every side. */
+export const dialBleed = 12;
 /** A 270° arc round the switch, open at the bottom, -60 dBFS at the left end. */
 export const arcDegrees = 270;
 export const arcRadius = 148;
@@ -32,11 +34,12 @@ export const arcPath = (from = 0, to = 1) => {
 
 /**
  * The voice line, as clemii's composer draws it (ClemiiWaveform in the Mac app): capsules 3 wide
- * with 3.5 between them, a new level about ten times a second, ink, and ember where it is loud.
+ * with 3.5 between them, a new level twenty times a second, ink, and ember where it is loud. Here the
+ * line also glides: its position follows time, not frames, so it moves alike at 60 and 120 Hz.
  */
 export const voiceBarWidth = 3;
 export const voiceBarGap = 3.5;
-export const voiceMaxBars = 240;
+export const voiceMaxBars = 280;
 /** Loud bars, above this shaped level, are ember (the composer's loudTint). */
 export const voiceLoud = 0.6;
 /** The composer's shaping (HUDModel.pushLevel): room noise stays flat, speech fills the bar. */
@@ -55,6 +58,52 @@ export function voiceLayout(width: number, scale = 1) {
 const ink = "#1d1d1f";
 const ember = "#f98012";
 const warn = "#b4235f";
+const ringRest = "#d3d3d9";
+const voiceInk = "rgba(31, 32, 30, 0.82)";
+
+/** A voice quieter than this peak, normal speech, is lifted towards it in the voice line. */
+export const voiceTargetDb = -20;
+/** At most this much, so the room's own noise stays a row of dots. */
+export const voiceLiftDb = 24;
+/** How fast the lift returns after a loud moment, in dB a second. */
+const voiceLiftPerSecond = 8;
+
+/** How long one bar takes to form and to travel one place to the left. */
+export const voiceBarSeconds = 0.05;
+
+/**
+ * The voice line's state. Levels are placed by elapsed time: the newest bar grows with the voice
+ * while it slides in, and the part of a bar already travelled carries over from frame to frame.
+ */
+export class VoiceLine {
+  /** The heights now shown, oldest first; the last one is the bar sliding in. */
+  readonly shown = new Float32Array(voiceMaxBars + 1);
+  /** How far the line has travelled towards its next place, 0 up to 1. */
+  phase = 0;
+  private readonly levels = new Float32Array(voiceMaxBars + 1);
+  /** The loudest recent peak, falling slowly: what the lift is measured from. */
+  private loudest = voiceTargetDb - voiceLiftDb;
+
+  /** Moves the line on by one frame of `seconds`, during which the signal peaked at `peakDb`. */
+  advance(seconds: number, peakDb: number) {
+    // Raw microphones differ by 20 dB and more between browsers and Macs. The line shows that and
+    // how the voice moves, so it lifts a quiet one; the dial and the readouts keep the true level.
+    this.loudest = Math.max(peakDb, voiceTargetDb - voiceLiftDb, this.loudest - voiceLiftPerSecond * seconds);
+    const lifted = peakDb + Math.max(0, voiceTargetDb - this.loudest);
+    this.phase += seconds / voiceBarSeconds;
+    while (this.phase >= 1) {
+      this.phase -= 1;
+      this.levels.copyWithin(0, 1);
+      this.shown.copyWithin(0, 1);
+      this.levels[voiceMaxBars] = 0;
+      this.shown[voiceMaxBars] = 0;
+    }
+    this.levels[voiceMaxBars] = Math.max(this.levels[voiceMaxBars]!, voiceLevel(lifted));
+    // The heights ease towards their levels, as the composer's bars do.
+    const ease = 1 - Math.exp(-seconds / 0.06);
+    for (let index = 0; index <= voiceMaxBars; index++) this.shown[index]! += (this.levels[index]! - this.shown[index]!) * ease;
+  }
+}
 
 /** Matches the canvas's backing store to its box at the screen's density (at most 2x). */
 function prepare(canvas: HTMLCanvasElement | null) {
@@ -76,8 +125,6 @@ export type DialFrame = {
   /** The recent peak's share, drawn as a tick outside the arc. */
   peak?: number;
   hot?: boolean;
-  /** While the browser asks: where the searching light is, 0 to 1 round the scale. */
-  seek?: number;
   /** Once granted: how far the power-on sweep has come, 0 to 1, and how bright it still is. */
   sweep?: { reach: number; opacity: number };
 };
@@ -95,14 +142,10 @@ export function drawDial(canvas: HTMLCanvasElement | null, frame: DialFrame) {
   const prepared = prepare(canvas);
   if (!prepared) return;
   const { context, width } = prepared;
-  context.setTransform(width / dialSize, 0, 0, width / dialSize, 0, 0);
+  const scale = width / (dialSize + 2 * dialBleed);
+  context.setTransform(scale, 0, 0, scale, dialBleed * scale, dialBleed * scale);
   context.lineWidth = arcWidth;
   context.lineCap = "round";
-  if (frame.seek !== undefined) {
-    const from = frame.seek % 1, length = 0.12;
-    stroke(context, from, Math.min(1, from + length), ember);
-    if (from + length > 1) stroke(context, 0, from + length - 1, ember);
-  }
   stroke(context, 0, frame.fill, ink);
   if (frame.sweep && frame.sweep.opacity > 0) {
     context.globalAlpha = frame.sweep.opacity;
@@ -110,7 +153,7 @@ export function drawDial(canvas: HTMLCanvasElement | null, frame: DialFrame) {
     context.globalAlpha = 1;
   }
   if (frame.peak !== undefined && frame.peak > 0) {
-    const inner = arcAt(frame.peak, arcRadius + 8), outer = arcAt(frame.peak, arcRadius + 18);
+    const inner = arcAt(frame.peak, arcRadius + 8), outer = arcAt(frame.peak, arcRadius + 17);
     context.lineWidth = 2.5;
     context.beginPath();
     context.moveTo(inner.x, inner.y);
@@ -120,22 +163,79 @@ export function drawDial(canvas: HTMLCanvasElement | null, frame: DialFrame) {
   }
 }
 
-/** Draws the voice line from its shown heights, newest on the right. */
-export function drawVoiceLine(canvas: HTMLCanvasElement | null, shown: Float32Array) {
+/** The ring's capsules: the voice line bent round the dial, one every 3 degrees. */
+export const ringBars = 91;
+/**
+ * How far the preparation is after `seconds`, 0 to 1. The browser reports no progress, but Safari
+ * takes about 6 seconds: an even pace to 90 % by then, slower after it, and 100 % only when ready.
+ */
+export const ringProgress = (seconds: number) => seconds < 5.4 ? Math.max(0, seconds) / 6 : 0.9 + 0.09 * (1 - Math.exp(-(seconds - 5.4) / 1.5));
+
+/**
+ * One capsule of the ring at a moment: its length, and how lit it is, 0 to 1. The ring reads as a
+ * progress bar: even capsules, longer once lit, with one soft swell running through them.
+ */
+export function ringBar(index: number, seconds: number, progress: number) {
+  const swell = ((1 + Math.sin(index * 0.12 - seconds * 3)) / 2) ** 3;
+  const lit = Math.min(1, Math.max(0, progress * (ringBars + 3) - index) / 3);
+  return { length: 8 + swell * 2 + lit * (4 + swell * 4), lit };
+}
+
+/** Draws the ring while the browser asks for the microphone (progress 0) and while it is prepared. */
+export function drawRing(canvas: HTMLCanvasElement | null, seconds: number, progress: number) {
+  const prepared = prepare(canvas);
+  if (!prepared) return;
+  const { context, width } = prepared;
+  const scale = width / (dialSize + 2 * dialBleed), middle = width / 2;
+  context.lineWidth = voiceBarWidth;
+  context.lineCap = "round";
+  for (let index = 0; index < ringBars; index++) {
+    const { length, lit } = ringBar(index, seconds, progress);
+    const angle = arcAngle(index / (ringBars - 1)), half = Math.max(0.01, (length - voiceBarWidth) / 2);
+    const x = scale * Math.cos(angle), y = scale * Math.sin(angle);
+    context.setTransform(x, y, -y, x, middle, middle);
+    context.beginPath();
+    context.moveTo(arcRadius - half, 0);
+    context.lineTo(arcRadius + half, 0);
+    if (lit < 1) { context.globalAlpha = 1; context.strokeStyle = ringRest; context.stroke(); }
+    if (lit > 0) { context.globalAlpha = lit; context.strokeStyle = ember; context.stroke(); }
+  }
+  context.globalAlpha = 1;
+}
+
+/**
+ * Draws the voice line, newest on the right. While it glides, the newest bar fades in at the right
+ * end as the oldest fades out at the left; without gliding (reduced motion) it moves bar by bar.
+ */
+export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine, glide = true) {
   const prepared = prepare(canvas);
   if (!prepared) return;
   const { context, width, height } = prepared;
   const scale = width / (canvas!.clientWidth || width);
   const { count, pitch, left } = voiceLayout(width, scale);
   const bar = voiceBarWidth * scale, rest = 3 * scale, reach = height - rest;
-  for (let index = 0; index < count; index++) {
-    const level = shown[shown.length - count + index]!;
-    const barHeight = rest + level * reach;
-    context.fillStyle = level > voiceLoud ? ember : "rgba(31, 32, 30, 0.82)";
-    context.beginPath();
-    context.roundRect(left + index * pitch, (height - barHeight) / 2, bar, barHeight, bar / 2);
-    context.fill();
+  const phase = glide ? line.phase : 0, first = line.shown.length - 1 - count;
+  const add = (path: Path2D, index: number) => {
+    const barHeight = rest + line.shown[first + index]! * reach;
+    path.roundRect(left + (index - phase) * pitch, (height - barHeight) / 2, bar, barHeight, bar / 2);
+  };
+  const colour = (index: number) => line.shown[first + index]! > voiceLoud ? ember : voiceInk;
+  // Two paths, one per colour, instead of a fill for each of up to 280 bars.
+  const quiet = new Path2D(), loud = new Path2D();
+  for (let index = 1; index < count; index++) add(colour(index) === ember ? loud : quiet, index);
+  context.fillStyle = voiceInk;
+  context.fill(quiet);
+  context.fillStyle = ember;
+  context.fill(loud);
+  for (const [index, opacity] of [[0, 1 - phase], [count, phase]] as const) {
+    if (!opacity) continue;
+    const end = new Path2D();
+    add(end, index);
+    context.globalAlpha = opacity;
+    context.fillStyle = colour(index);
+    context.fill(end);
   }
+  context.globalAlpha = 1;
 }
 
 /** Clears a canvas, as when the test stops. */

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { createPortal } from "react-dom";
 import { micTestPaths, siteOrigin, type SiteLanguage } from "../../shared/site";
 import { ClemiiAvatar } from "../landing/ClemiiMascot";
-import { arcAt, arcPath, clearCanvas, drawDial, drawVoiceLine, hotDb, meterShare, sweepAt, voiceLevel, voiceMaxBars } from "./instrument";
+import { arcAt, arcPath, clearCanvas, drawDial, drawRing, drawVoiceLine, hotDb, meterShare, ringProgress, sweepAt, VoiceLine } from "./instrument";
+import { CaptureSettling, expectsSettling } from "./capture-settling";
 import { m } from "../paraglide/messages";
 import {
   MicEngine, ReadinessCheck, capability, clipShareMax, encodeWav, failureOf, floorDb, levelHint, minSnrDb,
@@ -52,8 +53,8 @@ function reportStart(lang: SiteLanguage) {
 // Samples can exceed full scale before the browser clips them; the readout stops at 0 dBFS.
 const formatDb = (db: number) => db <= floorDb ? `< ${floorDb}` : Math.round(Math.min(0, db)).toString();
 const zone = { from: meterShare(quietPeakDb), to: meterShare(hotDb) };
-/** The voice line takes a new level every few frames, about ten times a second. */
-const framesPerVoiceLevel = 6;
+/** The ring's last capsules light up in this time once the microphone is ready. */
+const ringFinishMs = 450;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -78,12 +79,18 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const [canRecord, setCanRecord] = useState(true);
   const [hear, setHear] = useState<Hear>("off");
   const [readiness, setReadiness] = useState<Readiness>({ kind: "listening", seconds: 0 });
+  /** The browser is still setting up the microphone: readings do not count yet. */
+  const [settling, setSettling] = useState(false);
   const [dialog, setDialog] = useState<Dialog | undefined>();
   const [settings, setSettings] = useState<Settings>({});
   const [processing, setProcessing] = useState<Processing>(rawProcessing);
   const engine = useRef<MicEngine | undefined>(undefined);
   const takeBuffer = useRef<AudioBuffer | undefined>(undefined);
   const readinessCheck = useRef(new ReadinessCheck());
+  const capture = useRef(new CaptureSettling(false));
+  const percent = useRef<HTMLSpanElement>(null);
+  /** What the ring shows: at rest, filling, or its finish. */
+  const ring = useRef<"asking" | "filling" | "finishing">("asking");
   const scope = useRef<HTMLCanvasElement>(null);
   const meter = useRef<HTMLDivElement>(null);
   const dial = useRef<HTMLCanvasElement>(null);
@@ -113,6 +120,14 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     setReadiness({ kind: "listening", seconds: 0 });
   }, []);
 
+  /** Every opening of a microphone can start the browser's setup anew. */
+  const watchCapture = useCallback(() => {
+    const expected = expectsSettling();
+    capture.current = new CaptureSettling(expected);
+    setSettling(expected);
+    restartReadiness();
+  }, [restartReadiness]);
+
   const replaceDownload = useCallback((next: Download | undefined) => {
     setDownload((previous) => {
       if (previous) URL.revokeObjectURL(previous.url);
@@ -138,6 +153,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     setProcessing(rawProcessing);
     setDialog((open) => open === "help" ? open : undefined);
     replaceDownload(undefined);
+    setSettling(false);
     restartReadiness();
     resetMeter();
   }, [replaceDownload, resetMeter, restartReadiness]);
@@ -148,6 +164,35 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     // Names stay on this page: they are shown to the visitor and never sent anywhere.
     setDevices(inputs.map((device, index) => ({ id: device.deviceId, label: device.label || m.mic_device_fallback({ number: index + 1 }) })));
   }, []);
+
+  /**
+   * Waits until the microphone delivers steady sound, so the instrument appears only when it can
+   * run smoothly. Safari on a Mac needs about 5 seconds, other browsers none. False when the
+   * test was stopped meanwhile.
+   */
+  function prepared(current: MicEngine) {
+    watchCapture();
+    const settlement = capture.current;
+    return new Promise<boolean>((resolve) => {
+      let last = 0, clock = -1, ready = 0;
+      const tick = (now: number) => {
+        if (engine.current !== current) return resolve(false);
+        const time = current.context.currentTime;
+        const elapsed = last ? now - last : 0;
+        const state = settlement.add(elapsed / 1000, time !== clock);
+        last = now;
+        clock = time;
+        if (state === "settling") { ring.current = "filling"; setSettling(true); }
+        else {
+          // After a preparation the ring completes before the instrument takes its place.
+          if (ring.current === "filling") { ring.current = "finishing"; ready = now; }
+          if (ring.current === "asking" || now - ready >= ringFinishMs) { setSettling(false); return resolve(true); }
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
 
   async function start() {
     if (phase.kind === "starting") return;
@@ -166,12 +211,11 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       if (engine.current === current) release({ kind: "failed", failure: failureOf(error) });
       return;
     }
-    if (engine.current !== current) return;
+    if (engine.current !== current || !await prepared(current)) return;
     setPhase({ kind: "live" });
     reportStart(lang);
     setDeviceId(current.deviceId ?? "");
     setSettings(current.settings());
-    restartReadiness();
     void refreshDevices();
     void current.canRecord().then((supported) => { if (engine.current === current) setCanRecord(supported); });
   }
@@ -191,7 +235,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       if (engine.current !== current) return;
       setDeviceId(current.deviceId ?? id);
       setSettings(current.settings());
-      restartReadiness();
+      watchCapture();
     } catch (error) {
       if (engine.current === current) release({ kind: "failed", failure: failureOf(error) });
     }
@@ -208,14 +252,12 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     if (!live) return;
     // What the dial last drew: it is drawn again only when one of these visibly changes.
     let drawnFill = -1, drawnPeak = -1, drawnHot = false;
-    const liveSince = performance.now(), sweep = !reducedMotion();
+    const sweep = !reducedMotion();
+    let liveSince = 0, lastClock = 0;
     let frame = 0, lastReadout = 0, lastFrame = 0, shownSeconds = -1, shown = floorDb;
     let shownCheck: ReadinessCheck | undefined;
     const peaks: Array<{ at: number; db: number }> = [];
-    // The voice line: a level every few frames, newest on the right; the shown heights ease
-    // towards them, as the composer's bars do.
-    const levels = new Float32Array(voiceMaxBars), shownLevels = new Float32Array(voiceMaxBars);
-    let levelFrames = 0, levelPeak = floorDb, shifted = true;
+    const voiceLine = new VoiceLine(), glide = !reducedMotion();
     let shownHint: LevelHint | undefined;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
@@ -223,29 +265,21 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       if (!current) return;
       const { level, peak, power } = current.measure();
       // A hidden tab pauses frames; a long gap must not count as seconds of speech.
-      const seconds = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+      const elapsed = lastFrame ? (now - lastFrame) / 1000 : 0, seconds = Math.min(0.1, elapsed);
       lastFrame = now;
+      // Counted from the first frame drawn: Safari holds frames back while its permission dialog closes.
+      liveSince ||= now;
+      const clock = current.context.currentTime, before = capture.current.state;
+      const state = capture.current.add(elapsed, clock !== lastClock);
+      lastClock = clock;
+      if (state !== before) {
+        setSettling(state === "settling");
+        if (before === "settling") { peaks.length = 0; restartReadiness(); }
+      }
       noisePower.current?.push(power);
       peaks.push({ at: now, db: peak });
-      levelPeak = Math.max(levelPeak, peak);
-      if (++levelFrames === framesPerVoiceLevel) {
-        levels.copyWithin(0, 1);
-        shownLevels.copyWithin(0, 1);
-        levels[voiceMaxBars - 1] = voiceLevel(levelPeak);
-        levelFrames = 0;
-        levelPeak = floorDb;
-        shifted = true;
-      }
-      // Eased like the composer's bars; drawn only while a bar still visibly moves.
-      const ease = 1 - Math.exp(-seconds / 0.06);
-      let moving = shifted;
-      shifted = false;
-      for (let index = 0; index < voiceMaxBars; index++) {
-        const step = (levels[index]! - shownLevels[index]!) * ease;
-        if (Math.abs(step) > 0.002) moving = true;
-        shownLevels[index]! += step;
-      }
-      if (moving) drawVoiceLine(scope.current, shownLevels);
+      voiceLine.advance(seconds, peak);
+      drawVoiceLine(scope.current, voiceLine, glide);
       while (peaks.length && peaks[0]!.at < now - peakWindowMs) peaks.shift();
       const recentPeak = Math.max(...peaks.map((entry) => entry.db));
       shown = Math.max(level, shown - fallDbPerSecond * seconds);
@@ -261,7 +295,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       }
       const check = readinessCheck.current;
       if (check !== shownCheck) { shownCheck = check; shownSeconds = -1; }
-      if (seconds && !check.done) {
+      if (seconds && !check.done && state !== "settling") {
         const result = check.add(level, peak, seconds);
         if (result) setReadiness({ kind: "done", result });
         else if (Math.floor(check.speechSeconds) !== shownSeconds) {
@@ -279,21 +313,40 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       }
       meter.current?.setAttribute("aria-valuenow", String(Math.round(Math.max(floorDb, shown))));
       meter.current?.setAttribute("aria-valuetext", m.mic_meter_value({ level: formatDb(shown), peak: formatDb(recentPeak) }));
-      const next = levelHint(recentPeak);
+      const next = state === "settling" ? undefined : levelHint(recentPeak);
       if (next !== shownHint) { shownHint = next; setHint(next); }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [live]);
+  }, [live, restartReadiness]);
 
-  // While the browser asks for the microphone, a light circles the dial.
+  // While the browser asks for the microphone the ring rests: Safari holds every frame back for some
+  // 0.3 s when its question opens and again when it closes, and only what moves can be seen to freeze.
+  // The ring starts filling once frames arrive evenly again, or after 0.6 s on a slow display.
   useEffect(() => {
-    if (phase.kind !== "starting" || reducedMotion()) return;
-    let frame = 0;
-    const started = performance.now();
+    if (phase.kind !== "starting") return;
+    ring.current = "asking";
+    const still = reducedMotion();
+    let frame = 0, last = 0, shown = 0, filling = 0, finish = 0, even = 0, waited = 0;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
-      drawDial(dial.current, { fill: 0, seek: (now - started) / 1400 });
+      const elapsed = last ? now - last : 0;
+      // A frame that comes late never makes the ring leap.
+      let step = Math.min(50, elapsed) / 1000;
+      last = now;
+      if (ring.current !== "asking" && even < 4) {
+        waited += elapsed;
+        even = waited >= 600 ? 4 : elapsed < 25 ? even + 1 : 0;
+      }
+      if (even < 4) step = 0;
+      shown += step;
+      if (ring.current === "filling") filling += step;
+      if (ring.current === "finishing") finish = Math.min(1, finish + step * 1000 / (ringFinishMs * 0.8));
+      const reached = ringProgress(filling), progress = reached + (1 - reached) * finish * (2 - finish);
+      // With reduced motion the ring only fills.
+      drawRing(dial.current, still ? 0 : shown, progress);
+      const text = String(Math.round(progress * 100));
+      if (percent.current && percent.current.textContent !== text) percent.current.textContent = text;
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); clearCanvas(dial.current); };
@@ -402,12 +455,14 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   // Focus goes back once the modal dialog has closed: nothing outside it can take focus before.
   const closeDialog = () => { setDialog(undefined); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
 
+  /** The browser has the microphone but is still setting it up: the switch shows how far it is. */
+  const preparing = phase.kind === "starting" && settling;
   const failure = phase.kind === "failed" ? failureCopy(phase.failure, lang) : undefined;
   const playingSample = playing === "a" || playing === "b" ? samples[playing] : undefined;
   const status = recording ? m.mic_state_recording()
     : playing === "take" ? m.mic_playing()
     : playingSample ? m.mic_compare_playing({ slot: playing!.toUpperCase(), name: playingSample.label || "-" })
-    : phase.kind === "live" ? m.mic_state_live() : "";
+    : phase.kind === "live" ? settling ? m.mic_state_settling() : m.mic_state_live() : "";
   const hintText = hint === "quiet" ? m.mic_hint_quiet() : hint === "loud" ? m.mic_hint_loud() : hint === "good" ? m.mic_hint_good() : "";
   const number = (value: number, digits = 0) => value.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const shownSeconds = (seconds: number) => number(Math.floor(seconds * 10) / 10, 1);
@@ -422,7 +477,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const devicePicker = (id: string) => <select id={id} className="mic-select" disabled={!live || !devices.length || busy} value={live ? deviceId : ""} onChange={(event) => chooseDevice(event.currentTarget.value)}>
     {live && devices.length ? devices.map((device) => <option key={device.id} value={device.id}>{device.label}</option>) : <option value="">{m.mic_device_default()}</option>}
   </select>;
-  const idleLine = phase.kind === "starting" ? m.mic_state_starting() : m.mic_idle_promise({ seconds: readinessSpeechSeconds });
+  const idleLine = phase.kind === "starting" ? settling ? m.mic_state_settling() : m.mic_state_starting() : m.mic_idle_promise({ seconds: readinessSpeechSeconds });
 
   return <section className="mic-tool" aria-label={m.mic_tool_label()} data-phase={phase.kind} data-activity={recording ? "recording" : playing ? "playing" : undefined}>
     {/* The one object. At rest it is the switch; switched on it becomes Stop, and the meter it
@@ -442,9 +497,11 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         </svg>
         <canvas ref={dial} className="mic-dial" aria-hidden="true" />
       </div>
-      <button type="button" className="mic-power" aria-disabled={phase.kind === "starting" || undefined} onClick={() => void start()}>
-        <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <MicIcon />}</span>
-        <span className="mic-power-label">{live ? m.mic_stop() : phase.kind === "failed" ? m.mic_try_again() : m.mic_start()}</span>
+      <button type="button" className="mic-power" aria-disabled={phase.kind === "starting" || undefined} data-preparing={preparing || undefined} onClick={() => void start()}>
+        {preparing
+          ? <span className="mic-percent" aria-hidden="true"><span ref={percent}>0</span><small>%</small></span>
+          : <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <MicIcon />}</span>}
+        <span className="mic-power-label">{preparing ? m.mic_preparing() : live ? m.mic_stop() : phase.kind === "failed" ? m.mic_try_again() : m.mic_start()}</span>
       </button>
     </div>
 
@@ -464,7 +521,8 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     </div>
 
     <div className="mic-layer mic-idle" inert={live}>
-      {!failure && <button type="button" className="mic-text-button" aria-haspopup="dialog" onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_how()}</button>}
+      {preparing ? <button type="button" className="mic-text-button" onClick={() => release()}>{m.mic_cancel()}</button>
+        : !failure && <button type="button" className="mic-text-button" aria-haspopup="dialog" onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_how()}</button>}
     </div>
 
     <div className="mic-layer mic-live" inert={!live}>
@@ -478,7 +536,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
           <span ref={peakText} data-empty="">{m.mic_not_measured()}</span><small>dBFS</small>
         </Figure>
         <Figure label={m.mic_noise_title()}
-          action={<button type="button" className="mic-text-button" disabled={!live || noise.kind === "measuring"} aria-label={m.mic_noise_measure()} onClick={measureNoise}>{m.mic_noise_measure_short()}</button>}
+          action={<button type="button" className="mic-text-button" disabled={!live || settling || noise.kind === "measuring"} aria-label={m.mic_noise_measure()} onClick={measureNoise}>{m.mic_noise_measure_short()}</button>}
           caption={<span aria-live="polite">{noise.kind === "measuring" ? m.mic_noise_measuring({ seconds: noise.left })
             : noise.kind === "done" ? noiseCaption(noise.db) : m.mic_noise_none()}</span>}>
           {noise.kind === "done" ? <><span>{dbText(noise.db)}</span><small>dBFS</small></> : <span data-empty="">{m.mic_not_measured()}</span>}
@@ -545,7 +603,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     {dialog === "record" && <Sheet title={m.mic_record_title()} onClose={closeDialog}>
       <p aria-live="polite">{takeCaption}</p>
       <div className="mic-sheet-buttons">
-        <button type="button" className="mic-button mic-button-primary" data-active={recording === "take" || undefined} disabled={!live || !canRecord || (busy && recording !== "take")} onClick={() => void toggleRecording("take")}>
+        <button type="button" className="mic-button mic-button-primary" data-active={recording === "take" || undefined} disabled={!live || settling || !canRecord || (busy && recording !== "take")} onClick={() => void toggleRecording("take")}>
           <span className="mic-dot" aria-hidden="true" />{recording === "take" ? m.mic_record_stop() : m.mic_record()}
         </button>
         <button type="button" className="mic-button" disabled={!live || busy || take.kind !== "recorded" || (playing !== undefined && playing !== "take")} onClick={playTake}>{playing === "take" ? m.mic_play_stop() : m.mic_play()}</button>
@@ -560,7 +618,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       <label className="mic-sheet-label" htmlFor={ids.compareDevice}>{m.mic_device_label()}</label>
       {devicePicker(ids.compareDevice)}
       <div className="mic-sheet-buttons">
-        {(["a", "b"] as const).map((slot) => <button key={slot} type="button" className="mic-button" data-active={recording === slot || undefined} disabled={!live || !canRecord || (busy && recording !== slot) || playing !== undefined} onClick={() => void toggleRecording(slot)}>
+        {(["a", "b"] as const).map((slot) => <button key={slot} type="button" className="mic-button" data-active={recording === slot || undefined} disabled={!live || settling || !canRecord || (busy && recording !== slot) || playing !== undefined} onClick={() => void toggleRecording(slot)}>
           <span className="mic-dot" aria-hidden="true" />{recording === slot ? m.mic_record_stop() : m.mic_compare_record({ slot: slot.toUpperCase() })}
         </button>)}
         <button type="button" className="mic-button" disabled={!live || busy || !samples.a || !samples.b || playing === "take"} onClick={playComparison}>{playing === "a" || playing === "b" ? m.mic_play_stop() : m.mic_compare_play()}</button>

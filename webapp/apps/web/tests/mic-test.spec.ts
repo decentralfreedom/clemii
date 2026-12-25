@@ -63,7 +63,7 @@ const layout = (page: Page) => page.evaluate(() => {
   };
 });
 
-type Signal = { tone: number; noise: number; steady?: boolean };
+type Signal = { tone: number; noise: number; steady?: boolean; leftOnly?: boolean };
 /**
  * A stand-in microphone with a known signal: a 220 Hz tone switched on for 0.4 s of every 0.5 s,
  * like speech with short pauses (or held, with `steady`), over steady white noise. Chromium's own fake microphone only
@@ -75,6 +75,9 @@ async function syntheticMic(page: Page, signal: Signal) {
       const context = new AudioContext();
       await context.resume();
       const destination = context.createMediaStreamDestination();
+      // As Safari delivers a Mac's built-in microphone: stereo with an empty right channel.
+      const output = signal.leftOnly ? context.createChannelMerger(2) : destination;
+      if (signal.leftOnly) output.connect(destination);
       const tone = context.createOscillator();
       tone.frequency.value = 220;
       const gate = context.createGain();
@@ -83,7 +86,7 @@ async function syntheticMic(page: Page, signal: Signal) {
         gate.gain.setValueAtTime(signal.tone, context.currentTime + at);
         gate.gain.setValueAtTime(0, context.currentTime + at + 0.4);
       }
-      tone.connect(gate).connect(destination);
+      tone.connect(gate).connect(output);
       tone.start();
       const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
       const samples = buffer.getChannelData(0);
@@ -91,7 +94,7 @@ async function syntheticMic(page: Page, signal: Signal) {
       const noise = context.createBufferSource();
       noise.buffer = buffer;
       noise.loop = true;
-      noise.connect(destination);
+      noise.connect(output);
       noise.start();
       return destination.stream;
     };
@@ -295,14 +298,16 @@ test("MIC-004 the switch sits in the centre of its dial above the fold, and the 
 });
 
 const verdicts = [
-  { name: "ready", signal: { tone: 0.3, noise: 0.001 }, title: "Ready for dictation" },
-  { name: "quiet", signal: { tone: 0.01, noise: 0.0005 }, title: "Too quiet" },
-  { name: "noise", signal: { tone: 0.3, noise: 0.1 }, title: "Too much background noise" },
-  { name: "clipping", signal: { tone: 2, noise: 0.001 }, title: "Clipping" },
+  { name: "ready", voice: "a clear voice", signal: { tone: 0.3, noise: 0.001 }, title: "Ready for dictation" },
+  // Peaks near -34 dBFS: a normal voice at a MacBook, clearly above a quiet room.
+  { name: "ready", voice: "a normal voice at a MacBook", signal: { tone: 0.02, noise: 0.0005 }, title: "Ready for dictation" },
+  { name: "quiet", voice: "a barely audible voice", signal: { tone: 0.005, noise: 0.0002 }, title: "Too quiet" },
+  { name: "noise", voice: "a voice in a loud room", signal: { tone: 0.3, noise: 0.1 }, title: "Too much background noise" },
+  { name: "clipping", voice: "an overdriven voice", signal: { tone: 2, noise: 0.001 }, title: "Clipping" },
 ] as const;
 
 for (const verdict of verdicts) {
-  test(`MIC-005 the dictation readiness check says "${verdict.title}" and shows the numbers behind it`, async ({ page, browserName }) => {
+  test(`MIC-005 the dictation readiness check says "${verdict.title}" for ${verdict.voice} and shows the numbers behind it`, async ({ page, browserName }) => {
     fakeMic(browserName);
     test.setTimeout(60_000);
     await syntheticMic(page, verdict.signal);
@@ -459,32 +464,33 @@ test("MIC-009 two microphones are compared by recording A and B, then playing A,
 
 /** Reads the dial's canvas along the arc: whether each share of the scale is inked. */
 const dialInk = (page: Page, shares: number[]) => page.locator(".mic-dial").evaluate((canvas: HTMLCanvasElement, shares) => {
-  const context = canvas.getContext("2d")!, scale = canvas.width / 320;
+  const context = canvas.getContext("2d")!, scale = canvas.width / 344;
   return shares.map((share) => {
     const angle = (135 + share * 270) * Math.PI / 180;
-    const [r, g, b, a] = context.getImageData(Math.round((160 + 148 * Math.cos(angle)) * scale), Math.round((160 + 148 * Math.sin(angle)) * scale), 1, 1).data;
+    const [r, g, b, a] = context.getImageData(Math.round((172 + 148 * Math.cos(angle)) * scale), Math.round((172 + 148 * Math.sin(angle)) * scale), 1, 1).data;
     return a! > 200 && r! < 60 && g! < 60 && b! < 60;
   });
 }, shares);
 
-/** The voice line's newest bars: their drawn heights in CSS pixels and whether any is ember. */
+/** The voice line's newest settled bars, found by their ink since the line glides: height in CSS pixels, and whether ember. */
 const voiceBars = (page: Page) => page.locator(".mic-scope canvas").evaluate((canvas: HTMLCanvasElement) => {
   const context = canvas.getContext("2d")!, ratio = canvas.width / canvas.clientWidth;
-  const pitch = 6.5 * ratio, gap = 3.5 * ratio;
-  const count = Math.min(240, Math.floor((canvas.width + gap) / pitch));
-  const left = (canvas.width - (count * pitch - gap)) / 2;
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  const bars = [];
-  for (let index = count - 8; index < count; index++) {
-    const x = Math.round(left + index * pitch + 1.5 * ratio);
-    let top = -1, bottom = -1, ember = false;
+  const bars: Array<{ height: number; ember: boolean }> = [];
+  let current: { height: number; ember: boolean } | undefined;
+  for (let x = 0; x < canvas.width; x++) {
+    let inked = 0, ember = false;
     for (let y = 0; y < canvas.height; y++) {
       const offset = (y * canvas.width + x) * 4;
-      if (data[offset + 3]! > 128) { if (top < 0) top = y; bottom = y; if (data[offset]! > 200 && data[offset + 1]! < 160) ember = true; }
+      if (data[offset + 3]! > 128) { inked++; if (data[offset]! > 200 && data[offset + 1]! < 160) ember = true; }
     }
-    bars.push({ height: top < 0 ? 0 : (bottom - top + 1) / ratio, ember });
+    if (!inked) { current = undefined; continue; }
+    if (!current) bars.push(current = { height: 0, ember: false });
+    current.height = Math.max(current.height, inked / ratio);
+    current.ember ||= ember;
   }
-  return { bars, height: canvas.clientHeight };
+  // The last few are still sliding in and growing.
+  return { bars: bars.slice(-12, -4), height: canvas.clientHeight };
 });
 
 test("MIC-010 the dial is drawn to the level, the voice line follows the voice, and empty readings say so in words", async ({ page, browserName }) => {
@@ -506,7 +512,7 @@ test("MIC-010 the dial is drawn to the level, the voice line follows the voice, 
   await expect.poll(async () => {
     const { bars, height } = await voiceBars(page);
     const expected = 3 + (((0.1 - 0.02) / 0.98) ** 0.45 * 1.7) * (height - 3);
-    return bars.every((bar) => Math.abs(bar.height - expected) <= 2 && !bar.ember);
+    return bars.length === 8 && bars.every((bar) => Math.abs(bar.height - expected) <= 2 && !bar.ember);
   }, { timeout: 5_000 }).toBe(true);
 });
 
@@ -518,6 +524,7 @@ test("MIC-010 silence draws the voice line as a row of dots and leaves the arc e
   await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
   await page.waitForTimeout(1600);
   const { bars } = await voiceBars(page);
+  expect(bars).toHaveLength(8);
   for (const bar of bars) expect(bar.height).toBeLessThanOrEqual(4);
   expect(await dialInk(page, [0.05, 0.5, 0.95])).toEqual([false, false, false]);
 });
@@ -570,4 +577,127 @@ test("MIC-011 live, the instrument redraws on canvas only: no long tasks, no per
   // line never touch the DOM. Per-frame writes would show as hundreds of recalculations.
   expect(after.RecalcStyleCount! - before.RecalcStyleCount!).toBeLessThan(120);
   expect(after.LayoutCount! - before.LayoutCount!).toBeLessThan(60);
+});
+
+test("MIC-012 the voice line glides at one speed, a little on every frame, instead of jumping bar by bar", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001, steady: true });
+  await page.addInitScript(() => {
+    // Every path the voice line builds: where its first bar stands, in canvas pixels.
+    const seen: Array<{ at: number; x: number }> = [];
+    (window as unknown as { voiceSteps: typeof seen }).voiceSteps = seen;
+    const draw = Path2D.prototype.roundRect;
+    Path2D.prototype.roundRect = function (x, ...rest) {
+      const at = document.timeline.currentTime as number;
+      if (seen.at(-1)?.at !== at) seen.push({ at, x });
+      return draw.call(this, x, ...rest);
+    };
+  });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+  await page.waitForTimeout(3500);
+  const { speed, still, frames } = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>(".mic-scope canvas")!;
+    const pitch = 6.5 * canvas.width / canvas.clientWidth;
+    const steps = (window as unknown as { voiceSteps: Array<{ at: number; x: number }> }).voiceSteps.slice(-120);
+    let travelled = 0, still = 0;
+    for (let index = 1; index < steps.length; index++) {
+      const step = (steps[index - 1]!.x - steps[index]!.x + pitch) % pitch;
+      travelled += step;
+      if (step < 0.01) still++;
+    }
+    return { speed: travelled / pitch / ((steps.at(-1)!.at - steps[0]!.at) / 1000), still, frames: steps.length };
+  });
+  expect(frames).toBe(120);
+  expect(still).toBe(0);
+  // Twenty bars a second, whatever the display's refresh rate.
+  expect(speed).toBeGreaterThan(18);
+  expect(speed).toBeLessThan(22);
+});
+
+/** Safari on a Mac as the page recognises it. */
+const likeSafariOnMac = (page: Page) => page.addInitScript(() => {
+  // Safari on a Mac: no touch screen, and no noiseSuppression in its list.
+  Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => 0 });
+  const supported = MediaDevices.prototype.getSupportedConstraints;
+  MediaDevices.prototype.getSupportedConstraints = function () { const { noiseSuppression: _, ...rest } = supported.call(this); return rest; };
+});
+
+test("MIC-013 where the browser is known to set up every capture, the loader shows at once, before any stall", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001 });
+  await likeSafariOnMac(page);
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(page.locator(".mic-percent")).toBeVisible({ timeout: 2_000 });
+  // Nothing stalls here, as in a WebKit that no longer does this: the wait must not last its full length.
+  await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live", { timeout: 4_000 });
+});
+
+test("MIC-013 while the browser still sets up the microphone, as Safari does, the instrument waits and nothing is judged", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await likeSafariOnMac(page);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001 });
+  await page.addInitScript(() => {
+    // Safari's audio clock stands still when its voice processor starts and when it is dropped.
+    const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime")!.get!;
+    const stalls = [[50, 750], [3500, 3900], [4200, 4550]];
+    const open = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (constraints) => { const stream = await open(constraints); live = performance.now(); return stream; };
+    let live = 0, held: number | undefined;
+    Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get(this: BaseAudioContext) {
+      const now = performance.now(), value = clock.call(this) as number;
+      if (!live || !stalls.some(([from, to]) => now - live >= from! && now - live < to!)) { held = undefined; return value; }
+      return held ??= value;
+    } });
+  });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  const status = page.getByRole("status").first(), tool = page.locator(".mic-tool");
+  await expect(status).toContainText("Give me a few seconds while I prepare the microphone.", { timeout: 2_000 });
+  // The instrument stays away until it can run smoothly, and the test can be stopped meanwhile.
+  await expect(tool).toHaveAttribute("data-phase", "starting");
+  // A percentage climbs in the middle of the ring; it is no Stop button.
+  const percent = async () => Number((await page.locator(".mic-percent span").textContent()) ?? "0");
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await expect.poll(percent).toBeGreaterThan(5);
+  const early = await percent();
+  await expect.poll(percent).toBeGreaterThan(early);
+  expect(await percent()).toBeLessThan(100);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(tool).toHaveAttribute("data-phase", "idle");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(status).toContainText("Give me a few seconds while I prepare the microphone.", { timeout: 2_000 });
+  await page.waitForTimeout(2000);
+  await expect(tool).toHaveAttribute("data-phase", "starting");
+  await expect(tool).toHaveAttribute("data-phase", "live", { timeout: 6_000 });
+  await expect(status).toContainText("Speak at your normal volume while I listen.");
+  // Speech during the preparation has not counted.
+  await expect(page.locator(".mic-cell").nth(3).locator(".mic-verdict")).toHaveText(/^[01]/);
+  await expect(page.locator(".mic-cell").nth(3).locator(".mic-verdict")).toHaveText(/^[2-4]/, { timeout: 5_000 });
+});
+
+test("MIC-014 a stereo microphone with one empty channel reads as loud as the channel that hears", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001, steady: true, leftOnly: true });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  // -20 dBFS peak in the left channel; the average with the empty right one would read -26.
+  await expect(page.locator(".mic-cell").nth(1).locator(".mic-value")).toHaveText(/^-(19|20|21)\s*dBFS$/, { timeout: 5_000 });
+  await expect(page.locator(".mic-cell").nth(0).locator(".mic-value")).toHaveText(/^-2[2-4]\s*dBFS$/);
+});
+
+test("MIC-015 the live instrument is as wide as the header", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0.1, noise: 0.001 });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+  for (const width of [1024, 1280, 1512, 1728]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [header, tool] = await page.evaluate(() => [".site-header nav", ".mic-tool"].map((name) => { const box = document.querySelector(name)!.getBoundingClientRect(); return [box.left, box.right]; }));
+    expect(Math.abs(tool![0]! - header![0]!)).toBeLessThanOrEqual(1);
+    expect(Math.abs(tool![1]! - header![1]!)).toBeLessThanOrEqual(1);
+  }
 });
