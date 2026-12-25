@@ -13,8 +13,7 @@ import captureWorklet from "./capture-worklet.js?url&no-inline";
 
 export type MicFailure = "denied" | "no-device" | "busy" | "ended" | "insecure" | "unsupported";
 
-/** The quietest level the meter shows; anything below reads as silence. */
-export const floorDb = -60;
+export { floorDb } from "./instrument";
 /** Recordings stop by themselves after this long. */
 export const recordSeconds = 10;
 

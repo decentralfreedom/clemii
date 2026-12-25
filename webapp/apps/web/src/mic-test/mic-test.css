@@ -65,31 +65,16 @@
 .mic-meter path { fill: none; stroke-linecap: round; }
 .mic-arc-track { stroke: var(--mic-fill); stroke-width: 10; }
 .mic-arc-zone { stroke: var(--mic-fill-strong); stroke-width: 10; stroke-linecap: butt; }
-.mic-arc-fill { stroke: var(--mic-ink); stroke-width: 10; stroke-dasharray: 0 100; }
-/* An empty dash still paints its round cap: the fill waits unseen until the test runs. */
-.mic-tool:not([data-phase="live"]) .mic-arc-fill { visibility: hidden; }
-.mic-arc-peak line { stroke: var(--mic-ink); stroke-width: 2.5; stroke-linecap: round; }
-.mic-arc-peak { transform-box: view-box; transform-origin: 160px 160px; }
-.mic-meter[data-hot] .mic-arc-peak line { stroke: var(--mic-warn); }
 .mic-arc-figure { font-size: 11px; font-variant-numeric: tabular-nums; fill: var(--mic-quiet); text-anchor: middle; dominant-baseline: middle; }
 /* At rest the dial is already there, waiting in a lighter tone: the visitor meets an instrument,
    not a button. Switched on, it comes to full strength. */
 .mic-meter svg { opacity: .55; transition: opacity .5s ease; }
 .mic-tool[data-phase="live"] .mic-meter svg { opacity: 1; }
-.mic-arc-peak { opacity: 0; transition: opacity .2s; }
-.mic-tool[data-phase="live"] .mic-arc-peak { opacity: 1; }
-/* The moment of switching on. While the browser asks, an ember light circles the dial; once the
-   microphone is granted, the light sweeps the whole scale once and hands over to the reading. */
-.mic-arc-sweep { stroke: var(--color-brand-ember); stroke-width: 10; opacity: 0; filter: drop-shadow(0 0 6px #f9801299); }
+/* The moving parts (fill, peak tick, the light while the browser asks and the power-on sweep)
+   are drawn on this canvas over the static scale (instrument.ts). It and the voice line have
+   their own compositing layers, so Safari repaints only them, never the soft shadows around. */
+.mic-dial { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
 .mic-tool[data-phase="starting"] .mic-meter svg { opacity: 1; }
-.mic-tool[data-phase="starting"] .mic-arc-sweep { opacity: 1; stroke-dasharray: 12 88; animation: mic-seek 1.4s linear infinite; }
-@keyframes mic-seek { to { stroke-dashoffset: -100; } }
-.mic-tool[data-phase="live"] .mic-arc-sweep { animation: mic-power-on 1.2s cubic-bezier(.45, 0, .2, 1) both; }
-@keyframes mic-power-on {
-  0% { opacity: 1; stroke-dasharray: 0 100; }
-  45% { opacity: 1; stroke-dasharray: 100 0; }
-  100% { opacity: 0; stroke-dasharray: 100 0; }
-}
 
 /* The switch: round, the one filled accent. */
 .mic-power { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 208px; height: 208px; padding: 16px; border: 0; border-radius: 50%; background: var(--mic-accent); color: var(--mic-ink); font: inherit; cursor: pointer; box-shadow: 0 24px 48px -24px #f9801299; transition: background .15s, transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, width .4s cubic-bezier(.2, .8, .2, 1), height .4s cubic-bezier(.2, .8, .2, 1); }
@@ -140,7 +125,7 @@
   .mic-tool[data-phase="live"] .mic-scope { grid-area: scope; }
   /* One unit: the dial and the console on a single instrument plate. */
   .mic-tool[data-phase="live"] { position: relative; isolation: isolate; padding: 28px 28px 28px 36px; }
-  .mic-tool[data-phase="live"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 36px; background: linear-gradient(#fcfcfd, #f0f0f2); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #0000000d, 0 40px 80px -48px #00000052; animation: mic-plate .6s cubic-bezier(.2, .8, .2, 1) both; }
+  .mic-tool[data-phase="live"]::before { content: ""; position: absolute; inset: 0; z-index: -1; will-change: transform; border-radius: 36px; background: linear-gradient(#fcfcfd, #f0f0f2); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #0000000d, 0 40px 80px -48px #00000052; animation: mic-plate .6s cubic-bezier(.2, .8, .2, 1) both; }
   .mic-tool[data-phase="live"] .mic-console { margin-top: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .mic-tool[data-phase="live"] .mic-power { width: 168px; height: 168px; }
   .mic-tool[data-phase="live"] .mic-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -152,7 +137,7 @@
 /* The voice line across the whole device while it listens, drawn like clemii's composer:
    the clearest proof that the microphone hears you. */
 .mic-scope { display: none; width: 100%; box-sizing: border-box; height: 56px; }
-.mic-scope canvas { display: block; width: 100%; height: 100%; }
+.mic-scope canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .mic-tool[data-phase="live"] .mic-scope { display: block; margin-bottom: 24px; animation: mic-arrive .55s cubic-bezier(.2, .8, .2, 1) both; }
 
 /* One state's extras at a time; the live ones rise in. */
@@ -400,9 +385,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .mic-tool[data-phase="live"] .mic-helper::before, .mic-button[data-active] .mic-dot, .mic-power[aria-disabled="true"], .mic-pill[data-active] .mic-dot, .mic-layer,
-  .mic-tool[data-phase] .mic-arc-sweep, .mic-tool[data-phase="live"]::before, .mic-tool[data-phase="live"] .mic-readouts, .mic-tool[data-phase="live"] .mic-pill { animation: none; }
-  .mic-tool[data-phase="live"] .mic-arc-sweep { opacity: 0; }
+  .mic-tool[data-phase="live"]::before, .mic-tool[data-phase="live"] .mic-readouts, .mic-tool[data-phase="live"] .mic-pill { animation: none; }
   .mic-intro { transition: none; }
   .mic-helper .clemii-avatar, .mic-power, .mic-segment span, .mic-button, .mic-meter svg, .mic-check span, .mic-pill,
-  .mic-switch input, .mic-switch input::after, .mic-progress span, .mic-arc-peak { transition: none; }
+  .mic-switch input, .mic-switch input::after, .mic-progress span { transition: none; }
 }

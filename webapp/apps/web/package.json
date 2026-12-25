@@ -23,7 +23,7 @@
     "lint": "bun run blog:generate && bun run i18n:compile && tsc -b --pretty false && bun run lint:tests",
     "lint:tests": "tsc -p tsconfig.tests.json --pretty false",
     "i18n:compile": "paraglide-js compile --project ./project.inlang",
-    "test": "bun run blog:generate && bun test server",
+    "test": "bun run blog:generate && bun test server src",
     "test:e2e": "bun run build && playwright test",
     "blog:generate": "bun scripts/blog/generate-blog.ts",
     "blog:pull": "rm -rf content/cms && bun scripts/blog/pull-cms.ts content/cms",

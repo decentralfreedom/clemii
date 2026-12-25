@@ -457,8 +457,39 @@ test("MIC-009 two microphones are compared by recording A and B, then playing A,
   await expect(key(page, "Compare two microphones").locator(".mic-pill-value")).toHaveText(`A: ${options[0]} · B: ${second}`);
 });
 
-test("MIC-010 the dial's arc follows the level while live, and empty readings say so in words", async ({ page, browserName }) => {
+/** Reads the dial's canvas along the arc: whether each share of the scale is inked. */
+const dialInk = (page: Page, shares: number[]) => page.locator(".mic-dial").evaluate((canvas: HTMLCanvasElement, shares) => {
+  const context = canvas.getContext("2d")!, scale = canvas.width / 320;
+  return shares.map((share) => {
+    const angle = (135 + share * 270) * Math.PI / 180;
+    const [r, g, b, a] = context.getImageData(Math.round((160 + 148 * Math.cos(angle)) * scale), Math.round((160 + 148 * Math.sin(angle)) * scale), 1, 1).data;
+    return a! > 200 && r! < 60 && g! < 60 && b! < 60;
+  });
+}, shares);
+
+/** The voice line's newest bars: their drawn heights in CSS pixels and whether any is ember. */
+const voiceBars = (page: Page) => page.locator(".mic-scope canvas").evaluate((canvas: HTMLCanvasElement) => {
+  const context = canvas.getContext("2d")!, ratio = canvas.width / canvas.clientWidth;
+  const pitch = 6.5 * ratio, gap = 3.5 * ratio;
+  const count = Math.min(240, Math.floor((canvas.width + gap) / pitch));
+  const left = (canvas.width - (count * pitch - gap)) / 2;
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const bars = [];
+  for (let index = count - 8; index < count; index++) {
+    const x = Math.round(left + index * pitch + 1.5 * ratio);
+    let top = -1, bottom = -1, ember = false;
+    for (let y = 0; y < canvas.height; y++) {
+      const offset = (y * canvas.width + x) * 4;
+      if (data[offset + 3]! > 128) { if (top < 0) top = y; bottom = y; if (data[offset]! > 200 && data[offset + 1]! < 160) ember = true; }
+    }
+    bars.push({ height: top < 0 ? 0 : (bottom - top + 1) / ratio, ember });
+  }
+  return { bars, height: canvas.clientHeight };
+});
+
+test("MIC-010 the dial is drawn to the level, the voice line follows the voice, and empty readings say so in words", async ({ page, browserName }) => {
   fakeMic(browserName);
+  // A held 0.1 amplitude tone: -23 dBFS RMS (the arc's fill) and -20 dBFS peak (the voice line).
   await syntheticMic(page, { tone: 0.1, noise: 0.001, steady: true });
   await page.goto("/mic-test");
   const cells = page.locator(".mic-cell");
@@ -467,22 +498,76 @@ test("MIC-010 the dial's arc follows the level while live, and empty readings sa
     await expect(cells.nth(index).locator(".mic-value small")).toBeHidden();
   }
   await page.getByRole("button", { name: "Start mic test" }).click();
-  const meter = page.getByRole("meter", { name: "Input level" });
-  await expect(cells.nth(0).locator(".mic-value")).toHaveText(/^-\d+\s*dBFS$/);
-  await expect(cells.nth(0).locator(".mic-value small")).toBeVisible();
-  // Before it is measured, the noise floor says so in words, without a unit.
+  await expect(cells.nth(0).locator(".mic-value")).toHaveText(/^-2[0-6]\s*dBFS$/);
   await expect(cells.nth(2).locator(".mic-value")).toHaveText("Not measured");
-  // A 0.1 amplitude sine is -23 dBFS RMS: the arc fills (60 - 23) / 60 of its length.
-  const reading = () => meter.evaluate((element) => {
-    const fill = element.querySelector<SVGPathElement>(".mic-arc-fill")!;
-    const share = Number(/^([\d.]+)/.exec(fill.style.strokeDasharray)?.[1] ?? 0) / 100;
-    return { share, level: Number(element.getAttribute("aria-valuenow")) };
+  // The arc is inked from the left end up to the level, (60 - 23) / 60 of the scale, and no further.
+  await expect.poll(() => dialInk(page, [0.05, 0.3, 0.55, 0.72, 0.9]), { timeout: 5_000 }).toEqual([true, true, true, false, false]);
+  // Every bar of the voice line stands at the composer's height for -20 dBFS: 3 px plus 0.555 of the rest, in ink.
+  await expect.poll(async () => {
+    const { bars, height } = await voiceBars(page);
+    const expected = 3 + (((0.1 - 0.02) / 0.98) ** 0.45 * 1.7) * (height - 3);
+    return bars.every((bar) => Math.abs(bar.height - expected) <= 2 && !bar.ember);
+  }, { timeout: 5_000 }).toBe(true);
+});
+
+test("MIC-010 silence draws the voice line as a row of dots and leaves the arc empty", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await syntheticMic(page, { tone: 0, noise: 0, steady: true });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+  await page.waitForTimeout(1600);
+  const { bars } = await voiceBars(page);
+  for (const bar of bars) expect(bar.height).toBeLessThanOrEqual(4);
+  expect(await dialInk(page, [0.05, 0.5, 0.95])).toEqual([false, false, false]);
+});
+
+test("MIC-011 live, the instrument redraws on canvas only: no long tasks, no per-frame DOM writes, every frame on time", async ({ page, browserName }) => {
+  fakeMic(browserName);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      // Speech-like: syllables of changing loudness with pauses.
+      const context = new AudioContext();
+      await context.resume();
+      const destination = context.createMediaStreamDestination();
+      const tone = context.createOscillator();
+      tone.frequency.value = 180;
+      const gate = context.createGain();
+      gate.gain.value = 0;
+      for (let at = 0, step = 0; at < 60; at += 0.18, step++) gate.gain.setTargetAtTime(step % 4 === 3 ? 0 : 0.03 + (step * 0.37 % 1) * 0.25, context.currentTime + at, 0.03);
+      tone.connect(gate).connect(destination);
+      tone.start();
+      return destination.stream;
+    };
   });
-  await expect.poll(async () => (await reading()).level).toBeGreaterThan(-26);
-  const { share, level } = await reading();
-  expect(Math.abs(share - (level + 60) / 60)).toBeLessThan(0.05);
-  expect(share).toBeGreaterThan(0.55);
-  // The fill is ink on a light track and on the target band.
-  const colours = await meter.evaluate((element) => [".mic-arc-fill", ".mic-arc-track", ".mic-arc-zone"].map((selector) => getComputedStyle(element.querySelector(selector)!).stroke));
-  expect(colours).toEqual(["rgb(29, 29, 31)", "rgb(242, 242, 244)", "rgb(232, 232, 236)"]);
+  // With reduced motion the CSS pulses stand still, so every recalculation left is the script's.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/mic-test");
+  await page.getByRole("button", { name: "Start mic test" }).click();
+  await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
+  await page.waitForTimeout(2000);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Performance.enable");
+  const counts = async () => Object.fromEntries((await session.send("Performance.getMetrics")).metrics.map((metric) => [metric.name, metric.value]));
+  const before = await counts();
+  const frames = await page.evaluate(() => new Promise<{ p95: number; long: number }>((resolve) => {
+    const gaps: number[] = [];
+    let long = 0, last = performance.now();
+    const start = last;
+    new PerformanceObserver((list) => { long += list.getEntries().length; }).observe({ type: "longtask" });
+    const tick = (now: number) => {
+      gaps.push(now - last);
+      last = now;
+      if (now - start < 4000) requestAnimationFrame(tick);
+      else { gaps.sort((a, b) => a - b); resolve({ p95: gaps[Math.floor(gaps.length * 0.95)]!, long }); }
+    };
+    requestAnimationFrame(tick);
+  }));
+  const after = await counts();
+  expect(frames.long).toBe(0);
+  expect(frames.p95).toBeLessThan(25);
+  // The readouts change four times a second and the check once a second; the dial and the voice
+  // line never touch the DOM. Per-frame writes would show as hundreds of recalculations.
+  expect(after.RecalcStyleCount! - before.RecalcStyleCount!).toBeLessThan(120);
+  expect(after.LayoutCount! - before.LayoutCount!).toBeLessThan(60);
 });
