@@ -52,7 +52,7 @@ test.describe("FAQ", () => {
 
   test("explains hardware, offline limits, the optional cloud engine and the beta with native disclosures", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".hero-introduction").getByText("Local by default.", { exact: false })).toBeVisible();
+    await expect(page.locator(".hero-introduction").getByText("Think out loud, and your Mac keeps up.")).toBeVisible();
     const hardware = page.locator("summary").filter({ hasText: "Will it work on my Mac?" });
     await hardware.focus();
     await page.keyboard.press("Enter");
