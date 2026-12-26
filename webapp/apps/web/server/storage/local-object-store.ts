@@ -1,6 +1,6 @@
 import { mkdir, rename, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import type { ProofObjectStore, UploadTarget } from "./proof-object-store";
+import { serviceUploadTarget, type ProofObjectStore, type UploadTarget } from "./proof-object-store";
 
 export class LocalProofObjectStore implements ProofObjectStore {
   private readonly root: string;
@@ -19,12 +19,7 @@ export class LocalProofObjectStore implements ProofObjectStore {
     contentLength: number;
     contentType: string;
   }): Promise<UploadTarget> {
-    const url = new URL(`/v1/proofs/${input.proofId}/content`, this.publicBaseUrl);
-    url.searchParams.set("token", input.uploadToken);
-    return {
-      url: url.toString(),
-      headers: { "content-type": input.contentType },
-    };
+    return serviceUploadTarget(this.publicBaseUrl, input);
   }
 
   async put(objectKey: string, bytes: Uint8Array): Promise<void> {

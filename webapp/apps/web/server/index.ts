@@ -8,8 +8,7 @@ import { startProofCleanup } from "./services/proof-cleanup";
 import { ProofService } from "./services/proof-service";
 import { PostgresProofRepository } from "./repositories/postgres-proof-repository";
 import { SQLiteProofRepository } from "./repositories/sqlite-proof-repository";
-import { LocalProofObjectStore } from "./storage/local-object-store";
-import { S3ProofObjectStore } from "./storage/s3-object-store";
+import { createProofObjectStore } from "./storage/create-object-store";
 import { latestRelease, releasePath } from "../shared/releases";
 import { notFoundDocumentKey, sitePages } from "../shared/site";
 import { blogRedirects } from "../shared/blog-redirects.generated";
@@ -28,9 +27,7 @@ const repository = config.environment === "test" && !config.databaseUrl
   : config.databaseUrl
   ? new PostgresProofRepository(config.databaseUrl)
   : new SQLiteProofRepository(`${config.dataDirectory}/hush.sqlite`);
-const objects = config.s3
-  ? new S3ProofObjectStore(config.s3.bucket, config.s3)
-  : new LocalProofObjectStore(`${config.dataDirectory}/objects`, config.publicBaseUrl);
+const objects = createProofObjectStore(config);
 const serviceKey = await loadServiceKey(config);
 const proofService = new ProofService(
   repository,
@@ -138,7 +135,7 @@ console.info(
     message: "clemii proof service listening",
     port: server.port,
     environment: config.environment,
-    storage: config.s3 ? "s3" : "local",
+    storage: !config.s3 ? "local" : config.s3.keepLocalCopy ? "s3+local" : "s3",
     database: config.databaseUrl ? "postgres" : "sqlite",
     shortBaseUrl: config.shortBaseUrl,
   }),

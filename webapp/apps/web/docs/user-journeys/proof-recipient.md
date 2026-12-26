@@ -150,6 +150,11 @@ expiry. Existing `tests/proof.spec.ts` covers unavailable recipient presentation
 Encrypted uploads remain limited to 8,000,000 bytes. Both fixed-length and
 chunked oversized HTTP bodies must return `413` with `body_too_large` without
 storing an object. `server/app.test.ts` covers both wire formats over loopback.
-`server/storage/s3-object-store.test.ts` checks presigned upload parameters,
+Uploads always go through the service, wherever proofs are stored, so size and
+digest are checked first and the storage provider never sees the sender.
+`server/storage/s3-object-store.test.ts` checks that upload address,
 byte-preserving storage, deletion and missing-object XML responses against a
 local S3-compatible fixture using dummy credentials. No live bucket is accessed.
+`server/storage/move-to-s3.test.ts` covers the move from the disk to S3 storage:
+links keep opening before, during and after the copy, a storage outage is an
+error rather than a missing proof, and a deleted proof never comes back.
