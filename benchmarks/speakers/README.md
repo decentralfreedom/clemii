@@ -24,6 +24,16 @@ and is what NVIDIA reports. "Wrong person" barely depends on it, and matters mos
 NVIDIA's program lengthens turns, so its total error is not comparable with the rows above; its
 "wrong person" is. It read the 544 minutes in 259 s, two files at a time.
 
+The same program and model on the server meant for the web page (Hetzner, 4 shared Intel Skylake
+cores at 2 GHz, no graphics card, otherwise idle), one meeting of 17.5 minutes (ES2004a) and its
+first 3 minutes. Wrong person there: 0.9% / 0.5%, on the Mac 1.0% / 0.6%. Memory: 324 MB.
+
+| Cores | 3 minutes | 17.5 minutes | An hour would take about |
+| --- | --- | --- | --- |
+| 1 | 50 s | not measured | 17 min |
+| 2 | 30 s | 180 s | 10 min |
+| 4 | 16 s | 100 s | 6 min |
+
 German, scored with the podcast's own transcript (`german.py`):
 
 | | Wrong person, 8 real conversations of two | Right number | Wrong person, 4 assembled groups of four | Right number |
