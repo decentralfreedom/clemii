@@ -172,6 +172,21 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("the note about the Mac app closes for good and leaves the tool the whole screen", async ({ page }) => {
+  await page.goto(audioToTextPaths.en);
+  const note = page.locator(".mac-bar");
+  await expect(note.getByText("Download", { exact: true })).toBeVisible();
+  await note.getByRole("button", { name: "Dismiss" }).click();
+  await expect(note).toHaveCount(0);
+  const deckTop = () => page.locator(".ton-start").evaluate((element) => element.getBoundingClientRect().top);
+  expect(await deckTop()).toBe(0);
+  // On the next visit it is already hidden in the page as it arrives, before the app starts.
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(note).toBeHidden();
+  expect(await deckTop()).toBe(0);
+});
+
 test("the first screen is the deck alone, and a question opens in place", async ({ page }) => {
   await page.goto(audioToTextPaths.en);
   const below = await page.locator(".ton-uses").evaluate((element) => element.getBoundingClientRect().top - innerHeight);

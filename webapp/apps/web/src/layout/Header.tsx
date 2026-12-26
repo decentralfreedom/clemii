@@ -17,7 +17,6 @@ export function Header({
   currentPage,
   navigationLabel = m.nav_primary(),
   progress = false,
-  compact = false,
 }: {
   /** "auto" follows the system appearance, for a page with a dark mode of its own. */
   theme?: "light" | "dark" | "auto";
@@ -25,8 +24,6 @@ export function Header({
   navigationLabel?: string;
   /** The scroll progress line; only the main landing page shows it. */
   progress?: boolean;
-  /** Only the logo and the download, in a low bar: for a tool that needs the screen. */
-  compact?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -80,14 +77,6 @@ export function Header({
       window.scrollTo({ ...scrollPosition, behavior: "instant" });
     };
   }, [menuOpen]);
-  if (compact) return (
-    <><LanguageHint /><header className="site-header is-compact" data-theme={theme}>
-      <nav aria-label={navigationLabel}>
-        <div className="site-brand"><Logo href={getLocale() === "de" ? "/de" : "/"} /></div>
-        <DownloadLink variant="custom" className="site-header-download" mobileLabel={m.download_for_mac()}>{m.download_for_mac()}</DownloadLink>
-      </nav>
-    </header></>
-  );
   return (
     <><LanguageHint />{progress && <PageProgress />}<header ref={header} className="site-header" data-theme={theme} data-menu-open={menuOpen}>
       <nav aria-label={navigationLabel}>

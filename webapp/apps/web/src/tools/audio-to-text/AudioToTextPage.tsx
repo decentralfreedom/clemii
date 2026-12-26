@@ -4,10 +4,10 @@ import { sitePages, type SiteLanguage } from "../../../shared/site";
 import { audioToTextPaths } from "../../../shared/transcription";
 import { DocumentMetadata } from "../../components/DocumentMetadata";
 import { Footer } from "../../layout/Footer";
-import { Header } from "../../layout/Header";
 import { m } from "../../paraglide/messages";
 import { Languages, MacBand, Questions, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
+import { MacBar } from "./MacBar";
 import "./audio-to-text.css";
 import "./tape.css";
 
@@ -33,7 +33,7 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
   ];
   return <div className="att-page">
     <DocumentMetadata {...sitePages[audioToTextPaths[lang]]!} />
-    <Header theme="auto" compact />
+    <MacBar />
     <main id="main">
       <section aria-labelledby="att-title">
         <h1 id="att-title" className="att-live">{m.ton_title()} {m.ton_title_note()}</h1>

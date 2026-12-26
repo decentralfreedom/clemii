@@ -380,8 +380,8 @@ export function PrivacyPolicyPage({
       <Section title={english ? "10. Cookies, local storage and visit counting" : "10. Cookies, lokale Speicherung und Besuchszählung"}>
         <p>
           {english
-            ? "The public website uses no advertising, sets no non-essential cookies and, apart from the audio-to-text tool described next, stores nothing in your browser. It runs no analytics script in your browser."
-            : "Die öffentliche Website verwendet keine Werbung, setzt keine nicht erforderlichen Cookies und speichert, abgesehen vom unten beschriebenen Audio-Transkriptions-Tool, nichts in deinem Browser. Sie führt kein Analyse-Skript in deinem Browser aus."}
+            ? "The public website uses no advertising, sets no non-essential cookies and, apart from the audio-to-text tool described next, stores only two of your choices in your browser (local storage), and only once you make them: the language you picked, and that you closed the note about the Mac app. They are never sent to us, and clearing this site's data in your browser removes them. The website runs no analytics script in your browser."
+            : "Die öffentliche Website verwendet keine Werbung, setzt keine nicht erforderlichen Cookies und speichert, abgesehen vom unten beschriebenen Audio-Transkriptions-Tool, nur zwei deiner Entscheidungen in deinem Browser (Local Storage), und erst wenn du sie triffst: die gewählte Sprache und dass du den Hinweis auf die Mac-App geschlossen hast. Sie werden nie an uns gesendet; löschst du die Daten dieser Website in deinem Browser, werden sie entfernt. Die Website führt kein Analyse-Skript in deinem Browser aus."}
         </p>
         <p>
           {english
