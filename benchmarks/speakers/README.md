@@ -19,12 +19,27 @@ and is what NVIDIA reports. "Wrong person" barely depends on it, and matters mos
 | Mac, pyannote community-1, Fa 0.1 | 20.3% | 37.3% | 4.1% / 6.5% | 15 of 16 |
 | Mac, Nemotron 3, offline | 26.3% | 9.5% | 0.7% / 0.9% | 14 of 16 |
 | Mac, Nemotron 3, fast128 | 26.3% | 9.5% | 0.7% / 0.8% | 16 of 16 |
+| Processor only, Nemotron 3 (NVIDIA's NeMo-Speech.cpp 0.4.0, 8 bit, `v3-offline`) | 20.1% | 26.3% | 1.1% / 0.9% | 15 of 16 |
+
+NVIDIA's program lengthens turns, so its total error is not comparable with the rows above; its
+"wrong person" is. It read the 544 minutes in 259 s, two files at a time.
+
+German, scored with the podcast's own transcript (`german.py`):
+
+| | Wrong person, 8 real conversations of two | Right number | Wrong person, 4 assembled groups of four | Right number |
+| --- | --- | --- | --- | --- |
+| Web page | 1.7% | 8 of 8 | 7.1% | 2 of 4 |
+| Mac, pyannote community-1, Fa 0.1 | 1.5% | 8 of 8 | 4.5% | 2 of 4 |
+| Mac, Nemotron 3, fast128 | 0.8% | 8 of 8 | 2.8% | 2 of 4 |
+| Processor only, Nemotron 3 | 1.0% | 8 of 8 | 2.6% | 2 of 4 |
+
+The groups are 4 to 6 minutes of single turns put together, so they say little about real meetings.
 
 What to keep in mind:
 
 - Nemotron was trained on the AMI training and development meetings, so its development scores
   say nothing and are left out. The test meetings are not in its training list. Other rooms and
-  languages can turn out differently; German is not measured yet.
+  languages can turn out differently.
 - The web page's thresholds were first tuned on parts of 15 of these test meetings. Its least
   speaking time was chosen on the development meetings, then lowered once so that a quiet person
   in a short recording still counts.
