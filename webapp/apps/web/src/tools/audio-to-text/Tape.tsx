@@ -26,7 +26,9 @@ export function tapeBars(samples: Float32Array, count: number) {
 }
 
 /** The recording as a slider. `place` moves the needle without rendering anything again. */
-export function Tape({ samples, place, onSeek }: { samples: Float32Array; place: RefObject<((seconds: number) => void) | undefined>; onSeek: (seconds: number) => void }) {
+export function Tape({ samples, place, onSeek, onDrag }: {
+  samples: Float32Array; place: RefObject<((seconds: number) => void) | undefined>; onSeek: (seconds: number) => void; onDrag: (seconds: number) => void;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const seconds = samples.length / modelSampleRate;
@@ -52,13 +54,15 @@ export function Tape({ samples, place, onSeek }: { samples: Float32Array; place:
     place.current(Math.min(now.current, seconds));
     return () => { place.current = undefined; };
   }, [place, seconds]);
-  const seek = (clientX: number) => {
+  const under = (clientX: number) => {
     const box = root.current!.getBoundingClientRect();
-    onSeek(Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * seconds);
+    return Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * seconds;
   };
   return <div ref={root} className="ton-tape" role="slider" tabIndex={0} aria-label={m.ton_position()} aria-valuemin={0} aria-valuemax={Math.floor(seconds)} aria-valuenow={0}
-    onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); seek(event.clientX); }}
-    onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(event.clientX); }}
+    onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); onDrag(under(event.clientX)); }}
+    onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onDrag(under(event.clientX)); }}
+    onPointerUp={(event) => onSeek(under(event.clientX))}
+    onPointerCancel={() => onSeek(now.current)}
     onKeyDown={(event) => {
       const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[event.key];
       const to = event.key === "Home" ? 0 : event.key === "End" ? seconds : by === undefined ? undefined : now.current + by;

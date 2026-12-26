@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { audioToTextPaths, speechPath } from "../shared/transcription";
+import { audioToTextPaths, speechPath, voicesPath } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
 // The journeys run against a stand-in for the speech service. To run the last one with the real
@@ -194,6 +194,45 @@ test("AUDIO-007 plays the sound from any word, moves the needle, and asks before
   await page.getByRole("button", { name: "New", exact: true }).click();
   await question.getByRole("button", { name: "Discard text" }).click();
   await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+});
+
+test("AUDIO-008 tells people apart when asked, names them, and saves names and times", async ({ page }) => {
+  await speechService(page);
+  let asked = 0;
+  // Two voices take turns of two seconds; they sound nothing alike.
+  await page.route(`**${voicesPath}`, async (route) => {
+    asked++;
+    await route.fulfill({ json: { voices: [
+      { turns: [[0, 1.9], [4, 20]], alone: 9, voice: [1, 0] }, { turns: [[1.9, 3.9]], alone: 2, voice: [0, 1] },
+    ] } });
+  });
+  await page.goto(audioToTextPaths.en);
+  await chooseFixture(page);
+  const apart = page.getByRole("button", { name: "Tell people apart" });
+  await expect(apart).toBeVisible({ timeout: 15_000 });
+  // How somebody sounds is only looked at when the visitor asks for it.
+  expect(asked).toBe(0);
+  await apart.click();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Person 2", "Person 1"]);
+  await expect(page.getByText("Told apart automatically.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Rename Person 2" }).click();
+  const dialog = page.getByRole("dialog", { name: "Who is Person 2?" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Jana");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Jana", "Person 1"]);
+
+  await page.getByRole("button", { name: "Save" }).click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Text with times and names (.txt)" }).click();
+  expect(await readFile((await (await saved).path())!, "utf8")).toContain("[00:02] Jana: word word");
+
+  // Taken for two by mistake: the same person as somebody else.
+  await page.getByRole("button", { name: "Rename Jana" }).click();
+  await page.getByRole("dialog", { name: "Who is Jana?" }).getByRole("button", { name: "Person 1" }).click();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1"]);
+  expect(await fits(page)).toBe(true);
 });
 
 test("AUDIO-006 writes down real speech with the real model", async ({ page }) => {

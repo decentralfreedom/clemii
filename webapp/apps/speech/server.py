@@ -4,6 +4,7 @@
 
 One request is one piece of speech: POST /transcribe with 16 kHz mono 16-bit
 little-endian samples as the body, answered with its words and their times.
+POST /voices takes the same body and says which voices speak when (voices.py).
 Nothing is kept: the samples live in memory for the length of the request, and
 neither audio nor text is ever written to disk or to the log.
 
@@ -22,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 import onnx_asr
 import onnxruntime
+
+from voices import Voices
 
 SAMPLE_RATE = 16_000
 MAX_SECONDS = 30
@@ -78,6 +81,9 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 15
     model = None
     workers: threading.BoundedSemaphore
+    voices = None
+    # Its own place in line: finding voices never takes the turn of somebody who is speaking.
+    voice_workers: threading.BoundedSemaphore
 
     def answer(self, status: int, body: dict) -> None:
         data = json.dumps(body, ensure_ascii=False).encode()
@@ -98,7 +104,11 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(404, {"error": "not_found"})
 
     def do_POST(self) -> None:
-        if self.path != "/transcribe":
+        if self.path == "/transcribe":
+            work, workers = self.transcribe, self.workers
+        elif self.path == "/voices":
+            work, workers = self.find_voices, self.voice_workers
+        else:
             return self.answer(404, {"error": "not_found"})
         try:
             length = int(self.headers.get("content-length", ""))
@@ -112,19 +122,26 @@ class Handler(BaseHTTPRequestHandler):
         if len(body) != length:
             self.close_connection = True
             return
-        if not self.workers.acquire(blocking=False):
+        if not workers.acquire(blocking=False):
             return self.answer(503, {"error": "busy"})
         try:
             started = time.monotonic()
             samples = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32768
-            result = self.model.recognize(samples, sample_rate=SAMPLE_RATE)
+            result = work(samples)
             took = time.monotonic() - started
         except Exception as error:  # noqa: BLE001 - one bad piece must not end the service
-            print(json.dumps({"level": "error", "message": "transcription failed", "kind": type(error).__name__}), file=sys.stderr, flush=True)
+            print(json.dumps({"level": "error", "message": "speech request failed", "path": self.path, "kind": type(error).__name__}), file=sys.stderr, flush=True)
             return self.answer(500, {"error": "failed"})
         finally:
-            self.workers.release()
-        self.answer(200, {"words": words_of(result.tokens or [], result.timestamps or []), "ms": round(took * 1000)})
+            workers.release()
+        self.answer(200, {**result, "ms": round(took * 1000)})
+
+    def transcribe(self, samples: np.ndarray) -> dict:
+        result = self.model.recognize(samples, sample_rate=SAMPLE_RATE)
+        return {"words": words_of(result.tokens or [], result.timestamps or [])}
+
+    def find_voices(self, samples: np.ndarray) -> dict:
+        return {"voices": self.voices.find(samples)}
 
     def log_message(self, *_: object) -> None:
         """No access log: when somebody spoke is nobody's business."""
@@ -138,6 +155,9 @@ def main() -> None:
     threads, workers = positive("CLEMII_SPEECH_THREADS", 2), positive("CLEMII_SPEECH_WORKERS", 1)
     Handler.model = load_model(path, threads)
     Handler.workers = threading.BoundedSemaphore(workers)
+    # One thread is enough: a minute of sound takes about half a second.
+    Handler.voices = Voices(path, 1)
+    Handler.voice_workers = threading.BoundedSemaphore(1)
     # The first run is slow; the first visitor should not be the one to wait for it.
     Handler.model.recognize(np.zeros(SAMPLE_RATE, dtype=np.float32), sample_rate=SAMPLE_RATE)
     server = ThreadingHTTPServer((host, port), Handler)

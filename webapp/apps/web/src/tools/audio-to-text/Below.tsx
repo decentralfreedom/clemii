@@ -26,6 +26,42 @@ function Panel({ kind, title, text, children }: { kind: string; title: string; t
   </article>;
 }
 
+const turnCount = 5;
+/** One person's lane in the meeting: bars where they speak, dots where they listen. */
+function Lane({ turns, seed }: { turns: number[]; seed: number }) {
+  const path = (laneBars: number) => Array.from({ length: laneBars }, (_, index) => {
+    const place = index / laneBars * turnCount, turn = Math.floor(place), inside = place - turn;
+    const speaks = turns.includes(turn) && inside > 0.06 && inside < 0.8 + frac(seed + turn) * 0.14 && frac(seed + Math.floor(index / 4)) > 0.12;
+    const half = speaks ? 5 + frac(seed + index * 1.7) * 23 : 0.4;
+    return `M${index * 6 + 2} ${(30 - half).toFixed(1)}V${(30 + half).toFixed(1)}`;
+  }).join("");
+  const bars = (kind: string, count: number) => <svg className={kind} viewBox={`0 0 ${count * 6} 60`} preserveAspectRatio="none"><path d={path(count)} /></svg>;
+  // A phone has room for a third of the bars.
+  return <>{[["is-wide", 180], ["is-narrow", 60]].map(([size, count]) => <div key={size} className={`ton-lane ${size}`}>{bars("is-far", Number(count))}{bars("is-near", Number(count))}</div>)}</>;
+}
+
+/** The meeting: one recording, a lane for each person, and the sentence being said in large. */
+export function People() {
+  const said = [
+    { name: "Jana", time: "00:04", text: m.show_meeting_1() }, { name: "Emre", time: "00:09", text: m.show_meeting_2() },
+    { name: "Sofia", time: "00:15", text: m.show_meeting_3() }, { name: "Jana", time: "00:19", text: m.show_meeting_4() },
+    { name: "Emre", time: "00:24", text: m.show_meeting_5() },
+  ];
+  return <section className="ton-people" aria-labelledby="att-people">
+    <div className="ton-people-head">
+      <h2 id="att-people">{m.show_people_title()}</h2>
+      <p>{m.show_people()}</p>
+    </div>
+    <div className="ton-meeting" aria-hidden="true">
+      <div className="ton-said-by">{said.map((line, index) => <p key={line.time} className={`is-turn-${index}`}><span>{line.name}<i>{line.time}</i></span>{line.text}</p>)}</div>
+      <div className="ton-lanes">
+        {["Jana", "Emre", "Sofia"].map((name, person) => <div key={name}><b>{name}</b><Lane turns={said.flatMap((line, turn) => line.name === name ? [turn] : [])} seed={person * 37 + 3} /></div>)}
+        <div className="ton-now"><i className="ton-needle" /></div>
+      </div>
+    </div>
+  </section>;
+}
+
 export function Uses() {
   return <section className="ton-uses" aria-labelledby="att-uses">
     <h2 id="att-uses" className="att-live">{m.live_uses_title()}</h2>

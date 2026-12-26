@@ -81,3 +81,15 @@ slower than this Mac; its live capacity is not measured yet.
 - Remove the in-browser engine this replaces (`TranscriberTool.tsx`, `transcriber.ts`,
   `transcribe.worker.ts`, `VoiceRecorder.tsx`, their texts, the headers in
   `server/http/tool-headers.ts` and the model origin).
+
+AUDIO-008: Tell people apart asks the server, only then, to listen once more for
+voices. The text then stands person by person, numbered in the order they first
+speak, with a line saying the result can be wrong. One voice shows no names. A
+name opens a dialog to rename that person everywhere or to make two people one.
+Copied text, text with times and subtitles carry the names. After Keep recording
+the voices are found again in the whole recording. Neither the server nor the
+browser stores what a voice sounds like. The grouping is tested in
+`src/tools/audio-to-text/voices.test.ts`.
+
+The page below the tool shows each use with a picture; a question opens its full
+answer in a dialog, and the answers are in the page's HTML.

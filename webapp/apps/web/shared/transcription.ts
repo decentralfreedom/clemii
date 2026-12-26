@@ -10,6 +10,8 @@ export const audioToTextPaths = { en: "/audio-to-text", de: "/de/audio-transkrib
 
 /** Where the page sends speech, one piece at a time (server/speech.ts): 16 kHz mono, 16-bit samples. */
 export const speechPath = "/speech/transcribe";
+/** Where the page asks which voices speak in a piece, when the visitor wants people told apart. */
+export const voicesPath = "/speech/voices";
 /** The longest piece the server takes: 30 seconds. The page sends 20 at most. */
 export const maxSpeechBytes = 30 * 16_000 * 2;
 

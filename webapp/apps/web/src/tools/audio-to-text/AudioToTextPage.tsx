@@ -2,13 +2,11 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { sitePages, type SiteLanguage } from "../../../shared/site";
 import { audioToTextPaths } from "../../../shared/transcription";
-import { AppleIcon } from "../../components/AppleIcon";
 import { DocumentMetadata } from "../../components/DocumentMetadata";
-import { DownloadLink } from "../../components/DownloadExperience";
 import { Footer } from "../../layout/Footer";
 import { Header } from "../../layout/Header";
 import { m } from "../../paraglide/messages";
-import { Languages, MacBand, Questions, Uses } from "./Below";
+import { Languages, MacBand, People, Questions, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
 import "./audio-to-text.css";
 import "./tape.css";
@@ -38,13 +36,11 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
     <Header theme="auto" />
     <main id="main">
       <section aria-labelledby="att-title">
-        <div className="ton-title">
-          <h1 id="att-title">{m.ton_title()} <span>{m.ton_title_note()}</span></h1>
-          <DownloadLink variant="custom" className=""><AppleIcon />{m.ton_mac()}</DownloadLink>
-        </div>
+        <h1 id="att-title" className="att-live">{m.ton_title()} {m.ton_title_note()}</h1>
         <LiveTranscriber />
       </section>
 
+      <People />
       <Uses />
       <Languages />
       <Questions items={faq} />

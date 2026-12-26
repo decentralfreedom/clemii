@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { encodeWav } from "../../mic-test/mic-engine";
 import { m } from "../../paraglide/messages";
 import { modelSampleRate } from "./audio";
-import { clockTime, cueWords, toSrt, type Word } from "./formats";
+import { clockTime, type Word } from "./formats";
+import { findVoicesOnServer } from "./speech-client";
 import { Tape } from "./Tape";
+import { paragraphs, plainText, rename, subtitles, timedText, type People } from "./transcript";
+import { groupVoices, hearVoices, wordPeople } from "./voices";
 
 /** What is on the page: every word, timed on the sound it came from. */
 export type Transcript = { words: Word[]; samples: Float32Array; name: string };
-
-/** Words as paragraphs: a new one after a pause, or at a sentence's end once it gets long. */
-export function paragraphs(words: Word[]) {
-  const out: Array<{ from: number; words: Word[] }> = [];
-  words.forEach((word, index) => {
-    const before = words[index - 1], current = out.at(-1);
-    const ended = before && /[.!?…]["')\]]?$/.test(before.text);
-    if (!current || (ended && (word.start - before.end > 1.6 || word.start - current.words[0]!.start > 30))) out.push({ from: index, words: [word] });
-    else current.words.push(word);
-  });
-  return out;
-}
-export const plainText = (words: Word[]) => paragraphs(words).map((part) => part.words.map((word) => word.text).join(" ")).join("\n\n");
 
 /** Saves a file through a temporary link; a download is a navigation, not a request. */
 function save(content: Blob, name: string) {
@@ -65,10 +55,32 @@ function SaveMenu({ items }: { items: Array<{ label: string; run: () => void }> 
   </div>;
 }
 
+/** Names a person everywhere at once. Choosing somebody else's name makes the two one. */
+function NameDialog({ name, others, onName, onClose }: { name: string; others: string[]; onName: (name: string) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  useEffect(() => { dialog.current!.showModal(); input.current!.select(); }, []);
+  const submit = (event: FormEvent) => { event.preventDefault(); const value = input.current!.value.trim().slice(0, 60); if (value) onName(value); };
+  return <dialog ref={dialog} className="ton-sure" aria-labelledby={titleId} onClose={onClose}>
+    <form onSubmit={submit}>
+      <h2 id={titleId}>{m.ton_name_title({ name })}</h2>
+      <input ref={input} type="text" defaultValue={name} maxLength={60} autoComplete="off" aria-label={m.ton_name_label()} />
+      {others.length > 0 && <><p>{m.ton_name_same()}</p><div className="ton-others">{others.map((other) => <button key={other} type="button" className="ton-button" onClick={() => onName(other)}>{other}</button>)}</div></>}
+      <div>
+        <button type="button" className="ton-button" onClick={() => dialog.current?.close()}>{m.att_cancel()}</button>
+        <button type="submit" className="ton-button is-main">{m.ton_name_save()}</button>
+      </div>
+    </form>
+  </dialog>;
+}
+
 /** One paragraph; `now` is the word being played, if it is in here, so only two paragraphs render as it moves. */
-const Paragraph = memo(function Paragraph({ from, words, now, onSeek }: { from: number; words: Word[]; now: number | undefined; onSeek: (seconds: number) => void }) {
+const Paragraph = memo(function Paragraph({ from, words, now, onSeek, person, name, onName }: {
+  from: number; words: Word[]; now: number | undefined; onSeek: (seconds: number) => void; person: number | undefined; name: string | undefined; onName: (person: number) => void;
+}) {
   const start = words[0]!.start;
-  return <div className="ton-part">
+  return <div className={name === undefined ? "ton-part" : "ton-part is-named"}>
+    {name !== undefined && <button type="button" className="ton-name" aria-label={m.ton_rename({ name })} onClick={() => onName(person!)}>{name}</button>}
     <button type="button" className="ton-stamp" aria-label={m.ton_play_from({ time: clockTime(start) })} onClick={() => onSeek(start)}>{clockTime(start)}</button>
     <p onClick={(event) => { const at = (event.target as HTMLElement).dataset.at; if (at && !getSelection()?.toString()) onSeek(Number(at)); }}>
       {words.map((word, index) => <span key={index}><span data-at={word.start} className={from + index === now ? "is-now" : undefined}>{word.text}</span>{index < words.length - 1 && " "}</span>)}
@@ -80,13 +92,22 @@ const Paragraph = memo(function Paragraph({ from, words, now, onSeek }: { from: 
 export function Reader({ transcript, onMore, onNew }: { transcript: Transcript; onMore: () => void; onNew: () => void }) {
   const { words, samples, name } = transcript;
   const seconds = samples.length / modelSampleRate;
-  const parts = useMemo(() => paragraphs(words), [words]);
   const [copied, setCopied] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [clock, setClock] = useState(0);
   const [now, setNow] = useState<number>();
+  /** The people, and the words they belong to; new words need a new search. */
+  const [found, setFound] = useState<{ words: Word[]; people: People }>();
+  /** How far the search for voices is, in percent; undefined while there is none. */
+  const [searching, setSearching] = useState<number>();
+  const [note, setNote] = useState<string>();
+  const [naming, setNaming] = useState<number>();
+  const search = useRef<AbortController>(undefined);
+  // After "Keep recording" the old people do not cover the new words: the text stands without them until they are found again.
+  const shown = found?.words === words ? found.people : undefined;
+  const parts = useMemo(() => paragraphs(words, shown), [words, shown]);
   const place = useRef<(seconds: number) => void>(undefined);
-  const player = useRef<{ context: AudioContext; source?: AudioBufferSourceNode; from: number; began: number }>(undefined);
+  const player = useRef<{ context: AudioContext; buffer?: { of: Float32Array; sound: AudioBuffer }; source?: AudioBufferSourceNode; from: number; began: number }>(undefined);
   const at = useRef(0);
   const sure = useRef<HTMLDialogElement>(null);
   const taken = useRef(false);
@@ -113,10 +134,14 @@ export function Reader({ transcript, onMore, onNew }: { transcript: Transcript; 
     const current = player.current ??= { context: new AudioContext(), from: 0, began: 0 };
     silence();
     void current.context.resume();
-    const buffer = current.context.createBuffer(1, samples.length, modelSampleRate);
-    buffer.getChannelData(0).set(samples);
+    // Copied once: an hour is 230 MB, too much to copy for every jump.
+    if (current.buffer?.of !== samples) {
+      const sound = current.context.createBuffer(1, samples.length, modelSampleRate);
+      sound.getChannelData(0).set(samples);
+      current.buffer = { of: samples, sound };
+    }
     const source = current.context.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = current.buffer.sound;
     source.connect(current.context.destination);
     source.onended = () => { silence(); setPlaying(false); show(0); };
     current.source = source;
@@ -126,7 +151,10 @@ export function Reader({ transcript, onMore, onNew }: { transcript: Transcript; 
     setPlaying(true);
   }, [samples, seconds, show]);
   const pause = () => { silence(); setPlaying(false); };
-  const seek = useCallback((time: number) => { show(time); if (player.current?.source) play(time); }, [play, show]);
+  /** The needle follows the hand in silence; the sound goes on where it is let go. */
+  const wasPlaying = useRef(false);
+  const drag = useCallback((time: number) => { if (player.current?.source) { wasPlaying.current = true; silence(); } show(time); }, [show]);
+  const seek = useCallback((time: number) => { show(time); if (player.current?.source || wasPlaying.current) play(time); wasPlaying.current = false; }, [play, show]);
   const listen = useCallback((time: number) => { show(time); play(time); }, [play, show]);
   useEffect(() => {
     if (!playing) return;
@@ -141,25 +169,51 @@ export function Reader({ transcript, onMore, onNew }: { transcript: Transcript; 
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(timer); }, [copied]);
   useEffect(() => { taken.current = false; }, [words]);
 
+  const tell = useCallback(async () => {
+    const control = new AbortController();
+    search.current?.abort();
+    search.current = control;
+    setNote(undefined);
+    setSearching(0);
+    try {
+      const voices = await hearVoices(samples, findVoicesOnServer, control.signal, (share) => setSearching(Math.min(99, Math.floor(share * 100))));
+      if (control.signal.aborted) return;
+      const of = wordPeople(words, voices, groupVoices(voices)), count = Math.max(0, ...of) + 1;
+      // Names already given stay with their number.
+      setFound((old) => count < 2 ? undefined : { words, people: { of, names: Array.from({ length: count }, (_, index) => old?.people.names[index] ?? m.ton_person({ number: String(index + 1) })) } });
+      setNote(count < 2 ? m.ton_people_one() : m.ton_people_check());
+    } catch {
+      if (!control.signal.aborted) setNote(m.ton_people_error());
+    } finally {
+      if (search.current === control) setSearching(undefined);
+    }
+  }, [samples, words]);
+  useEffect(() => () => search.current?.abort(), []);
+  // Recording went on after people were told apart: tell them apart in all of it.
+  useEffect(() => { if (found && found.words !== words) void tell(); }, [found, tell, words]);
+
   const file = (content: BlobPart, type: string, extension: string) => () => { taken.current = true; save(new Blob([content], { type }), `${name}.${extension}`); };
   return <section className="ton-reader" aria-label={m.att_transcript_label()}>
     <header className="ton-bar">
       <button type="button" className="ton-button" onClick={() => { if (taken.current) onNew(); else sure.current?.showModal(); }}>{m.ton_new()}</button>
-      <button type="button" className="ton-button" onClick={onMore}><i className="ton-dot" />{m.ton_more()}</button>
+      <button type="button" className="ton-button" onClick={() => { pause(); onMore(); }}><i className="ton-dot" />{m.ton_more()}</button>
+      {!shown && <button type="button" className="ton-button" disabled={searching !== undefined} onClick={() => void tell()}>{searching === undefined ? m.ton_people() : `${m.ton_people_searching()} ${searching} %`}</button>}
       <span className="ton-gap" />
       <SaveMenu items={[
-        { label: m.live_save_txt(), run: file(`${plainText(words)}\n`, "text/plain;charset=utf-8", "txt") },
-        { label: m.live_save_srt(), run: file(toSrt(cueWords(words)), "application/x-subrip;charset=utf-8", "srt") },
+        { label: m.live_save_txt(), run: file(`${plainText(words, shown)}\n`, "text/plain;charset=utf-8", "txt") },
+        { label: shown ? m.ton_save_people() : m.ton_save_times(), run: file(`${timedText(words, shown)}\n`, "text/plain;charset=utf-8", "txt") },
+        { label: m.live_save_srt(), run: file(subtitles(words, shown), "application/x-subrip;charset=utf-8", "srt") },
         { label: m.live_save_wav(), run: () => file(encodeWav(samples, modelSampleRate), "audio/wav", "wav")() },
       ]} />
-      <button type="button" className="ton-button is-main" onClick={() => { void navigator.clipboard?.writeText(plainText(words)).then(() => { taken.current = true; setCopied(true); }, () => {}); }}>{copied ? m.att_copied() : m.att_copy()}</button>
+      <button type="button" className="ton-button is-main" onClick={() => { void navigator.clipboard?.writeText(plainText(words, shown)).then(() => { taken.current = true; setCopied(true); }, () => {}); }}>{copied ? m.att_copied() : m.att_copy()}</button>
     </header>
+    <p className="ton-note" role="status">{note}</p>
     <div className="ton-text">
-      {parts.map((part) => <Paragraph key={part.from} from={part.from} words={part.words} onSeek={listen}
+      {parts.map((part, index) => <Paragraph key={part.from} from={part.from} words={part.words} onSeek={listen} person={part.person} name={shown && part.person !== undefined && part.person !== parts[index - 1]?.person ? shown.names[part.person] : undefined} onName={setNaming}
         now={now !== undefined && now >= part.from && now < part.from + part.words.length ? now : undefined} />)}
     </div>
     <footer className="ton-player">
-      <Tape samples={samples} place={place} onSeek={seek} />
+      <Tape samples={samples} place={place} onSeek={seek} onDrag={drag} />
       <div>
         <button type="button" className="ton-play" aria-label={playing ? m.ton_pause() : m.ton_play()} onClick={() => playing ? pause() : play(at.current)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={playing ? "M4 3h4v14H4zM12 3h4v14h-4z" : "M5 2.5v15l13-7.5z"} /></svg>
@@ -167,6 +221,8 @@ export function Reader({ transcript, onMore, onNew }: { transcript: Transcript; 
         <span className="ton-clock">{clockTime(clock)} / {clockTime(seconds)}</span>
       </div>
     </footer>
+    {naming !== undefined && shown && <NameDialog key={naming} name={shown.names[naming]!} others={shown.names.filter((_, index) => index !== naming && shown.of.includes(index))}
+      onClose={() => setNaming(undefined)} onName={(value) => { setFound({ words, people: rename(shown, naming, value) }); setNaming(undefined); }} />}
     <dialog ref={sure} className="ton-sure" aria-labelledby={sureId}>
       <h2 id={sureId}>{m.ton_sure_title()}</h2>
       <p>{m.ton_sure_body()}</p>

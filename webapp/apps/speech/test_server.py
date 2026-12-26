@@ -6,7 +6,10 @@ import types
 import unittest
 from http.server import ThreadingHTTPServer
 
+import numpy as np
+
 import server
+import voices
 
 
 class Words(unittest.TestCase):
@@ -29,6 +32,8 @@ class Requests(unittest.TestCase):
 
         server.Handler.model = types.SimpleNamespace(recognize=recognize)
         server.Handler.workers = threading.BoundedSemaphore(1)
+        server.Handler.voices = types.SimpleNamespace(find=lambda samples: [])
+        server.Handler.voice_workers = threading.BoundedSemaphore(1)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
@@ -55,10 +60,25 @@ class Requests(unittest.TestCase):
         thread.start()
         self.assertTrue(self.entered.wait(5))
         self.assertEqual(self.post(b"\0" * 32000), 503)
+        # Finding voices has its own place in line.
+        self.assertEqual(self.post(b"\0" * 32000, "/voices"), 200)
         self.release.set()
         thread.join()
         self.assertEqual(first, [200])
         self.assertEqual(self.post(b"\0" * 32000), 200)
+
+
+class Voices(unittest.TestCase):
+    def test_reads_turns_and_describes_only_a_voice_heard_alone(self):
+        found = voices.Voices.__new__(voices.Voices)
+        # Ten frames of a second: voice one for four, both for two, voice two for none alone, then silence.
+        logits = np.eye(7, dtype=np.float32)[[1, 1, 1, 1, 4, 4, 0, 0, 0, 0]]
+        found.segments = types.SimpleNamespace(run=lambda *_: [logits[None]], get_inputs=lambda: [types.SimpleNamespace(name="x")])
+        found.describe = lambda sound: [len(sound) / 16_000]
+        self.assertEqual(found.find(np.zeros(160_000, dtype=np.float32)), [
+            {"turns": [[0.0, 6.0]], "alone": 4.0, "voice": [4.0]},
+            {"turns": [[4.0, 6.0]], "alone": 0.0, "voice": None},
+        ])
 
 
 if __name__ == "__main__":

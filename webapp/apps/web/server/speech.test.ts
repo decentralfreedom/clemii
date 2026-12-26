@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { maxSpeechBytes, speechPath } from "../shared/transcription";
+import { maxSpeechBytes, speechPath, voicesPath } from "../shared/transcription";
 import { registerSpeech } from "./speech";
 
-const ask = (app: Hono, bytes: number, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) =>
-  app.request(speechPath, { method: "POST", body: new Uint8Array(bytes), headers: { "content-length": String(bytes), ...headers } });
+const ask = (app: Hono, bytes: number, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }, path: string = speechPath) =>
+  app.request(path, { method: "POST", body: new Uint8Array(bytes), headers: { "content-length": String(bytes), ...headers } });
 function site(options: Partial<Parameters<typeof registerSpeech>[1]> = {}) {
   const app = new Hono(), sent: Array<{ url: string; bytes: number }> = [];
   registerSpeech(app, {
@@ -48,5 +48,14 @@ describe("the way to the speech service", () => {
   test("limits one visitor", async () => {
     const { app } = site({ perMinute: 2 });
     expect([(await ask(app, 100)).status, (await ask(app, 100)).status, (await ask(app, 100)).status]).toEqual([200, 200, 429]);
+    // Finding voices has a budget of its own.
+    expect((await ask(app, 100, undefined, voicesPath)).status).toBe(200);
+  });
+  test("asks which voices speak, under the same rules", async () => {
+    const voices = [{ turns: [[0, 1.5]], alone: 1.5, voice: [0.1, 0.2] }], sent: string[] = [];
+    const { app } = site({ fetcher: async (url) => { sent.push(url); return Response.json({ voices, ms: 3 }); } });
+    expect(await (await ask(app, 100, undefined, voicesPath)).json()).toEqual({ voices });
+    expect((await ask(app, 100, {}, voicesPath)).status).toBe(403);
+    expect(sent).toEqual(["http://speech.internal:4175/voices"]);
   });
 });

@@ -60,8 +60,11 @@ export function HowItWorks() {
       <p>{m.live_how_body()}</p>
       <h3>{m.live_how_kept_title()}</h3>
       <p>{m.live_how_kept()}</p>
+      <h3>{m.live_how_people_title()}</h3>
+      <p>{m.live_how_people()}</p>
       <h3>{m.att_how_model_title()}</h3>
       <p>{m.att_how_model()} <a href={`https://huggingface.co/${transcriptionModel.repository}`} target="_blank" rel="noopener noreferrer">{m.att_how_model_links()}</a>. <a href="/third-party/parakeet-tdt-0.6b-v3-NOTICE.txt">{m.live_how_notice()}</a>.</p>
+      <p>{m.live_how_people_models()} <a href="/third-party/voices-NOTICE.txt">{m.live_how_notice()}</a>.</p>
       <p>{m.att_how_code()} <a href={communityLinks.github} target="_blank" rel="noopener noreferrer">{m.att_how_code_link()}</a></p>
     </dialog>
   </>;
