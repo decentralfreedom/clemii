@@ -91,5 +91,7 @@ the voices are found again in the whole recording. Neither the server nor the
 browser stores what a voice sounds like. The grouping is tested in
 `src/tools/audio-to-text/voices.test.ts`.
 
-The page below the tool shows each use with a picture; a question opens its full
+Below the tool a meeting runs on three lines, one for each person, as sound that
+turns into words; it is decoration, described for screen readers. The other uses
+each have a picture, a title and a sentence; a question opens its full
 answer in a dialog, and the answers are in the page's HTML.

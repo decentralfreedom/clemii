@@ -6,7 +6,7 @@ import { DocumentMetadata } from "../../components/DocumentMetadata";
 import { Footer } from "../../layout/Footer";
 import { Header } from "../../layout/Header";
 import { m } from "../../paraglide/messages";
-import { Languages, MacBand, People, Questions, Uses } from "./Below";
+import { Languages, MacBand, Questions, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
 import "./audio-to-text.css";
 import "./tape.css";
@@ -40,7 +40,6 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
         <LiveTranscriber />
       </section>
 
-      <People />
       <Uses />
       <Languages />
       <Questions items={faq} />

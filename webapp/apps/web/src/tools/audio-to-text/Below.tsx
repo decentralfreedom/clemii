@@ -26,45 +26,40 @@ function Panel({ kind, title, text, children }: { kind: string; title: string; t
   </article>;
 }
 
-const turnCount = 5;
-/** One person's lane in the meeting: bars where they speak, dots where they listen. */
-function Lane({ turns, seed }: { turns: number[]; seed: number }) {
-  const path = (laneBars: number) => Array.from({ length: laneBars }, (_, index) => {
-    const place = index / laneBars * turnCount, turn = Math.floor(place), inside = place - turn;
-    const speaks = turns.includes(turn) && inside > 0.06 && inside < 0.8 + frac(seed + turn) * 0.14 && frac(seed + Math.floor(index / 4)) > 0.12;
-    const half = speaks ? 5 + frac(seed + index * 1.7) * 23 : 0.4;
-    return `M${index * 6 + 2} ${(30 - half).toFixed(1)}V${(30 + half).toFixed(1)}`;
-  }).join("");
-  const bars = (kind: string, count: number) => <svg className={kind} viewBox={`0 0 ${count * 6} 60`} preserveAspectRatio="none"><path d={path(count)} /></svg>;
-  // A phone has room for a third of the bars.
-  return <>{[["is-wide", 180], ["is-narrow", 60]].map(([size, count]) => <div key={size} className={`ton-lane ${size}`}>{bars("is-far", Number(count))}{bars("is-near", Number(count))}</div>)}</>;
+/**
+ * A meeting on three lines, one for each person: their sound runs into the needle and leaves it as
+ * their words, as in the strip at the top. Each turn is a column as wide as its sentence, so the
+ * lines stay in step without measuring anything.
+ */
+function Meeting() {
+  const people = ["Jana", "Emre", "Sofia"];
+  const turns = [[0, m.show_meeting_1()], [1, m.show_meeting_2()], [2, m.show_meeting_3()], [0, m.show_meeting_4()], [1, m.show_meeting_5()]] as const;
+  const run = (kind: "words" | "sound") => <div className="ton-run">{[0, 1, 2].map((copy) => <div key={copy}>
+    {turns.map(([person, text], turn) => people.map((name, row) => row === person
+      ? <span key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }}>{text}{kind === "sound" && <Speech seed={turn * 90 + 7} />}</span>
+      : kind === "sound" && <i key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }} />))}
+  </div>)}</div>;
+  return <div className="ton-meeting" aria-hidden="true">
+    <div className="ton-strip-words">{run("words")}</div>
+    <div className="ton-strip-sound">{run("sound")}</div>
+    {people.map((name) => <b key={name}>{name}</b>)}
+    <i className="ton-needle" />
+  </div>;
 }
-
-/** The meeting: one recording, a lane for each person, and the sentence being said in large. */
-export function People() {
-  const said = [
-    { name: "Jana", time: "00:04", text: m.show_meeting_1() }, { name: "Emre", time: "00:09", text: m.show_meeting_2() },
-    { name: "Sofia", time: "00:15", text: m.show_meeting_3() }, { name: "Jana", time: "00:19", text: m.show_meeting_4() },
-    { name: "Emre", time: "00:24", text: m.show_meeting_5() },
-  ];
-  return <section className="ton-people" aria-labelledby="att-people">
-    <div className="ton-people-head">
-      <h2 id="att-people">{m.show_people_title()}</h2>
-      <p>{m.show_people()}</p>
-    </div>
-    <div className="ton-meeting" aria-hidden="true">
-      <div className="ton-said-by">{said.map((line, index) => <p key={line.time} className={`is-turn-${index}`}><span>{line.name}<i>{line.time}</i></span>{line.text}</p>)}</div>
-      <div className="ton-lanes">
-        {["Jana", "Emre", "Sofia"].map((name, person) => <div key={name}><b>{name}</b><Lane turns={said.flatMap((line, turn) => line.name === name ? [turn] : [])} seed={person * 37 + 3} /></div>)}
-        <div className="ton-now"><i className="ton-needle" /></div>
-      </div>
-    </div>
-  </section>;
+/** A sentence as sound: more bars than any sentence is wide, cut to its width. */
+function Speech({ seed }: { seed: number }) {
+  return <svg>{Array.from({ length: 160 }, (_, bar) => { const half = frac(seed + Math.floor(bar / 6)) < 0.14 ? 1 : 4 + frac(seed + bar * 1.7) * 24; return <path key={bar} d={`M${2 + bar * 7} ${30 - half | 0}V${30 + half | 0}`} />; })}</svg>;
 }
 
 export function Uses() {
   return <section className="ton-uses" aria-labelledby="att-uses">
     <h2 id="att-uses" className="att-live">{m.live_uses_title()}</h2>
+    {/* The lines need no caption; the words are for those who cannot see them. */}
+    <article className="ton-people">
+      <h3 className="att-live">{m.show_people_title()}</h3>
+      <p className="att-live">{m.show_people()}</p>
+      <Meeting />
+    </article>
     <Panel kind="speak" title={m.live_speak_title()} text={m.live_speak()}>
       <span>{m.show_speak_before()}</span>
       <strong>{m.show_speak_now()} <i>{m.show_speak_open()}</i></strong>

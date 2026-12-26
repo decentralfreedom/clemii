@@ -118,40 +118,25 @@
 
 /* Below the deck: the same instrument, edge to edge, with its own parts as pictures. */
 .att-page { --pad: clamp(16px, 3.75vw, 48px); }
-/* The stage: blue is the colour of the voice everywhere on this page, here it fills the room. */
-.ton-people { --turn: 3.8s; --lane-name: clamp(64px, 9vw, 136px); overflow: hidden; padding: clamp(56px, 7.5vw, 104px) 0 clamp(48px, 5vw, 72px); background: #1d4fd8; color: #fff; }
-.ton-people-head { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: end; gap: 24px var(--pad); padding: 0 var(--pad); }
-.ton-people h2 { margin: 0; font-size: clamp(52px, 8.6vw, 132px); line-height: .94; font-weight: 500; letter-spacing: -.055em; text-wrap: balance; }
-.ton-people-head p { margin: 0 0 8px; max-width: 440px; font-size: clamp(18px, 1.6vw, 22px); line-height: 1.45; letter-spacing: -.01em; }
-.ton-said-by { display: grid; margin: clamp(56px, 7vw, 104px) var(--pad) clamp(32px, 3.4vw, 48px); }
-.ton-said-by p { grid-area: 1 / 1; margin: 0; max-width: 1080px; font-size: clamp(28px, 4.1vw, 60px); line-height: 1.12; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; opacity: 0; animation: ton-turn calc(var(--turn) * 5) linear infinite backwards; }
-.ton-said-by span { display: block; margin-bottom: 8px; font-size: 18px; line-height: 24px; letter-spacing: -.01em; }
-.ton-said-by i { margin-left: 12px; font-style: normal; font-weight: 400; opacity: .78; }
-.is-turn-1 { animation-delay: var(--turn) !important; }
-.is-turn-2 { animation-delay: calc(var(--turn) * 2) !important; }
-.is-turn-3 { animation-delay: calc(var(--turn) * 3) !important; }
-.is-turn-4 { animation-delay: calc(var(--turn) * 4) !important; }
-@keyframes ton-turn { 0% { opacity: 0; transform: translateY(12px); } 1.6%, 18.6% { opacity: 1; transform: none; } 20%, 100% { opacity: 0; transform: none; } }
-.ton-lanes { position: relative; }
-.ton-lanes > div:not(.ton-now) { display: grid; grid-template-columns: var(--lane-name) minmax(0, 1fr); align-items: center; padding-left: var(--pad); border-top: 1px solid #ffffff38; }
-.ton-lanes b { font-size: clamp(16px, 1.5vw, 20px); font-weight: 500; }
-.ton-lane { position: relative; height: clamp(64px, 6.6vw, 96px); }
-.ton-lane.is-narrow { display: none; }
-.ton-lane svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
-.ton-lane path { vector-effect: non-scaling-stroke; }
-.ton-lane .is-far { opacity: .4; }
-.ton-lane .is-near { animation: ton-played calc(var(--turn) * 5) linear infinite; }
-@keyframes ton-played { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-.ton-now { position: absolute; inset: -12px 0 -12px calc(var(--pad) + var(--lane-name)); animation: ton-now calc(var(--turn) * 5) linear infinite; pointer-events: none; }
-.ton-now .ton-needle { left: 0; top: 0; bottom: 0; }
-@keyframes ton-now { to { transform: translateX(100%); } }
-
 .ton-uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ton-panel { display: flex; flex-direction: column; min-width: 0; padding: var(--pad); background: var(--ton-bg); color: var(--ton-ink); }
 .ton-panel h3 { margin: 32px 0 8px; font-size: clamp(28px, 3.1vw, 40px); line-height: 1.15; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
 .ton-panel p { margin: 0; max-width: 400px; font-size: 18px; line-height: 26px; color: var(--ton-dim); }
 .ton-panel.is-speak, .ton-panel.is-video { background: #000; color: #fff; }
 .ton-panel.is-speak p, .ton-panel.is-video p { color: #a3a3a6; }
+/* The meeting: three strips under one needle, edge to edge. */
+.ton-people { position: relative; grid-column: 1 / -1; background: var(--ton-top); }
+.ton-meeting { --row: 104px; position: relative; display: grid; grid-template-rows: repeat(3, var(--row)); overflow: hidden; }
+.ton-meeting > div { position: absolute; inset-block: 0; overflow: hidden; }
+.ton-meeting > b { position: relative; z-index: 1; display: grid; align-items: center; width: calc(var(--pad) + 88px); box-sizing: border-box; padding-left: var(--pad); background: linear-gradient(90deg, var(--ton-top) 78%, color-mix(in srgb, var(--ton-top) 0%, transparent)); font-size: 18px; font-weight: 500; letter-spacing: -.01em; color: var(--ton-dim); }
+.ton-meeting::before, .ton-meeting::after { content: ""; position: absolute; z-index: 2; inset-inline: 0; top: var(--row); height: 1px; background: var(--ton-line); }
+.ton-meeting::after { top: calc(var(--row) * 2); }
+.ton-meeting > .ton-needle { z-index: 3; left: 58%; top: 16px; bottom: 0; }
+.ton-meeting .ton-run { animation-duration: 42s; }
+.ton-meeting .ton-run > div { display: grid; grid-template-rows: repeat(3, var(--row)); grid-auto-columns: max-content; padding: 0; }
+.ton-meeting .ton-run > div > span { height: var(--row); padding: 0 28px 0 0; font-size: 34px; line-height: var(--row); }
+.ton-meeting .ton-run svg { top: calc(50% - 30px); width: calc(100% - 28px); width: round(down, 100% - 28px, 7px); height: 60px; }
+.ton-meeting .ton-run i { align-self: center; height: 2px; background: radial-gradient(circle, var(--ton-dim) 1px, transparent 1.2px) 0 50% / 7px 2px repeat-x; opacity: .55; }
 .ton-panel.is-again { background: var(--ton-top); }
 .ton-picture { flex: 1; display: flex; flex-direction: column; justify-content: center; height: 288px; min-height: 288px; user-select: none; }
 .ton-picture strong { font-size: clamp(32px, 4.2vw, 54px); line-height: 1.12; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
@@ -190,13 +175,13 @@
 .ton-mac svg { width: 14px; height: 17px; }
 
 @media (max-width: 760px) {
-  .ton-people-head { grid-template-columns: minmax(0, 1fr); }
-  .ton-lane.is-wide { display: none; }
-  .ton-lane.is-narrow { display: block; }
   .ton-uses, .ton-questions > div { grid-template-columns: minmax(0, 1fr); }
   .ton-panel { padding: 32px var(--pad); }
   .ton-panel h3 { margin-top: 24px; }
   .ton-picture { height: 224px; min-height: 224px; }
+  .ton-meeting { --row: 76px; }
+  .ton-meeting > b { width: calc(var(--pad) + 64px); font-size: 16px; }
+  .ton-meeting .ton-run > div > span { height: var(--row); padding: 0 20px 0 0; font-size: 24px; }
   .is-memo .ton-picture { gap: 8px; }
   .is-memo .ton-picture > div { grid-template-columns: 72px minmax(0, 1fr); }
   .is-memo .ton-picture b { font-size: 26px; }
@@ -227,10 +212,6 @@
   .ton-part p { font-size: 19px; line-height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ton-run, .ton-room[open], .ton-room .ton-dot, .ton-said-by p, .ton-lane .is-near, .ton-now { animation: none; }
-  /* The picture holds still in the middle of the second person's sentence. */
-  .ton-said-by .is-turn-1 { opacity: 1; }
-  .ton-lane .is-near { clip-path: inset(0 70% 0 0); }
-  .ton-now { transform: translateX(30%); }
+  .ton-run, .ton-room[open], .ton-room .ton-dot { animation: none; }
   .ton-way i, .ton-reel > i { transition: none; }
 }
