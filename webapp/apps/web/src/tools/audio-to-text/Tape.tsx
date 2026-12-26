@@ -109,17 +109,28 @@ export function drawLiveTape(canvas: HTMLCanvasElement | null, line: VoiceLine, 
 
 const frac = (value: number) => { const wave = Math.sin(value * 127.1) * 43758.5; return wave - Math.floor(wave); };
 
-/** The opening picture: sound arrives from the right and leaves the needle as words. Decoration only. */
-export function Strip() {
-  const words = m.ton_strip().split(" ");
-  const run = (kind: "words" | "sound") => <div className="ton-run">
-    {[0, 1, 2].map((copy) => <div key={copy}>{words.map((word, index) => <span key={index}>{word}
-      {kind === "sound" && <svg>{Array.from({ length: 48 }, (_, bar) => { const half = 6 + frac(index * 50 + bar) * 40; return <path key={bar} d={`M${2 + bar * 7} ${56 - half | 0}V${56 + half | 0}`} />; })}</svg>}
-    </span>)}</div>)}
-  </div>;
-  return <div className="ton-strip" aria-hidden="true">
+/**
+ * The opening picture: a meeting on three lines, one for each person. Their sound runs into the
+ * needle and leaves it as their words. Decoration only. Each turn is a column as wide as its
+ * sentence, so the lines stay in step without measuring anything.
+ */
+export function Meeting() {
+  const people = ["Jana", "Emre", "Sofia"];
+  const turns = [[0, m.show_meeting_1()], [1, m.show_meeting_2()], [2, m.show_meeting_3()], [0, m.show_meeting_4()], [1, m.show_meeting_5()]] as const;
+  const run = (kind: "words" | "sound") => <div className="ton-run">{[0, 1, 2].map((copy) => <div key={copy}>
+    {turns.map(([person, text], turn) => people.map((name, row) => row === person
+      ? <span key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }}>{text}{kind === "sound" && <Speech seed={turn * 90 + 7} />}</span>
+      : kind === "sound" && <i key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }} />))}
+  </div>)}</div>;
+  return <div className="ton-meeting" aria-hidden="true">
     <div className="ton-strip-words">{run("words")}</div>
     <div className="ton-strip-sound">{run("sound")}</div>
+    {people.map((name) => <b key={name}>{name}</b>)}
     <i className="ton-needle" />
   </div>;
+}
+
+/** A sentence as sound: more bars than any sentence is wide, cut to its width. */
+function Speech({ seed }: { seed: number }) {
+  return <svg>{Array.from({ length: 160 }, (_, bar) => { const half = frac(seed + Math.floor(bar / 6)) < 0.14 ? 1 : 4 + frac(seed + bar * 1.7) * 24; return <path key={bar} d={`M${2 + bar * 7} ${30 - half | 0}V${30 + half | 0}`} />; })}</svg>;
 }

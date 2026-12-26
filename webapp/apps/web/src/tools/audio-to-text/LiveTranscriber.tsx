@@ -12,7 +12,7 @@ import { LiveSession, type LiveText } from "./live-session";
 import { Reader, type Transcript } from "./Reader";
 import { Resampler } from "./resampler";
 import { recognizeOnServer } from "./speech-client";
-import { drawLiveTape, Strip } from "./Tape";
+import { drawLiveTape, Meeting } from "./Tape";
 
 /** The longest recording. At the limit it ends by itself, and nothing is lost. */
 const maxRecordingSeconds = 30 * 60;
@@ -54,18 +54,17 @@ export function HowItWorks() {
   const titleId = useId();
   return <>
     <button type="button" className="ton-link" onClick={() => dialog.current?.showModal()}>{m.att_how_open()}</button>
-    <dialog ref={dialog} className="att-dialog" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
-      <button className="att-dialog-close" type="button" aria-label={m.att_dialog_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-      <h2 id={titleId}>{m.att_how_title()}</h2>
-      <p>{m.live_how_body()}</p>
-      <h3>{m.live_how_kept_title()}</h3>
-      <p>{m.live_how_kept()}</p>
-      <h3>{m.live_how_people_title()}</h3>
-      <p>{m.live_how_people()}</p>
-      <h3>{m.att_how_model_title()}</h3>
-      <p>{m.att_how_model()} <a href={`https://huggingface.co/${transcriptionModel.repository}`} target="_blank" rel="noopener noreferrer">{m.att_how_model_links()}</a>. <a href="/third-party/parakeet-tdt-0.6b-v3-NOTICE.txt">{m.live_how_notice()}</a>.</p>
-      <p>{m.live_how_people_models()} <a href="/third-party/voices-NOTICE.txt">{m.live_how_notice()}</a>.</p>
-      <p>{m.att_how_code()} <a href={communityLinks.github} target="_blank" rel="noopener noreferrer">{m.att_how_code_link()}</a></p>
+    <dialog ref={dialog} className="ton-how" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
+      <div>
+        <h2 id={titleId}>{m.att_how_title()}</h2>
+        <button className="ton-how-close" type="button" aria-label={m.att_dialog_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+        <ol>
+          <li><svg viewBox="0 0 96 64" aria-hidden="true"><path className="is-voice" d="M12 27v10M21 20v24M30 10v44M39 22v20M48 14v36M57 24v16M66 8v48M75 20v24M84 27v10" /></svg><h3>{m.live_how_send_title()}</h3><p>{m.live_how_send()}</p></li>
+          <li><svg viewBox="0 0 96 64" aria-hidden="true"><path d="M8 20h28M8 32h32M8 44h20" /><path className="is-voice" d="M62 24v16M71 14v36M80 22v20M89 27v10" /><path className="is-now" d="M50 10v46" /><circle cx="50" cy="8" r="6" /></svg><h3>{m.live_how_write_title()}</h3><p>{m.live_how_write()}</p></li>
+          <li><svg viewBox="0 0 96 64" aria-hidden="true"><path className="is-gone" d="M12 32h72" /></svg><h3>{m.live_how_keep_title()}</h3><p>{m.live_how_keep()}</p></li>
+        </ol>
+        <p className="ton-how-models">{m.live_how_models()} <a href="/third-party/parakeet-tdt-0.6b-v3-NOTICE.txt">{m.live_how_notice()}</a> <a href="/third-party/voices-NOTICE.txt">{m.live_how_voices_notice()}</a> <a href={communityLinks.github} target="_blank" rel="noopener noreferrer">{m.att_how_code_link()}</a></p>
+      </div>
     </dialog>
   </>;
 }
@@ -299,10 +298,10 @@ export function LiveTranscriber() {
       {alert}
       <Reader transcript={transcript} onMore={() => void listen(transcript)} onNew={() => { setTranscript(undefined); setError(undefined); setFailed(undefined); }} />
     </> : <div className="ton-start">
-      <Strip />
+      <Meeting />
       {alert}
       <div className="ton-ways">
-        <label className="ton-way" onDragOver={(event) => event.currentTarget.classList.add("is-over")} onDragLeave={(event) => event.currentTarget.classList.remove("is-over")}
+        <label className="ton-way" onDragOver={(event) => { event.preventDefault(); event.currentTarget.classList.add("is-over"); }} onDragLeave={(event) => event.currentTarget.classList.remove("is-over")}
           onDrop={(event) => { event.preventDefault(); event.currentTarget.classList.remove("is-over"); const file = event.dataTransfer.files[0]; if (file) void choose(file); }}>
           <input type="file" aria-label={m.ton_file()} aria-describedby={noticeId}
             accept="audio/*,video/*,.m4a,.mp3,.wav,.mp4,.mov,.webm,.ogg,.oga,.opus,.flac,.aac,.caf,.qta"

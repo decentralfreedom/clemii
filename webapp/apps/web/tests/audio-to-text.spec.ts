@@ -50,7 +50,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 
 async function chooseFixture(page: Page) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByLabel("File", { exact: true }).click();
+  await page.locator("label.ton-way").click();
   await (await chooser).setFiles(fixture);
 }
 
@@ -157,8 +157,9 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await page.goto(audioToTextPaths.en);
   await page.getByRole("button", { name: "How it works" }).click();
   const dialog = page.getByRole("dialog", { name: "How it works" });
-  await expect(dialog).toContainText("Neither sound nor text");
+  await expect(dialog).toContainText("We store no sound, no text and no voices");
   await expect(dialog).toContainText("CC BY 4.0");
+  expect(await dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Start recording" }).click();
@@ -168,6 +169,17 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await chooseFixture(page);
   await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the first screen is the deck alone, and a question opens in place", async ({ page }) => {
+  await page.goto(audioToTextPaths.en);
+  const below = await page.locator(".ton-uses").evaluate((element) => element.getBoundingClientRect().top - innerHeight);
+  expect(below).toBeGreaterThanOrEqual(-1);
+  expect(await page.locator(".ton-notice").evaluate((element) => element.getBoundingClientRect().top < innerHeight)).toBe(true);
+  const answer = page.getByText(/It is not stored and nobody listens to it/);
+  await expect(answer).toBeHidden();
+  await page.getByText("Is my audio uploaded?").click();
+  await expect(answer).toBeVisible();
 });
 
 test("AUDIO-007 plays the sound from any word, moves the needle, and asks before unsaved text is thrown away", async ({ page }) => {
@@ -203,7 +215,7 @@ test("AUDIO-008 tells people apart when asked, names them, and saves names and t
   await page.route(`**${voicesPath}`, async (route) => {
     asked++;
     await route.fulfill({ json: { voices: [
-      { turns: [[0, 1.9], [4, 20]], alone: 9, voice: [1, 0] }, { turns: [[1.9, 3.9]], alone: 2, voice: [0, 1] },
+      { window: 0, turns: [[0, 1.9], [4, 20]], alone: 9, voice: [1, 0] }, { window: 0, turns: [[1.9, 3.9]], alone: 2, voice: [0, 1] },
     ] } });
   });
   await page.goto(audioToTextPaths.en);

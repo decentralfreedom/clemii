@@ -75,10 +75,13 @@ class Voices(unittest.TestCase):
         logits = np.eye(7, dtype=np.float32)[[1, 1, 1, 1, 4, 4, 0, 0, 0, 0]]
         found.segments = types.SimpleNamespace(run=lambda *_: [logits[None]], get_inputs=lambda: [types.SimpleNamespace(name="x")])
         found.describe = lambda sound: [len(sound) / 16_000]
-        self.assertEqual(found.find(np.zeros(160_000, dtype=np.float32)), [
+        self.assertEqual(found.find_in_window(np.zeros(160_000, dtype=np.float32)), [
             {"turns": [[0.0, 6.0]], "alone": 4.0, "voice": [4.0]},
             {"turns": [[4.0, 6.0]], "alone": 0.0, "voice": None},
         ])
+        # Two windows and a scrap: timed on the whole piece, the scrap left out.
+        whole = found.find(np.zeros(323_000, dtype=np.float32))
+        self.assertEqual([(voice["window"], voice["turns"]) for voice in whole], [(0, [[0.0, 6.0]]), (0, [[4.0, 6.0]]), (1, [[10.0, 16.0]]), (1, [[14.0, 16.0]])])
 
 
 if __name__ == "__main__":

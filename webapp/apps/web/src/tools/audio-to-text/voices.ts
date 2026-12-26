@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 //
-// Who said which word. The server looks at 20 seconds at a time and describes each voice it finds
+// Who said which word. The server looks at ten seconds at a time and describes each voice it finds
 // there; here the same voices are found again across the whole recording. The descriptions tell
 // voices apart, not whose they are, and they are gone once the words have their person.
 import { modelSampleRate } from "./audio";
 import type { Word } from "./formats";
 import { ServiceBusy } from "./live-session";
 
-/** One voice within one piece: its turns, the seconds it speaks alone, and what it sounds like. */
-export type PieceVoice = { turns: Array<[number, number]>; alone: number; voice: number[] | null };
-/** The same, timed on the whole recording. */
-export type LocalVoice = PieceVoice & { piece: number };
+/** One voice within one window of a piece: its turns, the seconds it speaks alone, and what it sounds like. */
+export type PieceVoice = { window: number; turns: Array<[number, number]>; alone: number; voice: number[] | null };
+/** The same, timed on the whole recording; `piece` counts the windows of all of it. */
+export type LocalVoice = Omit<PieceVoice, "window"> & { piece: number };
 export type FindVoices = (samples: Float32Array, signal: AbortSignal) => Promise<PieceVoice[]>;
 
 export const voicePieceSeconds = 20;
-/** How alike two groups must sound to be one person (cosine), measured on meetings and conversations. */
+/** How alike two groups must sound to be one person (cosine), measured on 15 meetings. */
 const alike = 0.55;
 /** A voice heard alone for less than this does not start a group; it joins the nearest one. */
 const anchorSeconds = 0.8;
-/** A person speaks at least this long in total. */
-const leastPersonSeconds = 1.5;
+/**
+ * A person speaks at least this long in total: 3% of what is said, so a stray sound does not become
+ * somebody, but never more than 4 seconds. Somebody too many is easily joined by name in the text;
+ * somebody left out cannot be brought back. Measured on ten minutes each of 15 meetings.
+ */
+const leastPerson = (said: number) => Math.max(1.5, Math.min(4, said * 0.03));
 
 /** A change of person shorter than this, inside a sentence, is not believed. */
 const slipSeconds = 1;
@@ -35,7 +39,7 @@ export async function hearVoices(samples: Float32Array, find: FindVoices, signal
     for (let attempt = 0; ; attempt++) {
       try {
         const shift = from / modelSampleRate;
-        for (const voice of await find(part, signal)) out.push({ ...voice, piece, turns: voice.turns.map(([start, end]) => [start + shift, end + shift]) });
+        for (const { window, ...voice } of await find(part, signal)) out.push({ ...voice, piece: piece * voicePieceSeconds + window, turns: voice.turns.map(([start, end]) => [start + shift, end + shift]) });
         break;
       } catch (error) {
         if (!(error instanceof ServiceBusy) || attempt >= 8) throw error;
@@ -81,7 +85,8 @@ export function groupVoices(voices: LocalVoice[], threshold = alike): number[] {
     for (let other = 0; other < groups.length; other++) if (other !== left && groups[other]) table[Math.max(other, left)]![Math.min(other, left)] = near(into, groups[other]!);
   }
   const all = groups.filter((group) => group !== undefined);
-  const people = all.some((group) => group.seconds >= leastPersonSeconds) ? all.filter((group) => group.seconds >= leastPersonSeconds) : all;
+  const least = leastPerson(all.reduce((sum, group) => sum + group.seconds, 0));
+  const people = all.some((group) => group.seconds >= least) ? all.filter((group) => group.seconds >= least) : all;
   return voices.map((item, index) => {
     const own = people.findIndex((group) => group.members.includes(index));
     if (own >= 0 || !item.voice) return own;

@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Clemens Kressmann
 """Tells the voices in one piece of sound apart, without knowing whose they are.
 
-pyannote's segmentation model finds up to three voices in the piece and when
-each speaks. WeSpeaker describes each voice as 256 numbers, so that the page can
+pyannote's segmentation model finds up to three voices in each ten seconds, the
+length it was trained on, and when each speaks. WeSpeaker describes each voice as 256 numbers, so that the page can
 find the same voice in other pieces. Nothing is compared with anything stored,
 because nothing is stored.
 """
@@ -17,6 +17,7 @@ from onnx_asr.preprocessors.numpy_preprocessor import create_numpy_preprocessor
 SAMPLE_RATE = 16_000
 # The model answers for no voice, one of three, or two of them at once.
 CLASSES = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]], dtype=bool)
+WINDOW_SECONDS = 10
 LEAST_TURN_SECONDS = 0.2
 # A shorter sound says too little about a voice.
 LEAST_VOICE_SECONDS = 0.4
@@ -44,6 +45,20 @@ class Voices:
         return [round(float(number), 4) for number in numbers / (np.linalg.norm(numbers) or 1)]
 
     def find(self, sound: np.ndarray) -> list[dict]:
+        """The voices of each window, numbered by window: the same voice in two windows is listed twice."""
+        size = WINDOW_SECONDS * SAMPLE_RATE
+        found = []
+        for window, start in enumerate(range(0, len(sound), size)):
+            part = sound[start:start + size]
+            # A last scrap too short for the model says nothing about a voice.
+            if start and len(part) < SAMPLE_RATE // 2:
+                break
+            for voice in self.find_in_window(part):
+                shift = start / SAMPLE_RATE
+                found.append({**voice, "window": window, "turns": [[round(a + shift, 2), round(b + shift, 2)] for a, b in voice["turns"]]})
+        return found
+
+    def find_in_window(self, sound: np.ndarray) -> list[dict]:
         """Each voice with its turns in seconds, how long it speaks alone, and its description if that is long enough."""
         logits = self.segments.run(None, {self.segments.get_inputs()[0].name: sound[None, None]})[0][0]
         active = CLASSES[logits.argmax(axis=1)]

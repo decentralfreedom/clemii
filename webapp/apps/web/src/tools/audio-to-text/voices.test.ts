@@ -23,6 +23,11 @@ describe("the people in a recording", () => {
     const [a, b] = groupVoices([voice(0, 0, [[0, 5]]), voice(0, 60, [[5, 9]]), voice(1, 20, [[20, 25]]), voice(2, 40, [[40, 45]])]);
     expect(a).not.toBe(b);
   });
+  test("a stray sound does not become somebody, a quiet person in a long meeting does", () => {
+    const long = Array.from({ length: 60 }, (_, piece) => voice(piece, 0, [[piece * 10, piece * 10 + 9]], 9));
+    expect(new Set(groupVoices([...long, voice(60, 90, [[600, 603]], 3)])).size).toBe(1);
+    expect(new Set(groupVoices([...long, voice(60, 90, [[600, 605]], 5)])).size).toBe(2);
+  });
   test("a short sound joins the nearest person, and one without a voice belongs to nobody", () => {
     expect(groupVoices([voice(0, 0, [[0, 5]]), voice(1, 90, [[20, 25]]), voice(2, 80, [[40, 40.5]], 0.5), { piece: 2, turns: [[41, 41.2]], alone: 0.1, voice: null }])).toEqual([0, 1, 1, -1]);
   });
@@ -47,8 +52,8 @@ test("the recording is heard in pieces, timed on the whole, and a busy server is
   let calls = 0;
   const found = await hearVoices(new Float32Array(16_000 * 25), async (samples) => {
     if (++calls === 1) throw new ServiceBusy();
-    return [{ turns: [[1, samples.length / 16_000]], alone: 2, voice: [1, 0] }];
+    return [{ window: 0, turns: [[1, samples.length / 16_000]], alone: 2, voice: [1, 0] }];
   }, new AbortController().signal);
   expect(calls).toBe(3);
-  expect(found.map(({ piece, turns }) => ({ piece, turns }))).toEqual([{ piece: 0, turns: [[1, 20]] }, { piece: 1, turns: [[21, 25]] }]);
+  expect(found.map(({ piece, turns }) => ({ piece, turns }))).toEqual([{ piece: 0, turns: [[1, 20]] }, { piece: 20, turns: [[21, 25]] }]);
 });

@@ -1,7 +1,8 @@
 # Speech service
 
 Writes down speech for the audio-to-text page (`webapp/apps/web`). One request is
-one piece of speech, at most 30 seconds, and one answer with its words. It runs
+one piece of speech, at most 30 seconds, and one answer: `/transcribe` gives its
+words, `/voices` the voices in it, for telling people apart. It runs
 Parakeet TDT 0.6B v3 (int8 ONNX, CC BY 4.0) on the CPU with onnx-asr (MIT) and
 ONNX Runtime (MIT). It keeps nothing: no audio, no text and no access log.
 
@@ -12,7 +13,15 @@ server passes pieces on (`webapp/apps/web/server/speech.ts`) and limits visitors
 
 Put `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, `vocab.txt` and
 `config.json` from `istupakov/parakeet-tdt-0.6b-v3-onnx` (the commit pinned in
-`webapp/apps/web/shared/transcription.ts`) in one folder outside Git. Then:
+`webapp/apps/web/shared/transcription.ts`) in one folder outside Git, together
+with the two voice models:
+
+| File | From | SHA-256 |
+| --- | --- | --- |
+| `segmentation-3.0.onnx` | `onnx-community/pyannote-segmentation-3.0` at `733a93b6473d019a773298e08cefa686894b1854` | `057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25` |
+| `wespeaker-resnet34-lm.onnx` | `wespeaker_en_voxceleb_resnet34_LM.onnx` in the sherpa-onnx release `speaker-recongition-models` | `ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b` |
+
+Then:
 
 ```sh
 uv sync

@@ -3,7 +3,8 @@
 //
 // What the tool is good for, shown with its own parts, and the questions people ask. The pictures
 // are decoration: the text beside each says the same.
-import { useId, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import flags from "./flags.svg?no-inline";
 import { AppleIcon } from "../../components/AppleIcon";
 import { DownloadLink } from "../../components/DownloadExperience";
 import { m } from "../../paraglide/messages";
@@ -26,40 +27,9 @@ function Panel({ kind, title, text, children }: { kind: string; title: string; t
   </article>;
 }
 
-/**
- * A meeting on three lines, one for each person: their sound runs into the needle and leaves it as
- * their words, as in the strip at the top. Each turn is a column as wide as its sentence, so the
- * lines stay in step without measuring anything.
- */
-function Meeting() {
-  const people = ["Jana", "Emre", "Sofia"];
-  const turns = [[0, m.show_meeting_1()], [1, m.show_meeting_2()], [2, m.show_meeting_3()], [0, m.show_meeting_4()], [1, m.show_meeting_5()]] as const;
-  const run = (kind: "words" | "sound") => <div className="ton-run">{[0, 1, 2].map((copy) => <div key={copy}>
-    {turns.map(([person, text], turn) => people.map((name, row) => row === person
-      ? <span key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }}>{text}{kind === "sound" && <Speech seed={turn * 90 + 7} />}</span>
-      : kind === "sound" && <i key={name + turn} style={{ gridArea: `${row + 1} / ${turn + 1}` }} />))}
-  </div>)}</div>;
-  return <div className="ton-meeting" aria-hidden="true">
-    <div className="ton-strip-words">{run("words")}</div>
-    <div className="ton-strip-sound">{run("sound")}</div>
-    {people.map((name) => <b key={name}>{name}</b>)}
-    <i className="ton-needle" />
-  </div>;
-}
-/** A sentence as sound: more bars than any sentence is wide, cut to its width. */
-function Speech({ seed }: { seed: number }) {
-  return <svg>{Array.from({ length: 160 }, (_, bar) => { const half = frac(seed + Math.floor(bar / 6)) < 0.14 ? 1 : 4 + frac(seed + bar * 1.7) * 24; return <path key={bar} d={`M${2 + bar * 7} ${30 - half | 0}V${30 + half | 0}`} />; })}</svg>;
-}
-
 export function Uses() {
   return <section className="ton-uses" aria-labelledby="att-uses">
     <h2 id="att-uses" className="att-live">{m.live_uses_title()}</h2>
-    {/* The lines need no caption; the words are for those who cannot see them. */}
-    <article className="ton-people">
-      <h3 className="att-live">{m.show_people_title()}</h3>
-      <p className="att-live">{m.show_people()}</p>
-      <Meeting />
-    </article>
     <Panel kind="speak" title={m.live_speak_title()} text={m.live_speak()}>
       <span>{m.show_speak_before()}</span>
       <strong>{m.show_speak_now()} <i>{m.show_speak_open()}</i></strong>
@@ -79,26 +49,24 @@ export function Uses() {
 
 export function Languages() {
   return <section className="ton-languages" aria-labelledby="att-languages">
+    <ul>{m.show_languages().split(", ").map((entry) => {
+      const [flag, name] = entry.split(" ");
+      return <li key={flag}><svg aria-hidden="true"><use href={`${flags}#${flag}`} /></svg>{name}</li>;
+    })}</ul>
     <h2 id="att-languages">{m.show_languages_title()}</h2>
-    <p>{m.show_languages()}</p>
+    <p>{m.show_languages_text()}</p>
   </section>;
 }
 
-/** One question with its answer in a line; the whole answer opens over the page. It is in the HTML either way. */
+/** One question with its answer in a line; it opens in place to the whole answer. */
 function Question({ question, short, children }: { question: string; short: string; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  return <div className="ton-question">
-    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+  return <details className="ton-question">
+    <summary>
       <span>{question}</span> <strong>{short}</strong>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-    </button>
-    <dialog ref={dialog} className="att-dialog" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
-      <button className="att-dialog-close" type="button" aria-label={m.att_dialog_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-      <h3 id={titleId}>{question}</h3>
-      <p>{children}</p>
-    </dialog>
-  </div>;
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+    </summary>
+    <p>{children}</p>
+  </details>;
 }
 
 export function Questions({ items }: { items: Array<{ q: string; short: string; a: ReactNode }> }) {

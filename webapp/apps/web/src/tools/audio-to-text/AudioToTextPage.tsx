@@ -37,6 +37,7 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
     <main id="main">
       <section aria-labelledby="att-title">
         <h1 id="att-title" className="att-live">{m.ton_title()} {m.ton_title_note()}</h1>
+        <p className="att-live">{m.show_people()}</p>
         <LiveTranscriber />
       </section>
 

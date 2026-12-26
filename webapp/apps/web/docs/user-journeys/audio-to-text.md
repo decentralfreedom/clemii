@@ -14,8 +14,9 @@ clemii's server in Germany and is not stored; the button's description says it
 too. Opening the page sends no sound and loads no model. It is prerendered and
 indexable, and fits 320px without horizontal scrolling, in light and dark.
 
-AUDIO-002: the first screen has two ways in, File and Record, under a strip where
-sound runs into an orange needle and leaves it as words. Orange marks "now" and
+AUDIO-002: the first screen has two ways in, File and Record, under three
+lines, one for each person in a meeting, where sound runs into an orange needle
+and leaves it as words. Orange marks "now" and
 nothing else. Record asks for the microphone and records at once, without a
 percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
 The sentence being said is large, earlier ones step back. Words are pale while
@@ -32,7 +33,8 @@ AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The 
 the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
 
 AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,
-and the other way in still works. How it works opens a dialog.
+and the other way in still works. How it works opens a dialog
+that fits the screen without scrolling.
 
 AUDIO-006: with the real service, the spoken test recording is written down
 correctly. Run it locally (`tests/audio-to-text.spec.ts` says how).
@@ -91,7 +93,7 @@ the voices are found again in the whole recording. Neither the server nor the
 browser stores what a voice sounds like. The grouping is tested in
 `src/tools/audio-to-text/voices.test.ts`.
 
-Below the tool a meeting runs on three lines, one for each person, as sound that
-turns into words; it is decoration, described for screen readers. The other uses
-each have a picture, a title and a sentence; a question opens its full
-answer in a dialog, and the answers are in the page's HTML.
+Below the tool each use has a picture, a title and a sentence;
+a question opens in place to
+its full answer, and the answers are in the page's HTML. The first screen is the
+deck alone: nothing below it shows until the visitor scrolls.
