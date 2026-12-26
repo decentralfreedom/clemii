@@ -8,6 +8,11 @@
 /** The tool's page in each language; the German address is German, as the blog's are. */
 export const audioToTextPaths = { en: "/audio-to-text", de: "/de/audio-transkribieren" } as const;
 
+/** Where the page sends speech, one piece at a time (server/speech.ts): 16 kHz mono, 16-bit samples. */
+export const speechPath = "/speech/transcribe";
+/** The longest piece the server takes: 30 seconds. The page sends 20 at most. */
+export const maxSpeechBytes = 30 * 16_000 * 2;
+
 /**
  * The worker, its chunks and the speech runtime's WebAssembly are built here
  * (vite.config.ts), apart from the site's other code, so only these files and

@@ -95,14 +95,14 @@ export const sitePages: Record<string, PageMetadata> = {
     alternatePaths: micTestPaths,
   },
   [audioToTextPaths.en]: {
-    title: "Transcribe Audio to Text Free, On Your Device - clemii",
-    description: "Transcribe audio and video to text free, in your browser: MP3, M4A, voice memos, MP4. No upload, no account, no minute limit. Timestamps, TXT and SRT.",
+    title: "Audio to Text Free, Live As You Speak - clemii",
+    description: "Speak and read along, or turn a voice memo, MP3 or video into text. Free, no account, no download. Written on our server in Germany, never stored.",
     canonicalPath: audioToTextPaths.en, indexable: true, language: "en",
     alternatePaths: audioToTextPaths,
   },
   [audioToTextPaths.de]: {
-    title: "Audio transkribieren, kostenlos auf deinem Gerät - clemii",
-    description: "Audio und Video kostenlos in Text umwandeln, direkt im Browser: MP3, M4A, Sprachmemos, MP4. Kein Upload, kein Konto, kein Minutenlimit. Mit TXT und SRT.",
+    title: "Audio in Text umwandeln, kostenlos und live - clemii",
+    description: "Sprich und lies mit, oder mach aus Sprachmemo, MP3 oder Video Text. Kostenlos, ohne Konto und Download. Server in Deutschland, nichts wird gespeichert.",
     canonicalPath: audioToTextPaths.de, indexable: true, language: "de",
     alternatePaths: audioToTextPaths,
   },

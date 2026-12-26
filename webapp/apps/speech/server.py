@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+"""Speech to text over HTTP, for the audio-to-text page's server only.
+
+One request is one piece of speech: POST /transcribe with 16 kHz mono 16-bit
+little-endian samples as the body, answered with its words and their times.
+Nothing is kept: the samples live in memory for the length of the request, and
+neither audio nor text is ever written to disk or to the log.
+
+The model is Parakeet TDT 0.6B v3 (int8 ONNX). It is loaded once at the start.
+When every worker is taken the answer is 503 at once: the page keeps its
+recording and sends a longer piece a moment later, so nothing queues up here.
+"""
+import json
+import os
+import signal
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import numpy as np
+import onnx_asr
+import onnxruntime
+
+SAMPLE_RATE = 16_000
+MAX_SECONDS = 30
+MAX_BYTES = MAX_SECONDS * SAMPLE_RATE * 2
+# The model needs a little sound to work with; anything shorter holds no word.
+MIN_BYTES = SAMPLE_RATE // 10 * 2
+
+
+def positive(name: str, default: int) -> int:
+    value = int(os.environ.get(name, default))
+    if value < 1:
+        raise SystemExit(f"{name} must be 1 or more")
+    return value
+
+
+def load_model(path: str, threads: int):
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = threads
+    options.inter_op_num_threads = 1
+    # Idle threads sleep instead of spinning: the server has other work to do.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    # Without the arena, memory returns to the system after a long piece.
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    return onnx_asr.load_model(
+        "nemo-parakeet-tdt-0.6b-v3", path, quantization="int8",
+        sess_options=options, providers=["CPUExecutionProvider"],
+    ).with_timestamps()
+
+
+def words_of(tokens: list[str], times: list[float]) -> list[dict]:
+    """Joins the model's word pieces: a piece that begins with a space begins a word."""
+    words: list[dict] = []
+    for token, at in zip(tokens, times):
+        piece = token.replace("\u2581", " ")
+        if piece.startswith(" ") or not words:
+            words.append({"text": piece.strip(), "start": at, "end": at})
+        else:
+            words[-1]["text"] += piece
+        # Punctuation is timed at the next pause; it does not make a word longer.
+        if any(character.isalnum() for character in piece):
+            words[-1]["end"] = at + 0.08
+    return [
+        {"text": word["text"], "start": round(word["start"], 2), "end": round(max(word["end"], word["start"]), 2)}
+        for word in words if word["text"]
+    ]
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "clemii-speech"
+    sys_version = ""
+    # A sender that stops halfway does not hold a thread for long.
+    timeout = 15
+    model = None
+    workers: threading.BoundedSemaphore
+
+    def answer(self, status: int, body: dict) -> None:
+        data = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json; charset=utf-8")
+        self.send_header("content-length", str(len(data)))
+        self.send_header("cache-control", "no-store")
+        if status >= 400:
+            # The body may be unread; a kept connection would read it as the next request.
+            self.send_header("connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        if self.path == "/health":
+            return self.answer(200, {"status": "ok"})
+        self.answer(404, {"error": "not_found"})
+
+    def do_POST(self) -> None:
+        if self.path != "/transcribe":
+            return self.answer(404, {"error": "not_found"})
+        try:
+            length = int(self.headers.get("content-length", ""))
+        except ValueError:
+            return self.answer(411, {"error": "length_required"})
+        if length > MAX_BYTES:
+            return self.answer(413, {"error": "too_long"})
+        if length < MIN_BYTES or length % 2:
+            return self.answer(400, {"error": "invalid_audio"})
+        body = self.rfile.read(length)
+        if len(body) != length:
+            self.close_connection = True
+            return
+        if not self.workers.acquire(blocking=False):
+            return self.answer(503, {"error": "busy"})
+        try:
+            started = time.monotonic()
+            samples = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32768
+            result = self.model.recognize(samples, sample_rate=SAMPLE_RATE)
+            took = time.monotonic() - started
+        except Exception as error:  # noqa: BLE001 - one bad piece must not end the service
+            print(json.dumps({"level": "error", "message": "transcription failed", "kind": type(error).__name__}), file=sys.stderr, flush=True)
+            return self.answer(500, {"error": "failed"})
+        finally:
+            self.workers.release()
+        self.answer(200, {"words": words_of(result.tokens or [], result.timestamps or []), "ms": round(took * 1000)})
+
+    def log_message(self, *_: object) -> None:
+        """No access log: when somebody spoke is nobody's business."""
+
+
+def main() -> None:
+    path = os.environ.get("CLEMII_SPEECH_MODEL_DIR")
+    if not path:
+        raise SystemExit("CLEMII_SPEECH_MODEL_DIR must name the folder with the model's files")
+    host, port = os.environ.get("HOST", "127.0.0.1"), positive("PORT", 4175)
+    threads, workers = positive("CLEMII_SPEECH_THREADS", 2), positive("CLEMII_SPEECH_WORKERS", 1)
+    Handler.model = load_model(path, threads)
+    Handler.workers = threading.BoundedSemaphore(workers)
+    # The first run is slow; the first visitor should not be the one to wait for it.
+    Handler.model.recognize(np.zeros(SAMPLE_RATE, dtype=np.float32), sample_rate=SAMPLE_RATE)
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    print(json.dumps({"level": "info", "message": "clemii speech service listening", "port": port, "threads": threads, "workers": workers}), flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
