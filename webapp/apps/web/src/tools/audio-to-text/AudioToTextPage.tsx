@@ -10,7 +10,7 @@ import { Header } from "../../layout/Header";
 import { m } from "../../paraglide/messages";
 import { LiveTranscriber } from "./LiveTranscriber";
 import "./audio-to-text.css";
-import "./live.css";
+import "./tape.css";
 
 const articleLinks = {
   build: "/blog/local-speech-to-text-mac-app",
@@ -36,16 +36,18 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
     <DocumentMetadata {...sitePages[audioToTextPaths[lang]]!} />
     <Header theme="auto" />
     <main id="main">
-      <section className="live-hero" aria-labelledby="att-title">
-        <h1 id="att-title">{m.live_title().replace("\n", " ")}</h1>
+      <section aria-labelledby="att-title">
+        <div className="ton-title">
+          <h1 id="att-title">{m.ton_title()} <span>{m.ton_title_note()}</span></h1>
+          <DownloadLink variant="custom" className=""><AppleIcon />{m.ton_mac()}</DownloadLink>
+        </div>
         <LiveTranscriber />
-        <div className="live-mac">{m.live_mac()} <DownloadLink variant="custom" className=""><AppleIcon />{m.live_mac_link()}</DownloadLink></div>
       </section>
 
-      <div className="att-content live-read">
+      <div className="att-content ton-read">
         <section aria-labelledby="att-uses">
           <h2 id="att-uses">{m.live_uses_title()}</h2>
-          <div className="live-three">
+          <div className="ton-three">
             <article><h3>{m.live_speak_title()}</h3><p>{m.live_speak()}</p></article>
             <article><h3>{m.live_memo_title()}</h3><p>{m.live_memo()}</p></article>
             <article><h3>{m.live_video_title()}</h3><p>{m.live_video()}</p></article>

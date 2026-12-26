@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { communityLinks } from "../../../shared/site";
 import { durationBucket, transcriptionModel } from "../../../shared/transcription";
-import { drawVoiceLine, VoiceLine } from "../../mic-test/instrument";
-import { capability, encodeWav, failureOf, MicEngine, type MicFailure } from "../../mic-test/mic-engine";
+import { VoiceLine } from "../../mic-test/instrument";
+import { capability, failureOf, MicEngine, type MicFailure } from "../../mic-test/mic-engine";
 import { m } from "../../paraglide/messages";
 import { decodeFile, downmix, modelSampleRate } from "./audio";
-import { clockTime, cueWords, toSrt, type Word } from "./formats";
+import { clockTime, type Word } from "./formats";
 import { LiveSession, type LiveText } from "./live-session";
+import { Reader, type Transcript } from "./Reader";
 import { Resampler } from "./resampler";
 import { recognizeOnServer } from "./speech-client";
+import { drawLiveTape, Strip } from "./Tape";
 
 /** The longest recording. At the limit it ends by itself, and nothing is lost. */
 const maxRecordingSeconds = 30 * 60;
 /** The longest file: the server writes for everybody. */
 const maxFileMinutes = 60;
 const maxFileBytes = 2 * 1024 ** 3;
-/** A pause this long begins a new paragraph. */
-const paragraphSeconds = 1.6;
 
 type Phase = "idle" | "asking" | "listening" | "finishing" | "reading" | "writing";
-type Take = { blob: Blob; name: string };
+const nothing: LiveText = { settled: [], open: [] };
 
 function micFailureText(failure: MicFailure) {
   switch (failure) {
@@ -33,18 +33,14 @@ function micFailureText(failure: MicFailure) {
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
-/** 2026-12-26-15-30-05, in the visitor's local time. */
-const stamp = (date = new Date()) => [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join("-");
+/** clemii-2026-12-26-15-30-05, in the visitor's local time. */
+const recordingName = (date = new Date()) => `clemii-${[date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join("-")}`;
 
-/** Saves a file through a temporary link; a download is a navigation, not a request. */
-function save(content: Blob, name: string) {
-  const url = URL.createObjectURL(content), link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+function join(parts: Float32Array[]) {
+  const out = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
 }
 
 /** Counts that a transcription started or was completed: page, length bucket and model, nothing else. */
@@ -53,32 +49,11 @@ function report(step: "started" | "completed", seconds: number) {
   void fetch(`/events/transcription?${query}`, { method: "POST", keepalive: true }).catch(() => {});
 }
 
-/** Words as paragraphs, split where the speaker paused; `open` counts how many words at the end may still change. */
-function paragraphs(settled: Word[], open: Word[]) {
-  const all = [...settled, ...open], out: Array<{ start: number; fixed: string; pending: string }> = [];
-  all.forEach((word, index) => {
-    const before = all[index - 1];
-    if (!before || (word.start - before.end > paragraphSeconds && /[.!?…]$/.test(before.text))) out.push({ start: word.start, fixed: "", pending: "" });
-    const last = out.at(-1)!;
-    if (index < settled.length) last.fixed += `${last.fixed && " "}${word.text}`;
-    else last.pending += `${last.pending && " "}${word.text}`;
-  });
-  return out;
-}
-
-const icons = {
-  mic: <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="12" y="5" width="8" height="14" rx="4" fill="currentColor" stroke="none" /><path d="M7.5 15.5a8.5 8.5 0 0 0 17 0M16 24v3.5" /></svg>,
-  file: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 3.5v5h5M9 14.5v1M12 12.5v5M15 13.5v3" /></svg>,
-  copy: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="2" /><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>,
-  done: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.5 4.5 9-10" /></svg>,
-  save: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14" /></svg>,
-};
-
-function HowItWorks() {
+export function HowItWorks() {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return <>
-    <button type="button" className="live-how" onClick={() => dialog.current?.showModal()}>{m.att_how_open()}</button>
+    <button type="button" className="ton-link" onClick={() => dialog.current?.showModal()}>{m.att_how_open()}</button>
     <dialog ref={dialog} className="att-dialog" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
       <button className="att-dialog-close" type="button" aria-label={m.att_dialog_close()} onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       <h2 id={titleId}>{m.att_how_title()}</h2>
@@ -92,66 +67,90 @@ function HowItWorks() {
   </>;
 }
 
-/** Saving as a menu that opens over the page and closes with Escape, a choice or a click elsewhere. */
-function SaveMenu({ disabled, items }: { disabled: boolean; items: Array<{ label: string; run: () => void }> }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
-  useEffect(() => {
-    if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    addEventListener("pointerdown", outside);
-    return () => removeEventListener("pointerdown", outside);
-  }, [open]);
-  const close = () => { setOpen(false); trigger.current?.focus(); };
-  const onKey = (event: KeyboardEvent) => {
-    if (!open) return;
-    if (event.key === "Escape") return close();
-    if (event.key === "Tab") return setOpen(false);
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const buttons = [...root.current!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement) + (event.key === "ArrowDown" ? 1 : -1);
-    buttons[(at + buttons.length) % buttons.length]?.focus();
+const Line = memo(function Line({ fixed, open, last }: { fixed: string; open: string; last: boolean }) {
+  return <p className={last ? "is-now" : undefined}>{fixed}{open && <span className="ton-soft">{fixed && " "}{open}</span>}</p>;
+});
+
+/** Sentence by sentence: the one being said is large, those before it step back. */
+function lines({ settled, open }: LiveText) {
+  const out: Array<{ start: number; fixed: string; open: string; count: number }> = [];
+  let ended = true;
+  const add = (word: Word, kind: "fixed" | "open") => {
+    if (ended) out.push({ start: word.start, fixed: "", open: "", count: 0 });
+    const line = out.at(-1)!;
+    line[kind] += `${line[kind] && " "}${word.text}`;
+    line.count++;
+    ended = line.count > 2 && /[.!?…]$/.test(word.text);
   };
-  return <div className="live-save" ref={root} onKeyDown={onKey}>
-    <button ref={trigger} type="button" className="live-key" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(!open)}>{icons.save}<span>{m.live_save()}</span></button>
-    {open && <div className="live-menu" role="menu" id={menuId} aria-label={m.live_save()}>
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" onClick={() => { item.run(); close(); }}>{item.label}</button>)}
-    </div>}
-  </div>;
+  settled.forEach((word) => add(word, "fixed"));
+  open.forEach((word) => add(word, "open"));
+  return out;
 }
 
-/** The instrument: speak and read along, or add a file. One button, one page of text. */
+type Voice = { line: VoiceLine; canvas: HTMLCanvasElement | null };
+
+/** The dark room: only the words, the voice and one button. A modal dialog, so nothing behind it can be reached. */
+function Room({ phase, text, seconds, percent, waiting, voice, onStop }: {
+  phase: Phase; text: LiveText; seconds: number; percent: number; waiting: boolean; voice: React.RefObject<Voice>; onStop: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), stop = useRef<HTMLButtonElement>(null);
+  /** The text follows the voice until the reader scrolls up. */
+  const follow = useRef(true);
+  const file = phase === "reading" || phase === "writing";
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    stop.current?.focus({ preventScroll: true });
+    return () => element.close();
+  }, []);
+  useEffect(() => { if (follow.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }, [text]);
+  const said = lines(text);
+  const status = waiting ? m.live_status_waiting()
+    : phase === "asking" ? m.live_status_asking()
+    : phase === "finishing" ? m.live_status_finishing()
+    : phase === "reading" ? m.live_status_reading()
+    : phase === "writing" ? m.ton_writing() : m.live_status_listening();
+  // Escape would throw a recording away by accident; Stop is the way out.
+  return <dialog ref={dialog} className="ton-room" data-phase={phase} aria-label={m.live_label()} onCancel={(event) => event.preventDefault()}>
+    <header>
+      {!file && <i className="ton-dot" />}
+      <span className="ton-room-time" role={file ? undefined : "timer"}>{file ? `${percent} %` : clockTime(seconds)}</span>
+      <span className="ton-status" role="status">{status}</span>
+    </header>
+    <div className="ton-said" ref={scroller} tabIndex={0} role="region" aria-label={m.att_transcript_label()}
+      onScroll={(event) => { const box = event.currentTarget; follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}>
+      {said.length ? said.map((line, index) => <Line key={line.start} fixed={line.fixed} open={line.open} last={index === said.length - 1} />)
+        : <p className="is-now ton-hint">{phase === "asking" ? m.live_status_asking() : file ? m.live_status_reading() : m.ton_speak()}</p>}
+    </div>
+    {/* Read aloud once settled, never the words that may still change. */}
+    <p className="att-live" aria-live="polite">{text.settled.slice(-40).map((word) => word.text).join(" ")}</p>
+    <footer>
+      {file ? <div className="ton-reel"><i style={{ width: `${percent}%` }}><b className="ton-needle" /></i></div>
+        : <canvas ref={(canvas) => { voice.current.canvas = canvas; }} aria-hidden="true" />}
+      <button ref={stop} type="button" className="ton-button is-main" disabled={phase === "finishing"} onClick={onStop}>{phase === "asking" ? m.att_cancel() : m.ton_stop()}</button>
+      <p>{m.live_notice()}</p>
+    </footer>
+  </dialog>;
+}
+
+/** The page's instrument: two ways in, a dark room while it listens, then the text with its sound. */
 export function LiveTranscriber() {
   const [phase, setPhase] = useState<Phase>("idle");
-  /** What earlier recordings on this page left; the current one is `text`. */
-  const [kept, setKept] = useState<Word[]>([]);
-  const [text, setText] = useState<LiveText>({ settled: [], open: [] });
+  const [transcript, setTranscript] = useState<Transcript>();
+  const [text, setText] = useState<LiveText>(nothing);
   const [seconds, setSeconds] = useState(0);
   const [percent, setPercent] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string>();
-  /** The last sound, kept in this page so it can be saved or tried again. */
-  const [take, setTake] = useState<Take>();
-  const [canRetry, setCanRetry] = useState(false);
-  const [empty, setEmpty] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [dragging, setDragging] = useState(false);
-
+  /** Sound that could not be written down; it is kept so it can be tried again. */
+  const [failed, setFailed] = useState<{ samples: Float32Array; name: string; base: Transcript | undefined }>();
   const run = useRef<{ stop: () => void; cancel: () => void }>(undefined);
-  const input = useRef<HTMLInputElement>(null);
-  const scope = useRef<HTMLCanvasElement>(null);
-  const paper = useRef<HTMLDivElement>(null);
+  const voice = useRef<Voice>({ line: new VoiceLine(), canvas: null });
   const noticeId = useId();
-  /** The text follows the voice until the reader scrolls up. */
-  const follow = useRef(true);
+  const root = useRef<HTMLDivElement>(null);
+  const busy = phase !== "idle";
 
   useEffect(() => () => run.current?.cancel(), []);
-  useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(timer); }, [copied]);
-  useEffect(() => { if (follow.current && paper.current) paper.current.scrollTop = paper.current.scrollHeight; }, [text]);
-  const busy = phase !== "idle";
   // Leaving by accident would lose what is being said: the browser asks first.
   useEffect(() => {
     if (phase !== "listening") return;
@@ -159,81 +158,94 @@ export function LiveTranscriber() {
     addEventListener("beforeunload", ask);
     return () => removeEventListener("beforeunload", ask);
   }, [phase]);
+  // The finished text takes the place of the two ways in: bring its top into view.
+  useEffect(() => { if (transcript && phase === "idle") root.current?.scrollIntoView({ block: "start" }); }, [transcript, phase]);
 
-  /** A new run's words follow what is on the page already, in time as well. */
-  const begin = useCallback((base: Word[]) => {
-    setKept(base);
-    setText({ settled: [], open: [] });
+  const begin = useCallback((next: Phase) => {
+    setPhase(next);
+    setText(nothing);
     setError(undefined);
-    setCanRetry(false);
-    setEmpty(false);
+    setFailed(undefined);
     setWaiting(false);
     setSeconds(0);
     setPercent(0);
-    follow.current = true;
-    const shift = base.length ? Math.ceil(base.at(-1)!.end + 2) : 0;
-    const later = (words: Word[]) => shift ? words.map((word) => ({ ...word, start: word.start + shift, end: word.end + shift })) : words;
-    return { onText: ({ settled, open }: LiveText) => setText({ settled: later(settled), open: later(open) }), onWaiting: setWaiting };
   }, []);
-
-  /** Waits for a session's last words; on failure the sound stays and can be tried again. */
-  const settle = useCallback(async (session: LiveSession, length: () => number) => {
-    try {
-      const words = await session.done;
-      setEmpty(!words.length);
-      if (words.length) report("completed", length());
-    } catch (reason) {
-      if (reason instanceof DOMException && reason.name === "AbortError") return;
-      setError(m.live_error_service());
-      setCanRetry(true);
-    }
+  const end = useCallback((message?: string) => {
     run.current = undefined;
     setWaiting(false);
+    if (message) setError(message);
     setPhase("idle");
   }, []);
+  /** Puts new words and their sound after what is on the page already. */
+  const keep = useCallback((base: Transcript | undefined, words: Word[], samples: Float32Array, name: string) => {
+    const shift = (base?.samples.length ?? 0) / modelSampleRate;
+    setTranscript({
+      words: [...base?.words ?? [], ...words.map((word) => ({ ...word, start: word.start + shift, end: word.end + shift }))],
+      samples: base ? join([base.samples, samples]) : samples, name: base?.name ?? name,
+    });
+  }, []);
+  const settle = useCallback(async (session: LiveSession, samples: () => Float32Array, name: string, base: Transcript | undefined) => {
+    let words: Word[];
+    try {
+      words = await session.done;
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === "AbortError") return;
+      setFailed({ samples: samples(), name, base });
+      return end(m.live_error_service());
+    }
+    if (!words.length) return end(m.live_status_empty());
+    const sound = samples();
+    keep(base, words, sound, name);
+    report("completed", sound.length / modelSampleRate);
+    end();
+  }, [end, keep]);
 
-  const transcribe = useCallback(async (file: Blob, name: string, base: Word[]) => {
-    const handlers = begin(base);
-    let stopped = false;
-    let session: LiveSession | undefined;
-    const cancel = () => { stopped = true; session?.cancel(); };
+  const write = useCallback(async (samples: Float32Array, name: string, base: Transcript | undefined) => {
+    const length = samples.length / modelSampleRate;
+    let latest = nothing;
+    setPhase("writing");
+    report("started", length);
+    const session = new LiveSession(recognizeOnServer, {
+      onText: (now) => { latest = now; setText(now); }, onWaiting: setWaiting,
+      onProgress: (done) => setPercent(Math.min(99, Math.floor(done / length * 100))),
+    });
     // Stopping a file keeps the words that are there already.
-    run.current = { stop: () => { cancel(); run.current = undefined; setText(({ settled }) => ({ settled, open: [] })); setPhase("idle"); }, cancel };
-    setPhase("reading");
-    setTake({ blob: file, name });
-    const fail = (message: string) => { if (!stopped) { run.current = undefined; setError(message); setPhase("idle"); } };
-    if (file.size > maxFileBytes) return fail(m.att_error_too_large());
+    run.current = { stop: () => { session.cancel(); if (latest.settled.length) keep(base, latest.settled, samples, name); end(); }, cancel: () => session.cancel() };
+    session.add(samples);
+    session.end();
+    await settle(session, () => samples, name, base);
+  }, [end, keep, settle]);
+
+  const choose = useCallback(async (file: File) => {
+    begin("reading");
+    let stopped = false;
+    run.current = { stop: () => { stopped = true; end(); }, cancel: () => { stopped = true; } };
+    if (file.size > maxFileBytes) return end(m.att_error_too_large());
     let samples: Float32Array;
     try {
       samples = downmix((await decodeFile(file)).channels);
     } catch {
-      return fail(m.att_error_decode());
+      if (!stopped) end(m.att_error_decode());
+      return;
     }
     if (stopped) return;
-    const length = samples.length / modelSampleRate;
-    if (length > maxFileMinutes * 60) return fail(m.live_error_long({ minutes: String(maxFileMinutes) }));
-    setPhase("writing");
-    report("started", length);
-    session = new LiveSession(recognizeOnServer, { ...handlers, onProgress: (done) => setPercent(Math.min(99, Math.floor(done / length * 100))) });
-    session.add(samples);
-    session.end();
-    await settle(session, () => length);
-  }, [begin, settle]);
+    if (samples.length > maxFileMinutes * 60 * modelSampleRate) return end(m.live_error_long({ minutes: String(maxFileMinutes) }));
+    await write(samples, file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "clemii", undefined);
+  }, [begin, end, write]);
 
-  const listen = useCallback(async () => {
+  const listen = useCallback(async (base: Transcript | undefined) => {
     const problem = capability();
     if (problem) { setError(micFailureText(problem)); return; }
     // In the click: Safari starts audio only from one.
     const engine = new MicEngine();
-    const handlers = begin([...kept, ...text.settled]);
-    const session = new LiveSession(recognizeOnServer, handlers);
-    let gone = false, frame = 0, recorded = 0;
+    begin("asking");
+    const session = new LiveSession(recognizeOnServer, { onText: setText, onWaiting: setWaiting });
+    const sound: Float32Array[] = [];
+    let gone = false, frame = 0, whole = 0, ended = false;
     const cancel = () => { gone = true; cancelAnimationFrame(frame); session.cancel(); engine.close(); };
     const finish = () => { setPhase((now) => now === "listening" ? "finishing" : now); engine.stopRecording(); };
-    const fail = (failure: MicFailure) => { if (gone) return; cancel(); run.current = undefined; setError(micFailureText(failure)); setPhase("idle"); };
-    run.current = { stop: () => { cancel(); run.current = undefined; setPhase("idle"); }, cancel };
-    setPhase("asking");
-    let ended = false;
+    const fail = (failure: MicFailure) => { if (gone) return; cancel(); end(micFailureText(failure)); };
+    run.current = { stop: () => { cancel(); end(); }, cancel };
     // An unplugged microphone ends the recording; what was said until then is kept.
     engine.onEnded = () => { ended = true; finish(); };
     try {
@@ -243,107 +255,64 @@ export function LiveTranscriber() {
     }
     if (gone) return;
     if (ended) return fail("ended");
-    const line = new VoiceLine(), glide = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let last = 0, ink = "";
+    const line = voice.current.line = new VoiceLine(), glide = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let last = 0;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
       const step = Math.min(0.05, last ? (now - last) / 1000 : 0);
       last = now;
       // Also keeps the engine on the channel that hears.
       line.advance(step, engine.measure().peak);
-      if (scope.current) drawVoiceLine(scope.current, line, glide, ink ||= getComputedStyle(scope.current).color);
+      drawLiveTape(voice.current.canvas, line, glide);
     };
     frame = requestAnimationFrame(tick);
     const resampler = new Resampler(engine.context.sampleRate);
+    const hear = (samples: Float32Array) => { sound.push(samples); session.add(samples); };
     // Recording starts at once. Safari on a Mac is quiet for the first seconds (capture-settling.ts);
     // the session raises those before it sends them, so nobody has to wait for them.
     const started = await engine.record((now) => {
-      if (Math.floor(now) !== recorded) { recorded = Math.floor(now); setSeconds(recorded); }
-    }, ({ buffer, seconds: length }) => {
+      if (Math.floor(now) !== whole) { whole = Math.floor(now); setSeconds(whole); }
+    }, () => {
       if (gone) return;
-      recorded = length;
       cancelAnimationFrame(frame);
-      setTake({ blob: new Blob([encodeWav(buffer.getChannelData(0), buffer.sampleRate)], { type: "audio/wav" }), name: `clemii-${stamp()}.wav` });
-      session.add(resampler.flush());
+      hear(resampler.flush());
       session.end();
       engine.close();
       setPhase("finishing");
-    }, maxRecordingSeconds, (block) => session.add(resampler.push(block)));
+    }, maxRecordingSeconds, (block) => hear(resampler.push(block)));
     if (gone) return;
     if (!started) return fail("unsupported");
     setPhase("listening");
     report("started", 0);
     run.current = { stop: finish, cancel };
-    await settle(session, () => recorded);
-  }, [begin, kept, settle, text.settled]);
+    await settle(session, () => join(sound), recordingName(), base);
+  }, [begin, end, settle]);
 
-  const words = [...kept, ...text.settled];
-  const shown = paragraphs(words, text.open);
-  const plain = () => `${shown.map((part) => [part.fixed, part.pending].filter(Boolean).join(" ")).join("\n\n")}\n`;
-  const hasText = shown.length > 0;
-  const choose = (files: FileList | null) => {
-    const file = files?.[0];
-    if (input.current) input.current.value = "";
-    if (file && !busy) void transcribe(file, file.name, words);
-  };
-  const onDrop = (event: DragEvent) => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); };
-  const clear = () => { setKept([]); setText({ settled: [], open: [] }); setTake(undefined); setError(undefined); setCanRetry(false); setEmpty(false); setSeconds(0); };
-  const base = take ? take.name.replace(/\.[^.]+$/, "").slice(0, 80) : `clemii-${stamp()}`;
+  const alert = error && <div className="ton-alert" role="alert"><p>{error}</p>
+    {failed && <button type="button" className="ton-button" onClick={() => { const { samples, name, base } = failed; begin("writing"); void write(samples, name, base); }}>{m.live_retry()}</button>}</div>;
 
-  const status = waiting ? m.live_status_waiting()
-    : phase === "asking" ? m.live_status_asking()
-    : phase === "listening" ? m.live_status_listening()
-    : phase === "finishing" ? m.live_status_finishing()
-    : phase === "reading" ? m.live_status_reading()
-    : phase === "writing" ? m.live_status_writing({ percent: String(percent) })
-    : empty ? m.live_status_empty()
-    : hasText ? m.att_status_done() : m.live_status_ready();
-
-  return <>
-    <div className="live" data-phase={phase} data-dragging={dragging || undefined} role="group" aria-label={m.live_label()}
-      onDragEnter={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
-      onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy ? "none" : "copy"; }}
-      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
-      onDrop={onDrop}>
-      <input ref={input} className="att-file" type="file" tabIndex={-1} aria-hidden="true"
-        accept="audio/*,video/*,.m4a,.mp3,.wav,.mp4,.mov,.webm,.ogg,.oga,.opus,.flac,.aac,.caf,.qta" onChange={(event) => choose(event.target.files)} />
-
-      <div className="live-head">
-        <p className="live-status" role="status">{status}</p>
-        {phase === "listening" || phase === "finishing" ? <span className="live-time" role="timer">{clockTime(seconds)}</span>
-          : hasText && !busy && <button type="button" className="live-clear" onClick={clear}>{m.live_clear()}</button>}
-      </div>
-
-      <div className="live-paper" ref={paper} tabIndex={0} role="region" aria-label={m.att_transcript_label()}
-        onScroll={(event) => { const box = event.currentTarget; follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40; }}>
-        {hasText ? shown.map((part) => <p key={part.start}>{part.fixed}{part.pending && <span className="live-open">{part.fixed && " "}{part.pending}</span>}</p>)
-          : <p className="live-hint" aria-hidden="true">{dragging ? m.att_drop_here() : m.live_hint()}</p>}
-      </div>
-      {/* Read aloud once settled, never the words that may still change. */}
-      <p className="att-live" aria-live="polite">{text.settled.slice(-40).map((word) => word.text).join(" ")}</p>
-      {error && <div className="live-error" role="alert"><p>{error}</p>
-        {canRetry && take && <button type="button" onClick={() => void transcribe(take.blob, take.name, kept)}>{m.live_retry()}</button>}</div>}
-
-      <div className="live-line" aria-hidden="true">
-        {phase === "writing" || phase === "reading" ? <i className="live-bar"><i style={{ width: `${percent}%` }} /></i> : <canvas ref={scope} hidden={phase !== "listening"} />}
-      </div>
-
-      <div className="live-keys">
-        <button type="button" className="live-key" disabled={busy} onClick={() => input.current?.click()}>{icons.file}<span>{m.live_file()}</span></button>
-        <button type="button" className="live-record" disabled={phase === "finishing"} aria-describedby={noticeId}
-          aria-label={busy ? m.att_stop() : m.live_record()} onClick={() => { if (run.current) run.current.stop(); else void listen(); }}>
-          {busy ? <i /> : icons.mic}
+  return <div className="ton" ref={root}>
+    {transcript ? <>
+      {alert}
+      <Reader transcript={transcript} onMore={() => void listen(transcript)} onNew={() => { setTranscript(undefined); setError(undefined); setFailed(undefined); }} />
+    </> : <div className="ton-start">
+      <Strip />
+      {alert}
+      <div className="ton-ways">
+        <label className="ton-way" onDragOver={(event) => event.currentTarget.classList.add("is-over")} onDragLeave={(event) => event.currentTarget.classList.remove("is-over")}
+          onDrop={(event) => { event.preventDefault(); event.currentTarget.classList.remove("is-over"); const file = event.dataTransfer.files[0]; if (file) void choose(file); }}>
+          <input type="file" aria-label={m.ton_file()} aria-describedby={noticeId}
+            accept="audio/*,video/*,.m4a,.mp3,.wav,.mp4,.mov,.webm,.ogg,.oga,.opus,.flac,.aac,.caf,.qta"
+            onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void choose(file); }} />
+          <i><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 28V8M11 17l9-9 9 9M6 26v8h28v-8" /></svg></i>
+          <strong>{m.ton_file()}</strong><span>{m.ton_file_hint()}</span>
+        </label>
+        <button type="button" className="ton-way is-record" aria-label={m.live_record()} aria-describedby={noticeId} onClick={() => void listen(undefined)}>
+          <i /><strong>{m.ton_record()}</strong><span>{m.ton_record_hint()}</span>
         </button>
-        <div className="live-right">
-          <SaveMenu disabled={!hasText || busy} items={[
-            { label: m.live_save_txt(), run: () => save(new Blob([plain()], { type: "text/plain;charset=utf-8" }), `${base}.txt`) },
-            { label: m.live_save_srt(), run: () => save(new Blob([toSrt(cueWords(words))], { type: "application/x-subrip;charset=utf-8" }), `${base}.srt`) },
-            ...(take?.name.startsWith("clemii-") ? [{ label: m.live_save_wav(), run: () => save(take.blob, take.name) }] : []),
-          ]} />
-          <button type="button" className="live-key" disabled={!hasText || busy} onClick={() => { void navigator.clipboard?.writeText(plain().trim()).then(() => setCopied(true), () => {}); }}>{copied ? icons.done : icons.copy}<span>{copied ? m.att_copied() : m.live_copy()}</span></button>
-        </div>
       </div>
-    </div>
-    <div className="live-notice"><span id={noticeId}>{m.live_notice()}</span> <HowItWorks /></div>
-  </>;
+      <div className="ton-notice"><span id={noticeId}>{m.live_notice()}</span> <HowItWorks /></div>
+    </div>}
+    {busy && <Room phase={phase} text={text} seconds={seconds} percent={percent} waiting={waiting} voice={voice} onStop={() => run.current?.stop()} />}
+  </div>;
 }

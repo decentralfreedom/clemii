@@ -50,7 +50,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 
 async function chooseFixture(page: Page) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "File" }).click();
+  await page.getByLabel("File", { exact: true }).click();
   await (await chooser).setFiles(fixture);
 }
 
@@ -58,14 +58,14 @@ test("AUDIO-001 says where the sound goes before anything is recorded, downloads
   const requests: string[] = [];
   page.on("request", (request) => requests.push(new URL(request.url()).pathname));
   await page.goto(audioToTextPaths.en);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio to text, as you speak.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio to text as you speak");
   await expect(page.getByRole("button", { name: "Start recording" })).toHaveAccessibleDescription(/our server in Germany.*do not store it/);
   await page.waitForLoadState("networkidle");
   expect(requests.filter((path) => path === speechPath || path.startsWith("/tools/") || path.includes("parakeet"))).toEqual([]);
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await fits(page)).toBe(true);
   await page.goto(audioToTextPaths.de);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio in Text, während du sprichst.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio in Text während du sprichst");
   expect(await fits(page)).toBe(true);
   const html = await (await page.request.get(audioToTextPaths.en)).text();
   expect(html).toContain("Show transcript");
@@ -80,21 +80,23 @@ test("AUDIO-002 writes while the person still speaks, and settled words never ch
   await page.getByRole("button", { name: "Start recording" }).click();
   await expect(paper(page)).toContainText("maybe", { timeout: 8_000 });
   // Still recording: the text did not wait for Stop.
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await expect(page.locator(".live-status")).toHaveText("Listening");
+  await expect(page.getByRole("button", { name: "Stop and read" })).toBeVisible();
+  await expect(page.locator(".ton-status")).toHaveText("Listening");
   await expect(page.getByRole("timer")).toHaveText("00:05", { timeout: 10_000 });
   expect(pieces.length).toBeGreaterThan(1);
-  await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".live-status")).toHaveText("Done");
-  await expect(page.locator(".live-open")).toHaveCount(0);
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect(page.locator(".ton-soft")).toHaveCount(0);
   expect(await micReleased(page)).toBe(true);
-  const first = (await paper(page).innerText()).trim();
+  const first = (await page.locator(".ton-text").innerText()).trim();
 
-  // Recording again goes on below what is there.
-  await page.getByRole("button", { name: "Start recording" }).click();
-  await expect.poll(async () => (await paper(page).innerText()).trim().length, { timeout: 8_000 }).toBeGreaterThan(first.length);
-  expect(await paper(page).innerText()).toContain(first);
-  await page.getByRole("button", { name: "Stop" }).click();
+  // Recording again goes on after what is there, on the same tape.
+  await page.getByRole("button", { name: "Keep recording" }).click();
+  await expect(page.getByRole("timer")).toHaveText("00:03", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect.poll(async () => (await page.locator(".ton-text").innerText()).split("word").length).toBeGreaterThan(first.split("word").length);
+  expect(Number(await page.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(7);
 
   await page.getByRole("button", { name: "Save" }).click();
   const saved = page.waitForEvent("download");
@@ -102,8 +104,9 @@ test("AUDIO-002 writes while the person still speaks, and settled words never ch
   const file = await saved;
   expect(file.suggestedFilename()).toMatch(/^clemii-[\d-]+\.wav$/);
   expect((await readFile((await file.path())!)).subarray(0, 4).toString()).toBe("RIFF");
-  await page.getByRole("button", { name: "Clear" }).click();
-  await expect(paper(page)).toContainText("Press the button and speak");
+  // Saved, so starting again asks nothing.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
 });
 
 test("AUDIO-003 loses nothing while the service is busy, and catches up", async ({ page }) => {
@@ -112,15 +115,14 @@ test("AUDIO-003 loses nothing while the service is busy, and catches up", async 
   await speakingMic(page);
   await page.goto(audioToTextPaths.en);
   await page.getByRole("button", { name: "Start recording" }).click();
-  await expect(page.locator(".live-status")).toContainText("Nothing is lost", { timeout: 8_000 });
+  await expect(page.locator(".ton-status")).toContainText("Nothing is lost", { timeout: 8_000 });
   await expect(page.getByRole("timer")).toHaveText("00:04", { timeout: 10_000 });
   busy = false;
   await expect(paper(page)).toContainText("word");
-  await expect(page.locator(".live-status")).toHaveText("Listening");
   // The first answered piece holds everything said until then.
   expect(pieces[0]).toBeGreaterThan(3);
-  await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".live-status")).toHaveText("Done");
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
 });
 
 test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitles", async ({ page, isMobile }) => {
@@ -128,12 +130,12 @@ test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitle
   await page.goto(audioToTextPaths.en);
   if (isMobile) await chooseFixture(page);
   else {
-    await page.getByRole("button", { name: "File" }).focus();
+    await page.getByLabel("File", { exact: true }).focus();
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
     await (await chooser).setFiles(fixture);
   }
-  await expect(page.locator(".live-status")).toHaveText("Done", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
   await expect(paper(page)).toContainText("word");
   for (const [item, name, content] of [["Text (.txt)", "fleurs-en-000.txt", /^word/], ["Subtitles (.srt)", "fleurs-en-000.srt", /^1\n00:00:0\d,\d{3} --> 00:00:\d\d,\d{3}\nword/]] as const) {
     await page.getByRole("button", { name: "Save" }).click();
@@ -153,19 +155,45 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await speechService(page);
   await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException("", "NotAllowedError")); });
   await page.goto(audioToTextPaths.en);
-  await page.getByRole("button", { name: "Start recording" }).click();
-  await expect(page.getByRole("alert")).toContainText("Microphone access is blocked");
-  await page.locator('input[type="file"]').setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not sound") });
-  await expect(page.getByRole("alert")).toContainText("cannot read the sound");
-  await chooseFixture(page);
-  await expect(page.locator(".live-status")).toHaveText("Done", { timeout: 15_000 });
-  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "How it works" }).click();
   const dialog = page.getByRole("dialog", { name: "How it works" });
   await expect(dialog).toContainText("Neither sound nor text");
   await expect(dialog).toContainText("CC BY 4.0");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByRole("alert")).toContainText("Microphone access is blocked");
+  await page.locator('input[type="file"]').setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not sound") });
+  await expect(page.getByRole("alert")).toContainText("cannot read the sound");
+  await chooseFixture(page);
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("AUDIO-007 plays the sound from any word, moves the needle, and asks before unsaved text is thrown away", async ({ page }) => {
+  await speechService(page);
+  await page.goto(audioToTextPaths.en);
+  await chooseFixture(page);
+  const slider = page.getByRole("slider", { name: "Position in the recording" });
+  await expect(slider).toHaveAttribute("aria-valuenow", "0", { timeout: 15_000 });
+  await page.locator('.ton-text [data-at="4"]').click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(page.locator(".ton-text .is-now")).toHaveCount(1);
+  await expect(slider).toHaveAttribute("aria-valuenow", "5", { timeout: 6_000 });
+  await page.getByRole("button", { name: "Pause" }).click();
+  await slider.focus();
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuenow", "0");
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "00:05");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const question = page.getByRole("dialog", { name: "Start again?" });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(slider).toBeVisible();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await question.getByRole("button", { name: "Discard text" }).click();
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
 });
 
 test("AUDIO-006 writes down real speech with the real model", async ({ page }) => {
@@ -173,11 +201,11 @@ test("AUDIO-006 writes down real speech with the real model", async ({ page }) =
   await speakingMic(page);
   await page.goto(audioToTextPaths.en);
   await page.getByRole("button", { name: "Start recording" }).click();
-  await expect(page.locator(".live-paper p:not(.live-hint)")).toContainText(/\w+ \w+/, { timeout: 8_000 });
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(page.locator(".ton-said p:not(.ton-hint)").last()).toContainText(/\w+ \w+/, { timeout: 8_000 });
+  await expect(page.getByRole("button", { name: "Stop and read" })).toBeVisible();
   await expect(page.getByRole("timer")).toHaveText("00:12", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".live-status")).toHaveText("Done");
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
   await expect(paper(page)).toContainText(/slow communication channels/i);
   await expect(paper(page)).toContainText(/lag behind/i);
 });

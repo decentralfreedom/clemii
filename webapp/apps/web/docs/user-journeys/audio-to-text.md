@@ -14,20 +14,21 @@ clemii's server in Germany and is not stored; the button's description says it
 too. Opening the page sends no sound and loads no model. It is prerendered and
 indexable, and fits 320px without horizontal scrolling, in light and dark.
 
-AUDIO-002: Start recording asks for the microphone and records at once, without a
-percentage. Words appear while the person speaks: pale while they may change,
-dark once settled, and settled words never change. The time runs and the voice line moves. Stop
-writes the last words, releases the microphone and leaves the text ready to copy.
-Recording again continues below. Save opens a menu: text, subtitles and the
-recording as WAV. Clear empties the page. A recording ends by itself after 30
-minutes or when the microphone is unplugged, and keeps its text.
+AUDIO-002: the first screen has two ways in, File and Record, under a strip where
+sound runs into an orange needle and leaves it as words. Orange marks "now" and
+nothing else. Record asks for the microphone and records at once, without a
+percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
+The sentence being said is large, earlier ones step back. Words are pale while
+they may change and settled words never change. Stop and read writes the last
+words, releases the microphone and shows the text. Keep recording adds to the same
+text and the same tape. A recording ends by itself after 30 minutes or when the
+microphone is unplugged, and keeps its text.
 
 AUDIO-003: when the service is busy or away, recording goes on, the page says that
 nothing is lost, and the text catches up. If the service stays away for a minute
 after Stop, the page says so and offers Try again with the recording it still has.
 
-AUDIO-004: a file is added with the File button, by keyboard, or by dropping it on
-the instrument. The browser reads its sound and sends only that, piece by piece;
+AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The browser reads its sound and sends only that, piece by piece;
 the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
 
 AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,
@@ -35,6 +36,12 @@ and the other way in still works. How it works opens a dialog.
 
 AUDIO-006: with the real service, the spoken test recording is written down
 correctly. Run it locally (`tests/audio-to-text.spec.ts` says how).
+
+AUDIO-007: the finished text stands with its times above a tape of its sound.
+Selecting a word or a time plays from there; the needle and an underline show the
+word being heard. The tape works by keyboard (arrows 5 seconds, Home, End). The
+text can be copied or saved as text, subtitles or WAV (16 kHz). New asks first
+when the text was neither copied nor saved. The sound stays in the tab.
 
 `/speech/transcribe` answers only this site's own pages, takes at most 30 seconds
 of sound per request and 120 requests per minute and visitor, and answers 503
