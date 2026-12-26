@@ -207,7 +207,7 @@ export function drawRing(canvas: HTMLCanvasElement | null, seconds: number, prog
  * Draws the voice line, newest on the right. While it glides, the newest bar fades in at the right
  * end as the oldest fades out at the left; without gliding (reduced motion) it moves bar by bar.
  */
-export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine, glide = true) {
+export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine, glide = true, ink = voiceInk) {
   const prepared = prepare(canvas);
   if (!prepared) return;
   const { context, width, height } = prepared;
@@ -219,11 +219,11 @@ export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine,
     const barHeight = rest + line.shown[first + index]! * reach;
     path.roundRect(left + (index - phase) * pitch, (height - barHeight) / 2, bar, barHeight, bar / 2);
   };
-  const colour = (index: number) => line.shown[first + index]! > voiceLoud ? ember : voiceInk;
+  const colour = (index: number) => line.shown[first + index]! > voiceLoud ? ember : ink;
   // Two paths, one per colour, instead of a fill for each of up to 280 bars.
   const quiet = new Path2D(), loud = new Path2D();
   for (let index = 1; index < count; index++) add(colour(index) === ember ? loud : quiet, index);
-  context.fillStyle = voiceInk;
+  context.fillStyle = ink;
   context.fill(quiet);
   context.fillStyle = ember;
   context.fill(loud);

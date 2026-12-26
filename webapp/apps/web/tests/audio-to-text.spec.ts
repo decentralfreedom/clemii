@@ -32,6 +32,30 @@ async function chooseFixture(page: Page) {
   await (await chooser).setFiles(fixture);
 }
 
+/**
+ * A microphone that says the fixture once, as Safari delivers a Mac's built-in one: stereo with an
+ * empty right channel. window.micTracks holds the tracks, to see them released.
+ */
+async function speakingMic(page: Page) {
+  const speech = (await readFile(fixture)).toString("base64");
+  await page.addInitScript((data) => {
+    const tracks: MediaStreamTrack[] = [];
+    Object.assign(window, { micTracks: tracks });
+    // On the prototype: Safari can drop properties set on navigator.mediaDevices itself.
+    MediaDevices.prototype.getUserMedia = async () => {
+      const context = new AudioContext(), source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer);
+      const stereo = context.createChannelMerger(2), out = context.createMediaStreamDestination();
+      source.connect(stereo, 0, 0);
+      stereo.connect(out);
+      source.start(context.currentTime + 0.5);
+      tracks.push(...out.stream.getTracks());
+      return out.stream;
+    };
+  }, speech);
+}
+const micReleased = (page: Page) => page.evaluate(() => (window as unknown as { micTracks: MediaStreamTrack[] }).micTracks.every((track) => track.readyState === "ended"));
+
 test("AUDIO-001 sends WebAssembly and isolation headers on the tool's paths only", async ({ request }) => {
   for (const path of Object.values(audioToTextPaths)) {
     const page = await request.get(path);
@@ -108,6 +132,49 @@ test("AUDIO-004 shows the download honestly and stops it at once", async ({ page
   await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
 });
 
+test("AUDIO-008 records the voice, lets the person save it, and releases the microphone", async ({ page }) => {
+  await speakingMic(page);
+  await page.goto(audioToTextPaths.en);
+  await page.getByRole("button", { name: "Record your voice" }).click();
+  const recorder = page.getByRole("group", { name: "Voice recording" });
+  await expect(recorder).toContainText("It stays on your device.", { timeout: 10_000 });
+  await expect(recorder.getByRole("timer")).toHaveText("00:03", { timeout: 6_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole("button", { name: "Stop and transcribe" })).toBeFocused();
+  await page.getByRole("button", { name: "Stop and transcribe" }).click();
+  await expect(page.getByRole("heading", { name: "One download, then it is ready" })).toBeVisible();
+  expect(await micReleased(page)).toBe(true);
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save recording" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^recording-[\d-]+\.wav$/);
+  const wav = await readFile((await file.path())!);
+  expect(wav.subarray(0, 4).toString()).toBe("RIFF");
+  expect((wav.length - 44) / 2 / wav.readUInt32LE(24)).toBeGreaterThan(2.9);
+  // The empty right channel did not halve the voice.
+  let peak = 0;
+  for (let at = 44; at + 1 < wav.length; at += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(at)));
+  expect(peak).toBeGreaterThan(1000);
+
+  // Discarding goes back to the start and keeps nothing.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Record your voice" }).click();
+  await expect(recorder.getByRole("timer")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save recording" })).toHaveCount(0);
+  expect(await micReleased(page)).toBe(true);
+});
+
+test("AUDIO-008 says what to do when the microphone is blocked, and files still work", async ({ page }) => {
+  await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException("", "NotAllowedError")); });
+  await page.goto(audioToTextPaths.en);
+  await page.getByRole("button", { name: "Record your voice" }).click();
+  await expect(page.getByRole("alert")).toContainText("Microphone access is blocked");
+  await chooseFixture(page);
+  await expect(page.getByRole("heading", { name: "One download, then it is ready" })).toBeVisible();
+});
+
 test.describe("with the real model", () => {
   test.skip(!modelParts, "needs CLEMII_MODEL_PARTS_DIR with the model's 660 MB of parts; run locally (see the top of this file)");
   test.setTimeout(240_000);
@@ -179,6 +246,19 @@ test.describe("with the real model", () => {
     await expect(page.getByText("The speech model came from this browser's storage.")).toBeVisible();
     expect(seen.slice(before).filter((entry) => new URL(entry.url).origin === modelOrigin)).toEqual([]);
     await expect(page.getByTestId("network-requests")).toHaveText("0");
+  });
+
+  test("AUDIO-008 writes down what was said into the microphone", async ({ page }) => {
+    await speakingMic(page);
+    await page.goto(audioToTextPaths.en);
+    await page.getByRole("button", { name: "Record your voice" }).click();
+    await expect(page.getByRole("timer")).toHaveText("00:12", { timeout: 30_000 });
+    await page.getByRole("button", { name: "Stop and transcribe" }).click();
+    await page.getByRole("button", { name: "Download and start" }).click();
+    await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 200_000 });
+    await expect(page.getByRole("region", { name: "Transcript" })).toContainText(/slow communication channels/i);
+    await expect(page.getByTestId("network-requests")).toHaveText("0");
+    await expect(page.getByRole("button", { name: "Record again" })).toBeVisible();
   });
 
   test("AUDIO-006 cannot run WebAssembly when the worker gets the site's strict policy", async ({ page, context }) => {

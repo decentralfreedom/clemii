@@ -67,6 +67,17 @@ AUDIO-007: the model comes from another origin, so the page accepts a part only
 with the model origin's CORS header for clemii.com; without it the tool says the
 model could not be loaded and uses nothing.
 
+AUDIO-008: Record your voice asks for the microphone and records it in the page's
+memory with the mic test's engine (one mono signal from the channel that hears,
+no browser processing). Safari on a Mac first shows a percentage for some seconds,
+as on the mic test (MIC-013); recording starts only after that. While it records,
+the time runs, the voice line moves, the browser asks before the page is left, and
+Discard keeps nothing. Stop and transcribe releases the microphone and hands the
+recording over like a file, with the same download question and zero requests while
+transcribing. A recording ends by itself after 30 minutes or when the microphone is
+unplugged, and is then transcribed as it is. It can be saved as a WAV file, since it
+exists nowhere else. A blocked, missing or busy microphone is named, and files still work.
+
 ## Model delivery
 
 The model's 21 parts of 32 MiB live in the R2 bucket `clemii-models` behind
