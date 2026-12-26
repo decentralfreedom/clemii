@@ -43,6 +43,11 @@ export type ServerConfig = {
     endpoint?: string;
     accessKeyId?: string;
     secretAccessKey?: string;
+    /**
+     * While proofs move from the disk to S3: write to both and read the disk for
+     * proofs not copied yet (CLEMII_S3_KEEP_LOCAL_COPY=1).
+     */
+    keepLocalCopy: boolean;
   };
 };
 
@@ -65,6 +70,7 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
         endpoint: env.CLEMII_S3_ENDPOINT,
         accessKeyId: env.CLEMII_S3_ACCESS_KEY_ID,
         secretAccessKey: env.CLEMII_S3_SECRET_ACCESS_KEY,
+        keepLocalCopy: env.CLEMII_S3_KEEP_LOCAL_COPY === "1",
       }
     : undefined;
   return {

@@ -202,7 +202,7 @@ export function PrivacyPolicyPage({
           ? "How clemii handles data on the website, during downloads and for optional Verified Messages."
           : "Wie clemii auf der Website, beim Download und bei optionalen Verified Messages mit Daten umgeht."
       }
-      updatedAt={english ? "24 December 2026" : "24. Dezember 2026"}
+      updatedAt={english ? "26 December 2026" : "26. Dezember 2026"}
     >
       <Section title={english ? "1. Controller" : "1. Verantwortlicher"}>
         <Contact language={language} />
@@ -228,8 +228,8 @@ export function PrivacyPolicyPage({
           {english ? " Server location: " : " Serverstandort: "}
           {legalConfig.hosting.serverLocation[language]}.
           {english
-            ? " The website, proof service, database and encrypted proof storage run on this infrastructure. Cloudflare also handles the connections described below; hosting in Germany does not mean all network processing is limited to Germany."
-            : " Website, Proof-Dienst, Datenbank und verschlüsselter Proof-Speicher laufen auf dieser Infrastruktur. Cloudflare verarbeitet zusätzlich die unten beschriebenen Verbindungen; Hosting in Deutschland bedeutet nicht, dass sämtliche Netzwerkverarbeitung auf Deutschland beschränkt ist."}
+            ? " The website, proof service and database run on this infrastructure. The encrypted content of Verified Messages is stored on it and at Cloudflare (sections 4 and 5). Cloudflare also handles the connections described below; hosting in Germany does not mean all network processing is limited to Germany."
+            : " Website, Proof-Dienst und Datenbank laufen auf dieser Infrastruktur. Der verschlüsselte Inhalt von Verified Messages wird dort und bei Cloudflare gespeichert (Ziffern 4 und 5). Cloudflare verarbeitet zusätzlich die unten beschriebenen Verbindungen; Hosting in Deutschland bedeutet nicht, dass sämtliche Netzwerkverarbeitung auf Deutschland beschränkt ist."}
         </p>
         <p>
           <a className="text-ink underline underline-offset-4" href={legalConfig.hosting.privacyURL}>
@@ -257,8 +257,8 @@ export function PrivacyPolicyPage({
         <p>Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA.</p>
         <p>
           {english
-            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.clemii.com (and updates.behu.sh for builds released under the former name hush). The speech model of the audio-to-text tool (section 10) is stored in Cloudflare R2 and delivered through models.clemii.com. Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
-            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.clemii.com ausgeliefert (und über updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Das Sprachmodell des Audio-Transkriptions-Tools (Ziffer 10) liegt in Cloudflare R2 und wird über models.clemii.com ausgeliefert. Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
+            ? "Cloudflare provides DNS, protection and delivery functions, as well as downloads of installation files. Versioned DMG files are stored in Cloudflare R2 and delivered through updates.clemii.com (and updates.behu.sh for builds released under the former name hush). The speech model of the audio-to-text tool (section 10) is stored in Cloudflare R2 and delivered through models.clemii.com. The encrypted content of Verified Messages is stored in a non-public R2 bucket in the EU; Cloudflare does not receive the decryption key. Encrypted daily backups of the proof database are kept in a separate, non-public R2 bucket (see Verified Messages). Cloudflare processes connection and device information required for transmission, protection and caching."
+            : "Für DNS, Schutz- und Auslieferungsfunktionen sowie den Download von Installationsdateien wird Cloudflare eingesetzt. Versionsgebundene DMG-Dateien liegen in Cloudflare R2 und werden über updates.clemii.com ausgeliefert (und über updates.behu.sh für Versionen, die unter dem früheren Namen hush erschienen sind). Das Sprachmodell des Audio-Transkriptions-Tools (Ziffer 10) liegt in Cloudflare R2 und wird über models.clemii.com ausgeliefert. Der verschlüsselte Inhalt von Verified Messages liegt in einem nicht öffentlichen R2-Bucket in der EU; den Entschlüsselungsschlüssel erhält Cloudflare nicht. Verschlüsselte tägliche Sicherungen der Proof-Datenbank liegen in einem separaten, nicht öffentlichen R2-Bucket (siehe Verified Messages). Dabei verarbeitet Cloudflare insbesondere Verbindungs- und Geräteinformationen, die für Übertragung, Schutz und Zwischenspeicherung erforderlich sind."}
         </p>
         <p>
           {english

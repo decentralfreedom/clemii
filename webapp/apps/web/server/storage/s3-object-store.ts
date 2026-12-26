@@ -4,14 +4,16 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { ProofObjectStore, UploadTarget } from "./proof-object-store";
+import { serviceUploadTarget, type ProofObjectStore, type UploadTarget } from "./proof-object-store";
+
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export class S3ProofObjectStore implements ProofObjectStore {
   private readonly client: S3Client;
 
   constructor(
     private readonly bucket: string,
+    private readonly publicBaseUrl: string,
     options: {
       region: string;
       endpoint?: string;
@@ -39,16 +41,7 @@ export class S3ProofObjectStore implements ProofObjectStore {
     contentLength: number;
     contentType: string;
   }): Promise<UploadTarget> {
-    const command = new PutObjectCommand({
-      Bucket: this.bucket,
-      Key: input.objectKey,
-      ContentLength: input.contentLength,
-      ContentType: input.contentType,
-    });
-    return {
-      url: await getSignedUrl(this.client, command, { expiresIn: 300 }),
-      headers: { "content-type": input.contentType },
-    };
+    return serviceUploadTarget(this.publicBaseUrl, input);
   }
 
   async put(objectKey: string, bytes: Uint8Array): Promise<void> {
@@ -59,6 +52,7 @@ export class S3ProofObjectStore implements ProofObjectStore {
         Body: bytes,
         ContentType: "application/vnd.hush.proof+encrypted",
       }),
+      { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
     );
   }
 
@@ -66,6 +60,7 @@ export class S3ProofObjectStore implements ProofObjectStore {
     try {
       const result = await this.client.send(
         new GetObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+        { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
       );
       return result.Body ? await result.Body.transformToByteArray() : null;
     } catch (error) {
@@ -79,7 +74,7 @@ export class S3ProofObjectStore implements ProofObjectStore {
   async delete(objectKey: string): Promise<void> {
     await this.client.send(
       new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey }),
-      { abortSignal: AbortSignal.timeout(10_000) },
+      { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
     );
   }
 }
