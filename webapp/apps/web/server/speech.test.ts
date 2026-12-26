@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { maxSpeechBytes, speechPath, voicesPath } from "../shared/transcription";
+import { maxSpeechBytes, speechFilePath, speechPath, voicesPath } from "../shared/transcription";
 import { registerSpeech } from "./speech";
 
 const ask = (app: Hono, bytes: number, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }, path: string = speechPath) =>
@@ -26,6 +26,11 @@ describe("the way to the speech service", () => {
     expect(await answer.json()).toEqual({ words: [{ text: "Hallo", start: 0, end: 0.4 }] });
     expect(sent).toEqual([{ url: "http://speech.internal:4175/transcribe", bytes: 32_000 }]);
   });
+  test("sends the pieces of a file to the line that waits for live speech", async () => {
+    const { app, sent } = site();
+    expect((await ask(app, 100, undefined, speechFilePath)).status).toBe(200);
+    expect(sent).toEqual([{ url: "http://speech.internal:4175/transcribe-file", bytes: 100 }]);
+  });
   test("takes nothing from other sites, nothing too long and nothing broken", async () => {
     const { app, sent } = site();
     expect((await ask(app, 100, {})).status).toBe(403);
@@ -48,7 +53,8 @@ describe("the way to the speech service", () => {
   test("limits one visitor", async () => {
     const { app } = site({ perMinute: 2 });
     expect([(await ask(app, 100)).status, (await ask(app, 100)).status, (await ask(app, 100)).status]).toEqual([200, 200, 429]);
-    // Finding voices has a budget of its own.
+    // Files and finding voices have budgets of their own.
+    expect((await ask(app, 100, undefined, speechFilePath)).status).toBe(200);
     expect((await ask(app, 100, undefined, voicesPath)).status).toBe(200);
   });
   test("asks which voices speak, under the same rules", async () => {

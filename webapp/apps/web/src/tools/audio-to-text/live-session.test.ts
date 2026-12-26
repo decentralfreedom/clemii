@@ -98,6 +98,29 @@ describe("LiveSession", () => {
     expect(sent).toBe(0);
   });
 
+  test("reads a file's pieces side by side and still in order, each second once", async () => {
+    // Tones of a length of their own, so a piece says which part of the recording it is.
+    const file = sound(...Array.from({ length: 12 }, (_, index) => [["voice", 6 + index % 3], ["pause", 0.5]] as Array<["voice" | "pause", number]>).flat());
+    let running = 0, most = 0, calls = 0;
+    const starts: number[] = [], texts: LiveText[] = [];
+    const session = new LiveSession(async (piece) => {
+      most = Math.max(most, ++running);
+      // Later pieces answer first.
+      await Bun.sleep(30 - calls++ * 4);
+      running--;
+      return Array.from({ length: Math.floor(piece.length / rate) }, (_, index) => ({ text: "word", start: index, end: index + 0.5 }));
+    }, { onText: (text) => texts.push(text), onProgress: (seconds) => starts.push(seconds) });
+    session.add(file);
+    session.end();
+    const words = await session.done;
+    expect(most).toBe(3);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(starts.at(-1)).toBeCloseTo(file.length / rate, 1);
+    for (let index = 1; index < words.length; index++) expect(words[index]!.start - words[index - 1]!.start).toBeGreaterThan(0);
+    expect(Math.abs(words.length - file.length / rate)).toBeLessThan(calls + 1);
+    for (let index = 1; index < texts.length; index++) expect(texts[index]!.settled.slice(0, texts[index - 1]!.settled.length)).toEqual(texts[index - 1]!.settled);
+  });
+
   test("cancel ends it and keeps nothing", async () => {
     const session = new LiveSession((_, signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))), { onText: () => {} });
     session.add(sound(["voice", 2]));

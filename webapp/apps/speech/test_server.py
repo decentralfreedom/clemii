@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Clemens Kressmann
 import http.client
 import threading
+import time
 import types
 import unittest
 from http.server import ThreadingHTTPServer
@@ -31,9 +32,9 @@ class Requests(unittest.TestCase):
             return types.SimpleNamespace(tokens=[" ja"], timestamps=[0.1])
 
         server.Handler.model = types.SimpleNamespace(recognize=recognize)
-        server.Handler.workers = threading.BoundedSemaphore(1)
+        server.Handler.line = server.Line(1)
         server.Handler.voices = types.SimpleNamespace(find=lambda samples: [])
-        server.Handler.voice_workers = threading.BoundedSemaphore(1)
+        server.Handler.voice_line = server.Line(1)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
@@ -54,18 +55,60 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.post(b"\0" * 10), 400)
         self.assertEqual(self.post(b"\0" * 3200, "/other"), 404)
 
-    def test_says_busy_at_once_and_is_free_again_afterwards(self):
+    def test_says_busy_after_a_moment_and_is_free_again_afterwards(self):
+        patience = server.Line.PATIENCE_SECONDS
+        server.Line.PATIENCE_SECONDS = (0.05, 0.05)
+        self.addCleanup(setattr, server.Line, "PATIENCE_SECONDS", patience)
         first: list[int] = []
         thread = threading.Thread(target=lambda: first.append(self.post(b"\0" * 32000)))
         thread.start()
         self.assertTrue(self.entered.wait(5))
         self.assertEqual(self.post(b"\0" * 32000), 503)
+        self.assertEqual(self.post(b"\0" * 32000, "/transcribe-file"), 503)
         # Finding voices has its own place in line.
         self.assertEqual(self.post(b"\0" * 32000, "/voices"), 200)
         self.release.set()
         thread.join()
         self.assertEqual(first, [200])
         self.assertEqual(self.post(b"\0" * 32000), 200)
+
+
+class Turns(unittest.TestCase):
+    def wait_in(self, line, lane, went, name):
+        def go():
+            if line.enter(lane):
+                went.append(name)
+        before = len(line.waiting[lane])
+        thread = threading.Thread(target=go)
+        thread.start()
+        while thread.is_alive() and len(line.waiting[lane]) == before:
+            time.sleep(0.001)
+        return thread
+
+    def test_live_speech_goes_before_files_that_came_first(self):
+        line, went = server.Line(1), []
+        self.assertTrue(line.enter(line.FILE))
+        threads = [self.wait_in(line, line.FILE, went, "file 1"), self.wait_in(line, line.FILE, went, "file 2"), self.wait_in(line, line.LIVE, went, "live")]
+        for count in (1, 2, 3):
+            line.leave()
+            deadline = time.monotonic() + 2
+            while len(went) < count and time.monotonic() < deadline:
+                time.sleep(0.001)
+        for thread in threads:
+            thread.join()
+        self.assertEqual(went, ["live", "file 1", "file 2"])
+
+    def test_files_leave_a_worker_for_live_speech(self):
+        line = server.Line(2)
+        line.PATIENCE_SECONDS = (0.05, 0.05)
+        self.assertEqual([line.enter(line.FILE), line.enter(line.FILE), line.enter(line.LIVE)], [True, False, True])
+
+    def test_a_full_line_refuses_at_once(self):
+        line = server.Line(1)
+        line.LONGEST = 0
+        started = time.monotonic()
+        self.assertFalse(line.enter(line.FILE))
+        self.assertLess(time.monotonic() - started, 0.5)
 
 
 class Voices(unittest.TestCase):

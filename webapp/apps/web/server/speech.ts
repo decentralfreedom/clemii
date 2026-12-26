@@ -7,7 +7,7 @@
 // sound is held in memory for that request only. Neither sound nor text, nor
 // what a voice sounds like, is written to disk or to the log, here or there.
 import type { Context, Env, Hono } from "hono";
-import { maxSpeechBytes, speechPath, voicesPath } from "../shared/transcription";
+import { maxSpeechBytes, speechFilePath, speechPath, voicesPath } from "../shared/transcription";
 import { RateLimitStore, clientKey } from "./http/rate-limiter";
 
 /** Pieces on their way at once, over all visitors and per path. The service answers "busy" itself; this bounds memory. */
@@ -18,18 +18,21 @@ type Options = {
   /** The speech service's origin, or undefined where it is not set up. */
   speechUrl?: string;
   fetcher?: (url: string, init: RequestInit) => Promise<Response>;
-  /** Pieces per minute, visitor and path. Speaking live needs about 40 to 60; an hour's file has 180 pieces to find voices in. */
+  /** Pieces per minute, visitor and path, in place of the limits below. */
   perMinute?: number;
 };
 
-export function registerSpeech<E extends Env>(app: Hono<E>, { speechUrl, fetcher = fetch, perMinute = 120 }: Options) {
+export function registerSpeech<E extends Env>(app: Hono<E>, { speechUrl, fetcher = fetch, perMinute }: Options) {
   const refuse = (context: Context, status: 400 | 403 | 411 | 413 | 429 | 503, code: string) => {
     if (status === 429 || status === 503) context.header("retry-after", "1");
     return context.json({ error: { code } }, status);
   };
   // Each path has its own budget, so finding voices never slows down somebody who is speaking.
-  for (const [path, service, field] of [[speechPath, "/transcribe", "words"], [voicesPath, "/voices", "voices"]] as const) {
-    const limits = new RateLimitStore({ windowMs: 60_000, limit: perMinute });
+  // Speaking live needs 40 to 60 pieces a minute. An hour's file has 180 or more, sent as fast as they are answered.
+  for (const [path, service, field, most] of [
+    [speechPath, "/transcribe", "words", 120], [speechFilePath, "/transcribe-file", "words", 240], [voicesPath, "/voices", "voices", 480],
+  ] as const) {
+    const limits = new RateLimitStore({ windowMs: 60_000, limit: perMinute ?? most });
     let inFlight = 0;
     app.post(path, async (context) => {
       context.header("cache-control", "no-store");

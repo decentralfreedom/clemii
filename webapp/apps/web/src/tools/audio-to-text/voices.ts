@@ -15,6 +15,8 @@ export type LocalVoice = Omit<PieceVoice, "window"> & { piece: number };
 export type FindVoices = (samples: Float32Array, signal: AbortSignal) => Promise<PieceVoice[]>;
 
 export const voicePieceSeconds = 20;
+/** Pieces on their way at once. */
+const piecesAhead = 3;
 /** How alike two groups must sound to be one person (cosine), measured on 15 meetings. */
 const alike = 0.55;
 /** A voice heard alone for less than this does not start a group; it joins the nearest one. */
@@ -31,25 +33,30 @@ const slipSeconds = 1;
 
 /** Sends the recording piece by piece. A busy server is asked again; nothing is lost by waiting. */
 export async function hearVoices(samples: Float32Array, find: FindVoices, signal: AbortSignal, onProgress?: (share: number) => void): Promise<LocalVoice[]> {
-  const step = voicePieceSeconds * modelSampleRate, out: LocalVoice[] = [];
-  for (let from = 0, piece = 0; from < samples.length; from += step, piece++) {
-    const part = samples.subarray(from, from + step);
-    // Less than half a second says nothing about a voice.
-    if (part.length < modelSampleRate / 2) break;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const shift = from / modelSampleRate;
-        for (const { window, ...voice } of await find(part, signal)) out.push({ ...voice, piece: piece * voicePieceSeconds + window, turns: voice.turns.map(([start, end]) => [start + shift, end + shift]) });
-        break;
-      } catch (error) {
-        if (!(error instanceof ServiceBusy) || attempt >= 8) throw error;
-        await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 500 * 2 ** attempt)));
-        signal.throwIfAborted();
+  const step = voicePieceSeconds * modelSampleRate, count = Math.ceil(samples.length / step), out: LocalVoice[][] = [];
+  let next = 0, heard = 0;
+  const work = async () => {
+    for (let piece = next++; piece < count; piece = next++) {
+      const from = piece * step, part = samples.subarray(from, from + step);
+      // Less than half a second says nothing about a voice.
+      if (part.length < modelSampleRate / 2) continue;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const shift = from / modelSampleRate;
+          out[piece] = (await find(part, signal)).map(({ window, ...voice }) => ({ ...voice, piece: piece * voicePieceSeconds + window, turns: voice.turns.map(([start, end]) => [start + shift, end + shift]) }));
+          break;
+        } catch (error) {
+          if (!(error instanceof ServiceBusy) || attempt >= 8) throw error;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 500 * 2 ** attempt) * (0.75 + Math.random() / 2)));
+          signal.throwIfAborted();
+        }
       }
+      onProgress?.(++heard / count);
     }
-    onProgress?.(Math.min(1, (from + step) / samples.length));
-  }
-  return out;
+  };
+  // One is looked at while the next ones travel.
+  await Promise.all(Array.from({ length: piecesAhead }, work));
+  return out.flat();
 }
 
 const dot = (a: Float64Array, b: ArrayLike<number>) => { let sum = 0; for (let index = 0; index < a.length; index++) sum += a[index]! * b[index]!; return sum; };

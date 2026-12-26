@@ -12,7 +12,8 @@ const realService = Boolean(process.env.CLEMII_SPEECH_URL);
 /** Answers each piece with one word per second of sound; the last word reads differently every time. */
 async function speechService(page: Page, options: { busy?: () => boolean } = {}) {
   const pieces: number[] = [];
-  await page.route(`**${speechPath}`, async (route) => {
+  // Live speech and the pieces of a file (speechFilePath).
+  await page.route(`**${speechPath}*`, async (route) => {
     if (options.busy?.()) return route.fulfill({ status: 503, json: { error: { code: "busy" } } });
     const seconds = (route.request().postDataBuffer()?.length ?? 0) / 32_000;
     pieces.push(seconds);

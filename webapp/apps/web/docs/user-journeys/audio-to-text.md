@@ -29,8 +29,8 @@ AUDIO-003: when the service is busy or away, recording goes on, the page says th
 nothing is lost, and the text catches up. If the service stays away for a minute
 after Stop, the page says so and offers Try again with the recording it still has.
 
-AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The browser reads its sound and sends only that, piece by piece;
-the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
+AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The browser reads its sound and sends only that, in pieces of at most
+20 seconds, three at a time (`POST /speech/transcribe-file`); the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
 
 AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,
 and the other way in still works. How it works opens a dialog
@@ -45,9 +45,12 @@ word being heard. The tape works by keyboard (arrows 5 seconds, Home, End). The
 text can be copied or saved as text, subtitles or WAV (16 kHz). New asks first
 when the text was neither copied nor saved. The sound stays in the tab.
 
-`/speech/transcribe` answers only this site's own pages, takes at most 30 seconds
-of sound per request and 120 requests per minute and visitor, and answers 503
-when the service is full (`server/speech.ts`).
+The speech routes answer only this site's own pages and take at most 30 seconds of
+sound per request. A visitor can send 120 live pieces, 240 file pieces and 480 pieces
+to find voices in per minute (`server/speech.ts`). In the service live speech goes
+first and files take the workers nobody needs. A live piece waits up to 2 seconds
+for its turn and a file's up to 8, then the answer is 503 and the page asks again.
+`webapp/apps/speech/load.ts` measures the wait when several people speak at once.
 
 ## Safari on a Mac
 

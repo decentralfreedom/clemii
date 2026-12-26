@@ -36,7 +36,19 @@ Start the website with `CLEMII_SPEECH_URL=http://127.0.0.1:4175`.
 | `CLEMII_SPEECH_MODEL_DIR` | required | Folder with the model's files |
 | `HOST`, `PORT` | `127.0.0.1`, `4175` | A private address only |
 | `CLEMII_SPEECH_THREADS` | 2 | CPU threads for one piece |
-| `CLEMII_SPEECH_WORKERS` | 1 | Pieces at the same time; more are answered 503 |
+| `CLEMII_SPEECH_WORKERS` | 1 | Pieces at the same time. Live speech goes first; with 2 or more, files leave one free. Who waits too long is answered 503 |
+
+`bun load.ts <folder with WAV files> <people> <seconds> [file minutes]` measures how long
+people wait for their words when several speak at once. On an M-series Mac, six people
+and a 10-minute file at the same time (26 December 2026):
+
+| Workers x threads | Words after, median | 95% | The file |
+| --- | --- | --- | --- |
+| 1 x 2 | 1.2 s | 3.3 s | 36 s |
+| 2 x 2 | 0.9 s | 3.3 s | 24 s |
+| 3 x 1 | 0.9 s | 2.4 s | 15 s |
+
+Measure again on the server before choosing: its processor differs.
 
 Not deployed yet. Before that: a container image, a load test on the server, and
 the page's privacy policy text.

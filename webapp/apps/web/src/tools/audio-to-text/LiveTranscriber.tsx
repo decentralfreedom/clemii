@@ -11,7 +11,7 @@ import { clockTime, type Word } from "./formats";
 import { LiveSession, type LiveText } from "./live-session";
 import { Reader, type Transcript } from "./Reader";
 import { Resampler } from "./resampler";
-import { recognizeOnServer } from "./speech-client";
+import { recognizeFileOnServer, recognizeOnServer } from "./speech-client";
 import { drawLiveTape, Meeting } from "./Tape";
 
 /** The longest recording. At the limit it ends by itself, and nothing is lost. */
@@ -207,7 +207,7 @@ export function LiveTranscriber() {
     let latest = nothing;
     setPhase("writing");
     report("started", length);
-    const session = new LiveSession(recognizeOnServer, {
+    const session = new LiveSession(recognizeFileOnServer, {
       onText: (now) => { latest = now; setText(now); }, onWaiting: setWaiting,
       onProgress: (done) => setPercent(Math.min(99, Math.floor(done / length * 100))),
     });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { speechPath, voicesPath } from "../../../shared/transcription";
+import { speechFilePath, speechPath, voicesPath } from "../../../shared/transcription";
 import type { Word } from "./formats";
 import { ServiceBusy, type Recognize } from "./live-session";
 import type { FindVoices, PieceVoice } from "./voices";
@@ -30,4 +30,5 @@ async function ask<Answer>(path: string, samples: Float32Array, signal: AbortSig
 }
 
 export const recognizeOnServer: Recognize = async (samples, signal) => (await ask<{ words: Word[] }>(speechPath, samples, signal)).words;
+export const recognizeFileOnServer: Recognize = async (samples, signal) => (await ask<{ words: Word[] }>(speechFilePath, samples, signal)).words;
 export const findVoicesOnServer: FindVoices = async (samples, signal) => (await ask<{ voices: PieceVoice[] }>(voicesPath, samples, signal)).voices;

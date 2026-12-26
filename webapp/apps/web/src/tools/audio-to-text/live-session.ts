@@ -26,6 +26,8 @@ export type LiveText = {
 export const livePieceSeconds = 12;
 /** The longest piece once no more sound is coming: more context, fewer cuts. */
 export const finalPieceSeconds = 20;
+/** Pieces on their way at once when no more sound is coming: one is read while the next ones travel. */
+const piecesAhead = 3;
 /** Nothing is sent until this much new sound has come. */
 const newSoundSeconds = 1;
 /** A silence this long can end a piece. */
@@ -139,6 +141,8 @@ export class LiveSession {
   private settled: Word[] = [];
   private open: Word[] = [];
   private ended = false;
+  /** Since when the service refuses or is away; 0 while it answers. */
+  private away = 0;
   private wake: (() => void) | undefined;
   private readonly abort = new AbortController();
   /** Resolves with every word once end() was called and the last piece is read; rejects when the service stays away. */
@@ -191,53 +195,109 @@ export class LiveSession {
     this.handlers.onProgress?.(this.offset);
   }
 
+  /** Asks until the service answers. While somebody speaks, waiting costs nothing; afterwards it must come to an end. */
+  private async ask(piece: Float32Array): Promise<Word[]> {
+    const { signal } = this.abort;
+    for (;;) {
+      try {
+        const words = await this.recognize(steadyLevel(piece), signal);
+        if (this.away) { this.away = 0; this.handlers.onWaiting?.(false); }
+        return words;
+      } catch (error) {
+        if (signal.aborted || !(error instanceof ServiceBusy)) throw error;
+        if (!this.away) { this.away = Date.now(); this.handlers.onWaiting?.(true); }
+        if (this.ended && Date.now() - this.away > this.giveUpAfter * 1000) throw error;
+        // Not everybody at the same moment.
+        await wait(500 + Math.random() * 400, signal);
+        signal.throwIfAborted();
+        if (!this.ended) throw error;
+      }
+    }
+  }
+
+  /** Reads what is left. Where to cut follows from the sound alone, so the next pieces need not wait for the last answer. */
+  private async finish() {
+    const { signal } = this.abort;
+    if (this.filled <= finalPieceSeconds * modelSampleRate && this.read === this.filled) {
+      // The last answer already covered everything that was said.
+      this.settled = [...this.settled, ...this.open];
+      this.open = [];
+      this.drop(this.filled);
+      this.handlers.onText({ settled: this.settled, open: this.open });
+      return;
+    }
+    const sound = this.pending.subarray(0, this.filled), before = this.offset, longest = finalPieceSeconds * modelSampleRate;
+    const ahead: Array<{ from: number; to: number; words: Promise<Word[]> }> = [];
+    let at = 0;
+    const next = () => {
+      while (at < sound.length) {
+        const from = at, last = sound.length - from <= longest, piece = sound.slice(from, from + longest);
+        if (levels(piece).reduce((most, level) => Math.max(most, level), 0) < silenceFloor) {
+          // Nobody spoke: nothing to send. The last moment stays, a word may be starting in it.
+          at = last ? sound.length : from + piece.length - 0.3 * modelSampleRate;
+          continue;
+        }
+        at = last ? sound.length : from + Math.min(piece.length, Math.round(settlePoint(piece, finalPieceSeconds)! * modelSampleRate));
+        const words = this.ask(piece);
+        // Looked at in its turn; until then its failure is not forgotten, only not yet anybody's.
+        words.catch(() => {});
+        ahead.push({ from, to: at, words });
+        return true;
+      }
+      return false;
+    };
+    for (;;) {
+      while (ahead.length < piecesAhead && next());
+      const first = ahead.shift();
+      if (!first) break;
+      const words = await first.words, start = before + first.from / modelSampleRate, border = before + first.to / modelSampleRate;
+      signal.throwIfAborted();
+      const timed = words.map((word) => ({ text: word.text, start: word.start + start, end: word.end + start }));
+      this.settled = [...this.settled, ...first.to === sound.length ? timed : timed.filter((word) => word.start < border)];
+      this.open = [];
+      this.offset = border;
+      this.handlers.onProgress?.(this.offset);
+      this.handlers.onText({ settled: this.settled, open: this.open });
+    }
+    if (this.open.length) { this.open = []; this.handlers.onText({ settled: this.settled, open: this.open }); }
+    this.filled = 0;
+  }
+
   private async run(): Promise<Word[]> {
     const { signal } = this.abort;
-    let away = 0;
     while (!signal.aborted) {
-      const rest = this.ended && this.filled <= finalPieceSeconds * modelSampleRate;
-      if (this.ended && !this.filled) break;
-      if (rest && this.read === this.filled) {
-        // The last answer already covered everything that was said.
-        this.settled = [...this.settled, ...this.open];
-        this.open = [];
-        this.drop(this.filled);
-        this.handlers.onText({ settled: this.settled, open: this.open });
+      if (this.ended) {
+        if (this.filled) await this.finish();
         break;
       }
-      if (!this.ended && this.filled - this.read < newSoundSeconds * modelSampleRate) {
+      if (this.filled - this.read < newSoundSeconds * modelSampleRate) {
         await new Promise<void>((resolve) => { this.wake = resolve; });
         this.wake = undefined;
         continue;
       }
       // After a wait for the service there is more than one piece; then longer ones catch up faster.
-      const limit = this.ended || this.filled > livePieceSeconds * 1.5 * modelSampleRate ? finalPieceSeconds : livePieceSeconds;
+      const limit = this.filled > livePieceSeconds * 1.5 * modelSampleRate ? finalPieceSeconds : livePieceSeconds;
       const piece = this.pending.slice(0, Math.min(this.filled, limit * modelSampleRate));
       const loudest = levels(piece).reduce((most, level) => Math.max(most, level), 0);
       if (loudest < silenceFloor) {
         // Nobody spoke: nothing to send. The last moment stays, a word may be starting in it.
         this.read = piece.length;
-        const keep = rest ? 0 : 0.3 * modelSampleRate;
+        const keep = 0.3 * modelSampleRate;
         if (piece.length > keep) { const all = piece.length - keep; this.drop(all); this.read = keep; }
         continue;
       }
       let words: Word[];
       try {
-        words = await this.recognize(steadyLevel(piece), signal);
-        if (away) { away = 0; this.handlers.onWaiting?.(false); }
+        words = await this.ask(piece);
       } catch (error) {
         if (signal.aborted) break;
-        if (!(error instanceof ServiceBusy)) throw error;
-        away ||= Date.now();
-        this.handlers.onWaiting?.(true);
-        // While somebody speaks, waiting costs nothing; afterwards it must come to an end.
-        if (this.ended && Date.now() - away > this.giveUpAfter * 1000) throw error;
-        await wait(700, signal);
-        continue;
+        // By now there is more to send than this piece.
+        if (error instanceof ServiceBusy && !this.ended) continue;
+        throw error;
       }
       if (signal.aborted) break;
       this.read = piece.length;
-      const cut = rest ? piece.length / modelSampleRate : settlePoint(piece, limit);
+      const cut = settlePoint(piece, limit);
       const timed = words.map((word) => ({ text: word.text, start: word.start + this.offset, end: word.end + this.offset }));
       if (cut === undefined) {
         this.open = timed;
