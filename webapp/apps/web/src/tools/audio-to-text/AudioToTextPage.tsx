@@ -33,7 +33,7 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
   ];
   return <div className="att-page">
     <DocumentMetadata {...sitePages[audioToTextPaths[lang]]!} />
-    <Header theme="auto" />
+    <Header theme="auto" compact />
     <main id="main">
       <section aria-labelledby="att-title">
         <h1 id="att-title" className="att-live">{m.ton_title()} {m.ton_title_note()}</h1>

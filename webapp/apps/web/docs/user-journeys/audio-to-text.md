@@ -16,7 +16,7 @@ indexable, and fits 320px without horizontal scrolling, in light and dark.
 
 AUDIO-002: the first screen has two ways in, File and Record, under three
 lines, one for each person in a meeting, where sound runs into an orange needle
-and leaves it as words. Orange marks "now" and
+and leaves it as words. The header above is a low bar with the logo and the download only. Orange marks "now" and
 nothing else. Record asks for the microphone and records at once, without a
 percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
 The sentence being said is large, earlier ones step back. Words are pale while

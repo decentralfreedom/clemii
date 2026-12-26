@@ -80,6 +80,6 @@ export function MacBand() {
   return <section className="ton-mac" aria-labelledby="att-mac">
     <h2 id="att-mac">{m.show_mac_title()}</h2>
     <p>{m.show_mac()}</p>
-    <DownloadLink variant="custom" className="ton-button is-main"><AppleIcon />{m.show_mac_button()}</DownloadLink>
+    <DownloadLink variant="custom" className="ton-button is-main"><AppleIcon />{m.download_for_mac()}</DownloadLink>
   </section>;
 }
