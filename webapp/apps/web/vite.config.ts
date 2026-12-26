@@ -30,6 +30,7 @@ export default defineConfig({
     proxy: {
       "/models": "http://127.0.0.1:3000",
       "/events": "http://127.0.0.1:3000",
+      "/speech": "http://127.0.0.1:3000",
       "/v1": "http://127.0.0.1:3000",
       "/health": "http://127.0.0.1:3000",
       "/openapi.json": "http://127.0.0.1:3000",

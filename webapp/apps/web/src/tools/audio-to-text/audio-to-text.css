@@ -74,6 +74,24 @@
 .att-secondary:hover { background: var(--att-soft); }
 .att-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 
+.att-sources { justify-content: center; margin-top: 0; }
+.att-secondary svg { width: 18px; height: 18px; margin-right: 7px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.att-again { display: flex; flex-wrap: wrap; column-gap: 20px; }
+
+/* Recording: the time in the middle, the voice moving under it. */
+.att-recorder { display: grid; justify-items: center; padding: 32px 16px 28px; border-radius: 18px; background: var(--att-soft); text-align: center; }
+.att-recorder-figure { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 52px; line-height: 1.1; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--att-heading); }
+.att-recorder-figure small { margin-left: 2px; font-size: .45em; font-weight: 550; letter-spacing: 0; color: var(--att-muted); }
+.att-recorder[data-phase="asking"] .att-recorder-figure { visibility: hidden; }
+.att-recorder-dot { width: 12px; height: 12px; border-radius: 50%; background: #e5342b; }
+.att-recorder-line { display: grid; align-items: center; width: 100%; height: 56px; margin: 18px 0 14px; color: var(--att-ink); }
+.att-recorder-line canvas { display: block; width: 100%; height: 56px; }
+.att-recorder-line .att-progress { max-width: 320px; margin: 0 auto; background: var(--att-line); }
+.att-recorder-line .att-progress::-webkit-progress-bar { background: var(--att-line); }
+.att-recorder-status { margin: 0; font-size: 15px; line-height: 1.5; color: var(--att-muted); }
+.att-recorder .att-actions { justify-content: center; }
+.att-recorder .att-primary:disabled { opacity: .5; cursor: default; }
+
 .att-confirm { padding: 8px 4px 4px; }
 .att-confirm h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .att-confirm p { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--att-muted); }

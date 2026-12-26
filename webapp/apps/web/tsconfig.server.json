@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["bun"]
   },
-  "include": ["server", "shared", "drizzle.config.ts", "scripts/prerender", "scripts/blog", "src/**/*.test.ts", "src/mic-test/instrument.ts", "src/mic-test/capture-settling.ts"]
+  "include": ["src/tools/audio-to-text/audio.ts", "src/tools/audio-to-text/formats.ts", "src/tools/audio-to-text/live-session.ts", "src/tools/audio-to-text/resampler.ts", "src/tools/audio-to-text/transcript.ts", "src/tools/audio-to-text/voices.ts", "server", "shared", "drizzle.config.ts", "scripts/prerender", "scripts/blog", "src/**/*.test.ts", "src/mic-test/instrument.ts", "src/mic-test/capture-settling.ts"]
 }

@@ -4,9 +4,11 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { communityLinks } from "../../../shared/site";
 import { modelBytes, transcriptionModel } from "../../../shared/transcription";
 import { ClemiiAvatar } from "../../landing/ClemiiMascot";
+import { MicEngine } from "../../mic-test/mic-engine";
 import { m } from "../../paraglide/messages";
 import { clockTime, toPlainText, toSrt, type Cue } from "./formats";
 import { threadCount, Transcriber, type TranscriberState } from "./transcriber";
+import { VoiceRecorder } from "./VoiceRecorder";
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
 const idleState: TranscriberState = { phase: "idle", cues: [] };
@@ -16,9 +18,9 @@ function baseName(name: string | undefined) {
   return (name ?? "transcript").replace(/\.[^.]+$/, "").slice(0, 80) || "transcript";
 }
 
-/** Saves text as a file through a temporary link; a download is a navigation, not a request. */
-function save(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+/** Saves a file through a temporary link; a download is a navigation, not a request. */
+function save(content: Blob, name: string) {
+  const url = URL.createObjectURL(content);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -108,13 +110,18 @@ export function TranscriberTool() {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** The microphone while it records. */
+  const [recorder, setRecorder] = useState<MicEngine | undefined>();
+  const [recorderError, setRecorderError] = useState<string | undefined>();
+  /** The recording now being written down; it exists only in this page until the person saves it. */
+  const [take, setTake] = useState<File | undefined>();
   const statusId = useId();
   useEffect(() => () => transcriber.cancel(), [transcriber]);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(timer); }, [copied]);
 
   const choose = (files: FileList | null) => {
     const file = files?.[0];
-    if (file) void transcriber.choose(file);
+    if (file) { setTake(undefined); setRecorderError(undefined); void transcriber.choose(file); }
     if (input.current) input.current.value = "";
   };
   const onDrop = (event: DragEvent) => {
@@ -122,11 +129,25 @@ export function TranscriberTool() {
     setDragging(false);
     choose(event.dataTransfer.files);
   };
+  const record = () => {
+    transcriber.reset();
+    setTake(undefined);
+    setRecorderError(undefined);
+    try { setRecorder(new MicEngine()); } catch { setRecorderError(m.att_record_unsupported()); }
+  };
+  const recorded = (file: File) => { setRecorder(undefined); setTake(file); void transcriber.choose(file); };
+  const saveTake = take && <button type="button" className="att-secondary" onClick={() => save(take, take.name)}>{m.att_record_save()}</button>;
   const working = state.phase === "preparing" || state.phase === "analyzing" || state.phase === "writing";
   const percent = percentOf(state);
   const showProgress = (state.phase === "preparing" && Boolean(state.download)) || state.phase === "writing";
   const name = baseName(state.fileName);
 
+  if (recorder) {
+    return <div className="att-tool" data-phase="recording">
+      <VoiceRecorder engine={recorder} onDone={recorded} onCancel={() => setRecorder(undefined)} onFail={(reason) => { setRecorder(undefined); setRecorderError(reason); }} />
+      <HowItWorks />
+    </div>;
+  }
   return <div className="att-tool" data-phase={state.phase}>
     <input ref={input} className="att-file" type="file" tabIndex={-1} aria-hidden="true"
       accept="audio/*,video/*,.m4a,.mp3,.wav,.mp4,.mov,.webm,.ogg,.oga,.opus,.flac,.aac,.caf,.qta"
@@ -140,9 +161,14 @@ export function TranscriberTool() {
         <svg className="att-drop-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 26v-4M14 32V16M20 36V12M26 30V18M32 34V14M38 28v-8M44 25v-2M2 25v-2" /></svg>
         <p className="att-drop-title">{dragging ? m.att_drop_here() : m.att_drop_title()}</p>
         <p className="att-drop-or" aria-hidden="true">{m.att_drop_or()}</p>
-        <button type="button" className="att-primary" onClick={() => input.current?.click()} aria-describedby={`${statusId}-formats`}>{m.att_choose()}</button>
+        <div className="att-actions att-sources">
+          <button type="button" className="att-primary" onClick={() => input.current?.click()} aria-describedby={`${statusId}-formats`}>{m.att_choose()}</button>
+          <button type="button" className="att-secondary" onClick={record}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>{m.att_record()}</button>
+        </div>
         <p className="att-formats" id={`${statusId}-formats`}>{m.att_formats()}</p>
         {state.phase === "error" && <p className="att-error" role="alert">{failureText(state)}</p>}
+        {recorderError && <p className="att-error" role="alert">{recorderError}</p>}
+        {state.phase === "error" && saveTake && <div className="att-actions">{saveTake}</div>}
       </div>
     )}
     {state.phase === "confirm" && (
@@ -151,7 +177,8 @@ export function TranscriberTool() {
         <p>{m.att_confirm_body({ size: String(megabytes(modelBytes)) })}</p>
         <div className="att-actions">
           <button type="button" className="att-primary" onClick={() => void transcriber.confirm()} autoFocus>{m.att_confirm_start()}</button>
-          <button type="button" className="att-secondary" onClick={() => transcriber.reset()}>{m.att_cancel()}</button>
+          <button type="button" className="att-secondary" onClick={() => { setTake(undefined); transcriber.reset(); }}>{m.att_cancel()}</button>
+          {saveTake}
         </div>
       </div>
     )}
@@ -165,7 +192,7 @@ export function TranscriberTool() {
               aria-valuetext={m.att_progress_value({ percent: String(percent) })} />
           )}
         </div>
-        {working && <button type="button" className="att-secondary att-stop" onClick={() => transcriber.cancel()}>{m.att_stop()}</button>}
+        {working && <button type="button" className="att-secondary att-stop" onClick={() => { setTake(undefined); transcriber.cancel(); }}>{m.att_stop()}</button>}
         {!working && state.phase !== "done" && <span className="att-stays"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 3 3.7v4c0 3 2.1 5.4 5 6.5 2.9-1.1 5-3.5 5-6.5v-4z" /></svg>{m.att_stays()}</span>}
       </div>
     )}
@@ -176,15 +203,19 @@ export function TranscriberTool() {
         {state.phase === "done" && <>
           {state.cues.length > 0 && <div className="att-actions">
             <button type="button" className="att-primary" onClick={() => { void navigator.clipboard?.writeText(toPlainText(state.cues)).then(() => setCopied(true)); }}>{copied ? m.att_copied() : m.att_copy()}</button>
-            <button type="button" className="att-secondary" onClick={() => save(toPlainText(state.cues), `${name}.txt`, "text/plain;charset=utf-8")}>{m.att_download_txt()}</button>
-            <button type="button" className="att-secondary" onClick={() => save(toSrt(state.cues), `${name}.srt`, "application/x-subrip;charset=utf-8")}>{m.att_download_srt()}</button>
+            <button type="button" className="att-secondary" onClick={() => save(new Blob([toPlainText(state.cues)], { type: "text/plain;charset=utf-8" }), `${name}.txt`)}>{m.att_download_txt()}</button>
+            <button type="button" className="att-secondary" onClick={() => save(new Blob([toSrt(state.cues)], { type: "application/x-subrip;charset=utf-8" }), `${name}.srt`)}>{m.att_download_srt()}</button>
+            {saveTake}
           </div>}
           {state.requests !== undefined && <div className="att-proof">
             <p className="att-proof-count"><span>{m.att_proof_label()}</span><strong data-testid="network-requests">{state.requests}</strong></p>
             <p>{state.fromCache ? m.att_proof_cached() : m.att_proof_download({ size: String(megabytes(modelBytes)) })}</p>
             <p>{m.att_proof_check()}</p>
           </div>}
-          <button type="button" className="att-link-button" onClick={() => { transcriber.reset(); input.current?.click(); }}>{m.att_another()}</button>
+          <div className="att-again">
+            <button type="button" className="att-link-button" onClick={() => { setTake(undefined); transcriber.reset(); input.current?.click(); }}>{m.att_another()}</button>
+            <button type="button" className="att-link-button" onClick={record}>{m.att_record_again()}</button>
+          </div>
         </>}
       </section>
     )}

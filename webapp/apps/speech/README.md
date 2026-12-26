@@ -1,0 +1,54 @@
+# Speech service
+
+Writes down speech for the audio-to-text page (`webapp/apps/web`). One request is
+one piece of speech, at most 30 seconds, and one answer: `/transcribe` gives its
+words, `/voices` the voices in it, for telling people apart. It runs
+Parakeet TDT 0.6B v3 (int8 ONNX, CC BY 4.0) on the CPU with onnx-asr (MIT) and
+ONNX Runtime (MIT). It keeps nothing: no audio, no text and no access log.
+
+It has no sign-in and must never be reachable from the internet. The website's
+server passes pieces on (`webapp/apps/web/server/speech.ts`) and limits visitors.
+
+## Run it
+
+Put `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, `vocab.txt` and
+`config.json` from `istupakov/parakeet-tdt-0.6b-v3-onnx` (the commit pinned in
+`webapp/apps/web/shared/transcription.ts`) in one folder outside Git, together
+with the two voice models:
+
+| File | From | SHA-256 |
+| --- | --- | --- |
+| `segmentation-3.0.onnx` | `onnx-community/pyannote-segmentation-3.0` at `733a93b6473d019a773298e08cefa686894b1854` | `057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25` |
+| `wespeaker-resnet34-lm.onnx` | `wespeaker_en_voxceleb_resnet34_LM.onnx` in the sherpa-onnx release `speaker-recongition-models` | `ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b` |
+
+Then:
+
+```sh
+uv sync
+CLEMII_SPEECH_MODEL_DIR=/path/to/model uv run python server.py
+uv run python -m unittest
+```
+
+Start the website with `CLEMII_SPEECH_URL=http://127.0.0.1:4175`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CLEMII_SPEECH_MODEL_DIR` | required | Folder with the model's files |
+| `HOST`, `PORT` | `127.0.0.1`, `4175` | A private address only |
+| `CLEMII_SPEECH_THREADS` | 2 | CPU threads for one piece |
+| `CLEMII_SPEECH_WORKERS` | 1 | Pieces at the same time. Live speech goes first; with 2 or more, files leave one free. Who waits too long is answered 503 |
+
+`bun load.ts <folder with WAV files> <people> <seconds> [file minutes]` measures how long
+people wait for their words when several speak at once. On an M-series Mac, six people
+and a 10-minute file at the same time (26 December 2026):
+
+| Workers x threads | Words after, median | 95% | The file |
+| --- | --- | --- | --- |
+| 1 x 2 | 1.2 s | 3.3 s | 36 s |
+| 2 x 2 | 0.9 s | 3.3 s | 24 s |
+| 3 x 1 | 0.9 s | 2.4 s | 15 s |
+
+Measure again on the server before choosing: its processor differs.
+
+Not deployed yet. Before that: a container image, a load test on the server, and
+the page's privacy policy text.

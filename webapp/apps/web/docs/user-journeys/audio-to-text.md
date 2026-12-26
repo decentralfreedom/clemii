@@ -1,111 +1,102 @@
 # Audio to text
 
-A visitor wants a transcript of an audio or video file (a voice memo, an MP3, a
-video) without uploading it anywhere, and wants to save it as text or subtitles.
+A visitor wants spoken words as text: they speak and read along, or add a voice
+memo, an MP3 or a video. No account, no download, one button.
 
-AUDIO-001: `/audio-to-text` (English) and `/de/audio-transkribieren` (German, du
-form) and the tool's worker files under `/tools/transcribe/` are the only
-responses whose Content-Security-Policy differs from the site's: `script-src`
-adds `'wasm-unsafe-eval'` and `connect-src` adds the model origin
-(`https://models.clemii.com`); nothing else changes. They also send
-`Cross-Origin-Embedder-Policy: require-corp`, which with the site-wide
-`Cross-Origin-Opener-Policy: same-origin` makes the page cross-origin isolated,
-so the speech runtime can use several CPU threads. Every other response keeps
-the strict policy and no COEP (`server/http/tool-headers.ts`). A dedicated
-worker takes its policy from its own script, so the worker files need the same
-headers; with the strict policy on the worker the tool fails (AUDIO-006).
+The page (`/audio-to-text`, `/de/audio-transkribieren`) records in the browser and
+sends the sound still open, at most 12 seconds, to this site's server about once
+a second (`POST /speech/transcribe`, 16 kHz mono 16-bit). The server passes it to
+the speech service (`webapp/apps/speech`) and returns the words. Nothing is stored
+on the way. `src/tools/audio-to-text/live-session.ts` decides which words are settled.
 
-AUDIO-002: the page is prerendered and indexable (title, description,
-canonical, reciprocal hreflang, sitemap, llms.txt) and fits 320px without
-horizontal scrolling, in light and dark appearance. Opening it loads no
-runtime, WebAssembly or model: those load only after a person adds a file.
-Below the tool, self-contained sections answer first: how to transcribe for
-free; a voice memo, an MP3 or a video on a Mac; how accurate it is (our own
-FLEURS measurement, with file set, languages, model and Mac named); size and
-length limits; a FAQ that answers "Can I transcribe a YouTube video?" truthfully
-(YouTube's own Show transcript, captions in YouTube Studio for owners, files you
-have the right to use; never downloading from YouTube); and a Mac-only call to
-action for clemii.
+AUDIO-001: before anything is recorded the page says that the sound goes to
+clemii's server in Germany and is not stored; the button's description says it
+too. Opening the page sends no sound and loads no model. It is prerendered and
+indexable, and fits 320px without horizontal scrolling, in light and dark.
 
-AUDIO-003: the drop zone's Choose a file button works by keyboard. Before the
-first download the tool states its size (660 MB) and waits for Download and
-start; Cancel returns to the drop zone. How it works opens a dialog (never an
-inline expansion) naming the engine (Parakeet TDT 0.6B v3 by NVIDIA, int8 ONNX by
-istupakov, both CC BY 4.0, linked), the runtime (ONNX Runtime Web and parakeet.js,
-MIT), that it runs on the device with all but two CPU cores, and the download
-size and storage.
+AUDIO-002: the first screen has two ways in, File and Record, under three
+lines, one for each person in a meeting, where sound runs into an orange needle
+and leaves it as words. Above it stands one low line with the logo, a note about the Mac app, its download and an X. Closing it is remembered (`localStorage` `clemii.mac-bar`); the tool then has the whole screen, also on later visits, and the line never flashes up. Orange marks "now" and
+nothing else. Record asks for the microphone and records at once, without a
+percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
+The sentence being said is large, earlier ones step back. Words are pale while
+they may change and settled words never change. Stop and read writes the last
+words, releases the microphone and shows the text. Keep recording adds to the same
+text and the same tape. A recording ends by itself after 30 minutes or when the
+microphone is unplugged, and keeps its text.
 
-AUDIO-004: progress is honest and has a text value: "Getting ready: x of 660 MB"
-while the model downloads, "Analyzing your audio" while the file is decoded,
-"Writing it down: n%" by chunks done, then "Done". A polite live region
-announces each step and progress in quarters. The little brother (`ClemiiAvatar`)
-sits beside the status, decorative and `aria-hidden`, pulsing gently while it
-works (still with Reduce Motion). Stop ends the run at once (the worker is
-closed) and keeps nothing.
+AUDIO-003: when the service is busy or away, recording goes on, the page says that
+nothing is lost, and the text catches up. If the service stays away for a minute
+after Stop, the page says so and offers Try again with the recording it still has.
 
-AUDIO-005: the file is decoded to 16 kHz mono in the page, split into chunks of
-at most 20 s at the quietest moment, raised to a steady level, and transcribed
-in a worker; each chunk's lines appear as soon as it is done, with timestamps.
-While it transcribes, the page and the worker make no network request; the page
-counts them from Resource Timing (its own and the worker's, from the moment the
-file is handed over until the transcript is done) and shows "Network requests
-while transcribing: 0" with how to check it in the browser's developer tools.
-The test cross-checks that number against the browser's own request log. The
-start event is sent before that window, the completion event after it, with the
-page, a length bucket and the model id only (`POST /events/transcription`,
-`server/analytics.ts`; nothing with Do Not Track or Global Privacy Control).
-Copy, Download .txt and Download .srt save the transcript through a Blob and an
-`<a download>`, which the policy allows. The model is kept in Cache Storage, every
-32 MiB part checked against its SHA-256 (`shared/transcription.ts`), so the next
-visit asks nothing and downloads nothing.
+AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The browser reads its sound and sends only that, in pieces of at most
+20 seconds, three at a time (`POST /speech/transcribe-file`); the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
 
-AUDIO-006: with the site's strict policy on the worker, WebAssembly cannot
-compile and the tool says the model could not be loaded: the path-scoped policy
-is needed and sufficient.
+AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,
+and the other way in still works. How it works opens a dialog
+that fits the screen without scrolling.
 
-AUDIO-007: the model comes from another origin, so the page accepts a part only
-with the model origin's CORS header for clemii.com; without it the tool says the
-model could not be loaded and uses nothing.
+AUDIO-006: with the real service, the spoken test recording is written down
+correctly. Run it locally (`tests/audio-to-text.spec.ts` says how).
 
-## Model delivery
+AUDIO-007: the finished text stands with its times above a tape of its sound.
+Selecting a word or a time plays from there; the needle and an underline show the
+word being heard. The tape works by keyboard (arrows 5 seconds, Home, End). The
+text can be copied or saved as text, subtitles or WAV (16 kHz). New asks first
+when the text was neither copied nor saved. The sound stays in the tab.
 
-The model's 21 parts of 32 MiB live in the R2 bucket `clemii-models` behind
-`https://models.clemii.com`, with the CORS header for `https://clemii.com` and
-an immutable cache header ([hosting and publishing](../operations/transcription-model.md)).
-The worker fetches them in CORS mode without credentials and checks each against
-the SHA-256 manifest in `shared/transcription.ts`. The website's server serves
-no model files. `CLEMII_MODEL_ORIGIN` points the build and the server at another
-origin for tests; `scripts/models/serve-model-parts.ts` plays the model origin
-on a second local port with the same headers.
+The speech routes answer only this site's own pages and take at most 30 seconds of
+sound per request. A visitor can send 120 live pieces, 240 file pieces and 480 pieces
+to find voices in per minute (`server/speech.ts`). In the service live speech goes
+first and files take the workers nobody needs. A live piece waits up to 2 seconds
+for its turn and a file's up to 8, then the answer is 503 and the page asks again.
+`webapp/apps/speech/load.ts` measures the wait when several people speak at once.
 
-## Measurements (24 December 2026)
+## Safari on a Mac
 
-MacBook Pro, Apple M5, 16 GB, macOS 27.2.1, while the owner was using it.
-Chromium 151 (Playwright's headless shell), the tool page from the test server
-with the model from a local server (before the model moved to its own origin;
-the cross-origin download path was then tested by AUDIO-005 and AUDIO-007).
+Safari delivers the first five seconds or so of every recording about 20 dB too
+quiet (`src/mic-test/capture-settling.ts`). The page records anyway and raises
+that part before it is sent. Sound that Safari drops while its audio clock stands
+still cannot be brought back.
 
-| What | Result |
-| --- | --- |
-| Word error rate, first 20 FLEURS test clips, the tool | English 4.10%, German 4.67% |
-| Same clips, same model natively (parakeet-mlx) | English 4.78%, German 4.00% |
-| 10-minute file (63 FLEURS clips), 5 runs | total 59.5 to 66.3 s (median 61.3 s, 9.8x real time); first text after 4.2 to 5.3 s (median 4.5 s) |
-| Model ready, cold from localhost / warm from Cache Storage | 2.3 to 3.4 s / 2.3 to 2.8 s, plus the 660 MB download on a real connection |
-| Browser memory (all processes) with the 10-minute file | 1.7 to 2.2 GB warm, 3.3 GB on the run that downloaded |
-| Long tasks on the page during a 10-minute transcription | none (no task over 50 ms) |
-| Lighthouse 13.8 (mobile, simulated), `/audio-to-text` | Performance 100, Accessibility 100, LCP 1.4 s, CLS 0, TBT 0 ms (German page: 99, CLS 0.072 from the site-wide language hint) |
-| Formats through the page | Chromium: MP3, MP4, MOV, WebM, Ogg Opus, M4A, FLAC, WAV all transcribed. Playwright's WebKit: MP3, MP4, WebM, Ogg Opus, FLAC, WAV; it cannot decode AAC in M4A or MOV (a limit of that build; Safari was not measured) |
+## Measurements (26 December 2026)
 
-Safari itself was not measured: WebDriver needs "Allow remote automation", which
-only the owner can turn on. Playwright's WebKit runs the whole pipeline
-(cross-origin isolated, threads), but its contexts are ephemeral, so it keeps no
-model between visits.
+Service with 2 threads and 1 worker on a MacBook Pro M5; read speech from MLS
+(German, 195 s) and LibriSpeech (English, 79 s), 12 clips each. A small sample of
+audiobooks, not a general accuracy claim.
 
-Normalisation: NFKC, lower case, punctuation removed (apostrophes kept), scored
-with jiwer, as `benchmarks/speech-models`. FLEURS is clean read speech and 40
-clips are a small sample; noisy recordings score worse.
+| What | German | English |
+| --- | --- | --- |
+| Word error rate, live / in long pieces | 14.7% / 15.8% | 1.1% / 1.1% |
+| Same, first 5 s 20 dB quieter, live | 15.0% | 1.1% |
 
-Tests: `tests/audio-to-text.spec.ts` (AUDIO-005 to AUDIO-007 need the model's
-parts in `CLEMII_MODEL_PARTS_DIR` and a build with `CLEMII_MODEL_ORIGIN`, as the
-spec's header explains, and are skipped otherwise), `server/http/tool-headers.test.ts`,
-`server/analytics.test.ts`, `server/config.test.ts`.
+| German, spoken in real time (45 s) | One speaker | Two at once |
+| --- | --- | --- |
+| First word on the page | 1.1 s | 2.8 s |
+| Newest word behind the voice, median / longest | 0.5 s / 2.6 s | 0.6 s / 1.9 s |
+| Text complete after Stop | 0.1 s | 0.1 s |
+
+The English speaker of the two waited 11.7 s at worst. The production server is
+slower than this Mac; its live capacity is not measured yet.
+
+## Before this goes live
+
+- Deploy the service on a private address and measure how many can speak at once.
+- Change the privacy policy, section 10: it still says audio stays in the browser.
+- Remove the in-browser engine this replaces (`TranscriberTool.tsx`, `transcriber.ts`,
+  `transcribe.worker.ts`, `VoiceRecorder.tsx`, their texts, the headers in
+  `server/http/tool-headers.ts` and the model origin).
+
+AUDIO-008: Tell people apart asks the server, only then, to listen once more for
+voices. The text then stands person by person, numbered in the order they first
+speak, with a line saying the result can be wrong. One voice shows no names. A
+name opens a dialog to rename that person everywhere or to make two people one.
+Copied text, text with times and subtitles carry the names. After Keep recording
+the voices are found again in the whole recording. Neither the server nor the
+browser stores what a voice sounds like. The grouping is tested in
+`src/tools/audio-to-text/voices.test.ts`.
+
+Below the tool each use has a picture, a title and a sentence;
+a question opens in place to
+its full answer, and the answers are in the page's HTML. The first screen is the
+deck alone: nothing below it shows until the visitor scrolls.

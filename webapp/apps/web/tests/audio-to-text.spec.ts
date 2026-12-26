@@ -1,205 +1,278 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { readdir, readFile } from "node:fs/promises";
-import { expect, test, type Page, type Request } from "@playwright/test";
-import { audioToTextPaths } from "../shared/transcription";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { audioToTextPaths, speechPath, voicesPath } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
-const strictPolicy = "default-src 'self'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-// The model comes from its own origin, models.clemii.com in production. For the real-model
-// journeys, prepare its parts once and build and test with a local stand-in origin:
-//   bun scripts/models/publish-transcription-model.ts prepare <dir>
-//   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 bun run build
-//   CLEMII_MODEL_ORIGIN=http://127.0.0.1:4174 CLEMII_MODEL_PARTS_DIR=<dir> bunx playwright test tests/audio-to-text.spec.ts
-const modelOrigin = process.env.CLEMII_MODEL_ORIGIN ?? "https://models.clemii.com";
-// The origin as a whole string literal in the bundle, so a longer host never matches.
-const modelOriginLiteral = new RegExp("[\"'`]" + modelOrigin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"'`/]");
-const toolPolicy = strictPolicy
-  .replace("connect-src 'self'", `connect-src 'self' ${modelOrigin}`)
-  .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
-const modelParts = process.env.CLEMII_MODEL_PARTS_DIR;
+// The journeys run against a stand-in for the speech service. To run the last one with the real
+// model, start webapp/apps/speech and set CLEMII_SPEECH_URL=http://127.0.0.1:4175.
+const realService = Boolean(process.env.CLEMII_SPEECH_URL);
 
-async function workerFile() {
-  const files = await readdir("dist/tools/transcribe");
-  const worker = files.find((name) => /^transcribe\.worker-.*\.js$/.test(name));
-  if (!worker) throw new Error("Build the site first: the worker is missing from dist/tools/transcribe");
-  return `/tools/transcribe/${worker}`;
+/** Answers each piece with one word per second of sound; the last word reads differently every time. */
+async function speechService(page: Page, options: { busy?: () => boolean } = {}) {
+  const pieces: number[] = [];
+  // Live speech and the pieces of a file (speechFilePath).
+  await page.route(`**${speechPath}*`, async (route) => {
+    if (options.busy?.()) return route.fulfill({ status: 503, json: { error: { code: "busy" } } });
+    const seconds = (route.request().postDataBuffer()?.length ?? 0) / 32_000;
+    pieces.push(seconds);
+    const count = Math.max(1, Math.floor(seconds));
+    await route.fulfill({ json: { words: Array.from({ length: count }, (_, index) => ({ text: index === count - 1 ? `maybe${pieces.length}` : "word", start: index, end: index + 0.6 })) } });
+  });
+  return pieces;
 }
+
+/**
+ * A microphone that says the fixture once, as Safari delivers a Mac's built-in one: stereo with an
+ * empty right channel. window.micTracks holds the tracks, to see them released.
+ */
+async function speakingMic(page: Page) {
+  const speech = (await readFile(fixture)).toString("base64");
+  await page.addInitScript((data) => {
+    const tracks: MediaStreamTrack[] = [];
+    Object.assign(window, { micTracks: tracks });
+    // On the prototype: Safari can drop properties set on navigator.mediaDevices itself.
+    MediaDevices.prototype.getUserMedia = async () => {
+      const context = new AudioContext(), source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer);
+      const stereo = context.createChannelMerger(2), out = context.createMediaStreamDestination();
+      source.connect(stereo, 0, 0);
+      stereo.connect(out);
+      source.start(context.currentTime + 0.2);
+      tracks.push(...out.stream.getTracks());
+      return out.stream;
+    };
+  }, speech);
+}
+const micReleased = (page: Page) => page.evaluate(() => (window as unknown as { micTracks: MediaStreamTrack[] }).micTracks.every((track) => track.readyState === "ended"));
+const paper = (page: Page) => page.getByRole("region", { name: "Transcript" });
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 async function chooseFixture(page: Page) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose a file" }).click();
+  await page.locator("label.ton-way").click();
   await (await chooser).setFiles(fixture);
 }
 
-test("AUDIO-001 sends WebAssembly and isolation headers on the tool's paths only", async ({ request }) => {
-  for (const path of Object.values(audioToTextPaths)) {
-    const page = await request.get(path);
-    expect(page.status()).toBe(200);
-    expect(page.headers()["content-security-policy"]).toBe(toolPolicy);
-    expect(page.headers()["cross-origin-embedder-policy"]).toBe("require-corp");
-    expect(page.headers()["cross-origin-opener-policy"]).toBe("same-origin");
-  }
-  const worker = await request.get(await workerFile());
-  expect(worker.headers()["content-security-policy"]).toBe(toolPolicy);
-  expect(worker.headers()["cross-origin-embedder-policy"]).toBe("require-corp");
-  expect(worker.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
-  for (const path of ["/", "/about", "/de/audio-transkribieren-x", "/assets/missing.js"]) {
-    const other = await request.get(path);
-    expect(other.headers()["content-security-policy"]).toBe(strictPolicy);
-    expect(other.headers()["cross-origin-embedder-policy"]).toBeUndefined();
-  }
-});
-
-test("AUDIO-002 loads no runtime or model until a file is added, and fits the screen", async ({ page }) => {
+test("AUDIO-001 says where the sound goes before anything is recorded, downloads no model and fits the screen", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => requests.push(new URL(request.url()).pathname));
   await page.goto(audioToTextPaths.en);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Transcribe audio to text");
-  await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio to text as you speak");
+  await expect(page.getByRole("button", { name: "Start recording" })).toHaveAccessibleDescription(/our server in Germany.*do not store it/);
   await page.waitForLoadState("networkidle");
-  expect(requests.filter((path) => path.startsWith("/tools/") || path.includes("parakeet"))).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://clemii.com/audio-to-text");
-  await expect(page.locator('link[hreflang="de"]')).toHaveAttribute("href", "https://clemii.com/de/audio-transkribieren");
-  await expect(page).toHaveTitle("Transcribe Audio to Text Free, On Your Device - clemii");
-  // The explanation is in the prerendered page, answer first, with the YouTube question answered truthfully.
+  expect(requests.filter((path) => path === speechPath || path.startsWith("/tools/") || path.includes("parakeet"))).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await fits(page)).toBe(true);
+  await page.goto(audioToTextPaths.de);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audio in Text während du sprichst");
+  expect(await fits(page)).toBe(true);
   const html = await (await page.request.get(audioToTextPaths.en)).text();
-  expect(html).toContain("How to transcribe audio to text for free");
   expect(html).toContain("Show transcript");
   expect(html).not.toContain("—");
+  expect(html).not.toMatch(/on your device\.|never uploaded/i);
 });
 
-test("AUDIO-003 works by keyboard, states the download before it starts, and explains itself in a dialog", async ({ page, isMobile }) => {
-  test.skip(isMobile, "keyboard journey; touch is covered by the other journeys");
+test("AUDIO-002 writes while the person still speaks, and settled words never change", async ({ page }) => {
+  const pieces = await speechService(page);
+  await speakingMic(page);
   await page.goto(audioToTextPaths.en);
-  const choose = page.getByRole("button", { name: "Choose a file" });
-  await choose.focus();
-  const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Enter");
-  await (await chooser).setFiles(fixture);
-  await expect(page.getByRole("heading", { name: "One download, then it is ready" })).toBeVisible();
-  await expect(page.getByText("the speech model once: 660 MB")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download and start" })).toBeFocused();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(choose).toBeVisible();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(paper(page)).toContainText("maybe", { timeout: 8_000 });
+  // Still recording: the text did not wait for Stop.
+  await expect(page.getByRole("button", { name: "Stop and read" })).toBeVisible();
+  await expect(page.locator(".ton-status")).toHaveText("Listening");
+  await expect(page.getByRole("timer")).toHaveText("00:05", { timeout: 10_000 });
+  expect(pieces.length).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect(page.locator(".ton-soft")).toHaveCount(0);
+  expect(await micReleased(page)).toBe(true);
+  const first = (await page.locator(".ton-text").innerText()).trim();
 
+  // Recording again goes on after what is there, on the same tape.
+  await page.getByRole("button", { name: "Keep recording" }).click();
+  await expect(page.getByRole("timer")).toHaveText("00:03", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect.poll(async () => (await page.locator(".ton-text").innerText()).split("word").length).toBeGreaterThan(first.split("word").length);
+  expect(Number(await page.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(7);
+
+  await page.getByRole("button", { name: "Save" }).click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Recording (.wav)" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^clemii-[\d-]+\.wav$/);
+  expect((await readFile((await file.path())!)).subarray(0, 4).toString()).toBe("RIFF");
+  // Saved, so starting again asks nothing.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+});
+
+test("AUDIO-003 loses nothing while the service is busy, and catches up", async ({ page }) => {
+  let busy = true;
+  const pieces = await speechService(page, { busy: () => busy });
+  await speakingMic(page);
+  await page.goto(audioToTextPaths.en);
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.locator(".ton-status")).toContainText("Nothing is lost", { timeout: 8_000 });
+  await expect(page.getByRole("timer")).toHaveText("00:04", { timeout: 10_000 });
+  busy = false;
+  await expect(paper(page)).toContainText("word");
+  // The first answered piece holds everything said until then.
+  expect(pieces[0]).toBeGreaterThan(3);
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+});
+
+test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitles", async ({ page, isMobile }) => {
+  await speechService(page);
+  await page.goto(audioToTextPaths.en);
+  if (isMobile) await chooseFixture(page);
+  else {
+    await page.getByLabel("File", { exact: true }).focus();
+    const chooser = page.waitForEvent("filechooser");
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles(fixture);
+  }
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
+  await expect(paper(page)).toContainText("word");
+  for (const [item, name, content] of [["Text (.txt)", "fleurs-en-000.txt", /^word/], ["Subtitles (.srt)", "fleurs-en-000.srt", /^1\n00:00:0\d,\d{3} --> 00:00:\d\d,\d{3}\nword/]] as const) {
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: item }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(name);
+    expect(await readFile((await file.path())!, "utf8")).toMatch(content);
+  }
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
+test("AUDIO-005 names a blocked microphone and an unreadable file, and explains itself in a dialog", async ({ page }) => {
+  await speechService(page);
+  await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException("", "NotAllowedError")); });
+  await page.goto(audioToTextPaths.en);
   await page.getByRole("button", { name: "How it works" }).click();
   const dialog = page.getByRole("dialog", { name: "How it works" });
-  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("We store no sound, no text and no voices");
   await expect(dialog).toContainText("CC BY 4.0");
-  await expect(dialog).toContainText("all but two of your processor's cores");
+  expect(await dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByRole("alert")).toContainText("Microphone access is blocked");
+  await page.locator('input[type="file"]').setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not sound") });
+  await expect(page.getByRole("alert")).toContainText("cannot read the sound");
+  await chooseFixture(page);
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("AUDIO-004 shows the download honestly and stops it at once", async ({ page }) => {
-  // The model's first part never arrives, so the download is caught mid-way.
-  await page.context().route("**/parakeet-tdt-0.6b-v3-int8/**", () => undefined);
+test("the note about the Mac app closes for good and leaves the tool the whole screen", async ({ page }) => {
+  await page.goto(audioToTextPaths.en);
+  const note = page.locator(".mac-bar");
+  await expect(note.getByText("Download", { exact: true })).toBeVisible();
+  await note.getByRole("button", { name: "Dismiss" }).click();
+  await expect(note).toHaveCount(0);
+  const deckTop = () => page.locator(".ton-start").evaluate((element) => element.getBoundingClientRect().top);
+  expect(await deckTop()).toBe(0);
+  // On the next visit it is already hidden in the page as it arrives, before the app starts.
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(note).toBeHidden();
+  expect(await deckTop()).toBe(0);
+});
+
+test("the first screen is the deck alone, and a question opens in place", async ({ page }) => {
+  await page.goto(audioToTextPaths.en);
+  const below = await page.locator(".ton-uses").evaluate((element) => element.getBoundingClientRect().top - innerHeight);
+  expect(below).toBeGreaterThanOrEqual(-1);
+  expect(await page.locator(".ton-notice").evaluate((element) => element.getBoundingClientRect().top < innerHeight)).toBe(true);
+  const answer = page.getByText(/It is not stored and nobody listens to it/);
+  await expect(answer).toBeHidden();
+  await page.getByText("Is my audio uploaded?").click();
+  await expect(answer).toBeVisible();
+});
+
+test("AUDIO-007 plays the sound from any word, moves the needle, and asks before unsaved text is thrown away", async ({ page }) => {
+  await speechService(page);
   await page.goto(audioToTextPaths.en);
   await chooseFixture(page);
-  await page.getByRole("button", { name: "Download and start" }).click();
-  await expect(page.locator(".att-status-text")).toHaveText("Getting ready: 0 of 660 MB");
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "0 percent");
-  await expect(page.getByRole("status")).toContainText("Getting ready");
-  await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".att-status-text")).toHaveText("Stopped. Nothing was kept.");
-  await expect(page.getByRole("status")).toHaveText("Stopped. Nothing was kept.");
-  await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
+  const slider = page.getByRole("slider", { name: "Position in the recording" });
+  await expect(slider).toHaveAttribute("aria-valuenow", "0", { timeout: 15_000 });
+  await page.locator('.ton-text [data-at="4"]').click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(page.locator(".ton-text .is-now")).toHaveCount(1);
+  await expect(slider).toHaveAttribute("aria-valuenow", "5", { timeout: 6_000 });
+  await page.getByRole("button", { name: "Pause" }).click();
+  await slider.focus();
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuenow", "0");
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "00:05");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const question = page.getByRole("dialog", { name: "Start again?" });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(slider).toBeVisible();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await question.getByRole("button", { name: "Discard text" }).click();
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
 });
 
-test.describe("with the real model", () => {
-  test.skip(!modelParts, "needs CLEMII_MODEL_PARTS_DIR with the model's 660 MB of parts; run locally (see the top of this file)");
-  test.setTimeout(240_000);
-  test.beforeAll(async () => {
-    const files = await readdir("dist/tools/transcribe");
-    const built = await Promise.all(files.filter((name) => name.endsWith(".js")).map((name) => readFile(`dist/tools/transcribe/${name}`, "utf8")));
-    const page = (await readdir("dist/assets")).filter((name) => name.startsWith("AudioToTextPage-") && name.endsWith(".js"));
-    const pageCode = await Promise.all(page.map((name) => readFile(`dist/assets/${name}`, "utf8")));
-    if (![...built, ...pageCode].some((code) => modelOriginLiteral.test(code))) throw new Error(`Build the site with CLEMII_MODEL_ORIGIN=${modelOrigin} first`);
+test("AUDIO-008 tells people apart when asked, names them, and saves names and times", async ({ page }) => {
+  await speechService(page);
+  let asked = 0;
+  // Two voices take turns of two seconds; they sound nothing alike.
+  await page.route(`**${voicesPath}`, async (route) => {
+    asked++;
+    await route.fulfill({ json: { voices: [
+      { window: 0, turns: [[0, 1.9], [4, 20]], alone: 9, voice: [1, 0] }, { window: 0, turns: [[1.9, 3.9]], alone: 2, voice: [0, 1] },
+    ] } });
   });
+  await page.goto(audioToTextPaths.en);
+  await chooseFixture(page);
+  const apart = page.getByRole("button", { name: "Tell people apart" });
+  await expect(apart).toBeVisible({ timeout: 15_000 });
+  // How somebody sounds is only looked at when the visitor asks for it.
+  expect(asked).toBe(0);
+  await apart.click();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Person 2", "Person 1"]);
+  await expect(page.getByText("Told apart automatically.")).toBeVisible();
 
-  test("AUDIO-005 transcribes on the device with zero requests while transcribing, saves TXT and SRT, and starts instantly next time", async ({ page, context, browserName }) => {
-    const seen: { path: string; url: string; at: number }[] = [];
-    const record = (request: Request) => seen.push({ path: new URL(request.url()).pathname, url: request.url(), at: Date.now() });
-    context.on("request", record);
-    await page.goto(audioToTextPaths.en);
-    await page.evaluate(() => {
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) (window as unknown as { longTasks: number[] }).longTasks.push(entry.duration);
-      }).observe({ type: "longtask" });
-      (window as unknown as { longTasks: number[] }).longTasks = [];
-    });
-    await page.waitForLoadState("networkidle");
-    const afterLoad = seen.length;
-    await chooseFixture(page);
-    await page.getByRole("button", { name: "Download and start" }).click();
-    await expect(page.locator(".att-status-text")).toHaveText(/^Writing it down/, { timeout: 180_000 });
-    const writingFrom = Date.now();
-    await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 60_000 });
-    const doneAt = Date.now();
-    const transcript = page.getByRole("region", { name: "Transcript" });
-    await expect(transcript).toContainText(/slow communication channels/i);
-    await expect(transcript).toContainText(/lag behind/i);
-    // The page's own count, and the browser's request log for the same span, agree: nothing.
-    await expect(page.getByTestId("network-requests")).toHaveText("0");
-    expect(seen.filter((entry) => entry.at >= writingFrom && entry.at <= doneAt && entry.path !== "/events/transcription")).toEqual([]);
-    // After the page loaded, only the model's parts (from the model origin), the runtime and the two counts went out.
-    const after = seen.slice(afterLoad).map((entry) => entry.url);
-    expect(after.filter((url) => !(new URL(url).origin === modelOrigin && new URL(url).pathname.startsWith("/parakeet-tdt-0.6b-v3-int8/")) && !/^\/(tools\/transcribe\/|events\/transcription$)/.test(new URL(url).pathname))).toEqual([]);
-    expect(after.filter((url) => new URL(url).origin === modelOrigin)).toHaveLength(21);
-    await expect.poll(() => seen.slice(afterLoad).filter((entry) => entry.path === "/events/transcription").length).toBe(2);
-    expect(await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks.filter((duration) => duration > 200))).toEqual([]);
+  await page.getByRole("button", { name: "Rename Person 2" }).click();
+  const dialog = page.getByRole("dialog", { name: "Who is Person 2?" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Jana");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Jana", "Person 1"]);
 
-    const txt = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download .txt" }).click();
-    const txtFile = await txt;
-    expect(txtFile.suggestedFilename()).toBe("fleurs-en-000.txt");
-    expect(await readFile((await txtFile.path())!, "utf8")).toMatch(/slow communication channels/i);
-    const srt = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download .srt" }).click();
-    const srtFile = await srt;
-    expect(srtFile.suggestedFilename()).toBe("fleurs-en-000.srt");
-    expect(await readFile((await srtFile.path())!, "utf8")).toMatch(/^1\n00:00:0\d,\d{3} --> 00:00:\d\d,\d{3}\n/);
+  await page.getByRole("button", { name: "Save" }).click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Text with times and names (.txt)" }).click();
+  expect(await readFile((await (await saved).path())!, "utf8")).toContain("[00:02] Jana: word word");
 
-    // Another file in the same visit starts at once.
-    const again = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Transcribe another file" }).click();
-    await (await again).setFiles(fixture);
-    await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 60_000 });
-    await expect(page.getByTestId("network-requests")).toHaveText("0");
+  // Taken for two by mistake: the same person as somebody else.
+  await page.getByRole("button", { name: "Rename Jana" }).click();
+  await page.getByRole("dialog", { name: "Who is Jana?" }).getByRole("button", { name: "Person 1" }).click();
+  await expect(page.locator(".ton-name")).toHaveText(["Person 1"]);
+  expect(await fits(page)).toBe(true);
+});
 
-    // On the next visit the model comes from this browser's storage: no question, no download.
-    // Playwright's WebKit contexts are ephemeral, like a private window, and keep no 660 MB in Cache Storage.
-    if (browserName === "webkit") return;
-    await page.reload();
-    const before = seen.length;
-    await chooseFixture(page);
-    await expect(page.locator(".att-status-text")).toHaveText("Done", { timeout: 60_000 });
-    await expect(page.getByText("The speech model came from this browser's storage.")).toBeVisible();
-    expect(seen.slice(before).filter((entry) => new URL(entry.url).origin === modelOrigin)).toEqual([]);
-    await expect(page.getByTestId("network-requests")).toHaveText("0");
-  });
-
-  test("AUDIO-006 cannot run WebAssembly when the worker gets the site's strict policy", async ({ page, context }) => {
-    const worker = await workerFile();
-    await context.route(`**${worker}`, async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": strictPolicy } });
-    });
-    await page.goto(audioToTextPaths.en);
-    await chooseFixture(page);
-    await page.getByRole("button", { name: "Download and start" }).click();
-    await expect(page.getByRole("alert")).toContainText("could not be loaded", { timeout: 180_000 });
-  });
-
-  test("AUDIO-007 cannot use a model the model origin does not share with the site (CORS)", async ({ page, baseURL }) => {
-    // The same page from another origin (localhost instead of 127.0.0.1): the model origin's
-    // CORS rule names only the site, so the browser keeps the bytes from this page.
-    const elsewhere = baseURL!.replace("127.0.0.1", "localhost");
-    await page.goto(`${elsewhere}${audioToTextPaths.en}`);
-    await chooseFixture(page);
-    await page.getByRole("button", { name: "Download and start" }).click();
-    await expect(page.getByRole("alert")).toContainText("could not be loaded", { timeout: 60_000 });
-  });
+test("AUDIO-006 writes down real speech with the real model", async ({ page }) => {
+  test.skip(!realService, "needs the speech service (see the top of this file)");
+  await speakingMic(page);
+  await page.goto(audioToTextPaths.en);
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.locator(".ton-said p:not(.ton-hint)").last()).toContainText(/\w+ \w+/, { timeout: 8_000 });
+  await expect(page.getByRole("button", { name: "Stop and read" })).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("00:12", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Stop and read" }).click();
+  await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect(paper(page)).toContainText(/slow communication channels/i);
+  await expect(paper(page)).toContainText(/lag behind/i);
 });
