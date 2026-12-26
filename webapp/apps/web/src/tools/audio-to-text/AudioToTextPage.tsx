@@ -8,6 +8,7 @@ import { DownloadLink } from "../../components/DownloadExperience";
 import { Footer } from "../../layout/Footer";
 import { Header } from "../../layout/Header";
 import { m } from "../../paraglide/messages";
+import { Languages, MacBand, Questions, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
 import "./audio-to-text.css";
 import "./tape.css";
@@ -25,12 +26,12 @@ function Arrow() {
 export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
   // A link to an article shows only while that article is published in this build (as on the mic test).
   const published = (href: string) => sitePages[href] ? href : undefined;
+  const more = (href: string, label: string) => published(href) && <> <a className="att-more" href={published(href)}>{label}<Arrow /></a></>;
   const faq = [
-    { q: m.att_faq_youtube_q(), a: m.att_faq_youtube_a(), link: { href: published(articleLinks.youtube), label: m.att_faq_youtube_link() } },
-    { q: m.live_faq_upload_q(), a: m.live_faq_upload_a() },
-    { q: m.live_faq_accuracy_q(), a: m.live_faq_accuracy_a() },
-    { q: m.att_faq_languages_q(), a: m.att_faq_languages_a() },
-    { q: m.att_faq_free_q(), a: m.live_faq_free_a(), link: { href: published(articleLinks.build), label: m.att_faq_build_link() } },
+    { q: m.live_faq_upload_q(), short: m.show_q_upload(), a: m.live_faq_upload_a() },
+    { q: m.att_faq_free_q(), short: m.show_q_free(), a: <>{m.live_faq_free_a()}{more(articleLinks.build, m.att_faq_build_link())}</> },
+    { q: m.live_faq_accuracy_q(), short: m.show_q_accuracy(), a: m.live_faq_accuracy_a() },
+    { q: m.att_faq_youtube_q(), short: m.show_q_youtube(), a: <>{m.att_faq_youtube_a()}{more(articleLinks.youtube, m.att_faq_youtube_link())}</> },
   ];
   return <div className="att-page">
     <DocumentMetadata {...sitePages[audioToTextPaths[lang]]!} />
@@ -44,26 +45,10 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
         <LiveTranscriber />
       </section>
 
-      <div className="att-content ton-read">
-        <section aria-labelledby="att-uses">
-          <h2 id="att-uses">{m.live_uses_title()}</h2>
-          <div className="ton-three">
-            <article><h3>{m.live_speak_title()}</h3><p>{m.live_speak()}</p></article>
-            <article><h3>{m.live_memo_title()}</h3><p>{m.live_memo()}</p></article>
-            <article><h3>{m.live_video_title()}</h3><p>{m.live_video()}</p></article>
-          </div>
-        </section>
-
-        <section aria-labelledby="att-faq">
-          <h2 id="att-faq">{m.att_faq_title()}</h2>
-          <dl className="att-faq">
-            {faq.map((item) => <div key={item.q}>
-              <dt>{item.q}</dt>
-              <dd>{item.a}{item.link?.href && <> <a className="att-more" href={item.link.href}>{item.link.label}<Arrow /></a></>}</dd>
-            </div>)}
-          </dl>
-        </section>
-      </div>
+      <Uses />
+      <Languages />
+      <Questions items={faq} />
+      <MacBand />
     </main>
     <Footer />
   </div>;

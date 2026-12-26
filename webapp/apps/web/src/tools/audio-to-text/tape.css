@@ -112,16 +112,65 @@
 .ton-sure p { margin: 0; line-height: 24px; color: var(--ton-dim); }
 .ton-sure div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
-/* Reading below. */
-.ton-read { max-width: 1184px; }
-.ton-read .ton-three { display: grid; gap: 32px 48px; }
-.ton-read h2 { font-weight: 500; }
-.ton-read h3 { margin: 0 0 8px; font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
-.ton-read .ton-three p { font-size: 16px; line-height: 24px; color: var(--ton-dim); }
-.ton-read .att-faq { max-width: 760px; }
-@media (min-width: 720px) { .ton-read .ton-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Below the deck: the same instrument, edge to edge, with its own parts as pictures. */
+.att-page { --pad: clamp(16px, 3.75vw, 48px); }
+.ton-uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ton-panel { display: flex; flex-direction: column; min-width: 0; padding: var(--pad); background: var(--ton-bg); color: var(--ton-ink); }
+.ton-panel h3 { margin: 32px 0 8px; font-size: clamp(28px, 3.1vw, 40px); line-height: 1.15; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
+.ton-panel p { margin: 0; max-width: 400px; font-size: 18px; line-height: 26px; color: var(--ton-dim); }
+.ton-panel.is-speak, .ton-panel.is-video { background: #000; color: #fff; }
+.ton-panel.is-speak p, .ton-panel.is-video p { color: #a3a3a6; }
+.ton-panel.is-again { background: var(--ton-top); }
+.ton-picture { flex: 1; display: flex; flex-direction: column; justify-content: center; height: 288px; min-height: 288px; user-select: none; }
+.ton-picture strong { font-size: clamp(32px, 4.2vw, 54px); line-height: 1.12; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
+.ton-picture strong i { font-style: normal; color: #77777b; }
+.is-speak .ton-picture > span { margin-bottom: 16px; font-size: 22px; line-height: 32px; letter-spacing: -.015em; color: #a3a3a6; }
+.ton-bars { display: block; width: 100%; height: 64px; fill: none; stroke: var(--ton-voice); stroke-width: 2.6; stroke-linecap: round; }
+.ton-bars path { vector-effect: non-scaling-stroke; }
+.is-memo .ton-picture { gap: 24px; }
+.is-memo .ton-picture > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 16px; }
+.is-memo .ton-picture b { font-size: 32px; font-weight: 500; letter-spacing: -.035em; }
+.is-again .ton-picture { gap: 40px; }
+.is-again em { font-style: normal; box-shadow: 0 5px 0 var(--ton-now); }
+.ton-show-tape { position: relative; }
+.ton-show-tape .ton-needle { left: 46%; top: -8px; bottom: -8px; }
+.is-video .ton-picture > div { position: relative; align-self: stretch; height: 100%; overflow: hidden; border-radius: 8px; background: linear-gradient(#43536e, #98a5b8); }
+.is-video .ton-picture svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #2b3850; }
+.is-video .ton-picture path + path { fill: #1a2333; }
+.is-video .ton-picture span { position: absolute; inset: auto 16px 24px; margin: auto; width: fit-content; padding: 6px 12px; border-radius: 4px; background: #000000c7; font-size: 19px; line-height: 26px; text-align: center; }
+.ton-languages { padding: calc(var(--pad) * 2) var(--pad); background: var(--ton-bg); }
+.ton-languages h2, .ton-questions h2, .ton-mac h2 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.08; font-weight: 500; letter-spacing: -.04em; color: var(--ton-ink); text-wrap: balance; }
+.ton-languages p { margin: 32px 0 0; font-size: clamp(20px, 2.35vw, 30px); line-height: 1.42; letter-spacing: -.02em; color: var(--ton-dim); }
+.ton-questions { padding: calc(var(--pad) * 2) 0 0; background: var(--ton-top); }
+.ton-questions h2 { padding: 0 var(--pad) var(--pad); }
+.ton-questions > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 1px 0; background: var(--ton-line); }
+.ton-question { display: grid; background: var(--ton-top); }
+.ton-question > button { position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 184px; padding: 32px calc(var(--pad) + 56px) 32px var(--pad); border: 0; background: none; font: inherit; color: var(--ton-ink); text-align: left; cursor: pointer; }
+.ton-question > button:hover { background: var(--ton-key); }
+.ton-question > button:focus-visible { outline: 3px solid var(--ton-ink); outline-offset: -8px; }
+.ton-question span { font-size: 18px; line-height: 26px; color: var(--ton-dim); }
+.ton-question strong { font-size: clamp(26px, 2.8vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
+.ton-question > button > svg { position: absolute; right: var(--pad); top: 32px; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ton-question h3 { margin: 0 48px 12px 0; font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -.025em; color: var(--ton-ink); }
+.ton-question .att-dialog p { font-size: 17px; line-height: 27px; }
+.ton-mac { display: grid; justify-items: center; gap: 16px; padding: calc(var(--pad) * 2.5) var(--pad); background: #000; text-align: center; --ton-ink: #fff; --ton-top: #000; }
+.ton-mac p { margin: 0 0 16px; font-size: 20px; line-height: 30px; color: #a3a3a6; }
+.ton-mac svg { width: 14px; height: 17px; }
 
 @media (max-width: 760px) {
+  .ton-uses, .ton-questions > div { grid-template-columns: minmax(0, 1fr); }
+  .ton-panel { padding: 32px var(--pad); }
+  .ton-panel h3 { margin-top: 24px; }
+  .ton-picture { height: 224px; min-height: 224px; }
+  .is-memo .ton-picture { gap: 8px; }
+  .is-memo .ton-picture > div { grid-template-columns: 72px minmax(0, 1fr); }
+  .is-memo .ton-picture b { font-size: 26px; }
+  .ton-languages, .ton-questions { padding-top: 64px; }
+  .ton-languages { padding-bottom: 64px; }
+  .ton-questions h2 { padding-bottom: 32px; }
+  .ton-question > button { min-height: 0; padding-block: 24px; }
+  .ton-question > button > svg { top: 24px; }
+  .ton-mac { padding-block: 80px; }
   .ton-strip { height: 112px; }
   .ton-run > div > span { height: 112px; padding-top: 32px; font-size: 32px; }
   .ton-run svg { top: 4px; }
