@@ -22,11 +22,12 @@ const alike = 0.55;
 /** A voice heard alone for less than this does not start a group; it joins the nearest one. */
 const anchorSeconds = 0.8;
 /**
- * A person speaks at least this long in total: 3% of what is said, so a stray sound does not become
- * somebody, but never more than 4 seconds. Somebody too many is easily joined by name in the text;
- * somebody left out cannot be brought back. Measured on ten minutes each of 15 meetings.
+ * A person speaks at least this long in total, so a stray sound does not become somebody: 3% of
+ * what is said up to 4 seconds, and in long recordings 0.8% up to 15. Somebody too many is easily
+ * joined by name in the text; somebody left out cannot be brought back. Chosen on ten minutes each
+ * of 15 meetings and on 18 whole ones (benchmarks/speakers).
  */
-const leastPerson = (said: number) => Math.max(1.5, Math.min(4, said * 0.03));
+const leastPerson = (said: number) => Math.max(1.5, Math.min(4, said * 0.03), Math.min(15, said * 0.008));
 
 /** A change of person shorter than this, inside a sentence, is not believed. */
 const slipSeconds = 1;
