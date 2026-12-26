@@ -177,8 +177,9 @@ html:has(.ton-how[open]) { overflow: hidden; }
 .ton-languages { padding: 64px var(--pad); background: var(--ton-bg); }
 .ton-questions h2, .ton-mac h2 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.08; font-weight: 500; letter-spacing: -.04em; color: var(--ton-ink); text-wrap: balance; }
 .ton-languages h2 { margin: 48px 0 0; font-size: clamp(26px, 2.8vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.035em; color: var(--ton-ink); text-wrap: balance; }
-.ton-languages ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 12px; margin: 0; padding: 0; list-style: none; }
-.ton-languages p { max-width: 560px; margin: 8px 0 0; text-wrap: pretty; font-size: 18px; line-height: 26px; color: var(--ton-dim); }
+.ton-languages ul { display: grid; grid-template-columns: repeat(5, max-content); justify-content: space-between; max-width: 1120px; gap: 20px 12px; margin: 0 auto; padding: 0; list-style: none; }
+.ton-languages h2, .ton-languages p { text-align: center; }
+.ton-languages p { max-width: 600px; margin: 12px auto 0; text-wrap: balance; font-size: 18px; line-height: 26px; color: var(--ton-dim); }
 .ton-languages li { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 24px; color: var(--ton-ink); }
 .ton-languages svg { flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ton-line); }
 .ton-questions { padding: calc(var(--pad) * 2) 0 0; background: var(--ton-top); }
