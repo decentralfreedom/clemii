@@ -27,6 +27,34 @@ public enum MeetingAssembly {
         return out
     }
 
+    /// Without headphones the microphone hears the call as well, and everything would be written
+    /// twice. A word both tracks have at the same moment belongs to the call.
+    ///
+    /// Compared as words, not as sound: loudspeakers change the sound so much that subtracting it
+    /// left 38 of 105 words of a test call, this left 3 of 103. With somebody talking over the call
+    /// it cost up to 3 of their 159 words (one MacBook, 2026-12-27).
+    public static func withoutCall(_ mine: [MeetingDocument.Word], call: [MeetingDocument.Word]) -> [MeetingDocument.Word] {
+        var first = 0
+        return mine.filter { word in
+            while first < call.count, call[first].start < word.start - near { first += 1 }
+            var index = first
+            while index < call.count, call[index].start <= word.start + near {
+                if bare(call[index]) == bare(word) { return false }
+                index += 1
+            }
+            return true
+        }
+    }
+
+    /// Longer than the way from the loudspeaker to the microphone and the doubt in the times.
+    static let near = 0.4
+
+    /// The word without case and punctuation; a sign alone stays itself.
+    private static func bare(_ word: MeetingDocument.Word) -> String {
+        let letters = word.text.lowercased().filter { $0.isLetter || $0.isNumber }
+        return letters.isEmpty ? word.text : letters
+    }
+
     /// Who speaks in the middle of each word, or the nearest voice. Where two speak at once it is
     /// the shorter piece: somebody cutting in, not the one going on underneath.
     static func speakers(_ words: [MeetingDocument.Word], _ voices: [Voice]) -> [String?] {

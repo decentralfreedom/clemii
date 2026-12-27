@@ -27,6 +27,16 @@ struct AssemblyTests {
         #expect(MeetingAssembly.speakers(words("one two three four five six"), voices) == ["a", "a", "b", "b", "b", "a"])
     }
 
+    @Test("What the microphone hears of the call is written once; one's own words stay")
+    func echo() {
+        let call = words("Shall we go live on Friday?")
+        // The same a moment later and heard a little differently, then an answer of one's own.
+        let mine = words("shall we go live on friday", from: 0.05) + words("Friday is fine.", from: 6)
+        #expect(MeetingAssembly.withoutCall(mine, call: call).map(\.text) == ["Friday", "is", "fine."])
+        #expect(MeetingAssembly.withoutCall(mine, call: []) == mine)
+        #expect(MeetingAssembly.withoutCall([], call: call).isEmpty)
+    }
+
     @Test("Without voices everything is one unnamed person; without words there is nothing")
     func empty() {
         #expect(said(MeetingAssembly.turns(words("Just me."), voices: [])) == ["?: Just me."])
