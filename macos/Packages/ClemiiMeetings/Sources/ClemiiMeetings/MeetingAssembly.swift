@@ -30,9 +30,9 @@ public enum MeetingAssembly {
     /// Without headphones the microphone hears the call as well, and everything would be written
     /// twice. A word both tracks have at the same moment belongs to the call.
     ///
-    /// Compared as words, not as sound: loudspeakers change the sound so much that subtracting it
-    /// left 38 of 105 words of a test call, this left 3 of 103. With somebody talking over the call
-    /// it cost up to 3 of their 159 words (one MacBook, 2026-12-27).
+    /// The second net, behind echo cancellation of the sound: alone it cannot bring back what was
+    /// said under the call, and misheard words of the call slip through. Alone it left 3 of 103
+    /// words of a test call and cost up to 3 of 159 words said over it (one MacBook, 2026-12-27).
     public static func withoutCall(_ mine: [MeetingDocument.Word], call: [MeetingDocument.Word]) -> [MeetingDocument.Word] {
         var first = 0
         return mine.filter { word in
