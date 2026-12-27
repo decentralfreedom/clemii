@@ -11,6 +11,11 @@ import Foundation
 /// Weights learned on 85 recordings of real loudspeaker echo from the ICASSP 2022 AEC challenge
 /// with voices from LibriSpeech, behind the echo canceller LocalVQE 1.4. They belong to that
 /// canceller: another one leaves other remains and needs its own.
+///
+/// Tested once on 125 other devices (2026-12-27): it cost none of the person's words (-0.01 points,
+/// 99% interval -0.12 to 0.06) and removed 78.5% of the call's words heard while the person was
+/// silent (99% interval 61 to 93), 37 down to 8 a minute. The goal had been 80%. Very short replies
+/// lose a little: 63.5% to 61.3% right. English read aloud only, not yet real conversations.
 public enum OwnVoice {
     /// The power of a track in steps of 10 ms, from 16 kHz samples in the range of 16-bit numbers.
     public static func power(_ samples: [Int16]) -> [Double] {
