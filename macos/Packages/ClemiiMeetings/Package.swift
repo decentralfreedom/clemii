@@ -11,6 +11,6 @@ let package = Package(
     targets: [
         .target(name: "ClemiiMeetings"),
         .executableTarget(name: "MeetingsPreview", dependencies: ["ClemiiMeetings"]),
-        .testTarget(name: "ClemiiMeetingsTests", dependencies: ["ClemiiMeetings"]),
+        .testTarget(name: "ClemiiMeetingsTests", dependencies: ["ClemiiMeetings"], exclude: ["own-voice.json"]),
     ]
 )
