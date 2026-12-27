@@ -1,0 +1,2085 @@
+{
+ "retime": [
+  {
+   "name": "one word corrected from two",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": "Wir treffen uns am Donnerstag um neun",
+   "after": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Donnerstag",
+     "start": 2,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ]
+  },
+  {
+   "name": "words added",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": "Wir alle treffen uns am Doners tag um neun Uhr",
+   "after": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "alle",
+     "start": 0.4,
+     "end": 0.5
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    },
+    {
+     "text": "Uhr",
+     "start": 3.9,
+     "end": 3.9
+    }
+   ]
+  },
+  {
+   "name": "words removed",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": "Wir neun",
+   "after": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ]
+  },
+  {
+   "name": "everything removed",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": "  ",
+   "after": []
+  },
+  {
+   "name": "written anew",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": "Etwas ganz anderes steht hier",
+   "after": [
+    {
+     "text": "Etwas",
+     "start": 0,
+     "end": 0.78
+    },
+    {
+     "text": "ganz",
+     "start": 0.78,
+     "end": 1.404
+    },
+    {
+     "text": "anderes",
+     "start": 1.404,
+     "end": 2.496
+    },
+    {
+     "text": "steht",
+     "start": 2.496,
+     "end": 3.276
+    },
+    {
+     "text": "hier",
+     "start": 3.276,
+     "end": 3.9
+    }
+   ]
+  },
+  {
+   "name": "emoji, umlauts and odd spaces",
+   "before": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "uns",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "am",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "Doners",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "tag",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ],
+   "text": " Wir treffen  👩‍💻 über\num neun ",
+   "after": [
+    {
+     "text": "Wir",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "treffen",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "👩‍💻",
+     "start": 1,
+     "end": 2.0555555555555554
+    },
+    {
+     "text": "über",
+     "start": 2.0555555555555554,
+     "end": 2.9
+    },
+    {
+     "text": "um",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "neun",
+     "start": 3.5,
+     "end": 3.9
+    }
+   ]
+  },
+  {
+   "name": "many changes",
+   "before": [
+    {
+     "text": "w0",
+     "start": 0,
+     "end": 0.4
+    },
+    {
+     "text": "w1",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "w2",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "w3",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "w4",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "w5",
+     "start": 2.5,
+     "end": 2.9
+    },
+    {
+     "text": "w6",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "w7",
+     "start": 3.5,
+     "end": 3.9
+    },
+    {
+     "text": "w8",
+     "start": 4,
+     "end": 4.4
+    },
+    {
+     "text": "w9",
+     "start": 4.5,
+     "end": 4.9
+    },
+    {
+     "text": "w10",
+     "start": 5,
+     "end": 5.4
+    },
+    {
+     "text": "w11",
+     "start": 5.5,
+     "end": 5.9
+    },
+    {
+     "text": "w12",
+     "start": 6,
+     "end": 6.4
+    },
+    {
+     "text": "w13",
+     "start": 6.5,
+     "end": 6.9
+    },
+    {
+     "text": "w14",
+     "start": 7,
+     "end": 7.4
+    },
+    {
+     "text": "w15",
+     "start": 7.5,
+     "end": 7.9
+    },
+    {
+     "text": "w16",
+     "start": 8,
+     "end": 8.4
+    },
+    {
+     "text": "w17",
+     "start": 8.5,
+     "end": 8.9
+    },
+    {
+     "text": "w18",
+     "start": 9,
+     "end": 9.4
+    },
+    {
+     "text": "w19",
+     "start": 9.5,
+     "end": 9.9
+    },
+    {
+     "text": "w20",
+     "start": 10,
+     "end": 10.4
+    },
+    {
+     "text": "w21",
+     "start": 10.5,
+     "end": 10.9
+    },
+    {
+     "text": "w22",
+     "start": 11,
+     "end": 11.4
+    },
+    {
+     "text": "w23",
+     "start": 11.5,
+     "end": 11.9
+    },
+    {
+     "text": "w24",
+     "start": 12,
+     "end": 12.4
+    },
+    {
+     "text": "w25",
+     "start": 12.5,
+     "end": 12.9
+    },
+    {
+     "text": "w26",
+     "start": 13,
+     "end": 13.4
+    },
+    {
+     "text": "w27",
+     "start": 13.5,
+     "end": 13.9
+    },
+    {
+     "text": "w28",
+     "start": 14,
+     "end": 14.4
+    },
+    {
+     "text": "w29",
+     "start": 14.5,
+     "end": 14.9
+    },
+    {
+     "text": "w30",
+     "start": 15,
+     "end": 15.4
+    },
+    {
+     "text": "w31",
+     "start": 15.5,
+     "end": 15.9
+    },
+    {
+     "text": "w32",
+     "start": 16,
+     "end": 16.4
+    },
+    {
+     "text": "w33",
+     "start": 16.5,
+     "end": 16.9
+    },
+    {
+     "text": "w34",
+     "start": 17,
+     "end": 17.4
+    },
+    {
+     "text": "w35",
+     "start": 17.5,
+     "end": 17.9
+    },
+    {
+     "text": "w36",
+     "start": 18,
+     "end": 18.4
+    },
+    {
+     "text": "w37",
+     "start": 18.5,
+     "end": 18.9
+    },
+    {
+     "text": "w38",
+     "start": 19,
+     "end": 19.4
+    },
+    {
+     "text": "w39",
+     "start": 19.5,
+     "end": 19.9
+    },
+    {
+     "text": "w40",
+     "start": 20,
+     "end": 20.4
+    },
+    {
+     "text": "w41",
+     "start": 20.5,
+     "end": 20.9
+    },
+    {
+     "text": "w42",
+     "start": 21,
+     "end": 21.4
+    },
+    {
+     "text": "w43",
+     "start": 21.5,
+     "end": 21.9
+    },
+    {
+     "text": "w44",
+     "start": 22,
+     "end": 22.4
+    },
+    {
+     "text": "w45",
+     "start": 22.5,
+     "end": 22.9
+    },
+    {
+     "text": "w46",
+     "start": 23,
+     "end": 23.4
+    },
+    {
+     "text": "w47",
+     "start": 23.5,
+     "end": 23.9
+    },
+    {
+     "text": "w48",
+     "start": 24,
+     "end": 24.4
+    },
+    {
+     "text": "w49",
+     "start": 24.5,
+     "end": 24.9
+    },
+    {
+     "text": "w50",
+     "start": 25,
+     "end": 25.4
+    },
+    {
+     "text": "w51",
+     "start": 25.5,
+     "end": 25.9
+    },
+    {
+     "text": "w52",
+     "start": 26,
+     "end": 26.4
+    },
+    {
+     "text": "w53",
+     "start": 26.5,
+     "end": 26.9
+    },
+    {
+     "text": "w54",
+     "start": 27,
+     "end": 27.4
+    },
+    {
+     "text": "w55",
+     "start": 27.5,
+     "end": 27.9
+    },
+    {
+     "text": "w56",
+     "start": 28,
+     "end": 28.4
+    },
+    {
+     "text": "w57",
+     "start": 28.5,
+     "end": 28.9
+    },
+    {
+     "text": "w58",
+     "start": 29,
+     "end": 29.4
+    },
+    {
+     "text": "w59",
+     "start": 29.5,
+     "end": 29.9
+    }
+   ],
+   "text": "w1 w2 w3 w4 w5x neu w6 w8 w9 w10x neu w11 w12 w13 w15x neu w16 w17 w18 w19 w20x neu w22 w23 w24 w25x neu w26 w27 w29 w30x neu w31 w32 w33 w34 w36 w37 w38 w39 w40x neu w41 w43 w44 w45x neu w46 w47 w48 w50x neu w51 w52 w53 w54 w55x neu w57 w58 w59",
+   "after": [
+    {
+     "text": "w1",
+     "start": 0.5,
+     "end": 0.9
+    },
+    {
+     "text": "w2",
+     "start": 1,
+     "end": 1.4
+    },
+    {
+     "text": "w3",
+     "start": 1.5,
+     "end": 1.9
+    },
+    {
+     "text": "w4",
+     "start": 2,
+     "end": 2.4
+    },
+    {
+     "text": "w5x",
+     "start": 2.5,
+     "end": 2.7
+    },
+    {
+     "text": "neu",
+     "start": 2.7,
+     "end": 2.9000000000000004
+    },
+    {
+     "text": "w6",
+     "start": 3,
+     "end": 3.4
+    },
+    {
+     "text": "w8",
+     "start": 4,
+     "end": 4.4
+    },
+    {
+     "text": "w9",
+     "start": 4.5,
+     "end": 4.9
+    },
+    {
+     "text": "w10x",
+     "start": 5,
+     "end": 5.228571428571429
+    },
+    {
+     "text": "neu",
+     "start": 5.228571428571429,
+     "end": 5.4
+    },
+    {
+     "text": "w11",
+     "start": 5.5,
+     "end": 5.9
+    },
+    {
+     "text": "w12",
+     "start": 6,
+     "end": 6.4
+    },
+    {
+     "text": "w13",
+     "start": 6.5,
+     "end": 6.9
+    },
+    {
+     "text": "w15x",
+     "start": 7,
+     "end": 7.514285714285714
+    },
+    {
+     "text": "neu",
+     "start": 7.514285714285714,
+     "end": 7.9
+    },
+    {
+     "text": "w16",
+     "start": 8,
+     "end": 8.4
+    },
+    {
+     "text": "w17",
+     "start": 8.5,
+     "end": 8.9
+    },
+    {
+     "text": "w18",
+     "start": 9,
+     "end": 9.4
+    },
+    {
+     "text": "w19",
+     "start": 9.5,
+     "end": 9.9
+    },
+    {
+     "text": "w20x",
+     "start": 10,
+     "end": 10.514285714285714
+    },
+    {
+     "text": "neu",
+     "start": 10.514285714285714,
+     "end": 10.9
+    },
+    {
+     "text": "w22",
+     "start": 11,
+     "end": 11.4
+    },
+    {
+     "text": "w23",
+     "start": 11.5,
+     "end": 11.9
+    },
+    {
+     "text": "w24",
+     "start": 12,
+     "end": 12.4
+    },
+    {
+     "text": "w25x",
+     "start": 12.5,
+     "end": 12.72857142857143
+    },
+    {
+     "text": "neu",
+     "start": 12.72857142857143,
+     "end": 12.9
+    },
+    {
+     "text": "w26",
+     "start": 13,
+     "end": 13.4
+    },
+    {
+     "text": "w27",
+     "start": 13.5,
+     "end": 13.9
+    },
+    {
+     "text": "w29",
+     "start": 14.5,
+     "end": 14.9
+    },
+    {
+     "text": "w30x",
+     "start": 15,
+     "end": 15.22857142857143
+    },
+    {
+     "text": "neu",
+     "start": 15.22857142857143,
+     "end": 15.4
+    },
+    {
+     "text": "w31",
+     "start": 15.5,
+     "end": 15.9
+    },
+    {
+     "text": "w32",
+     "start": 16,
+     "end": 16.4
+    },
+    {
+     "text": "w33",
+     "start": 16.5,
+     "end": 16.9
+    },
+    {
+     "text": "w34",
+     "start": 17,
+     "end": 17.4
+    },
+    {
+     "text": "w36",
+     "start": 18,
+     "end": 18.4
+    },
+    {
+     "text": "w37",
+     "start": 18.5,
+     "end": 18.9
+    },
+    {
+     "text": "w38",
+     "start": 19,
+     "end": 19.4
+    },
+    {
+     "text": "w39",
+     "start": 19.5,
+     "end": 19.9
+    },
+    {
+     "text": "w40x",
+     "start": 20,
+     "end": 20.228571428571428
+    },
+    {
+     "text": "neu",
+     "start": 20.228571428571428,
+     "end": 20.4
+    },
+    {
+     "text": "w41",
+     "start": 20.5,
+     "end": 20.9
+    },
+    {
+     "text": "w43",
+     "start": 21.5,
+     "end": 21.9
+    },
+    {
+     "text": "w44",
+     "start": 22,
+     "end": 22.4
+    },
+    {
+     "text": "w45x",
+     "start": 22.5,
+     "end": 22.728571428571428
+    },
+    {
+     "text": "neu",
+     "start": 22.728571428571428,
+     "end": 22.9
+    },
+    {
+     "text": "w46",
+     "start": 23,
+     "end": 23.4
+    },
+    {
+     "text": "w47",
+     "start": 23.5,
+     "end": 23.9
+    },
+    {
+     "text": "w48",
+     "start": 24,
+     "end": 24.4
+    },
+    {
+     "text": "w50x",
+     "start": 24.5,
+     "end": 25.014285714285712
+    },
+    {
+     "text": "neu",
+     "start": 25.014285714285712,
+     "end": 25.4
+    },
+    {
+     "text": "w51",
+     "start": 25.5,
+     "end": 25.9
+    },
+    {
+     "text": "w52",
+     "start": 26,
+     "end": 26.4
+    },
+    {
+     "text": "w53",
+     "start": 26.5,
+     "end": 26.9
+    },
+    {
+     "text": "w54",
+     "start": 27,
+     "end": 27.4
+    },
+    {
+     "text": "w55x",
+     "start": 27.5,
+     "end": 28.014285714285712
+    },
+    {
+     "text": "neu",
+     "start": 28.014285714285712,
+     "end": 28.4
+    },
+    {
+     "text": "w57",
+     "start": 28.5,
+     "end": 28.9
+    },
+    {
+     "text": "w58",
+     "start": 29,
+     "end": 29.4
+    },
+    {
+     "text": "w59",
+     "start": 29.5,
+     "end": 29.9
+    }
+   ]
+  }
+ ],
+ "turnsOf": {
+  "words": [
+   {
+    "text": "Wir",
+    "start": 0,
+    "end": 0.4
+   },
+   {
+    "text": "starten",
+    "start": 0.5,
+    "end": 0.9
+   },
+   {
+    "text": "am",
+    "start": 1,
+    "end": 1.4
+   },
+   {
+    "text": "Freitag.",
+    "start": 1.5,
+    "end": 1.9
+   },
+   {
+    "text": "Der",
+    "start": 4,
+    "end": 4.4
+   },
+   {
+    "text": "Text",
+    "start": 4.5,
+    "end": 4.9
+   },
+   {
+    "text": "fehlt",
+    "start": 5,
+    "end": 5.4
+   },
+   {
+    "text": "noch.",
+    "start": 5.5,
+    "end": 5.9
+   }
+  ],
+  "turns": [
+   {
+    "id": "6f008905",
+    "type": "turn",
+    "words": [
+     {
+      "text": "Wir",
+      "start": 0,
+      "end": 0.4
+     },
+     {
+      "text": "starten",
+      "start": 0.5,
+      "end": 0.9
+     },
+     {
+      "text": "am",
+      "start": 1,
+      "end": 1.4
+     },
+     {
+      "text": "Freitag.",
+      "start": 1.5,
+      "end": 1.9
+     }
+    ]
+   },
+   {
+    "id": "040cbce5",
+    "type": "turn",
+    "words": [
+     {
+      "text": "Der",
+      "start": 4,
+      "end": 4.4
+     },
+     {
+      "text": "Text",
+      "start": 4.5,
+      "end": 4.9
+     },
+     {
+      "text": "fehlt",
+      "start": 5,
+      "end": 5.4
+     },
+     {
+      "text": "noch.",
+      "start": 5.5,
+      "end": 5.9
+     }
+    ]
+   }
+  ]
+ },
+ "append": {
+  "document": {
+   "version": 1,
+   "id": "meeting",
+   "title": "Plan *neu*",
+   "created": "2026-12-27T09:30:00.000Z",
+   "seconds": 7,
+   "people": {
+    "a": "Jana",
+    "b": "Emre"
+   },
+   "blocks": [
+    {
+     "id": "66d246f5",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Wir",
+       "start": 0,
+       "end": 0.4
+      },
+      {
+       "text": "starten",
+       "start": 0.5,
+       "end": 0.9
+      },
+      {
+       "text": "am",
+       "start": 1,
+       "end": 1.4
+      },
+      {
+       "text": "Freitag.",
+       "start": 1.5,
+       "end": 1.9
+      }
+     ]
+    },
+    {
+     "id": "1",
+     "type": "heading",
+     "text": "Aufgaben"
+    },
+    {
+     "id": "2",
+     "type": "todo",
+     "text": "Text schreiben",
+     "done": true
+    },
+    {
+     "id": "3",
+     "type": "bullet",
+     "text": "# keine Überschrift"
+    },
+    {
+     "id": "4",
+     "type": "text",
+     "text": "1. Mal_sehen <b>"
+    },
+    {
+     "id": "ed71ba5d",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Der",
+       "start": 4,
+       "end": 4.4
+      }
+     ]
+    },
+    {
+     "id": "0806a999",
+     "type": "turn",
+     "person": "b",
+     "words": [
+      {
+       "text": "Text",
+       "start": 4.5,
+       "end": 4.9
+      },
+      {
+       "text": "fehlt",
+       "start": 5,
+       "end": 5.4
+      },
+      {
+       "text": "noch.",
+       "start": 5.5,
+       "end": 5.9
+      }
+     ]
+    }
+   ]
+  },
+  "words": [
+   {
+    "text": "Noch",
+    "start": 0,
+    "end": 0.4
+   },
+   {
+    "text": "etwas.",
+    "start": 0.5,
+    "end": 0.9
+   }
+  ],
+  "seconds": 2,
+  "after": {
+   "version": 1,
+   "id": "meeting",
+   "title": "Plan *neu*",
+   "created": "2026-12-27T09:30:00.000Z",
+   "seconds": 9,
+   "people": {
+    "a": "Jana",
+    "b": "Emre"
+   },
+   "blocks": [
+    {
+     "id": "66d246f5",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Wir",
+       "start": 0,
+       "end": 0.4
+      },
+      {
+       "text": "starten",
+       "start": 0.5,
+       "end": 0.9
+      },
+      {
+       "text": "am",
+       "start": 1,
+       "end": 1.4
+      },
+      {
+       "text": "Freitag.",
+       "start": 1.5,
+       "end": 1.9
+      }
+     ]
+    },
+    {
+     "id": "1",
+     "type": "heading",
+     "text": "Aufgaben"
+    },
+    {
+     "id": "2",
+     "type": "todo",
+     "text": "Text schreiben",
+     "done": true
+    },
+    {
+     "id": "3",
+     "type": "bullet",
+     "text": "# keine Überschrift"
+    },
+    {
+     "id": "4",
+     "type": "text",
+     "text": "1. Mal_sehen <b>"
+    },
+    {
+     "id": "ed71ba5d",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Der",
+       "start": 4,
+       "end": 4.4
+      }
+     ]
+    },
+    {
+     "id": "0806a999",
+     "type": "turn",
+     "person": "b",
+     "words": [
+      {
+       "text": "Text",
+       "start": 4.5,
+       "end": 4.9
+      },
+      {
+       "text": "fehlt",
+       "start": 5,
+       "end": 5.4
+      },
+      {
+       "text": "noch.",
+       "start": 5.5,
+       "end": 5.9
+      }
+     ]
+    },
+    {
+     "id": "7437f370",
+     "type": "turn",
+     "words": [
+      {
+       "text": "Noch",
+       "start": 7,
+       "end": 7.4
+      },
+      {
+       "text": "etwas.",
+       "start": 7.5,
+       "end": 7.9
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "assignPeople": {
+  "document": {
+   "version": 1,
+   "id": "meeting",
+   "title": "Plan *neu*",
+   "created": "2026-12-27T09:30:00.000Z",
+   "seconds": 7,
+   "people": {},
+   "blocks": [
+    {
+     "id": "66d246f5",
+     "type": "turn",
+     "words": [
+      {
+       "text": "Wir",
+       "start": 0,
+       "end": 0.4
+      },
+      {
+       "text": "starten",
+       "start": 0.5,
+       "end": 0.9
+      },
+      {
+       "text": "am",
+       "start": 1,
+       "end": 1.4
+      },
+      {
+       "text": "Freitag.",
+       "start": 1.5,
+       "end": 1.9
+      }
+     ]
+    },
+    {
+     "id": "ed71ba5d",
+     "type": "turn",
+     "words": [
+      {
+       "text": "Der",
+       "start": 4,
+       "end": 4.4
+      },
+      {
+       "text": "Text",
+       "start": 4.5,
+       "end": 4.9
+      },
+      {
+       "text": "fehlt",
+       "start": 5,
+       "end": 5.4
+      },
+      {
+       "text": "noch.",
+       "start": 5.5,
+       "end": 5.9
+      }
+     ]
+    }
+   ]
+  },
+  "who": [
+   "a",
+   "a",
+   "a",
+   "a",
+   "a",
+   "b",
+   "b",
+   "b"
+  ],
+  "names": {
+   "a": "Jana",
+   "b": "Emre"
+  },
+  "after": {
+   "version": 1,
+   "id": "meeting",
+   "title": "Plan *neu*",
+   "created": "2026-12-27T09:30:00.000Z",
+   "seconds": 7,
+   "people": {
+    "a": "Jana",
+    "b": "Emre"
+   },
+   "blocks": [
+    {
+     "id": "66d246f5",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Wir",
+       "start": 0,
+       "end": 0.4
+      },
+      {
+       "text": "starten",
+       "start": 0.5,
+       "end": 0.9
+      },
+      {
+       "text": "am",
+       "start": 1,
+       "end": 1.4
+      },
+      {
+       "text": "Freitag.",
+       "start": 1.5,
+       "end": 1.9
+      }
+     ]
+    },
+    {
+     "id": "ed71ba5d",
+     "type": "turn",
+     "person": "a",
+     "words": [
+      {
+       "text": "Der",
+       "start": 4,
+       "end": 4.4
+      }
+     ]
+    },
+    {
+     "id": "99b75c2e",
+     "type": "turn",
+     "person": "b",
+     "words": [
+      {
+       "text": "Text",
+       "start": 4.5,
+       "end": 4.9
+      },
+      {
+       "text": "fehlt",
+       "start": 5,
+       "end": 5.4
+      },
+      {
+       "text": "noch.",
+       "start": 5.5,
+       "end": 5.9
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "rename": [
+  {
+   "document": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {
+     "a": "Jana",
+     "b": "Emre"
+    },
+    "blocks": [
+     {
+      "id": "66d246f5",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "type": "heading",
+      "text": "Aufgaben"
+     },
+     {
+      "id": "2",
+      "type": "todo",
+      "text": "Text schreiben",
+      "done": true
+     },
+     {
+      "id": "3",
+      "type": "bullet",
+      "text": "# keine Überschrift"
+     },
+     {
+      "id": "4",
+      "type": "text",
+      "text": "1. Mal_sehen <b>"
+     },
+     {
+      "id": "ed71ba5d",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       }
+      ]
+     },
+     {
+      "id": "0806a999",
+      "type": "turn",
+      "person": "b",
+      "words": [
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   },
+   "person": "b",
+   "name": "Sofia",
+   "after": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {
+     "a": "Jana",
+     "b": "Sofia"
+    },
+    "blocks": [
+     {
+      "id": "66d246f5",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "type": "heading",
+      "text": "Aufgaben"
+     },
+     {
+      "id": "2",
+      "type": "todo",
+      "text": "Text schreiben",
+      "done": true
+     },
+     {
+      "id": "3",
+      "type": "bullet",
+      "text": "# keine Überschrift"
+     },
+     {
+      "id": "4",
+      "type": "text",
+      "text": "1. Mal_sehen <b>"
+     },
+     {
+      "id": "ed71ba5d",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       }
+      ]
+     },
+     {
+      "id": "0806a999",
+      "type": "turn",
+      "person": "b",
+      "words": [
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "document": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {
+     "a": "Jana",
+     "b": "Emre"
+    },
+    "blocks": [
+     {
+      "id": "66d246f5",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "type": "heading",
+      "text": "Aufgaben"
+     },
+     {
+      "id": "2",
+      "type": "todo",
+      "text": "Text schreiben",
+      "done": true
+     },
+     {
+      "id": "3",
+      "type": "bullet",
+      "text": "# keine Überschrift"
+     },
+     {
+      "id": "4",
+      "type": "text",
+      "text": "1. Mal_sehen <b>"
+     },
+     {
+      "id": "ed71ba5d",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       }
+      ]
+     },
+     {
+      "id": "0806a999",
+      "type": "turn",
+      "person": "b",
+      "words": [
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   },
+   "person": "b",
+   "name": "Jana",
+   "after": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {
+     "a": "Jana"
+    },
+    "blocks": [
+     {
+      "id": "66d246f5",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "type": "heading",
+      "text": "Aufgaben"
+     },
+     {
+      "id": "2",
+      "type": "todo",
+      "text": "Text schreiben",
+      "done": true
+     },
+     {
+      "id": "3",
+      "type": "bullet",
+      "text": "# keine Überschrift"
+     },
+     {
+      "id": "4",
+      "type": "text",
+      "text": "1. Mal_sehen <b>"
+     },
+     {
+      "id": "ed71ba5d",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       }
+      ]
+     },
+     {
+      "id": "0806a999",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "export": [
+  {
+   "document": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {
+     "a": "Jana",
+     "b": "Emre"
+    },
+    "blocks": [
+     {
+      "id": "66d246f5",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "type": "heading",
+      "text": "Aufgaben"
+     },
+     {
+      "id": "2",
+      "type": "todo",
+      "text": "Text schreiben",
+      "done": true
+     },
+     {
+      "id": "3",
+      "type": "bullet",
+      "text": "# keine Überschrift"
+     },
+     {
+      "id": "4",
+      "type": "text",
+      "text": "1. Mal_sehen <b>"
+     },
+     {
+      "id": "ed71ba5d",
+      "type": "turn",
+      "person": "a",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       }
+      ]
+     },
+     {
+      "id": "0806a999",
+      "type": "turn",
+      "person": "b",
+      "words": [
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   },
+   "markdown": "# Plan \\*neu\\*\n\n**Jana** 00:00\n\nWir starten am Freitag.\n\n## Aufgaben\n\n- [x] Text schreiben\n- \\# keine Überschrift\n\n1\\. Mal\\_sehen \\<b\\>\n\nDer\n\n**Emre** 00:04\n\nText fehlt noch.\n",
+   "plain": "Jana: Wir starten am Freitag.\n\nAufgaben\n\n[x] Text schreiben\n- # keine Überschrift\n\n1. Mal_sehen <b>\n\nDer\n\nEmre: Text fehlt noch.\n",
+   "timed": "[00:00] Jana: Wir starten am Freitag.\n\nAufgaben\n\n[x] Text schreiben\n- # keine Überschrift\n\n1. Mal_sehen <b>\n\n[00:04] Jana: Der\n\n[00:04] Emre: Text fehlt noch.\n",
+   "subtitles": "1\n00:00:00,000 --> 00:00:01,900\nJana: Wir starten am Freitag.\n\n2\n00:00:04,000 --> 00:00:04,400\nDer\n\n3\n00:00:04,500 --> 00:00:05,900\nEmre: Text fehlt noch.\n"
+  },
+  {
+   "document": {
+    "version": 1,
+    "id": "meeting",
+    "title": "Plan *neu*",
+    "created": "2026-12-27T09:30:00.000Z",
+    "seconds": 7,
+    "people": {},
+    "blocks": [
+     {
+      "id": "22c31c4c",
+      "type": "turn",
+      "words": [
+       {
+        "text": "Wir",
+        "start": 0,
+        "end": 0.4
+       },
+       {
+        "text": "starten",
+        "start": 0.5,
+        "end": 0.9
+       },
+       {
+        "text": "am",
+        "start": 1,
+        "end": 1.4
+       },
+       {
+        "text": "Freitag.",
+        "start": 1.5,
+        "end": 1.9
+       }
+      ]
+     },
+     {
+      "id": "5e3b894e",
+      "type": "turn",
+      "words": [
+       {
+        "text": "Der",
+        "start": 4,
+        "end": 4.4
+       },
+       {
+        "text": "Text",
+        "start": 4.5,
+        "end": 4.9
+       },
+       {
+        "text": "fehlt",
+        "start": 5,
+        "end": 5.4
+       },
+       {
+        "text": "noch.",
+        "start": 5.5,
+        "end": 5.9
+       }
+      ]
+     }
+    ]
+   },
+   "markdown": "# Plan \\*neu\\*\n\n00:00\n\nWir starten am Freitag.\n\n00:04\n\nDer Text fehlt noch.\n",
+   "plain": "Wir starten am Freitag.\n\nDer Text fehlt noch.\n",
+   "timed": "[00:00] Wir starten am Freitag.\n\n[00:04] Der Text fehlt noch.\n",
+   "subtitles": "1\n00:00:00,000 --> 00:00:01,900\nWir starten am Freitag.\n\n2\n00:00:04,000 --> 00:00:05,900\nDer Text fehlt noch.\n"
+  }
+ ]
+}

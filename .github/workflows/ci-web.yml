@@ -69,6 +69,10 @@ jobs:
       - name: Check the release notes
         run: bun run lint && bun test
         working-directory: webapp/packages/release-notes
+      # A recording as a document; the Mac app passes the same cases.
+      - name: Check the transcript document
+        run: bun run lint && bun test
+        working-directory: webapp/packages/transcript
       - name: Check the release catalogue is generated from the release notes
         run: bun run releases:check
       - run: bun test server src scripts/prerender scripts/blog scripts/releases

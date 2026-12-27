@@ -86,6 +86,10 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(workspace_dependents()["links"], {"cms", "insights"})
         self.assertEqual(classify(["webapp/packages/links/src/links.ts"]), selection(cms=True, insights=True))
 
+    def test_the_shared_transcript_cases_run_the_website_and_the_mac(self):
+        self.assertEqual(classify(["webapp/packages/transcript/fixtures/cases.json"]),
+                         selection(web=True, native=True, integration=True))
+
     def test_website_counting_also_runs_the_funnel_check(self):
         self.assertTrue(classify(["webapp/apps/web/tests/funnel.spec.ts"])["cms"])
         self.assertTrue(classify(["webapp/apps/web/server/analytics.ts"])["cms"])
