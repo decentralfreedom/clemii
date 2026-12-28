@@ -295,7 +295,7 @@ struct PageTests {
         let entries = (1...3).map { MeetingStore.Entry(id: "\($0)", title: "M\($0)", created: .now, seconds: 60, people: [], folder: root, isUnwritten: false) }
         var gone: [String] = []
         let list = MeetingListController(open: { _ in }, delete: { gone = $0.map(\.id) })
-        list.onSummarise = { _ in }
+        list.onSummarise = { _, _ in }
         list.show(entries)
         list.selected = "3"
         list.select([0, 1])
@@ -303,7 +303,7 @@ struct PageTests {
         #expect(list.meant(1).map(\.id) == ["1", "2"] && list.meant(2).map(\.id) == ["3"] && list.meant(-1).isEmpty)
         let menu = NSMenu()
         list.fill(menu, for: list.meant(2))
-        #expect(menu.items.map(\.title) == ["Share Meeting…", "", "Copy Notes", "Copy Transcript", "", "Save as Markdown…", "Save as Text…", "", "Summarise Again", "", "Delete"])
+        #expect(menu.items.map(\.title) == ["Share Meeting…", "", "Copy Notes", "Copy Transcript", "", "Save as Markdown…", "Save as Text…", "", "Summarise Again…", "", "Delete"])
         list.fill(menu, for: list.meant(0))
         #expect(menu.items.map(\.title) == ["Delete 2 Meetings"])
         menu.performActionForItem(at: 0)

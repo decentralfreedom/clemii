@@ -285,6 +285,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         }, affinity: affinity, stillSelecting: stillSelecting)
         updateSlash()
         if form == .page { needsDisplay = true }
+        if stillSelecting { askButton.isHidden = true } else { placeAsk() }
     }
 
     /// Three clicks take the words of a block, not its break: typing must not swallow the next one.
@@ -546,6 +547,93 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         if form == .page { needsDisplay = true }
         return super.resignFirstResponder()
     }
+
+    // MARK: Another way to say it
+
+    /// Writes a passage again as somebody wishes. Without it there is no button.
+    var onRewrite: ((_ passage: [MeetingDocument.Note], _ wish: String) async throws -> [MeetingDocument.Note])?
+    private(set) lazy var askButton = AskButton { [weak self] in self?.askForChange() }
+
+    /// Above what is selected, once the mouse is up; over the title there is nothing to say again.
+    private func placeAsk() {
+        let selected = selectedRange()
+        guard form == .page, isEditable, onRewrite != nil, selected.length > 1, window != nil, let kind = tag(at: selected.location)?.kind, kind != .title else { return askButton.isHidden = true }
+        if askButton.superview == nil { addSubview(askButton) }
+        let glyphs = layout.glyphRange(forCharacterRange: selected, actualCharacterRange: nil)
+        var first = NSRange()
+        let line = layout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: &first), part = layout.boundingRect(forGlyphRange: NSIntersectionRange(glyphs, first), in: textContainer!)
+        let size = askButton.fittingSize, x = min(textContainerOrigin.x + part.minX, bounds.width - size.width - 12)
+        askButton.frame = NSRect(x: x, y: textContainerOrigin.y + line.maxY - 23 - size.height - 5, width: size.width, height: size.height)
+        askButton.isHidden = false
+    }
+
+    /// Within one block the words that are selected, over several the whole blocks.
+    var passage: (range: NSRange, notes: [MeetingDocument.Note]) {
+        let selected = selectedRange(), all = selectedBlocks
+        let isOne = paragraph(at: selected.location).length == all.length, range = isOne ? selected : all
+        var out: [MeetingDocument.Note] = [], at = all.location
+        while at < NSMaxRange(all) {
+            let whole = paragraph(at: at), part = NSIntersectionRange(content(of: whole), range)
+            if let tag = tag(at: at) {
+                let kind: MeetingDocument.Note.Kind = switch tag.kind { case .title, .turn, .text: .text; case .heading: .heading; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
+                out.append(.init(id: tag.id, kind: kind, text: text.substring(with: part).replacing("\u{2028}", with: "\n"), start: tag.start))
+            }
+            at = NSMaxRange(whole)
+        }
+        return (range, out)
+    }
+
+    func askForChange() {
+        guard let onRewrite, selectedRange().length > 0 else { return }
+        let (range, notes) = passage, before = text.substring(with: range)
+        var answer: [MeetingDocument.Note] = []
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = ChangeController(hint: "How should it be different?", wishes: MeetingRewrite.wishes, write: { wish in
+            // A second wish goes on from the first answer.
+            answer = try await onRewrite(answer.isEmpty ? notes : answer, wish)
+            return answer.count == 1 ? answer[0].text : answer.map { ($0.kind == .bullet ? "•  " : "") + $0.text }.joined(separator: "\n")
+        }, take: { [weak self] in self?.replace(range, was: before, with: answer, of: notes) }, close: { [weak popover] in popover?.close() })
+        askButton.isHidden = true
+        popover.show(relativeTo: firstLine(of: range), of: self, preferredEdge: .maxY)
+    }
+
+    private func firstLine(of range: NSRange) -> NSRect {
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), rect = layout.boundingRect(forGlyphRange: glyphs, in: textContainer!).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return rect.intersection(visibleRect).isEmpty ? rect : rect.intersection(visibleRect)
+    }
+
+    /// Takes an answer in one step of undo, if the passage is still what it was.
+    func replace(_ range: NSRange, was: String, with answer: [MeetingDocument.Note], of old: [MeetingDocument.Note]) {
+        guard NSMaxRange(range) <= text.length, text.substring(with: range) == was, let first = answer.first else { return }
+        breakUndoCoalescing()
+        defer { breakUndoCoalescing(); undoManager?.setActionName("Change") }
+        window?.makeFirstResponder(self)
+        if old.count == 1, answer.count == 1 {
+            let new = first.text.replacing("\n", with: "\u{2028}")
+            change(range, to: NSAttributedString(string: new, attributes: textStorage!.attributes(at: range.location, effectiveRange: nil)))
+            return setSelectedRange(NSRange(location: range.location, length: (new as NSString).length))
+        }
+        if old.count == 1 { setSelectedRange(range); return paste(answer) }
+        let new = NSMutableAttributedString()
+        for note in answer {
+            let kind: BlockTag.Kind = switch note.kind { case .heading: .heading; case .text: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
+            new.append(NSAttributedString(string: note.text.replacing("\n", with: "\u{2028}") + "\n", attributes: model.attributes(BlockTag(id: note.id, kind: kind, start: note.start))))
+        }
+        change(range, to: new)
+        setSelectedRange(NSRange(location: range.location, length: new.length - 1))
+    }
+
+    public override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard form == .page, onRewrite != nil, selectedRange().length > 1 else { return menu }
+        let item = NSMenuItem(title: "Change…", action: #selector(changeFromMenu), keyEquivalent: "")
+        (item.target, item.image) = (self, NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil))
+        menu?.insertItem(item, at: 0)
+        menu?.insertItem(.separator(), at: 1)
+        return menu
+    }
+    @objc private func changeFromMenu() { askForChange() }
 
     // MARK: Plain text in
 
@@ -1042,6 +1130,39 @@ private final class FirstLine: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_: NSPoint) -> NSView? { nil }
     override func draw(_ dirty: NSRect) { paint() }
+}
+
+/// "Change", above what is selected.
+final class AskButton: NSView {
+    private let action: () -> Void, button = HandButton(title: "Change", target: nil, action: nil)
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        (button.target, button.action, button.isBordered) = (self, #selector(press), false)
+        (button.image, button.imagePosition) = (NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil), .imageLeading)
+        (button.font, button.contentTintColor) = (.systemFont(ofSize: 12.5, weight: .medium), .labelColor)
+        button.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        button.setAccessibilityLabel("Change what is selected")
+        button.setAccessibilityIdentifier("clemii.meeting.change")
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: topAnchor), button.bottomAnchor.constraint(equalTo: bottomAnchor), button.heightAnchor.constraint(equalToConstant: 28),
+            button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10), button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer.borderColor = NSColor.separatorColor.cgColor
+        (layer.borderWidth, layer.cornerRadius, layer.masksToBounds) = (1, 8, false)
+        (layer.shadowOpacity, layer.shadowRadius, layer.shadowOffset) = (0.16, 7, CGSize(width: 0, height: -2))
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    @objc private func press() { action() }
 }
 
 /// "+" and a grip, beside the block under the pointer.

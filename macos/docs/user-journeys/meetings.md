@@ -168,6 +168,15 @@ which of them were tried for real is listed under Checks.
 4. What a person wrote stays; the summary is added below and one undo removes it.
    Summarise Again replaces only what clemii wrote, with changes made to it.
    Sentences name no people; tasks do.
+5. Summarise Again asks what matters most: everything, open questions, numbers, or
+   somebody's own words. The summary stays as it is; what was said about the wish stands
+   below it as a section of its own, or a line that nobody said anything about it.
+6. Selected notes show a "Change" button. It asks how they should be different:
+   shorter, simpler, as a list, or in somebody's own words, and shows the answer first.
+   Replace takes it in one step of undo; Escape changes nothing. The model on this Mac
+   writes it. What nobody said in the meeting is refused, not made up. Tasks stay tasks,
+   and times stay. If the passage was changed in the meantime, nothing is replaced.
+7. All notes share one line height and one left edge. Their times stand in the right margin.
 4a. What was being said at a marked moment stands word for word, with name and time,
    under "Marked by you", first after the summary. The lines
    from ten seconds before to ten seconds after it are given to the model as important.

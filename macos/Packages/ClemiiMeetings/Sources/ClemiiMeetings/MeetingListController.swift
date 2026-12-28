@@ -8,7 +8,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     /// Reads a meeting, to send, copy or save it from here.
     public var onRead: (@MainActor (MeetingStore.Entry) async -> MeetingDocument?)?
     /// Asks for a new summary of a meeting.
-    public var onSummarise: ((MeetingStore.Entry) -> Void)?
+    public var onSummarise: ((_ entry: MeetingStore.Entry, _ focus: String?) -> Void)?
     /// The one that is open.
     public var selected: String? { didSet { if selected != oldValue { mark() } } }
 
@@ -156,13 +156,26 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
                 return (table, table.rect(ofRow: row))
             }).add(to: menu)
             menu.addItem(.separator())
-            add("Summarise Again", #selector(summariseClicked))
+            add("Summarise Again…", #selector(summariseClicked))
             menu.addItem(.separator())
         }
         add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", #selector(deleteClicked))
     }
     @objc private func deleteClicked(_ item: NSMenuItem) { if let entries = item.representedObject as? [MeetingStore.Entry] { delete(entries) } }
-    @objc private func summariseClicked(_ item: NSMenuItem) { if let entry = (item.representedObject as? [MeetingStore.Entry])?.first { onSummarise?(entry) } }
+    @objc private func summariseClicked(_ item: NSMenuItem) { if let entry = (item.representedObject as? [MeetingStore.Entry])?.first { askForFocus(entry) } }
+
+    static let everything = "Everything"
+    /// A new summary, with what matters most to the person first.
+    private func askForFocus(_ entry: MeetingStore.Entry) {
+        guard let row = rows.firstIndex(where: { $0.id == entry.id }) else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = ChangeController(hint: "What matters most to you?", wishes: [Self.everything, "Open questions", "Numbers"], write: { [weak self] wish in
+            self?.onSummarise?(entry, wish == Self.everything ? nil : wish)
+            return nil
+        }, take: {}, close: { [weak popover] in popover?.close() })
+        popover.show(relativeTo: table.rect(ofRow: row), of: table, preferredEdge: .maxX)
+    }
     func select(_ rows: IndexSet) { table.selectRowIndexes(rows, byExtendingSelection: false) }
     /// Return opens, as a click does; Delete deletes.
     public override func keyDown(with event: NSEvent) {

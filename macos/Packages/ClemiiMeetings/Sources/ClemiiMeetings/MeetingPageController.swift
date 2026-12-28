@@ -26,6 +26,15 @@ public final class MeetingPageController: NSViewController {
     private var now = 0.0
 
     public var onSummarise: (() -> Void)?
+    /// The model on this Mac, for a passage that should be different.
+    public var onAsk: MeetingSummary.Ask? { didSet { if isViewLoaded { connect() } } }
+    private func connect() {
+        guard let onAsk else { return page.onRewrite = nil }
+        page.onRewrite = { [weak self] passage, wish in
+            guard let self else { throw CancellationError() }
+            return try await MeetingRewrite.write(passage, wish: wish, of: document, ask: onAsk)
+        }
+    }
     /// Transcripts dropped on the page.
     public var onFiles: (([URL]) -> Void)?
 
@@ -172,6 +181,7 @@ public final class MeetingPageController: NSViewController {
             sideScroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10), sideScroll.bottomAnchor.constraint(equalTo: side.bottomAnchor), sideScroll.leadingAnchor.constraint(equalTo: side.leadingAnchor), sideScroll.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -2),
         ])
         view = root
+        connect()
         showPeople()
         showVoices()
         showBar()

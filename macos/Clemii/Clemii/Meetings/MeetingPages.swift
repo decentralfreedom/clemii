@@ -54,7 +54,7 @@ final class MeetingsSidebarController: NSViewController {
             meetings.openPage?.flush()
             return try? await meetings.open(entry.id)?.document
         }
-        list.onSummarise = { [meetings] in meetings.summarise($0.id) }
+        list.onSummarise = { [meetings] in meetings.summarise($0.id, focus: $1) }
         addChild(list)
         for view in [back, title, plus, stop, list.view] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -261,6 +261,7 @@ final class MeetingViewController: NSViewController {
         let page = MeetingPageController(document, sound: sound) { [meetings] in meetings.save($0) }
         self.page = page
         page.onFiles = { [meetings] in meetings.add($0) }
+        page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2) }
         page.onSummarise = { [meetings, id] in meetings.summarise(id) }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false

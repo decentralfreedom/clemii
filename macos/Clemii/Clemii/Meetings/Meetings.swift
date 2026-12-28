@@ -270,7 +270,7 @@ final class Meetings {
     // MARK: Summing up
 
     /// Writes the notes beside the transcript. The text is there before, and stays if this fails.
-    func summarise(_ id: String) {
+    func summarise(_ id: String, focus: String? = nil) {
         guard summaries[id] != .working else { return }
         summaries[id] = .working
         changed.send()
@@ -292,7 +292,10 @@ final class Meetings {
                     // Gigabytes nobody else asked for.
                     if !wasLoaded, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
                 }
-                let (notes, title) = try await MeetingSummary.write(document) { try await Self.ask($0, $1, $2, model) }
+                let (notes, title) = try await MeetingSummary.write(document, focus: focus) { [weak self] in
+                    // What somebody waits for goes first.
+                    try await Self.ask($0, $1, $2, model) { await self?.waited() }
+                }
                 await deliver(notes, title: title, to: id)
             } catch is NoModel {
                 state = .failed("Summaries are written on this Mac. Download Qwen under clemii AI first.")
@@ -304,11 +307,27 @@ final class Meetings {
             changed.send()
         }
     }
-    private struct NoModel: Error {}
+    private struct NoModel: LocalizedError { var errorDescription: String? { "This is written on this Mac. Download Qwen under clemii AI first." } }
+
+    /// How many people wait for an answer right now, with the page open.
+    private var waiting = 0
+    private func waited() async { while waiting > 0 { try? await Task.sleep(for: .milliseconds(200)) } }
+
+    /// An answer somebody waits for: a passage of the notes that should be different.
+    func ask(_ instructions: String, _ text: String, _ schema: String) async throws -> String {
+        let runtime = LLMRuntime.shared
+        guard let model = runtime.summaryModel else { throw NoModel() }
+        waiting += 1
+        defer { waiting -= 1 }
+        // A recording being written has the large model of its own; two at once are too much for a small Mac.
+        while work != nil { try Task.checkCancellation(); await work?.value; await Task.yield() }
+        return try await Self.ask(instructions, text, schema, model) {}
+    }
 
     /// Dictation goes first: it ends a running answer, which is then asked for again.
-    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel) async throws -> String {
+    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, before: @Sendable () async -> Void) async throws -> String {
         for _ in 0..<40 {
+            await before()
             do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model) } catch is CancellationError {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .seconds(4))

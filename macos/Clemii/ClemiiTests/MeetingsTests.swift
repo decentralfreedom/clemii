@@ -146,6 +146,50 @@ import Testing
         #expect(center.destination == .general)
     }
 
+    /// Passages told again by the model on this Mac, and a summary with another focus.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(5)))
+    func tellsAPassageAgain() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))), document = TranscriptImport.example
+        let sum = MeetingDocument.Note(kind: .summary, text: "The café opens on Saturday the 18th. The menu, door sign, and new coffee price are being arranged. Live music is postponed to next week.")
+        let tasks: [MeetingDocument.Note] = [.init(kind: .todo(done: true), text: "Sofia: Write the menu by Wednesday", start: 38), .init(kind: .todo(done: false), text: "Emre: Order the door sign tomorrow", start: 46)]
+        func tell(_ notes: [MeetingDocument.Note], _ wish: String) async throws -> [MeetingDocument.Note] {
+            let began = Date(), out = try await MeetingRewrite.write(notes, wish: wish, of: document) { try await meetings.ask($0, $1, $2) }
+            print("[meeting] \(wish) (\(String(format: "%.1f", Date().timeIntervalSince(began))) s): \(out.map(MeetingClipboard.line).joined(separator: " | "))")
+            return out
+        }
+        let short = try await tell([sum], "Shorter")
+        #expect(short.count == 1 && short[0].text.count < sum.text.count && short[0].kind == .summary)
+        #expect(try await tell([sum], "As a list").count >= 2)
+        #expect(try await tell([sum], "Simpler")[0].text != sum.text)
+        #expect(try await tell([sum], "Say what a coffee will cost")[0].text.lowercased().contains(/3[.,]50|three fifty/))
+        // Nobody said it, so it must not be made up.
+        for wish in ["Add the address of the café and its phone number", "How much does the band cost?"] {
+            await #expect(throws: (any Error).self) { try await tell([sum], wish) }
+        }
+        #expect(try await tell([sum], "Auf Deutsch")[0].text.contains("Samstag"))
+        let shop = MeetingDocument.Note(kind: .bullet, text: "Der Online-Shop soll am 19. Januar starten. Für die Produktfotos wird ein externer Fotograf für maximal 900 Euro beauftragt, da die eigenen Bilder aufgrund schlechter Beleuchtung nicht ausreichen. Die Zahlung per Rechnung wird erst nach dem Start angeboten.")
+        for wish in MeetingRewrite.wishes {
+            let out = try await tell([shop], wish)
+            #expect(out.contains { $0.text.contains("19. Januar") } && (out.count > 1) == (wish == MeetingRewrite.list))
+        }
+        // Notes of somebody's own, that nobody said, can be told again too.
+        for wish in ["etwas förmlicher bitte", "in English", "Make it sound friendlier"] { #expect(try await tell([shop], wish)[0].text != shop.text) }
+        #expect(try await tell(tasks, "Simpler").map(\.kind) == tasks.map(\.kind))
+        let german = try await tell(tasks, "Auf Deutsch")
+        #expect(german.map(\.id) == tasks.map(\.id) && german.map(\.start) == [38, 46] && german[0].kind == .todo(done: true))
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(3)))
+    func putsFirstWhatMattersMost() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))), document = TranscriptImport.example
+        for focus in ["Numbers", "Open questions", "What about the music?", "Parking spaces"] {
+            let (notes, _) = try await MeetingSummary.write(document, focus: focus) { try await meetings.ask($0, $1, $2) }
+            print("[meeting] focus \(focus): \(notes.map(MeetingClipboard.line).joined(separator: " | "))")
+            #expect(notes.first?.kind == .summary && notes[1].text == focus && notes[2].kind == (focus == "Parking spaces" ? .text : .bullet))
+            if focus == "Numbers" { #expect(notes[2].text.contains(/\d|three|fifty|eighteen/)) }
+        }
+    }
+
     /// The sidebar names only what is needed every day; the rest is found and leads back.
     @Test func keepsTheSidebarShort() throws {
         let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
