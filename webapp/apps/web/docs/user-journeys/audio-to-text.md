@@ -75,14 +75,6 @@ audiobooks, not a general accuracy claim.
 The English speaker of the two waited 11.7 s at worst. The production server is
 slower than this Mac; its live capacity is not measured yet.
 
-## Before this goes live
-
-- Deploy the service on a private address and measure how many can speak at once.
-- Change the privacy policy, section 10: it still says audio stays in the browser.
-- Remove the in-browser engine this replaces (`TranscriberTool.tsx`, `transcriber.ts`,
-  `transcribe.worker.ts`, `VoiceRecorder.tsx`, their texts, the headers in
-  `server/http/tool-headers.ts` and the model origin).
-
 AUDIO-008: Tell people apart asks the server, only then, to listen once more for
 voices. The text then stands person by person, numbered in the order they first
 speak, with a line saying the result can be wrong. One voice shows no names. A
