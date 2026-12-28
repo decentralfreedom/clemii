@@ -15,15 +15,15 @@ function wasClosed() {
   try { return Date.now() - Number(localStorage.getItem(storageKey)) < closedFor; } catch { return false; }
 }
 
-/** A note about the Mac app, above the tool and the visitor's meetings. Closed, it comes back after a few hours. */
-export function MacBar({ hasLanguageHint = true }: { hasLanguageHint?: boolean }) {
+/** A note about the Mac app, above a tool and the visitor's meetings. Closed, it comes back after a few hours. */
+export function MacBar({ hasLanguageHint = true, text = m.mac_bar() }: { hasLanguageHint?: boolean; text?: string }) {
   const closedBefore = useBrowserValue(wasClosed, false);
   const [closed, setClosed] = useState(false);
   return <>
     {hasLanguageHint && <LanguageHint />}
     {!closedBefore && !closed && <header className="mac-bar">
       <Logo href={getLocale() === "de" ? "/de" : "/"} />
-      <p>{m.mac_bar()}</p>
+      <p>{text}</p>
       <DownloadLink variant="custom" className="mac-bar-download" mobileLabel={m.nav_download()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.nav_download()}</DownloadLink>
       <button type="button" className="mac-bar-close" aria-label={m.language_hint_dismiss()} onClick={() => {
         try { localStorage.setItem(storageKey, String(Date.now())); } catch { /* no storage: closed for this visit */ }

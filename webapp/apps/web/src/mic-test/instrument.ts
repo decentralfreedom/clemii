@@ -55,10 +55,11 @@ export function voiceLayout(width: number, scale = 1) {
   return { count, pitch, left: (width - (count * pitch - gap)) / 2 };
 }
 
-const ink = "#1d1d1f";
-const ember = "#f98012";
-const warn = "#b4235f";
-const ringRest = "#d3d3d9";
+// The dial stands on black in both themes. Orange marks what happens now, as on the tape.
+const ink = "#ffffff";
+const ember = "#ff4f00";
+const warn = "#ff8a80";
+const ringRest = "#48484c";
 const voiceInk = "rgba(31, 32, 30, 0.82)";
 
 /** A voice quieter than this peak, normal speech, is lifted towards it in the voice line. */
@@ -207,7 +208,7 @@ export function drawRing(canvas: HTMLCanvasElement | null, seconds: number, prog
  * Draws the voice line, newest on the right. While it glides, the newest bar fades in at the right
  * end as the oldest fades out at the left; without gliding (reduced motion) it moves bar by bar.
  */
-export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine, glide = true, ink = voiceInk) {
+export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine, glide = true, ink = voiceInk, loudInk = ember) {
   const prepared = prepare(canvas);
   if (!prepared) return;
   const { context, width, height } = prepared;
@@ -219,13 +220,13 @@ export function drawVoiceLine(canvas: HTMLCanvasElement | null, line: VoiceLine,
     const barHeight = rest + line.shown[first + index]! * reach;
     path.roundRect(left + (index - phase) * pitch, (height - barHeight) / 2, bar, barHeight, bar / 2);
   };
-  const colour = (index: number) => line.shown[first + index]! > voiceLoud ? ember : ink;
+  const colour = (index: number) => line.shown[first + index]! > voiceLoud ? loudInk : ink;
   // Two paths, one per colour, instead of a fill for each of up to 280 bars.
   const quiet = new Path2D(), loud = new Path2D();
-  for (let index = 1; index < count; index++) add(colour(index) === ember ? loud : quiet, index);
+  for (let index = 1; index < count; index++) add(colour(index) === loudInk ? loud : quiet, index);
   context.fillStyle = ink;
   context.fill(quiet);
-  context.fillStyle = ember;
+  context.fillStyle = loudInk;
   context.fill(loud);
   for (const [index, opacity] of [[0, 1 - phase], [count, phase]] as const) {
     if (!opacity) continue;

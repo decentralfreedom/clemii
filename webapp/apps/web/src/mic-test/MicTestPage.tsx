@@ -6,8 +6,11 @@ import { AppleIcon } from "../components/AppleIcon";
 import { DocumentMetadata } from "../components/DocumentMetadata";
 import { DownloadLink } from "../components/DownloadExperience";
 import { Footer } from "../layout/Footer";
-import { Header } from "../layout/Header";
 import { m } from "../paraglide/messages";
+import { Bars, Questions } from "../tools/audio-to-text/Below";
+import { MacBar } from "../tools/audio-to-text/MacBar";
+import "../tools/audio-to-text/audio-to-text.css";
+import "../tools/audio-to-text/tape.css";
 import { MicTester } from "./MicTester";
 import "./mic-test.css";
 
@@ -41,46 +44,46 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
     privacy: lang === "de" ? "/de/datenschutz" : "/datenschutz",
   };
   const faq = [
-    [m.mic_faq_private_q(), m.mic_faq_private_a()],
-    [m.mic_faq_phone_q(), m.mic_faq_phone_a()],
-    [m.mic_faq_permission_q(), m.mic_faq_permission_a()],
-    [m.mic_faq_mac_q(), m.mic_faq_mac_a()],
+    { q: m.mic_faq_private_q(), short: m.mic_faq_private_short(), a: <Rich text={m.mic_faq_private_a()} links={links} /> },
+    { q: m.mic_faq_phone_q(), short: m.mic_faq_phone_short(), a: m.mic_faq_phone_a() },
+    { q: m.mic_faq_permission_q(), short: m.mic_faq_permission_short(), a: m.mic_faq_permission_a() },
+    { q: m.mic_faq_mac_q(), short: m.mic_faq_mac_short(), a: m.mic_faq_mac_a() },
   ];
-  return <div className="mic-page">
+  return <div className="att-page mic-page">
     <DocumentMetadata {...sitePages[micTestPaths[lang]]!} />
-    <Header />
+    <MacBar text={m.mac_bar_dictate()} />
     <main id="main">
-      {/* The tool owns the first screen: a full-width stage, not a card on the page. */}
+      {/* The first screen: a band for the voice and a black panel with one switch, edge to edge. */}
       <section className="mic-stage" aria-labelledby="mic-title">
-        <div className="mic-shell mic-top">
-          <header className="mic-intro">
-            <h1 id="mic-title">{m.mic_title()}</h1>
-            <p className="mic-private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>{m.mic_private()}</p>
-          </header>
-          <MicTester lang={lang} />
-          {/* During the test the title folds away; its name and promise sit under the device. */}
-          <p className="mic-live-note" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg><strong>{m.mic_title()}</strong> · {m.mic_private()}</p>
-        </div>
+        <header className="mic-intro">
+          <h1 id="mic-title">{m.mic_title()}</h1>
+          <p className="mic-private">{m.mic_private()}</p>
+        </header>
+        <MicTester lang={lang} />
       </section>
 
-      <article className="mic-shell mic-guide blog-prose" aria-label={m.mic_answer_title()}>
+      {/* The pictures are decoration: the text under each says the same. */}
+      <article className="mic-guide" aria-label={m.mic_answer_title()}>
         <section>
           <h2>{m.mic_answer_title()}</h2>
           <p>{m.mic_answer_body()}</p>
         </section>
         <section>
+          <div className="mic-picture is-input" aria-hidden="true">{Array.from({ length: 15 }, (_, index) => <i key={index} />)}</div>
           <h2>{m.mic_mac_title()}</h2>
           <p>{m.mic_mac_body()}</p>
           <List text={m.mic_mac_steps()} />
           <p>{m.mic_mac_builtin()}</p>
         </section>
         <section>
+          <div className="mic-picture is-scale" aria-hidden="true"><div><i /></div>{[-60, -40, -20, -10, 0].map((db) => <span key={db} style={{ left: `${(db + 60) / 0.6}%` }}>{db}</span>)}</div>
           <h2>{m.mic_readings_title()}</h2>
           <p>{m.mic_readings_body()}</p>
           <List text={m.mic_readings_list()} />
           <p>{m.mic_readings_note()}</p>
         </section>
         <section>
+          <div className="mic-picture is-echo" aria-hidden="true"><Bars count={72} seed={311} /><Bars count={72} seed={311} /></div>
           <h2>{m.mic_hear_title()}</h2>
           <p>{m.mic_hear_body()}</p>
           <p>{m.mic_hear_mac()}</p>
@@ -101,25 +104,16 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
           <p>{m.mic_quiet_body()}</p>
           <List text={m.mic_quiet_list()} />
         </section>
-        <section className="mic-guide-faq">
-          <h2>{m.mic_faq_title()}</h2>
-          <div className="mic-faq">
-            {faq.map(([question, answer]) => <div key={question} className="mic-faq-item">
-              <h3>{question}</h3>
-              <p><Rich text={answer!} links={links} /></p>
-            </div>)}
-          </div>
-        </section>
       </article>
 
-      <section className="mic-shell mic-cta" aria-labelledby="mic-cta-title">
-        <div className="mic-cta-card">
-          <h2 id="mic-cta-title">{m.mic_cta_title()}</h2>
-          <p>{m.mic_cta_body()}</p>
-          <DownloadLink variant="custom" className="mic-download"><AppleIcon />{m.download_for_mac()}</DownloadLink>
-          <p className="mic-cta-req"><span>{m.download_requirements()}</span> · <span>{m.mic_cta_macos()}</span></p>
-          {links.dictate && <p className="mic-cta-more"><Rich text={m.mic_cta_dictate()} links={links} /></p>}
-        </div>
+      <Questions title={m.mic_faq_title()} items={faq} />
+
+      <section className="ton-mac mic-cta" aria-labelledby="mic-cta-title">
+        <h2 id="mic-cta-title">{m.mic_cta_title()}</h2>
+        <p>{m.mic_cta_body()}</p>
+        <DownloadLink variant="custom" className="ton-button is-main"><AppleIcon />{m.download_for_mac()}</DownloadLink>
+        <p className="mic-cta-small"><span>{m.download_requirements()}</span> · <span>{m.mic_cta_macos()}</span></p>
+        {links.dictate && <p className="mic-cta-small"><Rich text={m.mic_cta_dictate()} links={links} /></p>}
       </section>
     </main>
     <Footer />

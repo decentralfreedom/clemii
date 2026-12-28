@@ -43,7 +43,7 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
 
       <Uses />
       <Languages />
-      <Questions items={faq} />
+      <Questions title={m.att_faq_title()} items={faq} />
       <MacBand />
     </main>
     <Footer />

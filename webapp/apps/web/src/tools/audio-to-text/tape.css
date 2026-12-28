@@ -2,7 +2,7 @@
    "now". Orange is used for nothing else. Spacing steps in eights. */
 .att-page { --ton-bg: #e9eaec; --ton-top: #f8f8f9; --ton-ink: #0c0d0e; --ton-dim: #5b5e63; --ton-line: #d0d2d6; --ton-key: #dfe0e3; --ton-voice: #1d4fd8; --ton-now: #ff4f00; --att-bg: var(--ton-top); --att-heading: var(--ton-ink); --att-ink: var(--ton-ink); --att-muted: var(--ton-dim); --att-line: var(--ton-line); --att-accent: var(--ton-ink); --att-focus: var(--ton-ink); }
 @media (prefers-color-scheme: dark) {
-  .att-page { --ton-bg: #141517; --ton-top: #1e1f22; --ton-ink: #f3f3f4; --ton-dim: #a0a3a9; --ton-line: #313338; --ton-key: #292b2f; --ton-voice: #7da2ff; --att-card: #1e1f22; --att-soft: #292b2f; }
+  .att-page { --ton-bg: #141517; --ton-top: #1e1f22; --ton-ink: #f3f3f4; --ton-dim: #a0a3a9; --ton-line: #313338; --ton-key: #292b2f; --ton-voice: #7da2ff; --att-card: #1e1f22; --att-soft: #292b2f; --color-stone: #141517; }
   :root:has(.att-page) { background: #1e1f22; }
 }
 /* What stands above the deck: the note about the Mac app until it is closed, and at times the hint
@@ -191,7 +191,7 @@ html:has(.ton-how[open]) { overflow: hidden; }
 .ton-question summary::-webkit-details-marker { display: none; }
 .ton-question summary:hover { background: var(--ton-bg); }
 .ton-question summary:focus-visible { outline: 3px solid var(--ton-ink); outline-offset: -8px; }
-.ton-question span { font-size: 18px; line-height: 26px; color: var(--ton-dim); }
+.ton-question h3 { margin: 0; font-size: 18px; font-weight: 400; line-height: 26px; color: var(--ton-dim); }
 .ton-question strong { font-size: clamp(26px, 2.8vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.035em; color: var(--ton-ink); text-wrap: balance; }
 .ton-question svg { align-self: center; width: 28px; height: 28px; fill: none; stroke: var(--ton-ink); stroke-width: 1.6; stroke-linecap: round; }
 .ton-question path + path { transform-origin: center; transition: transform .25s; }
@@ -238,7 +238,7 @@ html:has(.ton-how[open]) { overflow: hidden; }
   .ton-how .ton-how-models { margin-top: 20px; padding-top: 14px; font-size: 12px; line-height: 18px; }
   .ton-questions h2 { padding-bottom: 32px; }
   .ton-question summary { grid-template-columns: minmax(0, 1fr) 28px; padding-block: 24px; }
-  .ton-question summary span, .ton-question summary strong { grid-column: 1; }
+  .ton-question summary h3, .ton-question summary strong { grid-column: 1; }
   .ton-question svg { grid-area: 1 / 2 / 3; }
   .ton-question p { padding: 0 var(--pad) 32px; font-size: 17px; line-height: 27px; }
   .ton-mac { padding-block: 112px; }
