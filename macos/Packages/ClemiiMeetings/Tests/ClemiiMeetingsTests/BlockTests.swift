@@ -136,6 +136,39 @@ import Testing
         #expect(Set(ids).count == ids.count)
     }
 
+    @Test("Words pasted into a line keep their spaces and signs; only an empty line reads them as Markdown") func pastedWords() {
+        let page = page(.init(kind: .text, text: "Wir sind heute"), .init(kind: .text, text: "")), board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        func paste(_ text: String) { board.clearContents(); board.setString(text, forType: .string); page.step { page.view.paste(from: board) } }
+        page.caret(after: "Wir")
+        paste(" alle ")
+        #expect(shown(page) == ["Wir alle  sind heute", ""])
+        page.view.undoManager!.undo()
+        page.caret(after: "sind")
+        paste(" > 5")
+        paste(" ")
+        #expect(shown(page) == ["Wir sind > 5  heute", ""])
+        page.caret(before: "Wir")
+        paste("- ")
+        #expect(shown(page) == ["- Wir sind > 5  heute", ""])
+        end(page)
+        paste("- x")
+        #expect(shown(page).last == "-x")
+    }
+
+    @Test("The real keys: Return makes a block, with Shift only a line") func realKeys() throws {
+        let page = page(.init(kind: .bullet, text: "eins"))
+        end(page)
+        func press(_ flags: NSEvent.ModifierFlags) throws {
+            page.view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: page.window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+        }
+        try press(.shift)
+        page.type("zwei")
+        try press([])
+        page.type("drei")
+        #expect(shown(page) == ["-eins\nzwei", "-drei"])
+    }
+
     @Test("The keys move, double and change all blocks that are selected") func several() {
         let page = page(.init(id: "1", kind: .text, text: "eins"), .init(id: "2", kind: .text, text: "zwei"), .init(id: "3", kind: .text, text: "drei"))
         page.view.setSelectedRange(NSUnionRange(page.text.range(of: "wei"), page.text.range(of: "dr")))

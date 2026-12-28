@@ -413,7 +413,7 @@ final class Meetings {
     /// The one being recorded is not in the list: there is nothing to read yet.
     func list() async -> [MeetingStore.Entry] {
         await saving?.value
-        return await store.list().filter { $0.id != session?.id }
+        return await store.list().filter { $0.id != session?.id && !gone.contains($0.id) }
     }
 
     // MARK: The end of the app

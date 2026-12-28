@@ -46,6 +46,8 @@ import AppKit
     @objc private func saveText() { with { [self] in write($0.timedText, named: "\($0.title).txt") } }
 
     private static func copy(_ text: String) {
+        // Nothing said, nothing to take: what was copied before stays.
+        guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }

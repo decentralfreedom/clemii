@@ -341,7 +341,16 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     // MARK: Keys
 
+    /// macOS sends the same command for Return with and without Shift.
+    private var isShiftDown = false
+    public override func keyDown(with event: NSEvent) {
+        isShiftDown = event.modifierFlags.contains(.shift)
+        defer { isShiftDown = false }
+        super.keyDown(with: event)
+    }
+
     public override func insertNewline(_ sender: Any?) {
+        if isShiftDown, slash == nil { return insertLineBreak(sender) }
         if let slash { return slash.choice.map(choose) ?? closeSlash() }
         let caret = selectedRange()
         guard caret.length == 0, let tag = tag(at: caret.location) else { return super.insertNewline(sender) }
@@ -542,7 +551,19 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     public override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
     public override func paste(_ sender: Any?) {
         guard form == .page, isEditable else { return pasteAsPlainText(sender) }
-        paste(MeetingClipboard.read(.general, into: meta.id))
+        paste(from: .general)
+    }
+
+    func paste(from board: NSPasteboard) {
+        let line = content(of: paragraph(at: selectedRange().location))
+        // Words within a line come as they are, with their spaces and signs. Dictation comes this way too.
+        if board.data(forType: MeetingClipboard.type) == nil, let words = board.string(forType: .string), !words.contains(where: \.isNewline),
+           line.length > 0 || MeetingClipboard.read(words).first?.kind ?? .text == .text {
+            breakUndoCoalescing()
+            insertText(words, replacementRange: selectedRange())
+            return breakUndoCoalescing()
+        }
+        paste(MeetingClipboard.read(board, into: meta.id))
     }
 
     /// Puts blocks in: the first goes on with the line it comes into, the last takes the rest of it.
