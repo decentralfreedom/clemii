@@ -27,6 +27,8 @@ private final class Device: MeetingInput, @unchecked Sendable {
     func close() { closed = true }
 }
 
+private final class Flag: Sendable { let value = Atomic(false) }
+
 @Suite("Recording a meeting")
 struct RecorderTests {
     private let desk = Desk()
@@ -184,7 +186,7 @@ struct RecorderTests {
     @Test("The ring between two threads loses and mixes up nothing")
     func threads() async {
         let ring = SoundRing(capacity: 4_096), total = 2_000_000
-        let done = Atomic(false)
+        let done = Flag()
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 var at = 0
@@ -193,12 +195,12 @@ struct RecorderTests {
                     ring.write(sample: Double(at), seconds: 1, count: 100) { SIMD2(Float(from + $0), Float(from + $0)) }
                     at += 100
                 }
-                done.store(true, ordering: .releasing)
+                done.value.store(true, ordering: .releasing)
             }
             group.addTask {
                 var at = 0, wrong = 0, last = false
                 while !last {
-                    last = done.load(ordering: .acquiring)
+                    last = done.value.load(ordering: .acquiring)
                     for frame in ring.read() { if frame.x != 0, frame.x != Float(at) || frame.y != frame.x { wrong += 1 }; at += 1 }
                 }
                 #expect(wrong == 0)
