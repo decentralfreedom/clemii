@@ -27,8 +27,9 @@ struct MarksTests {
             #expect(instructions.contains("as important: 1, 2, 3, 4, 5.") && text.contains("[4] Jana: said4"))
             return #"{"title":"T","summary":"S","topics":[]}"#
         }
-        let four = Array(repeating: "said4", count: 8).joined(separator: " ")
-        #expect(notes.map(\.text) == ["S.", "Marked by you", "Jana: " + four.replacing("4", with: "1"), "Jana: " + four.replacing("4", with: "2"), "Jana: " + four])
+        func quote(_ number: Int) -> String { "Jana: " + Array(repeating: "said\(number)", count: 8).joined(separator: " ") }
+        let expected: [String] = ["S.", "Marked by you", quote(1), quote(2), quote(4)]
+        #expect(notes.map(\.text) == expected)
         #expect(notes.map(\.start) == [nil, nil, 10, 20, 40])
     }
 
@@ -36,6 +37,7 @@ struct MarksTests {
     func sentences() {
         let words = (0..<60).map { MeetingDocument.Word(text: "w\($0)" + ($0 % 5 == 4 ? "." : ""), start: Double($0), end: Double($0) + 0.5) }
         let quote = MeetingMarks.quotes([31, 32], in: [.init(id: "t", person: "a", words: words)], people: ["a": "Jana"])
-        #expect(quote.map(\.text) == ["Jana: " + words[20..<35].map(\.text).joined(separator: " ")])
+        let sentences = words[20..<35].map(\.text).joined(separator: " ")
+        #expect(quote.map(\.text) == ["Jana: \(sentences)"])
     }
 }
