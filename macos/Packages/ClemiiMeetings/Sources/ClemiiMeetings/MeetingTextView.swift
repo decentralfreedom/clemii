@@ -182,6 +182,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     public override func didChangeText() {
         endLastBlock()
+        if form == .page { needsDisplay = true }
         normalize()
         super.didChangeText()
         clearPlayed()
@@ -995,7 +996,11 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     public override func draw(_ dirty: NSRect) {
+        // It leaves only its column to draw in.
+        NSGraphicsContext.saveGraphicsState()
         super.draw(dirty)
+        NSGraphicsContext.restoreGraphicsState()
+        layout.drawTimes(at: textContainerOrigin, in: dirty)
         drawHint()
         if let drop {
             MeetingColors.accent.setFill()

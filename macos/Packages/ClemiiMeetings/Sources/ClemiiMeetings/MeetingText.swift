@@ -62,42 +62,36 @@ struct MeetingText {
         var words: [(range: NSRange, start: Double, end: Double, person: String?)]
     }
 
+    /// How far the words of a point stand from the edge; its mark is centred at 9.
+    static let list: CGFloat = 27
+
     func attributes(_ tag: BlockTag, origin: String? = nil) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [.block: tag, .foregroundColor: NSColor.labelColor]
         let style = NSMutableParagraphStyle(), size: CGFloat = form == .page ? 15 : 13.5
         style.firstLineHeadIndent = gutter
         style.headIndent = gutter
-        style.lineHeightMultiple = form == .page ? 1.25 : 1.2
-        style.paragraphSpacingBefore = 4
-        style.paragraphSpacing = 4
         var font = NSFont.systemFont(ofSize: size)
-        func indent(_ width: CGFloat) { (style.firstLineHeadIndent, style.headIndent) = (gutter + width, gutter + width) }
+        func lines(_ height: CGFloat, before: CGFloat, after: CGFloat) {
+            (style.minimumLineHeight, style.maximumLineHeight, style.paragraphSpacingBefore, style.paragraphSpacing) = (height, height, before, after)
+        }
+        // One size, one line height and one right edge for everything one reads, as in Notion. Points of
+        // a list stand closer together than paragraphs, so they hold together.
+        if form == .page { lines(23, before: 5, after: 5) } else { style.lineHeightMultiple = 1.2; (style.paragraphSpacingBefore, style.paragraphSpacing) = (4, 4) }
         switch tag.kind {
         case .title:
             font = .systemFont(ofSize: 30, weight: .bold)
-            style.lineHeightMultiple = 1
-            // The date and the people are drawn into this space.
-            style.paragraphSpacingBefore = 0
-            style.paragraphSpacing = underTitle
+            // The date and the people are drawn into the space below.
+            lines(0, before: 0, after: underTitle)
         case .heading:
             font = .systemFont(ofSize: size + (form == .page ? 3 : 0), weight: .semibold)
-            style.lineHeightMultiple = 1.1
-            style.paragraphSpacingBefore = 30
-            style.paragraphSpacing = 6
-        case .summary:
-            // What to read if one reads only one thing: larger, and nothing around it.
-            font = .systemFont(ofSize: size + 4)
-            style.lineHeightMultiple = 1.3
-            style.paragraphSpacingBefore = 6
-            style.paragraphSpacing = 6
+            lines(form == .page ? 24 : 0, before: 28, after: 3)
         case .bullet, .todo:
-            indent(28)
+            (style.firstLineHeadIndent, style.headIndent) = (gutter + Self.list, gutter + Self.list)
+            if form == .page { lines(23, before: 3, after: 3) }
             if tag.kind == .todo(done: true) { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
         case .turn: style.paragraphSpacingBefore = 36
-        case .text: break
+        case .text, .summary: break
         }
-        // Room for the time at the end of the last line.
-        if tag.start != nil { style.tailIndent -= 60 }
         attributes[.font] = font
         attributes[.paragraphStyle] = style
         if let origin { attributes[.origin] = origin }

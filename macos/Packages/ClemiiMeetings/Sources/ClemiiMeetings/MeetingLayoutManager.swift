@@ -57,9 +57,8 @@ final class MeetingLayoutManager: NSLayoutManager {
         default: break
         }
         if form == .page, let start = tag.start {
-            let range = paragraphGlyphs(index), last = max(range.location, NSMaxRange(range) - 1)
-            let used = lineFragmentUsedRect(forGlyphAt: last, effectiveRange: nil), whole = lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
-            add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: used.maxX + 10, y: whole.minY + location(forGlyphAt: last).y - 16)
+            // In the margin, all below each other: the words keep one edge, however long they are.
+            add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: (textContainers.first?.size.width ?? 600) + 12, y: base - 16)
         }
         return out
     }
@@ -112,6 +111,17 @@ final class MeetingLayoutManager: NSLayoutManager {
         draw(paragraph: string.paragraphRange(for: NSRange(location: 0, length: 0)), at: origin)
     }
 
+    /// The times in the margin of the page, outside of what the text view lets its background draw.
+    func drawTimes(at origin: NSPoint, in dirty: NSRect) {
+        guard form == .page, let container = textContainers.first, let string = textStorage?.string as? NSString, string.length > 0 else { return }
+        let shown = characterRange(forGlyphRange: glyphRange(forBoundingRect: dirty.offsetBy(dx: -origin.x, dy: -origin.y), in: container), actualGlyphRange: nil)
+        var at = string.paragraphRange(for: NSRange(location: min(shown.location, string.length - 1), length: 0)).location
+        while at < string.length, at <= NSMaxRange(shown) {
+            for (mark, rect, text) in marks(at: at) { if case .time = mark { text?.draw(at: NSPoint(x: rect.minX + origin.x, y: rect.minY + origin.y + 3.5)) } }
+            at = NSMaxRange(string.paragraphRange(for: NSRange(location: at, length: 0)))
+        }
+    }
+
     private func draw(paragraph: NSRange, at origin: NSPoint) {
         guard let tag = tag(at: paragraph.location) else { return }
         if tag.kind == .turn { drawVoice(paragraph, tag, at: origin) }
@@ -128,6 +138,7 @@ final class MeetingLayoutManager: NSLayoutManager {
                 }
                 let left: CGFloat = form == .page ? 14 : 0
                 text?.draw(with: NSRect(x: rect.minX + left, y: rect.minY + 3, width: rect.width - left, height: 17), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            case .time where form == .page: break
             case .time:
                 text?.draw(at: NSPoint(x: rect.minX, y: rect.minY + 3.5))
             }
@@ -137,7 +148,7 @@ final class MeetingLayoutManager: NSLayoutManager {
             let line = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
             let base = line.minY + location(forGlyphAt: glyphs.location).y + origin.y, left = line.minX + origin.x + gutter
             NSColor.labelColor.setFill()
-            NSBezierPath(ovalIn: NSRect(x: left + 7, y: base - 8.5, width: 6, height: 6)).fill()
+            NSBezierPath(ovalIn: NSRect(x: left + 6, y: base - 8.5, width: 6, height: 6)).fill()
         }
         if tag.kind == .title {
             (state.subtitle as NSString).draw(at: NSPoint(x: origin.x, y: origin.y + titleBottom(paragraph.location) + 10), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor])

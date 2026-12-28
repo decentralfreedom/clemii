@@ -200,7 +200,7 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func pictures() throws {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!)
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            let page = page(.init(kind: .summary, text: "Der Shop startet am 19. Januar."), .init(kind: .heading, text: "Aufgaben"), .init(kind: .todo(done: false), text: "Fotografen buchen\nam Dienstag", start: 42), .init(kind: .bullet, text: ""))
+            let page = page(.init(kind: .summary, text: "Der Shop startet am 19. Januar. Bis dahin fehlen noch die Fotos und die Texte für die erste Seite, das Zahlen funktioniert."), .init(kind: .heading, text: "Aufgaben"), .init(kind: .todo(done: false), text: "Fotografen buchen\nam Dienstag", start: 42), .init(kind: .bullet, text: "Die genaue Umsetzung ist noch nicht geklärt, und wir sprechen nächste Woche darüber, wer sie übernimmt.", start: 3754), .init(kind: .bullet, text: ""))
             page.window.appearance = NSAppearance(named: look)
             page.view.frame = NSRect(x: 0, y: 0, width: 700, height: 420)
             page.view.setSide(60)
@@ -221,6 +221,23 @@ import Testing
                 try image.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "\(name)-\(look == .aqua ? "light" : "dark").png"))
             }
         }
+    }
+
+    @Test("Everything one reads has the same lines and the same right edge, the times stand beside it") func grid() throws {
+        let long = "Die genaue Umsetzung ist noch nicht geklärt, und wir sprechen nächste Woche darüber, wer sie übernimmt und wann sie fertig ist."
+        let page = page(.init(kind: .summary, text: long, start: 1), .init(kind: .text, text: long), .init(kind: .bullet, text: long, start: 2), .init(kind: .todo(done: false), text: long, start: 3))
+        page.view.setSide(62)
+        let layout = page.view.layoutManager as! MeetingLayoutManager, width = page.view.textContainer!.size.width
+        var heights: Set<CGFloat> = [], times: [NSRect] = []
+        for note in page.view.document.notes! {
+            let block = page.view.derived.paragraphs.first { $0.tag.id == note.id }!.range
+            let style = page.view.textStorage!.attribute(.paragraphStyle, at: block.location, effectiveRange: nil) as! NSParagraphStyle
+            #expect(style.tailIndent == 0)
+            heights.insert(style.maximumLineHeight)
+            for (mark, rect, _) in layout.marks(at: block.location) { if case .time = mark { times.append(rect) } }
+        }
+        #expect(heights.count == 1)
+        #expect(times.count == 3 && Set(times.map(\.minX)).count == 1 && times[0].minX > width && times[0].maxX < width + 62)
     }
 
     @Test("Whatever is done with blocks, undo leads all the way back", arguments: 1...40) func anything(seed: UInt64) throws {
