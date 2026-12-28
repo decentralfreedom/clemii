@@ -62,13 +62,13 @@ Task { @MainActor in
         }
         var pages: [NSWindow] = []
         let list = MeetingListController(open: { entry in
-            Task { @MainActor in
-                let page = MeetingPageController(try await store.open(entry.id), sound: sound(entry.folder)) { document in Task { try await store.save(document) } }
+            _ = Task { @MainActor in
+                let page = MeetingPageController(try await store.open(entry.id), sound: sound(entry.folder)) { document in _ = Task { try await store.save(document) } }
                 pages.append(window(page, dark: false))
                 pages.last!.center()
                 pages.last!.makeKeyAndOrderFront(nil)
             }
-        }, delete: { entry in Task { try await store.delete(entry.id) } })
+        }, delete: { entry in _ = Task { try await store.delete(entry.id) } })
         list.show(entries)
         let first = window(list, dark: false)
         first.center()

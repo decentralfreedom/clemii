@@ -56,9 +56,12 @@ sound. Nothing in the app starts them yet.
    microphone and what the Mac plays. They begin together and stay together.
 2. Other headphones or a lost device do not end it. The time in between is
    silence, so what follows keeps its time.
-3. If clemii or the Mac fails, the sound up to that moment can be opened. The
+3. The microphone is the one the call listens to, even if System Settings names
+   another. Muting in the call does not change it. Without a call it is the one
+   of System Settings.
+4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
-4. The Mac does not fall asleep by itself while a meeting is recorded.
+5. The Mac does not fall asleep by itself while a meeting is recorded.
 5. A small pill at the edge of the screen shows a red dot, the time and Stop. It
    can be dragged, remembers its place and never takes the keyboard. It shows no
    names and no text. "No sound" and "Call ended" are the only things it adds.

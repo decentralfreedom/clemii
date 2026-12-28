@@ -12,15 +12,18 @@ public enum MeetingRecorderError: Error, Equatable {
 final class MacInput: MeetingInput, @unchecked Sendable {
     private(set) var rate = 0.0
     private let ring: SoundRing
-    private let microphone: AudioObjectID, speaker: AudioObjectID
+    private let microphone: AudioObjectID, speaker: AudioObjectID, isStandard: Bool
+    private var lastLook = now()
     private var tap = AudioObjectID(kAudioObjectUnknown), device = AudioObjectID(kAudioObjectUnknown), callback: AudioDeviceIOProcID?
 
     static let now: @Sendable () -> Double = { seconds(mach_absolute_time()) }
     private static func seconds(_ host: UInt64) -> Double { Double(AudioConvertHostTimeToNanos(host)) / 1e9 }
 
     init() throws {
-        microphone = Self.device(kAudioHardwarePropertyDefaultInputDevice)
-        speaker = Self.device(kAudioHardwarePropertyDefaultOutputDevice)
+        let standard = Sound.device(kAudioHardwarePropertyDefaultInputDevice)
+        microphone = MicrophoneUse.choose(standard: standard, used: MicrophoneUse.all().flatMap(\.microphones), current: nil, wasStandard: true)
+        isStandard = microphone == standard
+        speaker = Sound.device(kAudioHardwarePropertyDefaultOutputDevice)
         // Eight seconds at the highest usual rate: enough for a busy Mac.
         ring = SoundRing(capacity: 8 * 96_000)
         do { try begin() } catch { close(); throw error }
@@ -31,10 +34,14 @@ final class MacInput: MeetingInput, @unchecked Sendable {
     func read() -> [SIMD2<Float>] { ring.read() }
 
     var isCurrent: Bool {
-        microphone == Self.device(kAudioHardwarePropertyDefaultInputDevice)
-            && speaker == Self.device(kAudioHardwarePropertyDefaultOutputDevice)
-            && Self.value(device, kAudioDevicePropertyNominalSampleRate, 0.0) == rate
-            && Self.value(device, kAudioDevicePropertyDeviceIsAlive, UInt32(0)) == 1
+        guard speaker == Sound.device(kAudioHardwarePropertyDefaultOutputDevice),
+              Sound.value(device, kAudioDevicePropertyNominalSampleRate, 0.0) == rate, Sound.isAlive(device) else { return false }
+        // Asking about every program takes a few milliseconds: every two seconds is enough.
+        guard Self.now() - lastLook > 2 else { return true }
+        lastLook = Self.now()
+        return microphone == MicrophoneUse.choose(
+            standard: Sound.device(kAudioHardwarePropertyDefaultInputDevice), used: MicrophoneUse.all().flatMap(\.microphones),
+            current: Sound.isAlive(microphone) ? microphone : nil, wasStandard: isStandard)
     }
 
     func close() {
@@ -50,7 +57,7 @@ final class MacInput: MeetingInput, @unchecked Sendable {
 
     private func begin() throws {
         // clemii's own sounds do not belong into the meeting.
-        let own = Self.process(getpid())
+        let own = Sound.process(getpid())
         let what = CATapDescription(stereoGlobalTapButExcludeProcesses: own == kAudioObjectUnknown ? [] : [own])
         what.isPrivate = true
         what.muteBehavior = .unmuted
@@ -64,13 +71,13 @@ final class MacInput: MeetingInput, @unchecked Sendable {
         // A Mac without a microphone still records the call.
         var channels = 0
         if microphone != kAudioObjectUnknown {
-            let uid = Self.value(microphone, kAudioDevicePropertyDeviceUID, "" as CFString) as String
+            let uid = Sound.value(microphone, kAudioDevicePropertyDeviceUID, "" as CFString) as String
             parts[kAudioAggregateDeviceMainSubDeviceKey] = uid
             parts[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: uid]]
-            channels = Self.inputs(microphone)
+            channels = Sound.inputs(microphone)
         }
         try check("device", AudioHardwareCreateAggregateDevice(parts as CFDictionary, &device))
-        rate = Self.value(device, kAudioDevicePropertyNominalSampleRate, 0.0)
+        rate = Sound.value(device, kAudioDevicePropertyNominalSampleRate, 0.0)
         guard rate > 0 else { throw MeetingRecorderError.sound("rate", kAudioHardwareUnspecifiedError) }
 
         // The channels of the microphone come first, the tap last.
@@ -104,33 +111,5 @@ final class MacInput: MeetingInput, @unchecked Sendable {
 
     private func check(_ step: String, _ status: OSStatus) throws {
         if status != noErr { throw MeetingRecorderError.sound(step, status) }
-    }
-
-    // MARK: Questions to Core Audio
-
-    private static func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    }
-    private static func value<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ other: T) -> T {
-        var address = address(selector), size = UInt32(MemoryLayout<T>.size), value = other
-        let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) }
-        return status == noErr ? value : other
-    }
-    private static func device(_ selector: AudioObjectPropertySelector) -> AudioObjectID {
-        value(AudioObjectID(kAudioObjectSystemObject), selector, AudioObjectID(kAudioObjectUnknown))
-    }
-    private static func process(_ pid: pid_t) -> AudioObjectID {
-        var address = address(kAudioHardwarePropertyTranslatePIDToProcessObject), pid = pid
-        var size = UInt32(MemoryLayout<AudioObjectID>.size), object = AudioObjectID(kAudioObjectUnknown)
-        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
-        return object
-    }
-    private static func inputs(_ device: AudioObjectID) -> Int {
-        var address = address(kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput), size = UInt32(0)
-        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
-        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
-        defer { raw.deallocate() }
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, raw) == noErr else { return 0 }
-        return UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 }
