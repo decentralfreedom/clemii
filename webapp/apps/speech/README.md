@@ -6,8 +6,7 @@ words, `/voices` the voices in it, for telling people apart. It runs
 Parakeet TDT 0.6B v3 (int8 ONNX, CC BY 4.0) on the CPU with onnx-asr (MIT) and
 ONNX Runtime (MIT). It keeps nothing: no audio, no text and no access log. Sound is only
 ever in memory, for the length of one request; a test fails if a request opens a file to
-write. On the server, run its container with a read-only file system and without swap, so
-that it could not keep anything even by mistake.
+write.
 
 It has no sign-in and must never be reachable from the internet. The website's
 server passes pieces on (`webapp/apps/web/server/speech.ts`) and limits visitors.
@@ -53,5 +52,16 @@ and a 10-minute file at the same time (26 December 2026):
 
 Measure again on the server before choosing: its processor differs.
 
-Not deployed yet. Before that: a container image, a load test on the server, and
-the page's privacy policy text.
+## Deploy it
+
+`Dockerfile` (built from `webapp/`) holds the service and its models, each checked against
+its SHA-256, so the running service downloads nothing. `check-image.sh <image>` starts it as
+the server does and asks it once; CI runs both. On the server:
+
+- a private address only, never a domain or a published port on a public interface
+- a read-only file system without swap (`--read-only`, `--memory` equal to `--memory-swap`),
+  so sound cannot reach a disk
+- `CLEMII_SPEECH_URL` of the website names it; without that variable the page has no service
+
+ONNX Runtime reports its use to Microsoft by default. `ORT_DISABLE_TELEMETRY` turns that off,
+in the image and in `server.py`; the check fails if it ever comes back.

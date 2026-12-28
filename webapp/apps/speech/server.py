@@ -23,6 +23,9 @@ import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# ONNX Runtime reports its use to Microsoft unless told otherwise, before it is loaded.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 import numpy as np
 import onnx_asr
 import onnxruntime
