@@ -156,7 +156,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         loadViewIfNeeded()
         // The same meeting again would lose the place on its page.
         if case .meeting(let id) = destination, (currentController as? MeetingViewController)?.id == id { return }
-        let was = self.destination, before = view.window?.isVisible == true ? picture(of: detailHost) : nil
+        let was = self.destination
         self.destination = destination
         titleLabel.stringValue = destination.title
         var isMeetings = destination == .meetings
@@ -183,6 +183,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         }
 
         let controller = makeController(for: destination)
+        let old = currentController?.view, place = old.map { detailHost.convert($0.bounds, from: $0) }
         if let currentController {
             currentController.view.removeFromSuperview()
             currentController.removeFromParent()
@@ -197,36 +198,33 @@ final class ClemiiControlCenterViewController: NSViewController {
             controller.view.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
         ])
         currentController = controller
-        arrive(from: was, over: before)
+        arrive(from: was, over: old, at: place)
         onDestinationChanged?(destination)
     }
 
     // MARK: Going into Meetings
 
     private static func isMeetings(_ destination: ClemiiDestination) -> Bool { destination == .meetings || destination.parent == .meetings }
-    private var leaving: CALayer?
-
-    private func picture(of part: NSView) -> CGImage? {
-        guard part.bounds.width > 0, let image = part.bitmapImageRepForCachingDisplay(in: part.bounds) else { return nil }
-        part.cacheDisplay(in: part.bounds, to: image)
-        return image.cgImage
-    }
+    private var leaving: NSView?
 
     /// Meetings is a room of its own: going in, the page before comes towards you and dissolves while
     /// the new one rises from behind it into focus. Going back is the same the other way round.
-    private func arrive(from: ClemiiDestination, over before: CGImage?) {
+    /// The old page itself leaves, for a moment longer on the screen. A picture of it, as before, took
+    /// more than two seconds for the dashboard and held everything up.
+    private func arrive(from: ClemiiDestination, over before: NSView?, at place: NSRect?) {
+        leaving?.removeFromSuperview()
+        leaving = nil
         let goesIn = Self.isMeetings(destination), wasIn = Self.isMeetings(from)
-        guard let before, let layer = contentHost.layer, let host = detailHost.layer, goesIn != wasIn else { return }
-        leaving?.removeFromSuperlayer()
+        guard let before, let place, let layer = contentHost.layer, view.window?.isVisible == true, goesIn != wasIn else { return }
         let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, long = isStill ? 0.2 : 0.5
-        let old = CALayer()
-        (old.frame, old.contents, old.zPosition) = (host.bounds, before, 10)
-        leaving = old
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        host.addSublayer(old)
-        old.opacity = 0
-        CATransaction.commit()
+        // A meeting saves when its page goes, so that one goes at once.
+        if goesIn {
+            before.translatesAutoresizingMaskIntoConstraints = true
+            before.frame = place
+            before.autoresizingMask = []
+            detailHost.addSubview(before)
+            leaving = before
+        }
 
         func animate(_ layer: CALayer, _ path: String, _ values: (Any, Any), _ long: Double) {
             let change = CABasicAnimation(keyPath: path)
@@ -240,11 +238,19 @@ final class ClemiiControlCenterViewController: NSViewController {
             return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), by, by, 1), -x, -y, 0)
         }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak old] in old?.removeFromSuperlayer() }
-        animate(old, "opacity", (1, 0), long * 0.6)
+        CATransaction.setCompletionBlock { [weak self, weak leaving] in MainActor.assumeIsolated {
+            guard let leaving, self?.leaving === leaving else { return }
+            leaving.removeFromSuperview()
+            self?.leaving = nil
+        } }
+        let old = leaving?.layer
+        if let old {
+            old.opacity = 0
+            animate(old, "opacity", (1, 0), long * 0.6)
+        }
         animate(layer, "opacity", (0, 1), long * 0.8)
         if !isStill {
-            animate(old, "transform", (CATransform3DIdentity, scaled(old, goesIn ? 1.09 : 0.94)), long)
+            if let old { animate(old, "transform", (CATransform3DIdentity, scaled(old, 1.09)), long) }
             animate(layer, "transform", (scaled(layer, goesIn ? 0.93 : 1.06), CATransform3DIdentity), long)
             for side in goesIn ? [meetingsSidebar.view] : [navigationScroll, searchField] {
                 guard let layer = side.layer else { continue }

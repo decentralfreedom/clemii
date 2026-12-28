@@ -1,0 +1,80 @@
+import AppKit
+@testable import ClemiiMeetings
+import Testing
+@testable import Clemii
+
+@Suite(.serialized) @MainActor struct SpeedTests {
+    /// How long the main thread is held at once, the longest gap between two beats.
+    final class Beat {
+        private var last = CACurrentMediaTime(), timer: Timer?
+        private(set) var longest = 0.0, held = 0.0
+        init() {
+            let t = Timer(timeInterval: 0.002, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.beat() } }
+            RunLoop.main.add(t, forMode: .common); timer = t
+        }
+        private func beat() { let now = CACurrentMediaTime(), gap = now - last; longest = max(longest, gap); if gap > 0.008 { held += gap }; last = now }
+        func reset() { longest = 0; held = 0; last = CACurrentMediaTime() }
+        func stop() { timer?.invalidate() }
+    }
+
+    private static func turn(_ i: Int) -> MeetingDocument.Block {
+        let from = Double(i * 10)
+        let words = (0..<18).map { n -> MeetingDocument.Word in
+            let start: Double = from + Double(n) / 3
+            return MeetingDocument.Word(text: "wort\(n)", start: start, end: start + 0.2)
+        }
+        return .turn(MeetingDocument.Turn(id: "\(i)", person: i % 2 == 0 ? "a" : "b", words: words))
+    }
+
+    @Test func pagesOpenAtOnce() async throws {
+        let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), meetings = Meetings(store: store)
+        var ids: [String] = []
+        for n in 0..<12 {
+            var d = TranscriptImport.example
+            d.id = "m\(n)"; d.title = "Meeting \(n)"
+            if n == 0 { d.blocks = (0..<700).map { Self.turn($0) } }
+            d.notes = [.init(kind: .summary, text: "Eine Zusammenfassung mit etwas Text darin.")] + (0..<12).map { .init(kind: .bullet, text: "Punkt \($0) mit etwas Text", start: Double($0)) }
+            _ = try await store.save(d); ids.append(d.id)
+        }
+        let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)
+        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1200, height: 820), styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = center
+        window.setContentSize(NSSize(width: 1200, height: 820))
+        window.orderBack(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let beat = Beat()
+        func go(_ name: String, _ to: ClemiiDestination) async throws -> Double {
+            beat.reset()
+            let began = CACurrentMediaTime()
+            center.navigate(to: to)
+            let called = CACurrentMediaTime() - began
+            window.layoutIfNeeded(); window.displayIfNeeded()
+            let drawn = CACurrentMediaTime() - began
+            try await Task.sleep(for: .milliseconds(650))
+            print(String(format: "[meeting] %@: call %.0f ms, drawn %.0f ms, longest hold %.0f ms, held %.0f ms", name, called * 1000, drawn * 1000, beat.longest * 1000, beat.held * 1000))
+            return beat.longest
+        }
+        for round in 1...2 {
+            for (name, to) in [("dashboard", ClemiiDestination.dashboard), ("activity", .activity()), ("dashboard", .dashboard), ("history", .history()), ("dashboard", .dashboard), ("general", .general), ("dashboard", .dashboard), ("meetings", .meetings), ("long", .meeting(id: ids[0])), ("short", .meeting(id: ids[3])), ("short2", .meeting(id: ids[4])), ("dashboard", .dashboard), ("general", .general), ("permissions", .permissions())] {
+                #expect(try await go("\(round) \(name)", to) < 0.6, "\(name) holds everything up")
+            }
+        }
+        // Scrolling the dashboard, a step for each frame.
+        center.navigate(to: .dashboard)
+        try await Task.sleep(for: .seconds(1))
+        func scrolls(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
+        if let scroll = scrolls(center.view).max(by: { $0.bounds.width < $1.bounds.width }) {
+            beat.reset()
+            for step in 0..<90 {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: Double(step % 45) * 12))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                window.displayIfNeeded()
+                try await Task.sleep(for: .milliseconds(8))
+            }
+            print(String(format: "[meeting] scrolling: longest hold %.0f ms, held %.0f ms of 90 frames", beat.longest * 1000, beat.held * 1000))
+        }
+        beat.stop()
+    }
+}
