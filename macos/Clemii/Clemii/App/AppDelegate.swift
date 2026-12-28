@@ -1,3 +1,4 @@
+import ClemiiMeetings
 import Cocoa
 import Combine
 import OSLog
@@ -37,6 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var selectionEditorPreviewVoiceIsListening = false
     private var selectionEditorPreviewReturnObserver: NSObjectProtocol?
     #endif
+
+    /// "Open With" in Finder, or a file dropped on the icon in the Dock. It becomes a meeting.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter { $0.isFileURL && SoundImport.reads($0) }
+        if !files.isEmpty { Meetings.shared.add(files) }
+    }
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         #if DEBUG

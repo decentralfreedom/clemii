@@ -185,9 +185,9 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-11 - Add a file from somewhere else
 
-0. A recording (m4a, mp3, wav, aiff, caf, aac, flac) or a video (mp4, mov, m4v) is written
+0. A recording or a video that macOS can play (m4a, mp3, wav, ogg, mp4, mov) is written
    down like a meeting recorded here, with who speaks, sound to listen to and a summary.
-   It stays on this Mac. A file without sound says so and leaves nothing behind.
+   It stays on this Mac. "Open With" in Finder and the Dock icon take such files too. A file without sound says so and leaves nothing behind.
 1. A transcript: Add File, or a file dropped on the window: Teams, Zoom and Meet exports,
    subtitles, Word, RTF, text, Markdown and clemii's own files, up to 10 MB. The
    page opens at once and gets its summary like a recording.

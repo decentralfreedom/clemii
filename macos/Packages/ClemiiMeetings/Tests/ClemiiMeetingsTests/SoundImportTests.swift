@@ -25,6 +25,16 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test("Both ways in give the same sound; everything macOS plays is taken, a transcript is not") func ways() async throws {
+        let file = try file(0.95), folder = FileManager.default.temporaryDirectory
+        let one = folder.appending(path: UUID().uuidString), two = folder.appending(path: UUID().uuidString)
+        #expect(try await abs(SoundImport.copy(file, to: one) - SoundImport.copyPlainly(file, to: two)) < 0.05)
+        func loudness(_ url: URL) throws -> Double { try TrackReader(url).read(32_000).reduce(0) { $0 + Double($1) * Double($1) }.squareRoot() }
+        #expect(try abs(loudness(one) / loudness(two) - 1) < 0.02)
+        #expect(["m4a", "MP3", "ogg", "opus", "mp4", "mov", "wav", "flac"].allSatisfy { SoundImport.reads(URL(filePath: "/a.\($0)")) })
+        #expect(!["vtt", "srt", "txt", "json", "docx", "zip", ""].contains { SoundImport.reads(URL(filePath: "/a.\($0)")) })
+    }
+
     @Test("What has no sound says so and leaves nothing behind") func fails() async throws {
         let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), text = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
         try Data("no sound".utf8).write(to: text)
