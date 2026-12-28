@@ -146,6 +146,20 @@ import Testing
         #expect(center.destination == .general)
     }
 
+    /// The sidebar names only what is needed every day; the rest is found and leads back.
+    @Test func keepsTheSidebarShort() throws {
+        let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
+        center.loadViewIfNeeded()
+        #expect(center.shownNavigation == ["Dashboard", "Meetings", "Transcription", "clemii AI", "Verified Messages", "Permissions", "General", "About"])
+        center.search("hist")
+        #expect(center.shownNavigation == ["History"])
+        center.search("hud")
+        #expect(center.shownNavigation == ["HUD & Menu"])
+        center.search("")
+        #expect(center.shownNavigation.count == 8)
+        #expect(ClemiiDestination.history().parent == .dashboard && ClemiiDestination.activity().parent == .dashboard && ClemiiDestination.interface.parent == .general)
+    }
+
     private func tell(_ document: MeetingDocument) {
         print("[meeting] # \(document.title)")
         for note in document.notes ?? [] { print("[meeting] \(note.kind) \(note.text) \(note.start.map(MeetingDocument.clock) ?? "")") }

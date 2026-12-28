@@ -43,7 +43,8 @@ enum ClemiiDestination: Hashable {
     var parent: ClemiiDestination? {
         switch self {
         case .liveWrite, .assistant: return .ai
-        case .timeSaved: return .dashboard
+        case .timeSaved, .activity, .history: return .dashboard
+        case .interface: return .general
         case .meeting: return .meetings
         case .transcriptionEngine: return .transcription
         default: return nil
@@ -328,14 +329,15 @@ final class ClemiiControlCenterViewController: NSViewController {
         ])
 
         addNavigation(.dashboard, symbol: "chart.bar.xaxis")
-        addNavigation(.activity(), symbol: "square.grid.2x2")
-        addNavigation(.history(), symbol: "clock.arrow.circlepath")
         addNavigation(.meetings, symbol: "person.2.wave.2")
+        // Reached from the Dashboard and General; here only when somebody searches for them.
+        addNavigation(.activity(), symbol: "square.grid.2x2", onlyFound: true)
+        addNavigation(.history(), symbol: "clock.arrow.circlepath", onlyFound: true)
+        addNavigation(.interface, symbol: "menubar.rectangle", onlyFound: true)
 
         addGroupHeader("Workflow")
         addNavigation(.transcription, symbol: "waveform")
         addNavigation(.ai, symbol: "sparkles")
-        addNavigation(.interface, symbol: "menubar.rectangle")
 
         addGroupHeader("Privacy")
         addNavigation(.verifiedMessages, symbol: "checkmark.seal.fill")
@@ -417,10 +419,11 @@ final class ClemiiControlCenterViewController: NSViewController {
         ])
     }
 
-    private func addNavigation(_ destination: ClemiiDestination, symbol: String, badge: String? = nil) {
+    private func addNavigation(_ destination: ClemiiDestination, symbol: String, badge: String? = nil, onlyFound: Bool = false) {
         let row = SidebarRowView(title: destination.title, symbol: symbol, badge: badge)
         row.onClick = { [weak self] in self?.navigate(to: destination) }
         navigationRows[destination.identity] = row
+        (row.isOnlyFound, row.isHidden) = (onlyFound, onlyFound)
         navigationStack.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: navigationStack.widthAnchor).isActive = true
     }
@@ -474,6 +477,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .general:
             return GeneralSettingsPageViewController(
                 coordinator: coordinator,
+                onOpenHUD: { [weak self] in self?.navigate(to: .interface) },
                 onShowShortcuts: { [weak self] in self?.showKeyboardShortcuts() }
             )
         case .transcription:
@@ -500,10 +504,14 @@ final class ClemiiControlCenterViewController: NSViewController {
         }
     }
 
-    @objc private func searchChanged(_ sender: NSSearchField) {
-        let query = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    /// The rows of the sidebar as they stand.
+    var shownNavigation: [String] { navigationStack.arrangedSubviews.compactMap { $0 as? SidebarRowView }.filter { !$0.isHidden }.compactMap { $0.accessibilityLabel() } }
+
+    @objc private func searchChanged(_ sender: NSSearchField) { search(sender.stringValue) }
+    func search(_ text: String) {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         for row in navigationRows.values {
-            row.isHidden = !query.isEmpty && !row.searchText.contains(query)
+            row.isHidden = query.isEmpty ? row.isOnlyFound : !row.searchText.contains(query)
         }
     }
 
@@ -522,6 +530,7 @@ final class ClemiiControlCenterViewController: NSViewController {
 @MainActor
 private final class SidebarRowView: NSView {
     let searchText: String
+    var isOnlyFound = false
     var onClick: (() -> Void)?
     var isSelected = false { didSet { updateBackground() } }
 

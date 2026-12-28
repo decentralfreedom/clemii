@@ -30,15 +30,17 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     let openLoginItemsButton = NSButton(title: "Open Login Items", target: nil, action: nil)
     private(set) var openAtLoginRow: ControlCenterKeyValueRow?
     private let loginItem: LoginItemService
-    private let onShowShortcuts: () -> Void
+    private let onOpenHUD: () -> Void, onShowShortcuts: () -> Void
 
     init(
         coordinator: DictationCoordinator?,
         loginItem: LoginItemService = LoginItem.shared,
+        onOpenHUD: @escaping () -> Void = {},
         onShowShortcuts: @escaping () -> Void = {}
     ) {
         self.coordinator = coordinator
         self.loginItem = loginItem
+        self.onOpenHUD = onOpenHUD
         self.onShowShortcuts = onShowShortcuts
         super.init(nibName: nil, bundle: nil)
     }
@@ -85,6 +87,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         buildShortcutCard()
         buildBehaviorCard()
         buildMeetingsCard()
+        buildHUDCard()
         buildStartupCard()
         buildSpeedCard()
         configureControls()
@@ -125,6 +128,22 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         Meetings.shared.neverAsked = []
         neverAskedRow?.isHidden = true
     }
+
+    /// HUD-001: what is seldom changed opens from here instead of standing in the sidebar.
+    private func buildHUDCard() {
+        let button = NSButton(title: "Open…", target: self, action: #selector(openHUD))
+        button.bezelStyle = .rounded
+        button.setAccessibilityIdentifier("clemii.general.openHUD")
+        button.setAccessibilityLabel("Open HUD & Menu")
+        let row = ControlCenterKeyValueRow(title: "HUD & Menu", subtitle: "Whether the floating HUD shows while you dictate, and where.", trailing: button, showsSeparator: false)
+        let rows = NSStackView(views: [row])
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        addFullWidth(sectionTitle("On screen"))
+        addFullWidth(makeCard(content: rows))
+    }
+    @objc private func openHUD() { onOpenHUD() }
 
     /// LOGIN-003. clemii never turns this on by itself: a new install agrees in onboarding,
     /// an install from before that sees it off here.
