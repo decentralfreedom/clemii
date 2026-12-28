@@ -48,7 +48,22 @@ and a 10-minute file at the same time (26 December 2026):
 | 2 x 2 | 0.9 s | 3.3 s | 24 s |
 | 3 x 1 | 0.9 s | 2.4 s | 15 s |
 
-Measure again on the server before choosing: its processor differs.
+On the production server (Hetzner cx33, 4 shared AMD processors, limited to 3; 29 December 2026),
+one English sentence spoken again and again:
+
+| Workers x threads | People | Words after, median | 95% | Pieces refused |
+| --- | --- | --- | --- | --- |
+| 1 x 3 | 1 | 1.1 s | 1.8 s | 0 |
+| 3 x 1 | 1 | 1.7 s | 2.8 s | 0 |
+| 2 x 2 | 1 | 1.2 s | 2.0 s | 0 |
+| 1 x 3 | 4 | 3.5 s | 8.0 s | 5 of 49 |
+| 3 x 1 | 4 | 2.5 s | 5.8 s | 0 |
+| 2 x 2 | 4 | 3.3 s | 6.7 s | 0 |
+| 2 x 2 | 6 | 4.4 s | 11.3 s | 11 of 80 |
+
+Production uses 2 x 2: as quick as possible for one person, and four at once lose nothing.
+Beyond that words come later; a refused piece is sent again. The website on the same server
+answered as fast as before while the service was busy (1 ms).
 
 ## Deploy it
 
@@ -60,6 +75,14 @@ the server does and asks it once; CI runs both. On the server:
 - a read-only file system without swap (`--read-only`, `--memory` equal to `--memory-swap`),
   so sound cannot reach a disk
 - `CLEMII_SPEECH_URL` of the website names it; without that variable the page has no service
+
+`compose.yaml` holds all of this. In Coolify it is a Docker Compose resource in the project
+`hush`, environment `production`, server `automation`: branch `main`, compose file
+`/webapp/apps/speech/compose.yaml`, watch path `webapp/apps/speech/**`, no domain. The website
+has `CLEMII_SPEECH_URL=http://clemii-speech:4175`. A deployment takes the service away for some
+seconds; the page keeps the sound and sends it again. After changing the setup, check the running
+container: `docker inspect` must show `ReadonlyRootfs` true, `Memory` equal to `MemorySwap`,
+`CapDrop` ALL and no port bindings.
 
 ONNX Runtime reports its use to Microsoft by default. `ORT_DISABLE_TELEMETRY` turns that off,
 in the image and in `server.py`; the check fails if it ever comes back.

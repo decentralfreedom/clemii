@@ -1,0 +1,31 @@
+# The speech service as the server runs it (README.md, "Deploy it"). It has no published port and
+# no domain: only containers in the network `hush`, where the website runs, reach it, as
+# http://clemii-speech:4175. Read-only and without swap, so sound cannot reach a disk.
+services:
+  speech:
+    build:
+      context: ../..
+      dockerfile: apps/speech/Dockerfile
+    environment:
+      CLEMII_SPEECH_WORKERS: ${CLEMII_SPEECH_WORKERS:-2}
+      CLEMII_SPEECH_THREADS: ${CLEMII_SPEECH_THREADS:-2}
+    networks:
+      hush:
+        aliases:
+          - clemii-speech
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 3g
+    memswap_limit: 3g
+    # The website shares the machine: one processor stays free for it, and it goes first.
+    cpus: 3
+    cpu_shares: 512
+    pids_limit: 128
+    restart: unless-stopped
+
+networks:
+  hush:
+    external: true
