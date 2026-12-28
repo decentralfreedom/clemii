@@ -50,10 +50,12 @@
     .history b { color: #559f7a; font-weight: 400; }
     .private-link { position: absolute; top: 478px; left: 718px; width: 362px; padding: 17px 25px; display: flex; align-items: center; gap: 13px; color: #4c665d; background: #eff8f3f5; border: 1px solid white; border-radius: 18px; transform: rotate(3deg); box-shadow: 0 14px 26px #3c526212; font-size: 18px; }
     .private-link svg { width: 21px; height: 21px; }
-    .proof { display: none; }
-    body[data-page="verified"] .home { display: none; }
-    body[data-page="verified"] .proof { display: block; }
-    body[data-page="verified"] .private-link.proof { display: flex; }
+    .proof, .proof-de { display: none; }
+    body[data-page^="verified"] .home { display: none; }
+    body[data-page="verified"] .proof, body[data-page="verified-de"] .proof-de { display: block; }
+    body[data-page="verified"] .private-link.proof, body[data-page="verified-de"] .private-link.proof-de { display: flex; }
+    .copy.proof-de h1 { font-size: 66px; letter-spacing: -3.8px; }
+    .proof-de .history { gap: 12px; font-size: 14px; }
   </style>
 </head>
 <body data-page="home">
@@ -65,6 +67,7 @@
     <div class="brand"><span class="mark"><!--clemii-mark--></span>clemii</div>
     <div class="copy home"><h1>The voice layer<br>for your Mac.</h1><p class="description">Speak naturally. Write anywhere.<br>Powered by local AI.</p></div>
     <div class="copy proof"><h1>Give your words<br>their story back.</h1><p class="description">Share a private link.<br>Keep the signed history.</p></div>
+    <div class="copy proof-de"><h1>Gib deinen<br>Worten ihre<br>Geschichte.</h1><p class="description">Teile einen privaten Link.<br>Behalte den signierten Verlauf.</p></div>
     <div class="sculpture"><div class="layer back"></div><div class="layer middle"></div><div class="face"><svg><use href="#voice-mark"/></svg></div></div>
     <div class="note home">
       <div class="note-toolbar"><i class="window-dot"></i><i class="window-dot"></i><i class="window-dot"></i><span>A thought in motion</span></div>
@@ -83,6 +86,12 @@
       <div class="history"><span><b>✓</b> Voice captured</span><span><b>✓</b> Edits recorded</span><span><b>✓</b> Signed</span></div>
     </div>
     <div class="private-link proof"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>A private link. A signed story.</div>
+    <div class="proof-card proof-de">
+      <div class="proof-status"><span class="check">✓</span>Verifizierte clemii-Nachricht</div>
+      <p class="proof-message">Lass uns etwas schaffen,<br>das zählt.</p>
+      <div class="history"><span><b>✓</b> Aufgenommen</span><span><b>✓</b> Änderungen erfasst</span><span><b>✓</b> Signiert</span></div>
+    </div>
+    <div class="private-link proof-de"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Privater Link. Signierter Verlauf.</div>
   </main>
 </body>
 </html>

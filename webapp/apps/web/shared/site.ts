@@ -50,6 +50,9 @@ export const communityLinks = {
 /** The about page in each language; the German address is German, as the blog's are. */
 export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const satisfies Record<SiteLanguage, string>;
 
+/** Verified Messages in each language; the feature keeps its name, so the German address does too. */
+export const verifiedMessagesPaths = { en: "/verified-messages", de: "/de/verified-messages" } as const satisfies Record<SiteLanguage, string>;
+
 /** The microphone test in each language, an on-device tool page. */
 export const micTestPaths = { en: "/mic-test", de: "/de/mikrofon-test" } as const satisfies Record<SiteLanguage, string>;
 
@@ -75,10 +78,17 @@ export const sitePages: Record<string, PageMetadata> = {
     canonicalPath: "/de", indexable: true, language: "de",
     alternatePaths: { en: "/", de: "/de" },
   },
-  "/verified-messages": {
+  [verifiedMessagesPaths.en]: {
     title: "Verified Messages - Signed message history with clemii",
     description: "Record in clemii. Keep the recorded time and edits. Share a private encrypted link so readers can verify the signed message history in their browser.",
-    canonicalPath: "/verified-messages", indexable: true, language: "en",
+    canonicalPath: verifiedMessagesPaths.en, indexable: true, language: "en",
+    alternatePaths: verifiedMessagesPaths,
+  },
+  [verifiedMessagesPaths.de]: {
+    title: "Verified Messages - Signierter Verlauf deiner Nachricht",
+    description: "Sprich mit clemii. Zeitpunkt und Änderungen werden erfasst. Mit einem privaten, verschlüsselten Link prüfen andere den signierten Verlauf im Browser.",
+    canonicalPath: verifiedMessagesPaths.de, indexable: true, language: "de",
+    alternatePaths: verifiedMessagesPaths,
   },
   [aboutPaths.en]: {
     title: "About clemii - Free, open-source voice app for Mac",

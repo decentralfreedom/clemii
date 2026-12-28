@@ -1,5 +1,67 @@
 import { expect, test } from "@playwright/test";
 
+test("LANDING-VM-006 tells the same story in German at /de/verified-messages", async ({ page, browser, baseURL }, testInfo) => {
+  const plain = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const reader = await plain.newPage();
+  for (const [path, lang, title] of [
+    ["/verified-messages", "en", "Verified Messages - Signed message history with clemii"],
+    ["/de/verified-messages", "de", "Verified Messages - Signierter Verlauf deiner Nachricht"],
+  ] as const) {
+    expect((await reader.goto(path))!.status()).toBe(200);
+    await expect(reader.locator("html")).toHaveAttribute("lang", lang);
+    await expect(reader).toHaveTitle(title);
+    await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://clemii.com${path}`);
+    await expect(reader.locator('link[hreflang="en"]')).toHaveAttribute("href", "https://clemii.com/verified-messages");
+    await expect(reader.locator('link[hreflang="de"]')).toHaveAttribute("href", "https://clemii.com/de/verified-messages");
+    const image = await reader.locator('meta[property="og:image"]').getAttribute("content");
+    expect(image).toBe(`https://clemii.com/social/verified-messages${lang === "de" ? "-de" : ""}.png`);
+    const preview = await (await reader.request.get(new URL(image!).pathname)).body();
+    expect([preview.readUInt32BE(16), preview.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+  expect(await (await reader.request.get("/sitemap.xml")).text()).toContain("<loc>https://clemii.com/de/verified-messages</loc>");
+  // Every way to the page from a German page leads to the German one.
+  await reader.goto("/de");
+  await expect(reader.locator('a[href="/verified-messages"]')).toHaveCount(0);
+  expect(await reader.locator('a[href="/de/verified-messages"]').count()).toBeGreaterThanOrEqual(4);
+  await plain.close();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/de/verified-messages");
+  await expect(page.getByRole("heading", { level: 1, name: "Deine Stimme ist mehr als ein Post." })).toBeVisible();
+  // Nothing visible or spoken is left in English.
+  const words = /\b(?:your|the|audio stays|listening|record|share|verify|signed|captured|views|public domain|skip to)\b/i;
+  const story = page.getByRole("region", { name: "Gib deinen Worten ihre Geschichte mit." });
+  for (const stage of ["Aufnehmen", "Teilen", "Prüfen"]) {
+    await story.getByRole("button", { name: stage, exact: true }).click();
+    const text = await page.locator("main").evaluate((main) => [
+      (main as HTMLElement).innerText,
+      ...[...main.querySelectorAll("[aria-label], [alt]")].map((element) => `${element.getAttribute("aria-label") ?? ""} ${element.getAttribute("alt") ?? ""}`),
+    ].join("\n"));
+    expect(text).not.toMatch(words);
+    expect(text).not.toMatch(/\u2014/);
+  }
+  await story.getByRole("button", { name: "Teilen", exact: true }).click();
+  await story.getByRole("link", { name: "- verifiziert von clemii" }).click();
+  const proof = page.getByRole("article", { name: "Beispiel einer Verified Message" });
+  await expect(proof).toBeFocused();
+  await expect(proof.locator("li")).toHaveCount(3);
+  await expect(page.getByText("Deine Aufnahme bleibt auf deinem Mac.")).toBeVisible();
+  await expect(page.getByText("Verified Messages sind optional.")).toBeVisible();
+  // The headings keep their two lines down to the narrowest phone, and nothing overflows.
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const heading of await page.locator("main h1, main h2").all()) {
+      const lines = await heading.evaluate((element) => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
+      expect([width, await heading.innerText(), lines]).toEqual([width, await heading.innerText(), 2]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    await page.screenshot({ path: testInfo.outputPath(`verified-de-${width}.png`), fullPage: true });
+  }
+  await page.getByRole("contentinfo").getByRole("navigation", { name: "Sprache" }).getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL(/[^e]\/verified-messages$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Make your voice more than a post." })).toBeVisible();
+});
+
 test("LANDING-VM-003 follows one message through the illustrated story", async ({ page, isMobile }, testInfo) => {
   const errors: string[] = [];
   const externalImages: string[] = [];
