@@ -8,7 +8,7 @@ import { DownloadLink } from "../components/DownloadExperience";
 import { Footer } from "../layout/Footer";
 import { m } from "../paraglide/messages";
 import { Bars, Questions } from "../tools/audio-to-text/Below";
-import { MacBar } from "../tools/audio-to-text/MacBar";
+import { ToolHeader } from "../tools/audio-to-text/ToolHeader";
 import "../tools/audio-to-text/audio-to-text.css";
 import "../tools/audio-to-text/tape.css";
 import { MicTester } from "./MicTester";
@@ -51,7 +51,7 @@ export function MicTestPage({ lang = "en" }: { lang?: SiteLanguage }) {
   ];
   return <div className="att-page mic-page">
     <DocumentMetadata {...sitePages[micTestPaths[lang]]!} />
-    <MacBar text={m.mac_bar_dictate()} />
+    <ToolHeader lang={lang} current="mic" note={m.mac_bar_dictate()} />
     <main id="main">
       {/* The first screen: a band for the voice and a black panel with one switch, edge to edge. */}
       <section className="mic-stage" aria-labelledby="mic-title">

@@ -173,24 +173,41 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("the note about the Mac app closes for a few hours and leaves the tool the whole screen", async ({ page }) => {
+test("the note about the Mac app closes for a few hours, and the header with the way home stays", async ({ page }) => {
   await page.goto(audioToTextPaths.en);
-  const note = page.locator(".mac-bar");
-  await expect(note.getByText("Download", { exact: true })).toBeVisible();
+  const note = page.locator(".mac-note"), header = page.locator(".tool-header");
+  await expect(note).toContainText("Record your meetings locally on your Mac.");
   await note.getByRole("button", { name: "Dismiss" }).click();
   await expect(note).toHaveCount(0);
   const deckTop = () => page.locator(".ton-start").evaluate((element) => element.getBoundingClientRect().top);
-  expect(await deckTop()).toBe(0);
+  const headerHeight = await header.evaluate((element) => element.getBoundingClientRect().height);
+  expect(await deckTop()).toBe(headerHeight);
   // On the next visit it is already hidden in the page as it arrives, before the app starts.
   await page.route("**/assets/*.js", (route) => route.abort());
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(note).toBeHidden();
-  expect(await deckTop()).toBe(0);
+  await expect(header.getByRole("link", { name: "clemii home" })).toBeVisible();
+  expect(await deckTop()).toBe(headerHeight);
   // Later that day it is back.
   await page.evaluate(() => localStorage.setItem("clemii.mac-bar", String(Date.now() - 6 * 60 * 60 * 1000 - 1)));
   await page.unroute("**/assets/*.js");
   await page.reload();
   await expect(note).toBeVisible();
+});
+
+test("the header leads to the other tool and to the home page, on phones through its menu", async ({ page }) => {
+  await page.goto(audioToTextPaths.de);
+  const header = page.locator(".tool-header"), menu = header.getByRole("button", { name: "Navigation öffnen" });
+  const links = header.getByRole("navigation");
+  const open = async () => { if (await menu.isVisible()) { await expect(links).toBeHidden(); await menu.click(); } };
+  await open();
+  await expect(links.getByRole("link", { name: "Audio zu Text" })).toHaveAttribute("aria-current", "page");
+  await links.getByRole("link", { name: "Mikrofon-Test" }).click();
+  await expect(page).toHaveURL(/\/de\/mikrofon-test$/);
+  await open();
+  await expect(links.getByRole("link", { name: "Mikrofon-Test" })).toHaveAttribute("aria-current", "page");
+  await links.getByRole("link", { name: "clemii für Mac" }).click();
+  await expect(page).toHaveURL(/\/de$/);
 });
 
 test("the first screen is the deck alone, and a question opens in place", async ({ page }) => {

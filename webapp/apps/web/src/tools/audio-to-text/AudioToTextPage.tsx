@@ -7,7 +7,7 @@ import { Footer } from "../../layout/Footer";
 import { m } from "../../paraglide/messages";
 import { Languages, MacBand, Questions, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
-import { MacBar } from "./MacBar";
+import { ToolHeader } from "./ToolHeader";
 import "./audio-to-text.css";
 import "./tape.css";
 
@@ -33,7 +33,7 @@ export function AudioToTextPage({ lang = "en" }: { lang?: SiteLanguage }) {
   ];
   return <div className="att-page">
     <DocumentMetadata {...sitePages[audioToTextPaths[lang]]!} />
-    <MacBar />
+    <ToolHeader lang={lang} current="audio" note={m.mac_bar()} />
     <main id="main">
       <section aria-labelledby="att-title">
         <h1 id="att-title" className="att-live">{m.ton_title()} {m.ton_title_note()}</h1>

@@ -16,7 +16,7 @@ indexable, and fits 320px without horizontal scrolling, in light and dark.
 
 AUDIO-002: the first screen has two ways in, Upload and Record, under three
 lines, one for each person in a meeting, where sound runs into an orange needle
-and leaves it as words. Above it stands one low line with the logo, a note about the Mac app, its download and an X. Closing it is remembered for six hours (`localStorage` `clemii.mac-bar`); until then the tool has the whole screen, also on a new visit, and the line never flashes up. Orange marks "now" and
+and leaves it as words. Above it stands a header that always stays: the logo (home page), links to clemii for Mac, audio to text and the mic test, and the download; on phones the links open from a menu button. Above the header one line about the Mac app has an X. Closing it is remembered for six hours (`localStorage` `clemii.mac-bar`), also on a new visit, and the line never flashes up. Orange marks "now" and
 nothing else. Record asks for the microphone and records at once, without a
 percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
 The sentence being said is large, earlier ones step back. Words are pale while

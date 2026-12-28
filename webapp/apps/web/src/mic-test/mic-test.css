@@ -142,7 +142,7 @@
   @keyframes mic-enter { from { opacity: 0; transform: translateX(29vw); } }
 }
 /* A low window: a smaller dial instead of a scroll. */
-@media (min-width: 1000px) and (max-height: 779px) {
+@media (min-width: 1000px) and (max-height: 839px) {
   .mic-object { width: 272px; height: 272px; }
   .mic-power { width: 176px; height: 176px; }
   .mic-power-label { font-size: 18px; }
@@ -258,7 +258,7 @@
   .mic-status > p { font-size: 20px; line-height: 26px; }
   /* During the test the whole instrument fits one screen. */
   .mic-tool[data-phase="live"] .mic-panel { padding-block: 8px; }
-  .mic-tool[data-phase="live"] .mic-object { width: 212px; height: 212px; }
+  .mic-tool[data-phase="live"] .mic-object { width: 196px; height: 196px; }
   .mic-tool[data-phase="live"] .mic-power { width: 124px; height: 124px; gap: 4px; }
   .mic-tool[data-phase="live"] .mic-power-face svg { width: 44px; height: 44px; }
   .mic-tool[data-phase="live"] .mic-power-label { font-size: 16px; line-height: 20px; }
