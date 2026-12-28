@@ -1,11 +1,12 @@
 import AppKit
 
-/// All meetings, newest first, by day. One click opens a page.
-public final class MeetingListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
-    private enum Row { case day(String), meeting(MeetingStore.Entry) }
-    private let table = NSTableView(), scroll = NSScrollView(), empty = NSStackView()
-    private var rows: [Row] = [], writing: Set<String> = []
+/// All meetings, newest first, for the side of the window. One click opens one, and it stays marked.
+public final class MeetingListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+    private let table = NSTableView(), scroll = NSScrollView(), search = NSSearchField(), nothing = NSTextField(labelWithString: "")
+    private var all: [MeetingStore.Entry] = [], rows: [MeetingStore.Entry] = [], writing: Set<String> = []
     private let open: (MeetingStore.Entry) -> Void, delete: (MeetingStore.Entry) -> Void
+    /// The one that is open.
+    public var selected: String? { didSet { if selected != oldValue { mark() } } }
 
     public init(open: @escaping (MeetingStore.Entry) -> Void, delete: @escaping (MeetingStore.Entry) -> Void) {
         self.open = open
@@ -15,13 +16,18 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     required init?(coder: NSCoder) { fatalError() }
 
     public override func loadView() {
+        search.placeholderString = "Search meetings"
+        search.font = .systemFont(ofSize: 12.5)
+        search.delegate = self
+        search.setAccessibilityIdentifier("meetings.search")
         table.addTableColumn(NSTableColumn(identifier: .init("meeting")))
         table.headerView = nil
         table.style = .plain
         table.backgroundColor = .clear
-        table.selectionHighlightStyle = .regular
+        table.rowHeight = 54
         table.intercellSpacing = NSSize(width: 0, height: 2)
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.focusRingType = .none
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -33,30 +39,20 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         table.menu = menu
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 20, left: 0, bottom: 20, right: 0)
-
-        let title = NSTextField(labelWithString: "Nothing said yet.")
-        title.font = .systemFont(ofSize: 22, weight: .semibold)
-        let detail = NSTextField(labelWithString: "Your meetings appear here. They stay on this Mac.")
-        detail.font = .systemFont(ofSize: 14)
-        detail.textColor = .secondaryLabelColor
-        empty.setViews([title, detail], in: .center)
-        empty.orientation = .vertical
-        empty.spacing = 6
+        nothing.font = .systemFont(ofSize: 12.5)
+        nothing.textColor = .secondaryLabelColor
 
         let root = NSView()
-        for view in [scroll, empty] {
+        for view in [search, scroll, nothing] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
-        let width = scroll.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -48)
-        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            scroll.centerXAnchor.constraint(equalTo: root.centerXAnchor), width, scroll.widthAnchor.constraint(lessThanOrEqualToConstant: 820),
-            empty.centerXAnchor.constraint(equalTo: root.centerXAnchor), empty.centerYAnchor.constraint(equalTo: root.centerYAnchor, constant: -20),
+            search.topAnchor.constraint(equalTo: root.topAnchor), search.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 6), search.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -6), search.heightAnchor.constraint(equalToConstant: 30),
+            scroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 12), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            nothing.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 6), nothing.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
         ])
         view = root
         show([])
@@ -65,16 +61,28 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     /// `writing` are the ones whose text is being written right now.
     public func show(_ meetings: [MeetingStore.Entry], writing: Set<String> = []) {
         loadViewIfNeeded()
-        self.writing = writing
-        var last = ""
-        rows = meetings.flatMap { entry -> [Row] in
-            let day = Self.day(entry.created)
-            defer { last = day }
-            return (day == last ? [] : [.day(day)]) + [.meeting(entry)]
+        (all, self.writing) = (meetings, writing)
+        filter()
+    }
+
+    /// By title, person or day, as people remember a meeting.
+    private func filter() {
+        let words = search.stringValue.lowercased().split(separator: " ")
+        rows = all.filter { entry in
+            let text = ([entry.title, Self.day(entry.created)] + entry.people).joined(separator: " ").lowercased()
+            return words.allSatisfy { text.contains($0) }
         }
-        empty.isHidden = !rows.isEmpty
-        scroll.isHidden = rows.isEmpty
+        nothing.stringValue = all.isEmpty ? "No meetings yet" : "Nothing found"
+        nothing.isHidden = !rows.isEmpty
         table.reloadData()
+        mark()
+    }
+    public func controlTextDidChange(_: Notification) { filter() }
+
+    private func mark() {
+        guard isViewLoaded else { return }
+        if let row = rows.firstIndex(where: { $0.id == selected }) { table.selectRowIndexes([row], byExtendingSelection: false); table.scrollRowToVisible(row) }
+        else { table.deselectAll(nil) }
     }
 
     static func day(_ date: Date) -> String {
@@ -82,17 +90,19 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         if calendar.isDateInToday(date) { return "Today" }
         if calendar.isDateInYesterday(date) { return "Yesterday" }
         let year = calendar.isDate(date, equalTo: .now, toGranularity: .year)
-        return date.formatted(year ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.day().month(.wide).year())
+        return date.formatted(year ? .dateTime.weekday(.abbreviated).day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+    }
+
+    private func detail(_ entry: MeetingStore.Entry) -> String {
+        if writing.contains(entry.id) { return "Writing it down" }
+        if entry.isUnwritten { return "Not written down yet" }
+        return "\(Self.day(entry.created)), \(entry.created.formatted(date: .omitted, time: .shortened))  ·  \(MeetingPageController.length(entry.seconds))"
     }
 
     public func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    public func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        if case .day = rows[row] { row == 0 ? 32 : 52 } else { 60 }
-    }
-    public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { if case .meeting = rows[row] { true } else { false } }
-
+    public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { MeetingRow() }
     public func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSTableCellView()
+        let cell = NSTableCellView(), entry = rows[row]
         func label(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor) -> NSTextField {
             let label = NSTextField(labelWithString: text)
             label.font = .systemFont(ofSize: size, weight: weight)
@@ -103,41 +113,36 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             cell.addSubview(label)
             return label
         }
-        switch rows[row] {
-        case .day(let day):
-            let name = label(day, 13, .semibold, .secondaryLabelColor)
-            NSLayoutConstraint.activate([name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), name.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -8)])
-        case .meeting(let entry):
-            let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 16, .semibold, .labelColor)
-            let people = label(state(entry), 13, .regular, .secondaryLabelColor)
-            let time = label("\(entry.created.formatted(date: .omitted, time: .shortened))  ·  \(MeetingPageController.length(entry.seconds))", 13, .regular, .secondaryLabelColor)
-            time.setContentCompressionResistancePriority(.required, for: .horizontal)
-            NSLayoutConstraint.activate([
-                title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 10),
-                title.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -16),
-                people.leadingAnchor.constraint(equalTo: title.leadingAnchor), people.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-                people.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -16),
-                time.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -12), time.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-        }
+        let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 13, .semibold, .labelColor), below = label(detail(entry), 12, .regular, .secondaryLabelColor)
+        cell.textField = title
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), title.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10), title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 10),
+            below.leadingAnchor.constraint(equalTo: title.leadingAnchor), below.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10), below.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
+        ])
         return cell
     }
 
-    private func state(_ entry: MeetingStore.Entry) -> String {
-        if writing.contains(entry.id) { return "Writing it down" }
-        if entry.isUnwritten { return "Not written down yet" }
-        return entry.people.isEmpty ? "Nobody spoke" : entry.people.joined(separator: ", ")
-    }
-
-    private func entry(_ row: Int) -> MeetingStore.Entry? {
-        guard rows.indices.contains(row), case .meeting(let entry) = rows[row] else { return nil }
-        return entry
-    }
-    @objc private func openClicked() { if let entry = entry(table.clickedRow) { open(entry) } }
+    private func entry(_ row: Int) -> MeetingStore.Entry? { rows.indices.contains(row) ? rows[row] : nil }
+    @objc private func openClicked() { if let entry = entry(table.clickedRow) { open(entry) } else { mark() } }
     @objc private func reveal() { if let entry = entry(table.clickedRow) { NSWorkspace.shared.activateFileViewerSelecting([entry.folder]) } }
     @objc private func trash() { if let entry = entry(table.clickedRow) { delete(entry) } }
     /// Return opens, as a click does.
     public override func keyDown(with event: NSEvent) {
         if event.keyCode == 36, let entry = entry(table.selectedRow) { open(entry) } else { super.keyDown(with: event) }
+    }
+}
+
+/// The open meeting stands on the deep green, whether the window is in front or not.
+private final class MeetingRow: NSTableRowView {
+    override var isSelected: Bool { didSet { colour(); needsDisplay = true } }
+    override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); colour() }
+    override func drawSelection(in dirty: NSRect) {
+        MeetingColors.accent.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
+    }
+    private func colour() {
+        for case let cell as NSTableCellView in subviews {
+            for case let label as NSTextField in cell.subviews { label.textColor = isSelected ? (label === cell.textField ? .white : .white.withAlphaComponent(0.8)) : label === cell.textField ? .labelColor : .secondaryLabelColor }
+        }
     }
 }

@@ -28,7 +28,12 @@ final class Meetings {
     private let scribe = MeetingScribe()
     private var writing: String?
     private var queue: [String] = [], work: Task<Void, Never>?
-    private var saving: Task<Void, Never>?, idle: [() -> Void] = []
+    /// Meetings in the Trash: a page still open must not bring them back.
+    private var gone: Set<String> = []
+    private(set) var summaries: [String: MeetingPageController.Summary] = [:]
+    /// The page that is open: what is written for its meeting goes through it.
+    weak var openPage: MeetingViewController?
+    private var saving: Task<Void, Never>?, summing: Task<Void, Never>?, idle: [() -> Void] = []
 
     private lazy var pill = MeetingPill { [weak self] in self?.answered($0) }
     private lazy var watcher = CallWatcher(began: { [weak self] in self?.began($0) }, over: { [weak self] in self?.over($0) })
@@ -251,6 +256,7 @@ final class Meetings {
                 try await prepare()
                 if let (document, folder) = try await store.beginWriting(id) {
                     try await store.finishWriting(try await scribe.write(document, in: folder))
+                    summarise(id)
                 }
             } catch {
                 AppDelegate.log.error("Meeting not written: \(error.localizedDescription, privacy: .public)")
@@ -261,14 +267,87 @@ final class Meetings {
         }
     }
 
+    // MARK: Summing up
+
+    /// Writes the notes beside the transcript. The text is there before, and stays if this fails.
+    func summarise(_ id: String) {
+        guard summaries[id] != .working else { return }
+        summaries[id] = .working
+        changed.send()
+        let before = summing
+        summing = Task {
+            // One after the other: two at once would push each other aside.
+            await before?.value
+            // One large model at a time: the text of all meetings comes first.
+            while work != nil { await work?.value; await Task.yield() }
+            var state: MeetingPageController.Summary = .none
+            do {
+                guard let document = try await current(id), MeetingSummary.isWorthwhile(document) else { summaries[id] = nil; return changed.send() }
+                let runtime = LLMRuntime.shared
+                guard let model = runtime.summaryModel else { throw NoModel() }
+                let wasLoaded = runtime.qwenState(for: model) == .warm
+                let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Summing up a meeting")
+                defer {
+                    ProcessInfo.processInfo.endActivity(awake)
+                    // Gigabytes nobody else asked for.
+                    if !wasLoaded, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
+                }
+                let (notes, title) = try await MeetingSummary.write(document) { try await Self.ask($0, $1, $2, model) }
+                await deliver(notes, title: title, to: id)
+            } catch is NoModel {
+                state = .failed("Summaries are written on this Mac. Download Qwen under clemii AI first.")
+            } catch {
+                AppDelegate.log.error("Meeting not summed up: \(error.localizedDescription, privacy: .public)")
+                state = .failed("The summary did not work out.")
+            }
+            summaries[id] = state == .none ? nil : state
+            changed.send()
+        }
+    }
+    private struct NoModel: Error {}
+
+    /// Dictation goes first: it ends a running answer, which is then asked for again.
+    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel) async throws -> String {
+        for _ in 0..<40 {
+            do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model) } catch is CancellationError {
+                try Task.checkCancellation()
+                try await Task.sleep(for: .seconds(4))
+            }
+        }
+        throw CancellationError()
+    }
+
+    /// The meeting as it is now, with what was typed a moment ago.
+    private func current(_ id: String) async throws -> MeetingDocument? {
+        if let page = openPage, page.id == id { page.flush() }
+        return try await open(id)?.document
+    }
+
+    private func deliver(_ notes: [MeetingDocument.Note], title: String, to id: String) async {
+        guard !gone.contains(id) else { return }
+        if let page = openPage, page.id == id { return page.add(notes, title: title) }
+        guard var document = try? await open(id)?.document else { return }
+        // Opened while it was read: then through the page after all.
+        if let page = openPage, page.id == id { return page.add(notes, title: title) }
+        document.notes = (document.notes ?? []) + notes
+        if Self.isUnnamed(document.title), !title.isEmpty { document.title = title }
+        save(document)
+        await saving?.value
+    }
+
+    /// Still called what clemii called it, such as "Zoom meeting".
+    static func isUnnamed(_ title: String) -> Bool { title == "Meeting" || title.hasSuffix(" meeting") && title.split(separator: " ").count <= 3 }
+
     // MARK: Pages
 
     /// One after the other, so an older version never replaces a newer one.
     func save(_ document: MeetingDocument) {
+        guard !gone.contains(document.id) else { return }
         let before = saving
         saving = Task {
             await before?.value
             do { try await store.save(document) } catch { onMessage("The meeting could not be saved") }
+            changed.send()
         }
     }
 
@@ -281,9 +360,10 @@ final class Meetings {
     func delete(_ id: String) {
         guard session?.id != id else { return }
         queue.removeAll { $0 == id }
+        gone.insert(id)
         Task {
             await saving?.value
-            do { try await store.delete(id) } catch { onMessage("The meeting could not be moved to the Trash") }
+            do { try await store.delete(id) } catch { gone.remove(id); onMessage("The meeting could not be moved to the Trash") }
             changed.send()
         }
     }

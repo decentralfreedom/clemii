@@ -12,7 +12,7 @@ app.setActivationPolicy(pictures == nil ? .regular : .prohibited)
 @MainActor func sound(_ folder: URL) -> [URL] {
     ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { ["wav", "m4a", "caf"].contains($0.pathExtension) }
 }
-@MainActor func window(_ controller: NSViewController, dark: Bool, _ size: NSSize = NSSize(width: 960, height: 760)) -> NSWindow {
+@MainActor func window(_ controller: NSViewController, dark: Bool, _ size: NSSize = NSSize(width: 1040, height: 780)) -> NSWindow {
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.title = "Meetings"
@@ -25,7 +25,7 @@ app.setActivationPolicy(pictures == nil ? .regular : .prohibited)
     let view = window.contentView!
     view.layoutSubtreeIfNeeded()
     // Not a nested run loop: loading the sound needs the main actor free.
-    try await Task.sleep(for: .milliseconds(700))
+    try await Task.sleep(for: .milliseconds(1800))
     view.layoutSubtreeIfNeeded()
     let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     image.size = view.bounds.size
@@ -48,12 +48,13 @@ Task { @MainActor in
                 let look = dark ? "dark" : "light"
                 let list = MeetingListController(open: { _ in }, delete: { _ in })
                 list.show(entries)
-                try await picture(window(list, dark: dark), "list-\(look).png")
+                list.selected = entries.first?.id
+                try await picture(window(list, dark: dark, NSSize(width: 236, height: 780)), "list-\(look).png")
                 for (number, entry) in entries.enumerated().prefix(3) {
                     let page = MeetingPageController(try await store.open(entry.id), sound: sound(entry.folder)) { _ in }
                     let shown = window(page, dark: dark)
                     shown.contentView!.layoutSubtreeIfNeeded()
-                    page.page.onPlay?(7.2)
+                    if number == 1 { page.transcript.onPlay?(7.2) }
                     try await picture(shown, "page\(number)-\(look).png")
                 }
             }

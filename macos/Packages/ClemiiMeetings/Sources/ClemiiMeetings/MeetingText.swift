@@ -2,23 +2,26 @@ import AppKit
 
 /// What a paragraph of the page is. Every character of a paragraph carries the same tag.
 final class BlockTag: NSObject, @unchecked Sendable {
-    enum Kind: Equatable { case title, turn, heading, text, bullet, todo(done: Bool) }
+    enum Kind: Equatable { case title, turn, heading, text, bullet, todo(done: Bool), summary }
     let id: String
     let kind: Kind
     let person: String?
+    /// The moment in the recording a note comes from.
+    let start: Double?
 
-    init(id: String = MeetingDocument.newID(), kind: Kind, person: String? = nil) {
+    init(id: String = MeetingDocument.newID(), kind: Kind, person: String? = nil, start: Double? = nil) {
         self.id = id
         self.kind = kind
         self.person = person
+        self.start = start
     }
 
-    func with(id: String? = nil, kind: Kind? = nil) -> BlockTag { BlockTag(id: id ?? self.id, kind: kind ?? self.kind, person: person) }
-    func with(person: String?) -> BlockTag { BlockTag(id: id, kind: kind, person: person) }
+    func with(id: String? = nil, kind: Kind? = nil) -> BlockTag { BlockTag(id: id ?? self.id, kind: kind ?? self.kind, person: person, start: start) }
+    func with(person: String?) -> BlockTag { BlockTag(id: id, kind: kind, person: person, start: start) }
 
     override func isEqual(_ object: Any?) -> Bool {
         guard let other = object as? BlockTag else { return false }
-        return id == other.id && kind == other.kind && person == other.person
+        return id == other.id && kind == other.kind && person == other.person && start == other.start
     }
     override var hash: Int { id.hashValue }
 }
@@ -36,9 +39,19 @@ extension NSAttributedString.Key {
 /// them and the text as it stands, so many corrections are as exact as one, and undo only ever
 /// has to restore text.
 struct MeetingText {
+    /// The page has the title and the notes; the transcript what was said, with a line above each
+    /// turn for its name and time.
+    enum Form { case page, transcript }
+    let form: Form
+    /// Under the title, for the date and the people.
+    var underTitle: CGFloat = 78
+
+    init(_ form: Form) { self.form = form }
+
     private var recorded: [String: [MeetingDocument.Word]] = [:]
 
-    static let gutter: CGFloat = 132
+    /// Where the text begins: beside the voice in the transcript, at the edge of the page.
+    var gutter: CGFloat { form == .page ? 0 : 58 }
 
     /// A paragraph of a derived document: its place in the text and when it was said.
     struct Paragraph { let range: NSRange, tag: BlockTag, start: Double? }
@@ -49,35 +62,44 @@ struct MeetingText {
         var words: [(range: NSRange, start: Double, end: Double, person: String?)]
     }
 
-    static func attributes(_ tag: BlockTag, origin: String? = nil) -> [NSAttributedString.Key: Any] {
+    func attributes(_ tag: BlockTag, origin: String? = nil) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [.block: tag, .foregroundColor: NSColor.labelColor]
-        let style = NSMutableParagraphStyle()
+        let style = NSMutableParagraphStyle(), size: CGFloat = form == .page ? 16 : 14
         style.firstLineHeadIndent = gutter
         style.headIndent = gutter
-        style.lineHeightMultiple = 1.2
-        style.paragraphSpacingBefore = 8
-        style.paragraphSpacing = 6
-        var font = NSFont.systemFont(ofSize: 16)
+        style.lineHeightMultiple = form == .page ? 1.25 : 1.2
+        style.paragraphSpacingBefore = 4
+        style.paragraphSpacing = 4
+        var font = NSFont.systemFont(ofSize: size)
+        func indent(_ width: CGFloat) { (style.firstLineHeadIndent, style.headIndent) = (gutter + width, gutter + width) }
         switch tag.kind {
         case .title:
-            font = .systemFont(ofSize: 32, weight: .bold)
-            style.firstLineHeadIndent = 0
-            style.headIndent = 0
+            font = .systemFont(ofSize: 34, weight: .bold)
             style.lineHeightMultiple = 1
-            // The line with the date is drawn into this space.
+            // The date and the people are drawn into this space.
             style.paragraphSpacingBefore = 0
-            style.paragraphSpacing = 56
+            style.paragraphSpacing = underTitle
         case .heading:
-            font = .systemFont(ofSize: 20, weight: .semibold)
-            style.paragraphSpacingBefore = 22
-            style.paragraphSpacing = 4
+            font = .systemFont(ofSize: size + (form == .page ? 6 : 0), weight: .bold)
+            style.lineHeightMultiple = 1.1
+            style.paragraphSpacingBefore = 26
+            style.paragraphSpacing = 6
+        case .summary:
+            font = .systemFont(ofSize: size + 2)
+            indent(20)
+            style.tailIndent = -20
+            style.lineHeightMultiple = 1.3
+            // Room for the ground it stands on.
+            style.paragraphSpacingBefore = 20
+            style.paragraphSpacing = 24
         case .bullet, .todo:
-            style.firstLineHeadIndent = gutter + 26
-            style.headIndent = gutter + 26
-            style.paragraphSpacingBefore = 0
+            indent(28)
             if tag.kind == .todo(done: true) { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
-        case .turn, .text: break
+        case .turn: style.paragraphSpacingBefore = 40
+        case .text: break
         }
+        // Room for the time at the end of the last line.
+        if tag.start != nil { style.tailIndent -= 60 }
         attributes[.font] = font
         attributes[.paragraphStyle] = style
         if let origin { attributes[.origin] = origin }
@@ -90,10 +112,10 @@ struct MeetingText {
         func add(_ line: String, _ tag: BlockTag, origin: String? = nil) {
             // A line break inside a block would start a new one.
             let line = line.replacing(/[\n\r\u{2028}\u{2029}]+/, with: " ")
-            text.append(NSAttributedString(string: line + "\n", attributes: Self.attributes(tag, origin: origin)))
+            text.append(NSAttributedString(string: line + "\n", attributes: attributes(tag, origin: origin)))
         }
-        add(document.title, BlockTag(id: "title", kind: .title))
-        for block in document.blocks {
+        if form == .page { add(document.title, BlockTag(id: "title", kind: .title)) }
+        for block in form == .page ? (document.notes ?? []).map(MeetingDocument.Block.note) : document.blocks {
             switch block {
             case .turn(let turn):
                 recorded[turn.id] = turn.words
@@ -104,12 +126,13 @@ struct MeetingText {
                 case .text: .text
                 case .bullet: .bullet
                 case .todo(let done): .todo(done: done)
+                case .summary: .summary
                 }
-                add(note.text, BlockTag(id: note.id, kind: kind))
+                add(note.text, BlockTag(id: note.id, kind: kind, start: note.start))
             }
         }
         // The last line has no break of its own.
-        text.deleteCharacters(in: NSRange(location: text.length - 1, length: 1))
+        if text.length > 0 { text.deleteCharacters(in: NSRange(location: text.length - 1, length: 1)) }
         return text
     }
 
@@ -159,14 +182,14 @@ struct MeetingText {
         }
 
         var document = meta, paragraphs: [Paragraph] = [], words: [(range: NSRange, start: Double, end: Double, person: String?)] = []
-        document.blocks = []
+        var blocks: [MeetingDocument.Block] = []
         for line in lines {
             paragraphs.append(Paragraph(range: line.range, tag: line.tag, start: line.words.first?.start))
             let plain = line.content.trimmingCharacters(in: .whitespaces)
             switch line.tag.kind {
             case .title: document.title = plain
             case .turn:
-                document.blocks.append(.turn(.init(id: line.tag.id, person: line.tag.person, words: line.words)))
+                blocks.append(.turn(.init(id: line.tag.id, person: line.tag.person, words: line.words)))
                 var from = line.range.location
                 for word in line.words {
                     let found = string.range(of: word.text, options: .literal, range: NSRange(location: from, length: NSMaxRange(line.range) - from))
@@ -174,11 +197,17 @@ struct MeetingText {
                     words.append((found, word.start, word.end, line.tag.person))
                     from = NSMaxRange(found)
                 }
-            case .heading: document.blocks.append(.note(.init(id: line.tag.id, kind: .heading, text: plain)))
-            case .text: document.blocks.append(.note(.init(id: line.tag.id, kind: .text, text: plain)))
-            case .bullet: document.blocks.append(.note(.init(id: line.tag.id, kind: .bullet, text: plain)))
-            case .todo(let done): document.blocks.append(.note(.init(id: line.tag.id, kind: .todo(done: done), text: plain)))
+            case .heading: blocks.append(.note(.init(id: line.tag.id, kind: .heading, text: plain, start: line.tag.start)))
+            case .text: blocks.append(.note(.init(id: line.tag.id, kind: .text, text: plain, start: line.tag.start)))
+            case .bullet: blocks.append(.note(.init(id: line.tag.id, kind: .bullet, text: plain, start: line.tag.start)))
+            case .todo(let done): blocks.append(.note(.init(id: line.tag.id, kind: .todo(done: done), text: plain, start: line.tag.start)))
+            case .summary: blocks.append(.note(.init(id: line.tag.id, kind: .summary, text: plain, start: line.tag.start)))
             }
+        }
+        // Each form changes only its own part, so the two can never overwrite each other.
+        if form == .transcript { document.blocks = blocks } else {
+            let notes = blocks.compactMap { if case .note(let note) = $0 { note } else { nil } }
+            document.notes = notes.isEmpty && meta.notes == nil ? nil : notes
         }
         return Derived(document: document, paragraphs: paragraphs, words: words)
     }

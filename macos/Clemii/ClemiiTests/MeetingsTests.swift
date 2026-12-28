@@ -71,9 +71,42 @@ import Testing
         #expect(said == lines.map { $0.1.lowercased().filter { $0.isLetter || $0 == " " } })
         #expect(zip(written.document.turns, starts).allSatisfy { abs($0.words[0].start - $1) < 0.6 })
 
-        try await picture(MeetingViewController(id: document.id, meetings: meetings), "page")
-        try await picture(MeetingsViewController(meetings: meetings, onOpen: { _ in }), "list")
+        // The summary comes after the text, through the page that is open.
+        let page = MeetingViewController(id: document.id, meetings: meetings)
+        _ = page.view
+        while meetings.summaries[document.id] == .working { try await Task.sleep(for: .milliseconds(100)) }
+        page.flush()
+        let whole = try #require(try await meetings.open(document.id)).document
+        print("[meeting] with its summary after \(String(format: "%.1f", Date().timeIntervalSince(began))) s, \(meetings.summaries)")
+        tell(whole)
+        #expect(whole.notes?.first?.kind == .summary && whole.turns == written.document.turns)
+        let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)
+        center.navigate(to: .meetings)
+        try await picture(center, "center", NSSize(width: 1280, height: 860), ProcessInfo.processInfo.environment["CLEMII_PICTURES"] ?? "")
+        #expect(center.destination == .meeting(id: document.id))
         try await picture(MeetingsViewController(meetings: Meetings(store: MeetingStore(root: root.appending(path: "none"))), onOpen: { _ in }), "empty")
+    }
+
+    private func tell(_ document: MeetingDocument) {
+        print("[meeting] # \(document.title)")
+        for note in document.notes ?? [] { print("[meeting] \(note.kind) \(note.text) \(note.start.map(MeetingDocument.clock) ?? "")") }
+    }
+
+    /// What the model on this Mac makes of the meetings in a folder: `CLEMII_SUMMARIES=<folder>`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SUMMARIES"]?.isEmpty == false), .timeLimit(.minutes(10)))
+    func sumsUp() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_SUMMARIES"]!)
+        let model = try #require(LLMRuntime.shared.summaryModel)
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter({ $0.pathExtension == "json" }) {
+            var document = try JSONDecoder().decode(MeetingDocument.self, from: Data(contentsOf: file))
+            let began = Date()
+            (document.notes, document.title) = try await MeetingSummary.write(document) {
+                try await LLMRuntime.shared.fillInForm(instructions: $0, text: $1, schema: $2, model: model)
+            }
+            print("[meeting] \(file.lastPathComponent), \(model.rawValue), \(MeetingSummary.parts(document).count) parts, \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
+            tell(document)
+            #expect(document.notes?.first?.kind == .summary)
+        }
     }
 
     private func speak(_ text: String, _ voice: String) throws -> [Int16] {
@@ -106,6 +139,7 @@ import Testing
     }
 
     private func picture(_ controller: NSViewController, _ name: String, _ size: NSSize, _ folder: String) async throws {
+        guard !folder.isEmpty else { return }
         for look in [NSAppearance.Name.aqua, .darkAqua] {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

@@ -75,7 +75,7 @@ enum ClemiiDestination: Hashable {
 @MainActor
 final class ClemiiControlCenterViewController: NSViewController {
     private weak var coordinator: DictationCoordinator?
-    private let previewMode: Bool
+    private let previewMode: Bool, meetings: Meetings
     private let updateCheckPreference: UpdateCheckPreference?
     private let sidebar = NSVisualEffectView()
     private let searchField = NSSearchField()
@@ -83,7 +83,12 @@ final class ClemiiControlCenterViewController: NSViewController {
     private let detailHost = NSView()
     private let titleLabel = NSTextField(labelWithString: "Dashboard")
     private let backButton = NSButton()
-    private let contentHost = NSView()
+    private let contentHost = NSView(), headerItems = NSStackView()
+    private let navigationScroll = NSScrollView(), shortcutsButton = NSButton()
+    /// Meetings have the whole window: their list takes the place of the sidebar.
+    private lazy var meetingsSidebar = MeetingsSidebarController(meetings: meetings, onBack: { [weak self] in self.map { $0.navigate(to: $0.outside) } }, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
+    /// Where the way back from the meetings leads.
+    private var outside: ClemiiDestination = .dashboard
     private var navigationRows: [String: SidebarRowView] = [:]
     private var currentController: NSViewController?
     private var dashboardRange: ActivityRange = .sevenDays
@@ -94,8 +99,10 @@ final class ClemiiControlCenterViewController: NSViewController {
     init(
         coordinator: DictationCoordinator?,
         previewMode: Bool = false,
-        updateCheckPreference: UpdateCheckPreference? = nil
+        updateCheckPreference: UpdateCheckPreference? = nil,
+        meetings: Meetings? = nil
     ) {
+        self.meetings = meetings ?? .shared
         self.coordinator = coordinator
         self.previewMode = previewMode
         self.updateCheckPreference = updateCheckPreference
@@ -144,11 +151,17 @@ final class ClemiiControlCenterViewController: NSViewController {
 
     func navigate(to destination: ClemiiDestination) {
         loadViewIfNeeded()
+        // The same meeting again would lose the place on its page.
+        if case .meeting(let id) = destination, (currentController as? MeetingViewController)?.id == id { return }
         self.destination = destination
         titleLabel.stringValue = destination.title
+        var isMeetings = destination == .meetings
+        if case .meeting(let id) = destination { isMeetings = true; meetingsSidebar.selected = id; titleLabel.stringValue = "" }
+        else if isMeetings { meetingsSidebar.selected = nil } else { outside = destination }
+        showMeetingsSidebar(isMeetings)
         let selectedIdentity = destination.parent?.identity ?? destination.identity
         for (identity, row) in navigationRows { row.isSelected = identity == selectedIdentity }
-        if let parent = destination.parent {
+        if !isMeetings, let parent = destination.parent {
             backButton.title = parent.title
             backButton.toolTip = "Back to \(parent.title)"
             backButton.image = NSImage(
@@ -175,11 +188,27 @@ final class ClemiiControlCenterViewController: NSViewController {
             controller.view.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
         ])
         currentController = controller
+        headerItems.setViews((controller as? MeetingViewController)?.headerItems ?? [], in: .trailing)
         onDestinationChanged?(destination)
     }
 
     /// Hands over what was typed a moment ago, before the app ends.
     func flush() { (currentController as? MeetingViewController)?.flush() }
+
+    private func showMeetingsSidebar(_ isShown: Bool) {
+        for view in [searchField, navigationScroll, shortcutsButton] { view.isHidden = isShown }
+        if isShown, meetingsSidebar.parent == nil {
+            meetingsSidebar.onGone = { [weak self] in self?.navigate(to: .meetings) }
+            addChild(meetingsSidebar)
+            meetingsSidebar.view.translatesAutoresizingMaskIntoConstraints = false
+            sidebar.addSubview(meetingsSidebar.view)
+            NSLayoutConstraint.activate([
+                meetingsSidebar.view.topAnchor.constraint(equalTo: sidebar.safeAreaLayoutGuide.topAnchor, constant: 14), meetingsSidebar.view.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+                meetingsSidebar.view.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor), meetingsSidebar.view.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            ])
+        }
+        if meetingsSidebar.isViewLoaded { meetingsSidebar.view.isHidden = !isShown }
+    }
 
     private func buildSidebar() {
         searchField.placeholderString = "Search clemii"
@@ -193,7 +222,6 @@ final class ClemiiControlCenterViewController: NSViewController {
         navigationStack.alignment = .leading
         navigationStack.spacing = 3
         navigationStack.translatesAutoresizingMaskIntoConstraints = false
-        let navigationScroll = NSScrollView()
         navigationScroll.translatesAutoresizingMaskIntoConstraints = false
         navigationScroll.drawsBackground = false
         navigationScroll.hasVerticalScroller = true
@@ -206,11 +234,11 @@ final class ClemiiControlCenterViewController: NSViewController {
 
         // A secondary action, not a destination: the sidebar's footer, like the bottom bar
         // of a Finder or Mail sidebar.
-        let shortcutsButton = NSButton(
-            image: NSImage(systemSymbolName: "keyboard", accessibilityDescription: "Keyboard shortcuts")!,
-            target: self,
-            action: #selector(showKeyboardShortcuts)
-        )
+        shortcutsButton.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "Keyboard shortcuts")
+        shortcutsButton.title = ""
+        shortcutsButton.imagePosition = .imageOnly
+        shortcutsButton.target = self
+        shortcutsButton.action = #selector(showKeyboardShortcuts)
         shortcutsButton.bezelStyle = .accessoryBarAction
         shortcutsButton.isBordered = false
         shortcutsButton.contentTintColor = .secondaryLabelColor
@@ -295,6 +323,10 @@ final class ClemiiControlCenterViewController: NSViewController {
         backButton.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(backButton)
 
+        headerItems.spacing = 6
+        headerItems.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(headerItems)
+
         let separator = NSBox()
         separator.boxType = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -312,6 +344,8 @@ final class ClemiiControlCenterViewController: NSViewController {
             backButton.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
             titleLabel.centerXAnchor.constraint(equalTo: header.centerXAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
+            headerItems.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -14),
+            headerItems.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
             separator.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             separator.bottomAnchor.constraint(equalTo: header.bottomAnchor),
@@ -373,9 +407,9 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .history:
             return HistoryViewController(previewMode: previewMode)
         case .meetings:
-            return MeetingsViewController(meetings: .shared, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
+            return MeetingsViewController(meetings: meetings, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
         case .meeting(let id):
-            return MeetingViewController(id: id, meetings: .shared)
+            return MeetingViewController(id: id, meetings: meetings, onDelete: { [weak self] in self?.meetingsSidebar.delete($0) })
         case .general:
             return GeneralSettingsPageViewController(
                 coordinator: coordinator,

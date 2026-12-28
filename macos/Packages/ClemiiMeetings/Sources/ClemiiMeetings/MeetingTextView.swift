@@ -1,15 +1,17 @@
 import AppKit
 
-/// The page of a meeting: one text from the title to the last word, so selecting, finding and
-/// undoing work across everything, as in any Mac document.
+/// One side of a meeting, its page or its transcript: a single text, so selecting, finding and
+/// undoing work across all of it, as in any Mac document. Each side changes only its own part of
+/// the document; `MeetingPageController` puts the two together.
 public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDelegate {
-    private var model = MeetingText()
+    private var model: MeetingText
+    let form: MeetingText.Form
     private var meta: MeetingDocument
     private(set) var derived: MeetingText.Derived
     private var normalizing = false
     private var touched: NSRange?
     private var refresh: Task<Void, Never>?
-    private let layout = MeetingLayoutManager()
+    private let layout: MeetingLayoutManager
     var played: NSRange? { layout.played }
 
     /// The page was changed by the person; called at a pause, not for every key.
@@ -20,7 +22,15 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     /// The caret was put on a word by hand.
     public var onVisit: ((Double) -> Void)?
 
-    public init(_ document: MeetingDocument, subtitle: String) {
+    /// A person was given a name here; without an answer only this side learns it.
+    var onRename: ((_ person: String, _ name: String) -> Void)?
+    /// The names have changed, also by undo.
+    var onPeople: (([String: String]) -> Void)?
+
+    init(_ document: MeetingDocument, form: MeetingText.Form, subtitle: String = "") {
+        self.form = form
+        model = MeetingText(form)
+        layout = MeetingLayoutManager(form)
         meta = document
         derived = .init(document: document, paragraphs: [], words: [])
         let storage = NSTextStorage(), container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -46,12 +56,22 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         isAutomaticTextReplacementEnabled = false
         isContinuousSpellCheckingEnabled = false
         insertionPointColor = .controlAccentColor
-        setAccessibilityIdentifier("clemii.meeting.page")
-        setAccessibilityLabel("Meeting")
+        setAccessibilityIdentifier(form == .page ? "clemii.meeting.page" : "clemii.meeting.transcript")
+        setAccessibilityLabel(form == .page ? "Meeting" : "Transcript")
         // The view keeps its storage alive through the layout manager's text storage.
         self.storage = storage
         show(document)
         storage.delegate = self
+        if form == .transcript {
+            first.paint = { [weak self] in guard let self else { return }; layout.drawFirst(at: textContainerOrigin) }
+            addSubview(first)
+        }
+        if form == .page {
+            handle.isHidden = true
+            handle.onAdd = { [weak self] in self?.addBelow() }
+            handle.onGrip = { [weak self] in self?.grip($0) }
+            addSubview(handle)
+        }
     }
 
     private var storage: NSTextStorage?
@@ -78,8 +98,61 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         refresh?.cancel()
         refresh = nil
         derived = model.derive(from: textStorage!, meta: meta)
+        guard form == .transcript else { return }
         layout.look.people = meta.people
+        layout.look.order = derived.document.order
         layout.look.starts = Dictionary(derived.paragraphs.compactMap { line in line.start.map { (line.tag.id, $0) } }) { first, _ in first }
+        layout.look.ends = Dictionary(derived.document.turns.compactMap { turn in turn.words.last.map { (turn.id, $0.end) } }) { first, _ in first }
+    }
+
+    /// Who there is and how loud it was, which only the other side or the sound knows.
+    func show(people: [String: String], order: [String: Int]) {
+        guard layout.look.people != people || layout.look.order != order else { return }
+        meta.people = people
+        (layout.look.people, layout.look.order) = (people, order)
+        fitTitle()
+        needsDisplay = true
+    }
+    var levels: [Float] {
+        get { layout.look.levels }
+        set { layout.look.levels = newValue; needsDisplay = true }
+    }
+
+    // MARK: Room
+
+    private let first = FirstLine()
+    public override var needsDisplay: Bool { didSet { if needsDisplay, form == .transcript { first.needsDisplay = true } } }
+
+    /// Above the text, for the voices.
+    var headroom: CGFloat = 0
+    public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? headroom + 46 : 52) }
+
+    func setSide(_ side: CGFloat) {
+        let inset = NSSize(width: side, height: form == .page ? (headroom + 46 + 160) / 2 : 56)
+        if textContainerInset != inset { textContainerInset = inset }
+        if form == .transcript { first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: textContainerOrigin.y); first.needsDisplay = true }
+        fitTitle()
+    }
+
+    /// As many rows of people as there are need their place under the title.
+    private func fitTitle() {
+        guard form == .page, let storage = textStorage, storage.length > 0, let width = textContainer?.size.width, width > 0 else { return }
+        let rows = MeetingLayoutManager.places(layout.look, width: width).last.map { $0.rect.maxY } ?? 0, room = 50 + (rows > 0 ? rows + 12 : 0)
+        guard model.underTitle != room else { return }
+        model.underTitle = room
+        let first = paragraph(at: 0)
+        guard let tag = tag(at: 0), tag.kind == .title, let style = model.attributes(tag)[.paragraphStyle] else { return }
+        // Looks only: no step of undo, no change to save.
+        normalizing = true
+        storage.addAttribute(.paragraphStyle, value: style, range: first)
+        normalizing = false
+    }
+
+    /// Where the last line ends, for what stands below it.
+    var textEnd: CGFloat {
+        guard let container = textContainer else { return 0 }
+        layout.ensureLayout(for: container)
+        return textContainerOrigin.y + layout.usedRect(for: container).maxY
     }
 
     public override func didChangeText() {
@@ -122,13 +195,13 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         while at < end {
             let range = string.paragraphRange(for: NSRange(location: at, length: 0))
             var tag = storage.attribute(.block, at: at, effectiveRange: nil) as? BlockTag ?? BlockTag(kind: .text)
-            if at == 0 { tag = tag.kind == .title ? tag : BlockTag(id: "title", kind: .title) }
+            if at == 0, form == .page { tag = tag.kind == .title ? tag : BlockTag(id: "title", kind: .title) }
             else {
                 if tag.kind == .title { tag = BlockTag(kind: .text) }
-                if above == tag.id { tag = tag.with(id: MeetingDocument.newID()) }
+                if above == tag.id { tag = BlockTag(kind: tag.kind, person: tag.person) }
             }
             above = tag.id
-            let font = MeetingText.attributes(tag)[.font] as? NSFont
+            let font = model.attributes(tag)[.font] as? NSFont
             storage.enumerateAttributes(in: range) { present, part, _ in
                 let was = present[.block] as? BlockTag
                 guard was != tag || present[.font] as? NSFont != font else { return }
@@ -152,7 +225,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         undoManager?.registerUndo(withTarget: self) { $0.set(before, insteadOf: runs) }
         normalizing = true
         storage.beginEditing()
-        for run in runs where NSMaxRange(run.range) <= storage.length { storage.addAttributes(MeetingText.attributes(run.tag), range: run.range) }
+        for run in runs where NSMaxRange(run.range) <= storage.length { storage.addAttributes(model.attributes(run.tag), range: run.range) }
         storage.endEditing()
         normalizing = false
     }
@@ -185,7 +258,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         var at = range.location
         while at < NSMaxRange(range) {
             let one = paragraph(at: at)
-            if let tag = tag(at: at) { textStorage!.addAttributes(MeetingText.attributes(make(tag)), range: one) }
+            if let tag = tag(at: at) { textStorage!.addAttributes(model.attributes(make(tag)), range: one) }
             at = NSMaxRange(one)
         }
         textStorage!.endEditing()
@@ -205,11 +278,11 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
                 // What is typed belongs to its paragraph and to the turn it stands in.
                 let present = super.typingAttributes
                 guard text.length > 0, let tag = tag(at: paragraph(at: selectedRange().location).location) else { return present }
-                return MeetingText.attributes(tag, origin: present[.origin] as? String)
+                return model.attributes(tag, origin: present[.origin] as? String)
             }
             let kind = tag(at: text.length - 1)?.kind
             let list = kind == .bullet || kind == .todo(done: false) || kind == .todo(done: true)
-            return MeetingText.attributes(BlockTag(kind: list ? (kind == .bullet ? .bullet : .todo(done: false)) : .text))
+            return model.attributes(BlockTag(kind: list ? (kind == .bullet ? .bullet : .todo(done: false)) : .text))
         }
         set { super.typingAttributes = newValue }
     }
@@ -227,11 +300,11 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             if line.length == 0 { return become(.text, whole) }
             super.insertNewline(sender)
             if tag.kind == .todo(done: true) { retag(paragraph(at: selectedRange().location)) { $0.with(kind: .todo(done: false)) } }
-        case .turn, .title, .heading:
+        case .turn, .title, .heading, .summary:
             guard atEnd else { return tag.kind == .title ? () : super.insertNewline(sender) }
             // After what was said comes a note, not more of what was said.
             if whole.length > line.length {
-                change(NSRange(location: NSMaxRange(whole), length: 0), to: NSAttributedString(string: "\n", attributes: MeetingText.attributes(BlockTag(kind: .text))), caret: NSMaxRange(whole))
+                change(NSRange(location: NSMaxRange(whole), length: 0), to: NSAttributedString(string: "\n", attributes: model.attributes(BlockTag(kind: .text))), caret: NSMaxRange(whole))
             } else { super.insertNewline(sender) }
         case .text: super.insertNewline(sender)
         }
@@ -243,7 +316,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         let whole = paragraph(at: caret.location)
         guard caret.location == whole.location else { return super.deleteBackward(sender) }
         switch tag.kind {
-        case .heading, .bullet, .todo: become(.text, whole)
+        case .heading, .bullet, .todo, .summary: become(.text, whole)
         case .turn:
             let above = paragraph(at: caret.location - 1)
             // What was said never becomes part of a note or of the title; an empty note goes.
@@ -268,7 +341,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard tag(at: whole.location)?.kind == .text else { return }
         let start = text.substring(with: NSRange(location: whole.location, length: caret - whole.location))
         // The short forms people know from Markdown.
-        let kinds: [String: BlockTag.Kind] = ["# ": .heading, "- ": .bullet, "* ": .bullet, "[] ": .todo(done: false), "[ ] ": .todo(done: false)]
+        let kinds: [String: BlockTag.Kind] = ["# ": .heading, "- ": .bullet, "* ": .bullet, "[] ": .todo(done: false), "[ ] ": .todo(done: false), "> ": .summary]
         if let kind = kinds[start] { return turnLine(whole, into: kind, removing: start.utf16.count) }
         if start == "/", content(of: whole).length == 1 { DispatchQueue.main.async { [weak self] in self?.askForKind(whole) } }
     }
@@ -283,7 +356,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             // The last line of the page: it needs a character to be something.
             rest.append(NSAttributedString(string: "\n"))
         }
-        rest.addAttributes(MeetingText.attributes(tag.with(kind: kind)), range: NSRange(location: 0, length: rest.length))
+        rest.addAttributes(model.attributes(tag.with(kind: kind)), range: NSRange(location: 0, length: rest.length))
         change(whole, to: rest, caret: whole.location)
     }
 
@@ -291,7 +364,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     static let choices: [(title: String, symbol: String, kind: BlockTag.Kind)] = [
         ("Text", "text.alignleft", .text), ("Heading", "textformat.size", .heading),
-        ("List", "list.bullet", .bullet), ("Task", "checkmark.square", .todo(done: false)),
+        ("List", "list.bullet", .bullet), ("Task", "checkmark.square", .todo(done: false)), ("Highlight", "text.badge.star", .summary),
     ]
 
     private func askForKind(_ whole: NSRange) {
@@ -325,11 +398,10 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private func mark(at point: NSPoint) -> (mark: MeetingLayoutManager.Mark, rect: NSRect, index: Int)? {
         guard text.length > 0 else { return nil }
         let inside = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard inside.x < MeetingText.gutter + 22 else { return nil }
-        let glyph = layout.glyphIndex(for: NSPoint(x: MeetingText.gutter + 30, y: inside.y), in: textContainer!)
+        let glyph = layout.glyphIndex(for: NSPoint(x: model.gutter + 30, y: inside.y), in: textContainer!)
         let start = paragraph(at: layout.characterIndexForGlyph(at: glyph)).location
         // Small marks, comfortable targets.
-        return layout.marks(at: start).first { $0.rect.insetBy(dx: -6, dy: -6).contains(inside) }
+        return layout.marks(at: start).first { $0.rect.insetBy(dx: -3, dy: -4).contains(inside) }
             .map { ($0.mark, $0.rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), start) }
     }
 
@@ -388,6 +460,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     public override func mouseMoved(with event: NSEvent) {
+        if form == .page { hover(convert(event.locationInWindow, from: nil)) }
         if mark(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() } else { super.mouseMoved(with: event) }
     }
 
@@ -404,12 +477,14 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         popover.behavior = .transient
         popover.contentViewController = PersonNameController(name: meta.people[person] ?? "", others: people(except: person)) { [weak self, weak popover] name in
             popover?.close()
-            self?.rename(person, to: name)
+            guard let self else { return }
+            if let onRename { onRename(person, name) } else { rename(person, to: name) }
         }
         popover.show(relativeTo: rect, of: self, preferredEdge: .maxX)
     }
 
     private func people(except person: String) -> [String] {
+        if form == .page { return layout.look.listed.filter { $0 != person }.compactMap { meta.people[$0] } }
         var seen: Set<String> = [person]
         return derived.paragraphs.compactMap { line in
             guard let other = line.tag.person, seen.insert(other).inserted else { return nil }
@@ -442,6 +517,176 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         layout.look.people = people
         needsDisplay = true
         didChangeText()
+        onPeople?(people)
+    }
+
+    /// Writes a person's new name into the notes. "Me" is also a word: only at the beginning it is a name.
+    func replaceName(_ old: String, with new: String, onlyFirst: Bool) {
+        let first = NSMaxRange(paragraph(at: 0))
+        for place in MeetingDocument.places(of: old, in: string).reversed() where place.location >= first {
+            guard !onlyFirst || paragraph(at: place.location).location == place.location else { continue }
+            change(place, to: NSAttributedString(string: new, attributes: textStorage!.attributes(at: place.location, effectiveRange: nil)))
+        }
+    }
+
+    // MARK: What clemii writes
+
+    /// Adds notes below what is there, as one step that can be undone.
+    func add(_ notes: [MeetingDocument.Note], title: String? = nil) {
+        guard form == .page, !notes.isEmpty else { return }
+        breakUndoCoalescing()
+        if let title, let first = Optional(content(of: paragraph(at: 0))) { change(first, to: NSAttributedString(string: title, attributes: model.attributes(BlockTag(id: "title", kind: .title)))) }
+        var writer = model
+        var document = meta
+        (document.title, document.notes) = ("", notes)
+        // It begins with the break after its empty title, which now ends the line before.
+        let text = NSMutableAttributedString(attributedString: writer.load(document))
+        if self.text.length > 0, let last = textStorage?.attributes(at: self.text.length - 1, effectiveRange: nil) { text.setAttributes(last, range: NSRange(location: 0, length: 1)) }
+        change(NSRange(location: self.text.length, length: 0), to: text)
+        breakUndoCoalescing()
+    }
+
+    // MARK: The handle beside a block
+
+    private let handle = BlockHandle()
+    private var held: Int?
+
+    private func hover(_ point: NSPoint) {
+        guard text.length > 0, let container = textContainer, held == nil else { return }
+        let inside = NSPoint(x: 1, y: point.y - textContainerOrigin.y)
+        let start = paragraph(at: layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))).location
+        guard inside.y > 0, inside.y < layout.usedRect(for: container).maxY + 8, let kind = tag(at: start)?.kind, kind != .title else { handle.isHidden = true; return }
+        let glyph = layout.glyphIndexForCharacter(at: start)
+        let base = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + layout.location(forGlyphAt: glyph).y
+        handle.block = start
+        handle.frame = NSRect(x: textContainerOrigin.x - 54, y: textContainerOrigin.y + base - 20, width: 46, height: 28)
+        handle.isHidden = false
+    }
+
+    public override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if held == nil { handle.isHidden = true }
+    }
+
+    /// A new line below the block, with the choice of what it is.
+    private func addBelow() {
+        guard handle.block < text.length else { return }
+        window?.makeFirstResponder(self)
+        let whole = paragraph(at: handle.block), line = content(of: whole), isLast = whole.length == line.length
+        let new = NSMutableAttributedString(string: "/", attributes: model.attributes(BlockTag(kind: .text)))
+        if isLast { new.insert(NSAttributedString(string: "\n", attributes: textStorage!.attributes(at: whole.location, effectiveRange: nil)), at: 0) }
+        else { new.append(NSAttributedString(string: "\n", attributes: new.attributes(at: 0, effectiveRange: nil))) }
+        let at = NSMaxRange(whole) + (isLast ? 1 : 0)
+        change(NSRange(location: NSMaxRange(whole), length: 0), to: new, caret: at + 1)
+        askForKind(paragraph(at: at))
+        // Nothing chosen: an empty line to write on, not a stroke.
+        let now = paragraph(at: at)
+        if text.substring(with: content(of: now)) == "/" { change(content(of: now), to: NSAttributedString(string: ""), caret: at) }
+    }
+
+    /// Dragging moves the block; a click without moving offers what else can be done with it.
+    private func grip(_ event: NSEvent) {
+        guard handle.block < text.length, let window else { return }
+        let block = handle.block, from = event.locationInWindow
+        held = block
+        defer { held = nil; drop = nil }
+        var target: Int?
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            guard target != nil || abs(next.locationInWindow.y - from.y) > 4 else { continue }
+            NSCursor.closedHand.set()
+            autoscroll(with: next)
+            let place = nearest(convert(next.locationInWindow, from: nil).y)
+            (target, drop) = (place.index, place.y)
+        }
+        if let target { move(block, before: target) } else { offer(block, event) }
+    }
+
+    /// The line where a dragged block would land.
+    private var drop: CGFloat? { didSet { if drop != oldValue { needsDisplay = true } } }
+
+    private var starts: [Int] {
+        var out: [Int] = [], at = 0
+        while at < text.length { out.append(at); at = NSMaxRange(paragraph(at: at)) }
+        return out
+    }
+
+    private func nearest(_ y: CGFloat) -> (index: Int, y: CGFloat) {
+        var out: [(Int, CGFloat)] = []
+        for start in starts where tag(at: start)?.kind != .title {
+            let glyphs = layout.glyphRange(forCharacterRange: paragraph(at: start), actualCharacterRange: nil), rect = layout.boundingRect(forGlyphRange: glyphs, in: textContainer!)
+            if out.isEmpty { out.append((start, rect.minY + textContainerOrigin.y)) }
+            out.append((NSMaxRange(paragraph(at: start)), rect.maxY + textContainerOrigin.y))
+        }
+        return out.min { abs($0.1 - y) < abs($1.1 - y) } ?? (text.length, y)
+    }
+
+    /// Moves a block in one step of undo.
+    func move(_ block: Int, before target: Int) {
+        let one = paragraph(at: block)
+        guard target < one.location || target > NSMaxRange(one), tag(at: block)?.kind != .title else { return }
+        let whole = NSUnionRange(one, NSRange(location: min(target, one.location), length: abs(target - one.location)))
+        func lines(_ range: NSRange) -> [NSAttributedString] {
+            var out: [NSAttributedString] = [], at = range.location
+            while at < NSMaxRange(range) {
+                let line = paragraph(at: at), piece = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: line))
+                if content(of: line).length == line.length { piece.append(NSAttributedString(string: "\n", attributes: piece.attributes(at: 0, effectiveRange: nil))) }
+                out.append(piece)
+                at = NSMaxRange(line)
+            }
+            return out
+        }
+        let moved = lines(one), rest = target < one.location ? lines(NSRange(location: target, length: one.location - target)) : lines(NSRange(location: NSMaxRange(one), length: target - NSMaxRange(one)))
+        let new = NSMutableAttributedString()
+        for line in target < one.location ? moved + rest : rest + moved { new.append(line) }
+        // The last line of the page has no break.
+        if NSMaxRange(whole) == text.length, text.character(at: text.length - 1) != 10 { new.deleteCharacters(in: NSRange(location: new.length - 1, length: 1)) }
+        breakUndoCoalescing()
+        change(whole, to: new)
+        breakUndoCoalescing()
+        handle.isHidden = true
+    }
+
+    private func offer(_ block: Int, _ event: NSEvent) {
+        let menu = NSMenu(), whole = paragraph(at: block)
+        menu.addItem(.sectionHeader(title: "Turn Into"))
+        for (index, choice) in Self.choices.enumerated() {
+            let item = NSMenuItem(title: choice.title, action: #selector(turnBlock(_:)), keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: choice.symbol, accessibilityDescription: nil)
+            (item.target, item.tag, item.representedObject) = (self, index, block)
+            item.state = tag(at: whole.location)?.kind == choice.kind ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let delete = NSMenuItem(title: "Delete", action: #selector(deleteBlock(_:)), keyEquivalent: "")
+        (delete.target, delete.representedObject, delete.image) = (self, block, NSImage(systemSymbolName: "trash", accessibilityDescription: nil))
+        menu.addItem(delete)
+        menu.popUp(positioning: nil, at: NSPoint(x: handle.frame.minX, y: handle.frame.maxY + 4), in: self)
+    }
+    @objc private func turnBlock(_ sender: NSMenuItem) {
+        guard let block = sender.representedObject as? Int, block < text.length else { return }
+        breakUndoCoalescing()
+        become(Self.choices[sender.tag].kind, paragraph(at: block))
+    }
+    @objc private func deleteBlock(_ sender: NSMenuItem) { if let block = sender.representedObject as? Int { delete(block) } }
+
+    func delete(_ block: Int) {
+        guard block < text.length, tag(at: block)?.kind != .title else { return }
+        var range = paragraph(at: block)
+        // The last line takes the break before it along.
+        if content(of: range).length == range.length, range.location > 0 { range = NSRange(location: range.location - 1, length: range.length + 1) }
+        breakUndoCoalescing()
+        change(range, to: NSAttributedString(string: ""))
+        breakUndoCoalescing()
+        handle.isHidden = true
+    }
+
+    public override func draw(_ dirty: NSRect) {
+        super.draw(dirty)
+        if let drop {
+            MeetingColors.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: textContainerOrigin.x, y: drop - 1.5, width: textContainer?.size.width ?? 0, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
+        }
     }
 
     // MARK: Playing
@@ -468,6 +713,40 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private func clearPlayed() {
         if layout.played != nil { layout.played = nil }
     }
+}
+
+/// The name and time of the first turn, above the text.
+private final class FirstLine: NSView {
+    var paint: () -> Void = {}
+    override var isFlipped: Bool { true }
+    override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true; setAccessibilityElement(false) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+    override func draw(_ dirty: NSRect) { paint() }
+}
+
+/// "+" and a grip, beside the block under the pointer.
+private final class BlockHandle: NSView {
+    var block = 0, onAdd: () -> Void = {}, onGrip: (NSEvent) -> Void = { _ in }
+    override var isFlipped: Bool { true }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        toolTip = "Click + to add below. Drag the dots to move, or click them for more."
+        setAccessibilityElement(false)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draw(_ dirty: NSRect) {
+        for (name, x) in [("plus", 0.0), ("circle.grid.2x3.fill", 23.0)] {
+            let look = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(paletteColors: [.secondaryLabelColor]))
+            guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { continue }
+            image.draw(in: NSRect(x: x + 11.5 - image.size.width / 2, y: 14 - image.size.height / 2, width: image.size.width, height: image.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+    override func resetCursorRects() {
+        addCursorRect(NSRect(x: 0, y: 0, width: 23, height: bounds.height), cursor: .pointingHand)
+        addCursorRect(NSRect(x: 23, y: 0, width: 23, height: bounds.height), cursor: .openHand)
+    }
+    override func mouseDown(with event: NSEvent) { convert(event.locationInWindow, from: nil).x < 23 ? onAdd() : onGrip(event) }
 }
 
 /// One field and, if there are others, "the same person as".

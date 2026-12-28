@@ -12,7 +12,10 @@ extension MeetingDocument {
 
     private func lines(turn: (Turn, String?, Bool) -> String, note: (Note) -> String) -> String {
         var last: String?, out = "", list = false
-        for block in blocks {
+        // The page first, then a line, then what was said.
+        let page = (notes ?? []).filter { !$0.text.allSatisfy(\.isWhitespace) }
+        let all = page.map(Block.note) + (page.isEmpty || blocks.isEmpty ? [] : [.note(.init(id: "", kind: .text, text: Self.divider))]) + blocks
+        for block in all {
             var item = false
             let text: String
             switch block {
@@ -22,7 +25,7 @@ extension MeetingDocument {
             case .note(let written):
                 if case .bullet = written.kind { item = true }
                 if case .todo = written.kind { item = true }
-                text = note(written)
+                text = written.id.isEmpty && written.text == Self.divider ? written.text : note(written)
             }
             if text.allSatisfy(\.isWhitespace) { continue }
             out += (out.isEmpty ? "" : item && list ? "\n" : "\n\n") + text
@@ -31,11 +34,13 @@ extension MeetingDocument {
         return out + "\n"
     }
 
+    private static let divider = "---"
+
     private static func plain(_ note: Note) -> String {
         switch note.kind {
         case .bullet: "- \(note.text)"
         case .todo(let done): "[\(done ? "x" : " ")] \(note.text)"
-        case .heading, .text: note.text
+        case .heading, .text, .summary: note.text
         }
     }
 
@@ -70,6 +75,7 @@ extension MeetingDocument {
             switch note.kind {
             case .heading: return "## \(text)"
             case .text: return text
+            case .summary: return "> \(text)"
             case .bullet: return "- \(text)"
             case .todo(let done): return "- [\(done ? "x" : " ")] \(text)"
             }

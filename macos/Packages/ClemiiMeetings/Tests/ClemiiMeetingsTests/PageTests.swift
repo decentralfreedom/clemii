@@ -64,13 +64,11 @@ struct StoreTests {
 struct PageTests {
     @Test("Each spot of the line shows who spoke most there; silence stays empty")
     func columns() {
-        let pieces: [VoiceStrip.Piece] = [.init(start: 0, end: 10, person: 0), .init(start: 4, end: 4.2, person: 1), .init(start: 20, end: 30, person: 1)]
-        let columns = VoiceStrip.columns(pieces, seconds: 30, width: 90)
-        #expect(columns.map(\.person) == [0, 1])
-        #expect(columns[0].left == 0 && columns[0].right <= 32)
-        #expect(columns[1].left >= 59)
-        #expect(VoiceStrip.columns(pieces, seconds: 0, width: 90).isEmpty)
-        #expect(VoiceStrip.columns(pieces, seconds: 30, width: 0).isEmpty)
+        let pieces: [MeetingCover.Piece] = [.init(start: 0, end: 10, person: 0), .init(start: 4, end: 4.2, person: 1), .init(start: 20, end: 30, person: 1)]
+        let spots = MeetingCover.spots(pieces, seconds: 30, count: 30)
+        #expect(spots[0..<10].allSatisfy { $0 == 0 } && spots[11..<20].allSatisfy { $0 == nil } && spots[20...].allSatisfy { $0 == 1 })
+        #expect(MeetingCover.spots(pieces, seconds: 0, count: 30).isEmpty)
+        #expect(MeetingCover.spots(pieces, seconds: 30, count: 0).isEmpty)
     }
 
     @Test("Closing the page saves what was just typed, once")
@@ -85,14 +83,50 @@ struct PageTests {
         #expect(saved.map(\.title) == ["Montag!"])
     }
 
+    @Test("Both sides change one meeting: neither overwrites the other, a name changes on both")
+    func bothSides() async throws {
+        var start = meeting("m"), saved: [MeetingDocument] = []
+        start.notes = [.init(id: "n", kind: .todo(done: false), text: "Emre: send it", start: 6)]
+        let page = MeetingPageController(start, sound: []) { saved.append($0) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = page
+        func type(_ view: MeetingTextView, _ text: String, after: String) {
+            view.setSelectedRange(NSRange(location: NSMaxRange((view.string as NSString).range(of: after)), length: 0))
+            view.insertText(text, replacementRange: view.selectedRange())
+        }
+        type(page.page, " today", after: "send it")
+        type(page.transcript, "X", after: "word3")
+        type(page.page, "!", after: "Montag")
+        page.transcript.onRename?("b", "Sofia")
+        page.flush()
+        let last = try #require(saved.last)
+        #expect(last.title == "Montag!")
+        #expect(last.notes?.map(\.text) == ["Sofia: send it today"])
+        #expect(last.people == ["a": "Jana", "b": "Sofia"])
+        #expect(last.turns[0].words[3].text == "word3X")
+        #expect(last.turns.map(\.id) == ["t0", "t1"])
+        // The summary arrives while somebody is at work.
+        type(page.transcript, "Y", after: "word5")
+        page.add([.init(kind: .summary, text: "Short.")], title: nil)
+        #expect(saved.last?.notes?.count == 2 && saved.last?.turns[0].words[5].text == "word5Y")
+        // From the file it is the same again.
+        let again = MeetingPageController(try JSONDecoder().decode(MeetingDocument.self, from: JSONEncoder().encode(saved.last!)), sound: []) { _ in }
+        again.loadViewIfNeeded()
+        #expect(again.document == saved.last)
+    }
+
     @Test("Names and times in the margin can be reached and pressed with VoiceOver")
     func margin() {
         let page = MeetingPageController(meeting("m"), sound: []) { _ in }
-        page.view.frame = NSRect(x: 0, y: 0, width: 960, height: 760)
-        page.view.layoutSubtreeIfNeeded()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = page
+        window.setContentSize(NSSize(width: 960, height: 760))
+        window.contentView!.layoutSubtreeIfNeeded()
         var played: [Double] = []
-        page.page.onPlay = { played.append($0) }
-        let buttons = page.page.marginButtons()
+        page.transcript.onPlay = { played.append($0) }
+        let buttons = page.transcript.marginButtons()
         #expect(buttons.map { $0.accessibilityLabel() } == ["Jana, rename", "Play from 00:00", "Emre, rename", "Play from 00:06"])
         #expect(buttons.last?.accessibilityPerformPress() == true)
         #expect(played == [6])
@@ -107,7 +141,7 @@ struct PageTests {
             page.view.frame = NSRect(x: 0, y: 0, width: 960, height: 760)
             page.view.layoutSubtreeIfNeeded()
         }
-        let view = page.page!
+        let view = page.transcript!
         let middle = (view.string as NSString).length / 2
         view.setSelectedRange(NSRange(location: middle, length: 0))
         let type = clock.measure { for _ in 0..<50 { view.insertText("a", replacementRange: view.selectedRange()) } } / 50

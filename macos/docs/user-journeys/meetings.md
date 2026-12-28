@@ -14,33 +14,40 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-01 - Find a meeting
 
-1. The page lists all meetings, newest first, under Today, Yesterday or the date.
-2. A row shows the title, who spoke, the time and the length. One click opens it.
+1. Meetings takes the place of the sidebar: the way back to clemii, Record,
+   search and all meetings, newest first. The newest opens by itself. Back leads
+   to the page that was open before.
+2. A row shows the title, when it was and how long. One click opens it beside the
+   list; what was typed in the one before is saved.
 3. The context menu shows the folder in Finder or moves it to the Trash.
 4. A meeting without text says "Writing it down" or "Not written down yet".
 5. Without meetings the page says that they will appear here and stay on this Mac.
 
 ### MEETING-02 - Correct what was written
 
+0. The page in the middle holds the notes: summary, tasks, decisions and whatever
+   a person adds. The transcript stands at its right and can be closed. In a narrow
+   window it stands over the page. Both can be edited.
 1. Everything on the page is text: click and type. There is no edit mode, no
    toolbar and no Save button. It is saved at a pause and when the page closes.
-2. Names, times and checkboxes stand in the margin. They cannot be selected or
+2. Names, times and checkboxes are drawn beside the text. They cannot be selected or
    deleted with the text; VoiceOver reaches each as a button.
 3. Return inside a turn makes two turns of the same person, each with its own
    time. Backspace joins them. Joining two people keeps every word.
 4. Return at the end of a turn starts a note below it. `/` on an empty line
-   offers Text, Heading, List and Task; `# `, `- ` and `[] ` do the same.
+   offers Text, Heading, List, Task and Highlight; `# `, `- `, `[] ` and `> ` do
+   the same. "+" and a grip beside a block add, move, turn or delete it.
 5. Undo leads back to the start, including who said what.
 
 ### MEETING-03 - Say who is who
 
-1. A click on a name in the margin asks for the right one.
-2. The new name stands everywhere at once. Taking the name of somebody else in
+1. A click on a name, above a turn or under the title, asks for the right one.
+2. The new name stands everywhere at once, in the notes too. Taking the name of somebody else in
    the meeting makes the two one person.
 
 ### MEETING-04 - Listen again
 
-1. The line at the bottom shows who spoke when. A click or drag goes there.
+1. The picture of the sound on top shows who spoke when. A click or drag goes there.
 2. A click on a time plays from there; the word being heard has an orange mark.
 3. Without sound there is no Play button.
 4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
@@ -122,6 +129,20 @@ which of them were tried for real is listed under Checks.
    tries only a person starts another one.
 5. If the voices cannot be told apart, the text comes with "Others".
 
+### MEETING-10 - Get the summary
+
+1. After the text clemii writes the notes by itself: a few sentences, who does
+   what, what was decided, what was talked about. Older meetings have a button.
+2. It is written on this Mac, by the Qwen model that is already there. A meeting
+   is never sent to ChatGPT, even if dictation uses it. Without a model the page
+   says where to get one; the text is there all the same.
+3. Each task and decision must quote words that are in the transcript, or it is
+   left out. The time behind it plays that moment. A task nobody clearly took on
+   has no name. Things can be missing: it is a draft to correct.
+4. What a person wrote stays; the summary is added below and one undo removes it.
+   The title changes only if it is still the one clemii gave.
+5. Dictation goes first. It interrupts the summary, which then starts that part again.
+
 ## Trust invariants
 
 - Looking for calls asks macOS which programs use sound. Nothing is listened to
@@ -146,7 +167,8 @@ empty folder, run `swift test --filter killed`, kill it and run it again.
 
 `ClemiiTests/MeetingsTests` with `CLEMII_MEETING_E2E=1` takes a call with three
 voices the whole way to its page with the real models. `CLEMII_PICTURES` set to a
-folder draws the pages, light and dark.
+folder draws the pages, light and dark. `CLEMII_SUMMARIES` set to a folder of
+meetings prints what the model on this Mac makes of them.
 
 Tried for real: recording by hand and a Google Meet in Safari, alone. Not yet:
 a call with others, Teams, Zoom, other browsers, AirPods.
