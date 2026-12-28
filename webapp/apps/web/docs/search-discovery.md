@@ -54,6 +54,19 @@ bun run test:seo
 the public catalogue during every build. They list the blog, so like the blog
 output they are not committed. Edit their generator. Sitemap
 lastmod dates describe real content updates, not arbitrary build times.
+The tool pages' dates are `toolsModified` in `shared/site.ts`: change a page's date
+together with its text or function, and only then.
+
+After each deploy the CMS scheduler reads the live sitemap and tells IndexNow
+(Bing and others, not Google) about new pages, later `lastmod` dates and removed
+pages, once each (`apps/cms/src/site/deploy.ts`, CMS-SITE-005 to CMS-SITE-008).
+A page without a `lastmod` is reported only when it is new or gone, so give a page
+a date if its changes should reach search engines quickly. Google reads the
+sitemap itself and finds the tool pages through the links in the footer and on
+the home page.
+
+A page's address with a trailing slash redirects (301) to the one without
+(`server/http/trailing-slash.ts`), so links pasted that way count for the page.
 
 `bun run test:seo` uses the pinned GoogleChrome Lighthouse CI package and
 `lighthouserc.cjs` to assert all applicable SEO audits on the two public pages.
