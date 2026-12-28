@@ -303,7 +303,7 @@ struct PageTests {
         #expect(list.meant(1).map(\.id) == ["1", "2"] && list.meant(2).map(\.id) == ["3"] && list.meant(-1).isEmpty)
         let menu = NSMenu()
         list.fill(menu, for: list.meant(2))
-        #expect(menu.items.map(\.title) == ["Send to…", "Copy Notes", "Copy Transcript", "Save as Markdown…", "Save as Text…", "", "Summarise Again", "", "Delete"])
+        #expect(menu.items.map(\.title) == ["Share Meeting…", "", "Copy Notes", "Copy Transcript", "", "Save as Markdown…", "Save as Text…", "", "Summarise Again", "", "Delete"])
         list.fill(menu, for: list.meant(0))
         #expect(menu.items.map(\.title) == ["Delete 2 Meetings"])
         menu.performActionForItem(at: 0)
@@ -324,9 +324,10 @@ struct PageTests {
         func find(_ view: NSView) -> MeetingTable? { view as? MeetingTable ?? view.subviews.lazy.compactMap(find).first }
         let table = try #require(find(list.view)), row = table.rect(ofRow: 1)
         let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: table.convert(NSPoint(x: row.midX, y: row.midY), to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        list.select([0, 1])
         let menu = try #require(table.menu(for: event))
         list.menuNeedsUpdate(menu)
-        #expect(menu.items.map(\.title) .last == "Delete" && table.asked == 1 && table.selectedRow == 0 && opened == 0)
+        #expect(menu.items.map(\.title) == ["Delete 2 Meetings"] && table.asked == 1 && opened == 0)
         if let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty {
             let image = try #require(list.view.bitmapImageRepForCachingDisplay(in: list.view.bounds))
             list.view.cacheDisplay(in: list.view.bounds, to: image)

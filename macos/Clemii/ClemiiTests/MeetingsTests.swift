@@ -135,7 +135,7 @@ import Testing
         #expect(side.plusMenu().items.map(\.title) == ["Add Transcript…", "Record Now", "", "Add Example Meeting"])
         let page = MeetingPageController(TranscriptImport.example, sound: []) { _ in }
         page.loadViewIfNeeded()
-        #expect(page.menu().items.map(\.title) == ["Send to…", "Copy Notes", "Copy Transcript", "Save as Markdown…", "Save as Text…"])
+        #expect(page.menu().items.map(\.title) == ["Share Meeting…", "", "Copy Notes", "Copy Transcript", "", "Save as Markdown…", "Save as Text…"])
         // In and out again, with the page that was open before.
         let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)
         center.navigate(to: .general)

@@ -11,10 +11,12 @@ import AppKit
     }
 
     func add(to menu: NSMenu) {
-        for (title, symbol, action) in [("Send to…", "paperplane", #selector(send)), ("Copy Notes", "doc.on.doc", #selector(copyNotes)), ("Copy Transcript", "text.quote", #selector(copyTranscript)), ("Save as Markdown…", "square.and.arrow.down", #selector(saveMarkdown)), ("Save as Text…", "doc.plaintext", #selector(saveText))] {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
+        // Grouped as in Notes, with a symbol only for what is meant most.
+        for group in [[("Share Meeting…", #selector(send))], [("Copy Notes", #selector(copyNotes)), ("Copy Transcript", #selector(copyTranscript))], [("Save as Markdown…", #selector(saveMarkdown)), ("Save as Text…", #selector(saveText))]] {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            for (title, action) in group { menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self }
         }
+        menu.items.first?.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
         // The menu lives longer than what it was made for.
         menu.items.last?.representedObject = self
     }

@@ -145,9 +145,9 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     func fill(_ menu: NSMenu, for entries: [MeetingStore.Entry]) {
         menu.removeAllItems()
         guard !entries.isEmpty else { return }
-        func add(_ title: String, _ symbol: String, _ action: Selector) {
+        func add(_ title: String, _ action: Selector) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            (item.target, item.image, item.representedObject) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil), entries)
+            (item.target, item.representedObject) = (self, entries)
         }
         if entries.count == 1, !entries[0].isUnwritten {
             let entry = entries[0]
@@ -156,10 +156,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
                 return (table, table.rect(ofRow: row))
             }).add(to: menu)
             menu.addItem(.separator())
-            add("Summarise Again", "sparkles", #selector(summariseClicked))
+            add("Summarise Again", #selector(summariseClicked))
             menu.addItem(.separator())
         }
-        add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", "trash", #selector(deleteClicked))
+        add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", #selector(deleteClicked))
     }
     @objc private func deleteClicked(_ item: NSMenuItem) { if let entries = item.representedObject as? [MeetingStore.Entry] { delete(entries) } }
     @objc private func summariseClicked(_ item: NSMenuItem) { if let entry = (item.representedObject as? [MeetingStore.Entry])?.first { onSummarise?(entry) } }
@@ -175,8 +175,8 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     }
 }
 
-/// macOS draws a square frame round the row of a right click. Here the row gets the round ground
-/// of a selection as long as the menu is open.
+/// macOS draws a square frame round the row of a right click. Here it is as round as the row, as in
+/// Notes, and stands round every row that is meant as long as the menu is open.
 final class MeetingTable: NSTableView {
     /// The row under the right click.
     private(set) var asked = -1
@@ -184,8 +184,7 @@ final class MeetingTable: NSTableView {
     override func menu(for event: NSEvent) -> NSMenu? {
         asked = row(at: convert(event.locationInWindow, from: nil))
         guard asked >= 0 else { return nil }
-        // Of several that are selected all are meant, and they show it already.
-        if !selectedRowIndexes.contains(asked) { (rowView(atRow: asked, makeIfNecessary: false) as? MeetingRow)?.isAsked = true }
+        for row in selectedRowIndexes.contains(asked) ? selectedRowIndexes : [asked] { (rowView(atRow: row, makeIfNecessary: false) as? MeetingRow)?.isAsked = true }
         return menu
     }
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
@@ -197,15 +196,21 @@ final class MeetingTable: NSTableView {
 /// The open meeting stands on a quiet ground, whether the window is in front or not.
 private final class MeetingRow: NSTableRowView {
     var isAsked = false { didSet { needsDisplay = true } }
-    override func drawBackground(in dirty: NSRect) { if isAsked, !isSelected { ground(0.06) } }
+    // Over the ground of a selection, and under the words.
+    override func drawBackground(in dirty: NSRect) { if !isSelected { frame() } }
+    private func frame() {
+        guard isAsked else { return }
+        MeetingColors.accent.setStroke()
+        let line = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
+        line.lineWidth = 2
+        line.stroke()
+    }
     override var isSelected: Bool { didSet { needsDisplay = true } }
     // Otherwise the texts turn white on it.
     override var isEmphasized: Bool { get { false } set {} }
     override func drawSelection(in dirty: NSRect) {
-        ground(0.09)
-    }
-    private func ground(_ strength: CGFloat) {
-        NSColor.labelColor.withAlphaComponent(strength).setFill()
+        NSColor.labelColor.withAlphaComponent(0.09).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
+        frame()
     }
 }
