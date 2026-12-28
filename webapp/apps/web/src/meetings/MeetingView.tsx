@@ -10,7 +10,7 @@ import { getLocale } from "../paraglide/runtime";
 import { findVoicesOnServer } from "../tools/audio-to-text/speech-client";
 import { Tape } from "../tools/audio-to-text/Tape";
 import { groupVoices, hearVoices, wordPeople } from "../tools/audio-to-text/voices";
-import { GetClemii, NameDialog, save, ShareMenu } from "./controls";
+import { GetClemii, NameDialog, save, ShareMenu, SummaryDialog } from "./controls";
 import { Editable } from "./Editable";
 import { placesOf } from "./find";
 import { meetings, soundRate, toSamples, type Kept, type Sound } from "./store";
@@ -72,6 +72,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
   const [naming, setNaming] = useState<string>();
   /** Out of sight while it plays, the player leaves a button on top. */
   const [isAway, setAway] = useState(false);
+  const [isAsking, setAsking] = useState(false);
   const player = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!sound) return;
@@ -200,6 +201,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
       <div className="meet-people">
         {people.map(([person, name]) => <button key={person} type="button" style={{ "--tint": colour(meeting, person) } as React.CSSProperties} aria-label={m.ton_rename({ name })} onClick={() => setNaming(person)}><i />{name}</button>)}
         {!isTold && sound && <button type="button" className="is-ask" disabled={searching !== undefined} onClick={() => void tell()}>{searching === undefined ? m.ton_people() : `${m.ton_people_searching()} ${searching} %`}</button>}
+        <button type="button" className="is-ask" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setAsking(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4c.7 4.6 2.4 6.3 7 7-4.600.7-6.300 2.400-7 7-.7-4.600-2.400-6.300-7-7 4.600-.7 6.300-2.400 7-7zM18.500 15.500c.3 1.900 1 2.600 2.900 2.900-1.900.3-2.600 1-2.900 2.900-.3-1.900-1-2.600-2.900-2.900 1.900-.3 2.600-1 2.900-2.900z" /></svg>{m.meet_ai()}</button>
       </div>
       <p className="meet-note" role="status">{note}</p>
       {sound && <div className="meet-player" ref={player}>
@@ -221,6 +223,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
       </section>
       {isFull && <aside className="meet-full"><h2>{m.meet_full_title()}</h2><p>{m.meet_full()}</p><GetClemii /></aside>}
     </div>
+    {isAsking && <SummaryDialog onClose={() => setAsking(false)} />}
     {naming !== undefined && meeting.people[naming] !== undefined && <NameDialog key={naming} name={meeting.people[naming]} others={people.filter(([person]) => person !== naming).map(([, name]) => name)}
       onClose={() => setNaming(undefined)} onName={(name) => { change(rename(now.current, naming, name)); setNaming(undefined); }} />}
   </article>;

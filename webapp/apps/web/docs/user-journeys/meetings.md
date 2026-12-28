@@ -45,3 +45,6 @@ Notes between turns, meetings of the Mac app, accounts and sync.
 MEET-006: the web writes down 10 minutes of one recording or file. Of a longer file the first 10 are
 kept, the page says so and the Mac app is offered under the text. "Keep recording" goes on only until
 the 10 minutes are full; in the last minute the seconds left are shown.
+
+MEET-007: "AI summary" stands beside "Tell people apart". It opens a small window that says the
+Mac app writes the summary, and the download. The website itself writes none and sends no text anywhere.

@@ -68,3 +68,18 @@ export function NameDialog({ name, others, onName, onClose }: { name: string; ot
 
 /** The one strong button to the Mac app. */
 export const GetClemii = () => <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>;
+
+/** A summary is written on a Mac, not here: what it gives, and the way to it. */
+export function SummaryDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
+  useEffect(() => { dialog.current!.showModal(); dialog.current!.focus(); }, []);
+  return <dialog ref={dialog} className="meet-sheet is-short" tabIndex={-1} aria-labelledby={titleId} onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+    <div>
+      <img src="/clemii-mark.svg" alt="" />
+      <h2 id={titleId}>{m.meet_ai_title()}</h2>
+      <p>{m.meet_ai_text()}</p>
+      <GetClemii />
+      <button type="button" className="meet-privacy" onClick={() => dialog.current?.close()}>{m.meet_ai_later()}</button>
+    </div>
+  </dialog>;
+}

@@ -187,6 +187,21 @@ function tone(seconds: number) {
   return { name: "Long meeting.wav", mimeType: "audio/wav", buffer: data };
 }
 
+test("MEET-007 offers the AI summary of the Mac app, and says so before anything is loaded", async ({ page }) => {
+  await speechService(page);
+  await page.goto(recordingsPaths.en);
+  await addMeeting(page);
+  const ask = page.getByRole("button", { name: "AI summary" });
+  await ask.click();
+  const sheet = page.getByRole("dialog", { name: "Want an AI summary?" });
+  await expect(sheet.getByText("Get clemii for Mac")).toBeVisible();
+  await sheet.getByRole("button", { name: "Not now" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(ask).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await fits(page)).toBe(true);
+});
+
 test("MEET-006 writes down ten minutes, says so and offers the Mac app for the rest", async ({ page }) => {
   await speechService(page);
   await page.goto(recordingsPaths.en);

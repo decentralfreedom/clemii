@@ -687,5 +687,9 @@
   "live_status_ending": "Endet in {seconds} s",
   "meet_first_minutes": "die ersten 10 Minuten",
   "meet_full_title": "Im Web ist nach 10 Minuten Schluss",
-  "meet_full": "clemii für Mac ist kostenlos und schreibt das ganze Meeting auf, direkt auf deinem Computer."
+  "meet_full": "clemii für Mac ist kostenlos und schreibt das ganze Meeting auf, direkt auf deinem Computer.",
+  "meet_ai": "KI-Zusammenfassung",
+  "meet_ai_title": "Lust auf eine KI-Zusammenfassung?",
+  "meet_ai_text": "clemii für Mac schreibt sie für dich: was wichtig ist, was entschieden wurde und wer was macht. Kostenlos und direkt auf deinem Computer.",
+  "meet_ai_later": "Nicht jetzt"
 }
