@@ -63,7 +63,8 @@ which of them were tried for real is listed under Checks.
    back, and a further wish goes on from the answer. Clicking or typing elsewhere keeps
    it; leaving the meeting before that does not. Nothing is saved before it is kept, and Undo takes it back in one step. The model
    on this Mac writes it. What nobody said is refused, not made up. Tasks stay tasks.
-7. All notes share one line height and one left edge. Their times stand in the right margin.
+7. All notes share one line height and one left edge. A note's time
+   appears behind its last word while the pointer is on it, and is gone otherwise.
 
 ### MEETING-03 - Say who is who
 
@@ -78,6 +79,10 @@ which of them were tried for real is listed under Checks.
    the time. A click or drag goes there. Nothing changes its size or place when it
    plays. Out of sight, a pause button stands beside Share.
 2. A click on a time plays from there; the word being heard has an orange mark.
+   In tasks and decisions a few words are underlined: when, how much, or what it is
+   about. A click on them plays the moment too. Nothing else is marked, and there is
+   nothing to switch on or off. Without a recording the transcript opens there.
+   They can be selected and edited like all other words.
 3. Without sound there is no such line.
 4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
    stay as they were recorded.

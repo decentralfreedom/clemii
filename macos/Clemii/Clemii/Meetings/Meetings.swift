@@ -284,6 +284,8 @@ final class Meetings {
             var state: MeetingPageController.Summary = .none
             do {
                 guard let document = try await current(id), MeetingSummary.isWorthwhile(document) else { summaries[id] = nil; return changed.send() }
+                // Apple Intelligence may have been turned on, or finished its download, since the start.
+                LLMRuntime.shared.refreshAppleAvailability()
                 let engines = MeetingNotes.engines
                 guard !engines.isEmpty else { throw MeetingNotes.Undecided() }
                 let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Summing up a meeting")
@@ -302,6 +304,8 @@ final class Meetings {
             changed.send()
         }
     }
+    private static let stepsIn = "ChatGPT could not answer. Your notes are written on this Mac."
+
     /// The first one writes; if that does not work out, the next one does.
     private func write(_ document: MeetingDocument, focus: String?, with engines: [MeetingNotes.Engine]) async throws -> (notes: [MeetingDocument.Note], title: String) {
         for (index, engine) in engines.enumerated() {
@@ -319,7 +323,7 @@ final class Meetings {
                 }
             } catch where index + 1 < engines.count && !(error is CancellationError) {
                 AppDelegate.log.error("Summary goes on with the next engine: \(error.localizedDescription, privacy: .public)")
-                onMessage("ChatGPT could not answer. Your notes are written on this Mac.")
+                onMessage(Self.stepsIn)
             }
         }
         throw MeetingNotes.Undecided()
@@ -345,12 +349,14 @@ final class Meetings {
 
     /// An answer somebody waits for: a passage of the notes that should be different.
     func ask(_ instructions: String, _ text: String, _ schema: String, freedom: Double = 0) async throws -> String {
+        LLMRuntime.shared.refreshAppleAvailability()
         let engines = MeetingNotes.engines
         guard let first = engines.first else { throw MeetingNotes.Undecided() }
         waiting += 1
         defer { waiting -= 1 }
         do { return try await ask(instructions, text, schema, first, freedom) } catch let error as ChatGPTError {
             guard engines.count > 1, !Task.isCancelled else { throw Unanswered(errorDescription: ChatGPTAccount.message(for: error)) }
+            onMessage(Self.stepsIn)
             // The question was made for a large model; one on this Mac may have to say that it is too long.
             return try await ask(instructions, text, schema, engines[1], freedom)
         }

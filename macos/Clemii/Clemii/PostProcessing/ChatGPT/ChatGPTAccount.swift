@@ -212,7 +212,7 @@ extension ChatGPTAccount {
                 """
             case .meetings:
                 return """
-                clemii will send OpenAI the transcript of your meetings, with the names of the people in them and the notes you ask it to change. New meetings are sent when they are written down. That includes what others said, so make sure they agree. Recordings are not sent.
+                clemii will send OpenAI the transcript of your meetings, with the names of the people in them and the notes you ask it to change. New meetings are sent when they are written down or added from a file, and older ones without notes when you open them. That includes what others said, so make sure they agree. Recordings are not sent.
 
                 \(account) You can switch back to this Mac at any time.
                 """

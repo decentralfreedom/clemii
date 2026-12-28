@@ -107,7 +107,7 @@ final class AIModelControlsView: NSStackView {
         let controls = controlStack()
         controls.addArrangedSubview(selectionControl(for: .appleIntelligence))
         controls.addArrangedSubview(spacer)
-        addRow(title: "Apple Intelligence", detail: isReady(.appleIntelligence) || scope != .meetings ? "On this Mac · Managed by macOS" : "On this Mac · Turned off in System Settings, or not on this Mac", controls: controls, separator: true)
+        addRow(title: "Apple Intelligence", detail: scope != .meetings ? "On this Mac · Managed by macOS" : isReady(.appleIntelligence) ? "No download, simpler notes · On this Mac" : "On this Mac · Turned off in System Settings, or not on this Mac", controls: controls, separator: true)
     }
 
     private func detail(for item: LocalAIModel, purpose: String) -> String {

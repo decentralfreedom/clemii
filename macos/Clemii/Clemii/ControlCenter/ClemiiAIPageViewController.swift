@@ -98,11 +98,11 @@ final class ClemiiAIPageViewController: ControlCenterPageViewController {
 
     private func refresh() {
         // What is said about privacy has to be true for what was chosen.
-        let sent = [(Settings.shared.liveWriteEnabled && Settings.shared.llmProvider == .chatGPT, "Live Write"), (MeetingNotes.chosen == .chatGPT, "Meeting Notes"), (CoworkerModelSettings.isCloud, "Assistant")].filter(\.0).map(\.1)
+        let sent = [(Settings.shared.liveWriteEnabled && Settings.shared.llmProvider == .chatGPT, "Live Write"), (MeetingNotes.chosen == .chatGPT, "Meeting Notes"), (Settings.shared.assistantEnabled && CoworkerModelSettings.isCloud, "Assistant")].filter(\.0).map(\.1)
         header.detail = sent.isEmpty ? "Private AI that runs on this Mac. Turn on what you need." : "Turn on what you need."
         privacy.stringValue = sent.isEmpty
             ? "Personal by design. Your voice, writing and screen are processed on this Mac. Model downloads are the only thing that uses the internet."
-            : "\(sent.formatted(.list(type: .and).locale(Locale(identifier: "en")))) \(sent.count == 1 ? "uses" : "use") your ChatGPT plan and \(sent.count == 1 ? "sends" : "send") text to OpenAI. Everything else is processed on this Mac."
+            : "\(sent.formatted(.list(type: .and).locale(Locale(identifier: "en")))) \(sent.count == 1 ? "uses" : "use") your ChatGPT plan and \(sent.count == 1 ? "sends" : "send") text\(sent.contains("Assistant") ? ", and for Assistant pictures of the window you\u{2019}re in," : "") to OpenAI. Everything else is processed on this Mac."
         icon.image = NSImage(systemSymbolName: sent.isEmpty ? "lock.shield" : "cloud", accessibilityDescription: nil)
         let writer = MeetingNotes.engines.first?.provider.displayName
         notes.update(isOn: MeetingNotes.isOn, status: writer.map { MeetingNotes.isOn ? "Written by \($0)" : "Off. You can still ask for a summary." } ?? "Nobody can write them yet", tone: writer == nil ? .attention : MeetingNotes.isOn ? .ready : .neutral, action: writer == nil && MeetingNotes.isOn ? "Choose Who Writes" : nil)

@@ -175,7 +175,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         summary: the result of the whole meeting in 1 to 3 short sentences. Call something decided only if the text does. No names of people. Do not begin with "The meeting".
         """
     }
-    private static func name(_ language: NLLanguage) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) ?? "English" }
+    static func name(_ language: NLLanguage) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) ?? "English" }
 
     /// Of a long meeting the topics are all that is left of a part, so there it has some.
     static func schema(topics: Int = 4, atLeast: Int = 0) -> String {

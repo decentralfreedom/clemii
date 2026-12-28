@@ -223,7 +223,7 @@ import Testing
         }
     }
 
-    @Test("Everything one reads has the same lines and the same right edge, the times stand beside it") func grid() throws {
+    @Test("Everything one reads has the same lines and the same right edge, a time stands right behind the last word") func grid() throws {
         let long = "Die genaue Umsetzung ist noch nicht geklärt, und wir sprechen nächste Woche darüber, wer sie übernimmt und wann sie fertig ist."
         let page = page(.init(kind: .summary, text: long, start: 1), .init(kind: .text, text: long), .init(kind: .bullet, text: long, start: 2), .init(kind: .todo(done: false), text: long, start: 3))
         page.view.setSide(62)
@@ -237,7 +237,36 @@ import Testing
             for (mark, rect, _) in layout.marks(at: block.location) { if case .time = mark { times.append(rect) } }
         }
         #expect(heights.count == 1)
-        #expect(times.count == 3 && Set(times.map(\.minX)).count == 1 && times[0].minX > width && times[0].maxX < width + 62)
+        #expect(times.count == 3 && times.allSatisfy { $0.minX > 0 && $0.maxX < width + 62 })
+    }
+
+    @Test("The words that say when, how much or what", arguments: [
+        ("Reed: Der Umzugsfirma bis Mittwoch zusagen", "bis Mittwoch"), ("Grandma: Morgen beim Anbieter anrufen", "Morgen"), ("Guten Morgen sagen und das Internet klären", "Internet"), ("Beim Anbieter morgen anrufen", "morgen"),
+        ("Der Umzug findet am Freitag, den 6. März statt.", "6. März"), ("Der Umzug ist am sechsten März.", "am sechsten März"), ("Das Angebot über 2.400 Euro wird angenommen.", "2.400 Euro"), ("Die Firma kostet zweitausendvierhundert Euro.", "zweitausendvierhundert Euro"),
+        ("Moira: Replace the screenshots by Thursday", "by Thursday"), ("The app costs nine dollars a month.", "nine dollars"), ("Launch on Tuesday the twelfth of May", "twelfth of May"), ("It costs $9.", "$9"), ("Write a short guide for the support team", "support"),
+        ("Das kann man machen", nil), ("", nil),
+    ] as [(String, String?)]) func keyPhrase(text: String, key: String?) {
+        #expect(KeyPhrase.find(in: text, people: ["Reed", "Grandma", "Moira"]) == key)
+    }
+
+    @Test("Only tasks and decisions carry a key phrase, and a click on it plays the moment") func keys() throws {
+        let page = page(.init(kind: .summary, text: "Umzug bis Mittwoch", start: 1), .init(kind: .todo(done: false), text: "Firma bis Mittwoch zusagen", start: 38), .init(kind: .heading, text: "Entscheidungen"), .init(kind: .bullet, text: "Der Umzug ist am 6. März.", start: 20), .init(kind: .heading, text: "Besprochen"), .init(kind: .bullet, text: "Die Messe ist am 9. März.", start: 12), .init(kind: .todo(done: false), text: "Ohne Zeit bis Mittwoch"))
+        let layout = page.view.layoutManager as! MeetingLayoutManager
+        #expect(layout.look.keys.values.sorted() == ["am 6. März", "bis Mittwoch"])
+        var played: [Double] = []
+        page.view.onPlay = { played.append($0) }
+        let line = page.text.range(of: "Firma bis"), marks = layout.marks(at: line.location)
+        let key = try #require(marks.compactMap { if case .key = $0.mark { $0.rect } else { nil } }.first).offsetBy(dx: page.view.textContainerOrigin.x, dy: page.view.textContainerOrigin.y)
+        #expect(page.view.cursor(at: NSPoint(x: key.midX, y: key.midY), over: page.view) == .pointingHand)
+        #expect(page.view.cursor(at: NSPoint(x: key.minX - 20, y: key.midY), over: page.view) == .iBeam)
+        page.view.setSelectedRange(NSRange(location: line.location, length: 0))
+        page.view.clicked(.key(38))
+        page.view.clicked(nil)
+        #expect(played == [38])
+        // Selecting the words does not lead away.
+        page.view.setSelectedRange(line)
+        page.view.clicked(.key(38))
+        #expect(played == [38])
     }
 
     @Test("Whatever is done with blocks, undo leads all the way back", arguments: 1...40) func anything(seed: UInt64) throws {

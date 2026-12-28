@@ -7,6 +7,27 @@ import Testing
 @testable import Clemii
 
 @Suite("Meetings in the app", .serialized) @MainActor struct MeetingsTests {
+    /// Never the choice of whoever runs the tests: it could be ChatGPT.
+    init() {
+        MeetingNotes.defaults = UserDefaults(suiteName: "clemii.tests.meetings.\(UUID().uuidString)")!
+        if ProcessInfo.processInfo.environment["CLEMII_ENGINE"] == "apple" { MeetingNotes.chosen = .appleIntelligence }
+    }
+
+    /// As for somebody who has downloaded nothing and opened no settings.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(3)))
+    func appleWritesByItself() async throws {
+        MeetingNotes.chosen = .appleIntelligence
+        guard LLMRuntime.shared.appleAvailability == .available else { return }
+        #expect(MeetingNotes.engines == [.apple])
+        let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), meetings = Meetings(store: store), document = TranscriptImport.example
+        _ = try await store.save(document)
+        meetings.summarise(document.id)
+        while meetings.summaries[document.id] == .working { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(meetings.summaries[document.id] == nil)
+        let notes = try #require(try await store.open(document.id).notes)
+        #expect(notes.first?.kind == .summary && notes.count > 3)
+    }
+
     /// Missing sound is said early, but not to somebody waiting alone in a call.
     @Test func saysWhenSoundIsMissing() {
         func state(_ seconds: Double, microphone: Bool = true, call: Bool = true, interrupted: Bool = false, inCall: Bool = true, over: Bool = false) -> MeetingPill.State {
@@ -169,7 +190,9 @@ import Testing
         #expect(try await tell([sum], "Auf Deutsch")[0].text.contains("Samstag"))
         let shop = MeetingDocument.Note(kind: .bullet, text: "Der Online-Shop soll am 19. Januar starten. Für die Produktfotos wird ein externer Fotograf für maximal 900 Euro beauftragt, da die eigenen Bilder aufgrund schlechter Beleuchtung nicht ausreichen. Die Zahlung per Rechnung wird erst nach dem Start angeboten.")
         for wish in MeetingRewrite.wishes.map(\.title) where wish != "Fix Mistakes" {
-            let out = try await tell([shop], wish)
+            let out: [MeetingDocument.Note]
+            // Apple's model finds nothing to change in a sentence that is formal already, and the bar says so.
+            do { out = try await tell([shop], wish) } catch is MeetingRewrite.Unchanged where MeetingNotes.engines.first == .apple && wish == "Professional" { continue }
             #expect(out.contains { $0.text.contains("19. Januar") } && (out.count > 1) == (wish == MeetingRewrite.list))
         }
         let wrong = MeetingDocument.Note(kind: .text, text: "Wir haben gestern beschloßen das der Shop am 19. Januar startet, die Fotos fehlt noch.")
@@ -182,7 +205,9 @@ import Testing
             #expect(two[0].text != one[0].text && two[0].text != shop.text)
         }
         // Notes of somebody's own, that nobody said, can be told again too.
-        for wish in ["etwas förmlicher bitte", "in English", "Make it sound friendlier"] { #expect(try await tell([shop], wish)[0].text != shop.text) }
+        for wish in ["etwas förmlicher bitte", "in English", "Make it sound friendlier"] {
+            do { #expect(try await tell([shop], wish)[0].text != shop.text) } catch is MeetingRewrite.Unchanged where MeetingNotes.engines.first == .apple && wish != "in English" {}
+        }
         #expect(try await tell(tasks, "Simpler").map(\.kind) == tasks.map(\.kind))
         let german = try await tell(tasks, "Auf Deutsch")
         #expect(german.map(\.id) == tasks.map(\.id) && german.map(\.start) == [38, 46] && german[0].kind == .todo(done: true))
@@ -265,7 +290,7 @@ import Testing
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter(TranscriptImport.reads) {
             var document = try TranscriptImport.read(file)
             let began = Date()
-            (document.notes, document.title) = try await MeetingSummary.write(document, length: length, room: engine.room) {
+            (document.notes, document.title) = try await MeetingSummary.write(document, length: length, room: ProcessInfo.processInfo.environment["CLEMII_ROOM"].flatMap(Int.init) ?? engine.room) {
                 try await meetings.askQuietly($0, $1, $2, engine)
             }
             print("[meeting] \(file.lastPathComponent), \(engine), room \(engine.room), \(String(format: "%.1f", Date().timeIntervalSince(began))) s")

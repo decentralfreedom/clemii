@@ -24,6 +24,7 @@ private struct VocabularyPage: View {
     @State var terms: [VocabularyTerm]
     /// The word somebody is teaching right now, in a sheet.
     @State private var teacher: WordTeacher?
+    @State private var isTeaching = false
 
     var body: some View {
         Form {
@@ -61,7 +62,7 @@ private struct VocabularyPage: View {
         .formStyle(.grouped)
         .frame(maxWidth: ControlCenterStyle.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .sheet(isPresented: Binding { teacher != nil } set: { if !$0 { closeTeacher() } }) {
+        .sheet(isPresented: $isTeaching, onDismiss: { teacher?.stop(); teacher = nil }) {
             if let teacher {
                 WordTeacherView(teacher: teacher, close: closeTeacher, addAnother: addAnother)
                     .id(ObjectIdentifier(teacher))
@@ -94,14 +95,15 @@ private struct VocabularyPage: View {
     private func open(_ term: VocabularyTerm?, step: WordTeacher.Step = .word) {
         let teacher = WordTeacher(coordinator: coordinator, term: term, step: step)
         self.teacher = teacher
+        isTeaching = true
         if step == .listen { teacher.startOver() }
     }
 
     private func closeTeacher() {
-        guard let teacher else { return }
-        teacher.stop()
+        // The word stays on the sheet until it is gone.
+        teacher?.stop()
         terms = Settings.shared.vocabulary
-        self.teacher = nil
+        isTeaching = false
     }
 
     private func addAnother() {

@@ -42,7 +42,7 @@ import Testing
         #expect(page.view.document.notes?.map(\.id) == ["s", "a", "b"])
     }
 
-    @Test("The model gets the passage, the wish and what was said; of a long meeting what belongs to it") func material() async throws {
+    @Test("The model gets the passage and the wish, and what was said only for a missing fact; of a long meeting what belongs to it") func material() async throws {
         let document = meeting(), sent = Sent()
         let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "alt")], wish: "kürzer", of: document) { instructions, text, _, _ in
             await sent.keep(instructions + text)
@@ -50,7 +50,9 @@ import Testing
         }
         #expect(out.map(\.text) == ["neu"])
         let text = await sent.text
-        #expect(text.contains("alt") && text.contains("kürzer") && text.contains(document.turns[0].text))
+        #expect(text.contains("alt") && text.contains("kürzer") && !text.contains(document.turns[0].text))
+        let found = try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "wann?", of: document) { _, text, _, _ in text.contains(document.turns[0].text) ? #"{"text":"am Donnerstag","missing":""}"# : #"{"text":"a","missing":"the day"}"# }
+        #expect(found.map(\.text) == ["am Donnerstag"])
         await #expect(throws: (any Error).self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _, _ in #"{"text":" "}"# } }
         await #expect(throws: MeetingRewrite.NotSaid.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "address", of: document) { _, _, _, _ in #"{"text":"123 Main Street","missing":"the address"}"# } }
         await #expect(throws: MeetingRewrite.Unchanged.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _, _ in #"{"text":"a","missing":""}"# } }
@@ -290,6 +292,12 @@ import Testing
                 page.view.cacheDisplay(in: page.view.bounds, to: image)
                 try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!).appending(path: "ask-\(name)-\(step).png"))
             }
+            let layout = page.page.layoutManager as! MeetingLayoutManager, words = page.page.string as NSString
+            try picture("calm")
+            layout.pointed = (words.range(of: "Emre: Das").location, true)
+            page.page.needsDisplay = true
+            try picture("pointed")
+            layout.pointed = nil
             page.page.setSelectedRange((page.page.string as NSString).range(of: document.notes![0].text))
             try picture("0")
             page.page.askForChange()

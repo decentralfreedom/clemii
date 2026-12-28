@@ -157,12 +157,17 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             }).add(to: menu)
             menu.addItem(.separator())
             add("Summarise Again…", #selector(summariseClicked))
+            if onNotes != nil { add("Who Writes the Notes…", #selector(notesClicked)) }
             menu.addItem(.separator())
         }
         add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", #selector(deleteClicked))
     }
     @objc private func deleteClicked(_ item: NSMenuItem) { if let entries = item.representedObject as? [MeetingStore.Entry] { delete(entries) } }
     @objc private func summariseClicked(_ item: NSMenuItem) { if let entry = (item.representedObject as? [MeetingStore.Entry])?.first { askForFocus(entry) } }
+
+    /// Asked to choose who writes.
+    public var onNotes: (() -> Void)?
+    @objc private func notesClicked() { onNotes?() }
 
     static let everything = "Everything"
     /// A new summary, with what matters most to the person first.

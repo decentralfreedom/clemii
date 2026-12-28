@@ -71,7 +71,14 @@ enum MeetingNotes {
     /// Back to this Mac; the account forgets the consent.
     static func withdrawChatGPT() { if defaults.string(forKey: engineKey) == LLMProvider.chatGPT.rawValue { chosen = nil } }
 
-    struct Undecided: LocalizedError { var errorDescription: String? { "Choose who writes your meeting notes." } }
+    /// Nobody can write right now, and why.
+    @MainActor struct Undecided: LocalizedError {
+        let errorDescription: String?
+        init() {
+            errorDescription = chosen != .chatGPT ? "Choose who writes your meeting notes."
+                : ChatGPTAccount.message(for: account.isLimitPaused ? ChatGPTError.usageLimitReached : account.isConnected ? .temporarilyUnavailable : .signInRequired)
+        }
+    }
 
     /// ChatGPT holds to a form it is told, and what it answers is checked like every answer.
     static func askChatGPT(_ instructions: String, _ text: String, _ schema: String) async throws -> String {

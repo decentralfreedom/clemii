@@ -54,6 +54,7 @@ final class MeetingsSidebarController: NSViewController {
             meetings.openPage?.flush()
             return try? await meetings.open(entry.id)?.document
         }
+        list.onNotes = { [weak self] in if let self { MeetingNotesSheetController.show(over: self) } }
         list.onSummarise = { [meetings] in meetings.summarise($0.id, focus: $1) }
         addChild(list)
         for view in [back, title, plus, stop, list.view] {

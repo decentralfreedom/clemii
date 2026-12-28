@@ -96,7 +96,13 @@ public final class MeetingPageController: NSViewController {
             view.autoresizingMask = [.width]
             view.onChange = { [weak self] _ in self?.changedAtPause() }
             view.onEdit = { [weak self] in self?.changed = true; self?.placeBar(); self?.placeOffer() }
-            view.onPlay = { [weak self] time in self?.seek(time); self?.play() }
+            view.onPlay = { [weak self] time in
+                guard let self else { return }
+                // Without a recording the words are there to read.
+                if !player.isReady, openness == 0 { toggleTranscript() }
+                seek(time)
+                play()
+            }
             view.onSeparate = { [weak self] in self?.transcript.separate($0) }
             view.onFiles = { [weak self] in self?.onFiles?($0) }
             view.onRename = { [weak self] in self?.rename($0, to: $1) }

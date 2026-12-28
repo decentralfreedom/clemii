@@ -98,11 +98,29 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         setSelectedRange(NSRange(location: 0, length: 0))
     }
 
+    /// Tasks and decisions lead back to where they were said. Everything else only shows its time
+    /// under the pointer: a page full of marks has none.
+    private func findKeys() {
+        var keys: [String: String] = [:], isDecided = false
+        let people = Array(meta.people.values)
+        for line in derived.paragraphs {
+            let words = text.substring(with: line.range).trimmingCharacters(in: .whitespacesAndNewlines)
+            switch line.tag.kind {
+            case .heading: isDecided = ["Decisions", "Entscheidungen"].contains(words)
+            case .todo where line.tag.start != nil, .bullet where isDecided && line.tag.start != nil: keys[line.tag.id] = KeyPhrase.find(in: words, people: people)
+            default: break
+            }
+        }
+        guard keys != layout.look.keys else { return }
+        layout.look.keys = keys
+        needsDisplay = true
+    }
+
     private func derive() {
         refresh?.cancel()
         refresh = nil
         derived = model.derive(from: textStorage!, meta: meta)
-        guard form == .transcript else { return }
+        guard form == .transcript else { return findKeys() }
         layout.look.people = meta.people
         layout.look.order = derived.document.order
         // A transcript without times has none to show.
@@ -864,17 +882,24 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         onPress?()
         endChange(keep: isTrying)
         let point = convert(event.locationInWindow, from: nil)
-        guard let (mark, rect, index) = mark(at: point) else {
+        let hit = mark(at: point)
+        guard let (mark, rect, index) = hit, !hit.isKey else {
             // Below everything a new line begins, as on paper.
             if form == .page, isEditable, event.clickCount == 1, text.length > 0, point.y > textEnd + 6 {
                 window?.makeFirstResponder(self)
                 return writeBelow()
             }
             super.mouseDown(with: event)
-            if event.clickCount == 1, selectedRange().length == 0, let word = word(at: selectedRange().location) { onVisit?(word.start) }
+            if event.clickCount == 1 { clicked(hit?.mark) }
             return
         }
         press(mark, rect, index)
+    }
+
+    /// After a plain click into the words. They can still be selected like all others.
+    func clicked(_ mark: MeetingLayoutManager.Mark?) {
+        guard selectedRange().length == 0 else { return }
+        if case .key(let start) = mark { onPlay?(start) } else if let word = word(at: selectedRange().location) { onVisit?(word.start) }
     }
 
     func writeBelow() {
@@ -887,7 +912,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     private func press(_ mark: MeetingLayoutManager.Mark, _ rect: NSRect, _ index: Int) {
         switch mark {
-        case .time(let start): onPlay?(start)
+        case .time(let start), .key(let start): onPlay?(start)
         case .name(let person): askForName(person, at: rect)
         case .checkbox: toggle(at: index)
         }
@@ -906,6 +931,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         while at < text.length, at <= NSMaxRange(range) {
             let line = paragraph(at: at), words = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
             for (mark, place, _) in layout.marks(at: at) {
+                // The time of the same line says it already.
+                if case .key = mark { continue }
                 let rect = place.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), index = at
                 let button = MarginButton { [weak self] in self?.press(mark, rect, index) }
                 button.setAccessibilityParent(self)
@@ -917,6 +944,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
                 case .time(let start):
                     button.setAccessibilityRole(.button)
                     button.setAccessibilityLabel("Play from \(MeetingDocument.clock(start))")
+                case .key: break
                 case .checkbox:
                     button.setAccessibilityRole(.checkBox)
                     button.setAccessibilityLabel(words.isEmpty ? "Task" : words)
@@ -1073,7 +1101,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard text.length > 0, let container = textContainer, held == nil, trial == nil else { return }
         let inside = NSPoint(x: 1, y: point.y - textContainerOrigin.y)
         let start = paragraph(at: layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))).location
-        guard inside.y > 0, inside.y < layout.usedRect(for: container).maxY + 8, let kind = tag(at: start)?.kind, kind != .title else { handle.isHidden = true; return }
+        guard inside.y > 0, inside.y < layout.usedRect(for: container).maxY + 8, let kind = tag(at: start)?.kind, kind != .title else { handle.isHidden = true; return self.point(at: nil) }
+        self.point(at: (start, mark(at: point).isKey))
         let glyph = layout.glyphIndexForCharacter(at: start)
         let base = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + layout.location(forGlyphAt: glyph).y
         handle.block = start
@@ -1081,8 +1110,21 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         handle.isHidden = false
     }
 
+    /// Shows the time of the line under the pointer, and takes the one before away.
+    private func point(at new: (paragraph: Int, isOnKey: Bool)?) {
+        let old = layout.pointed
+        guard old?.paragraph != new?.paragraph || old?.isOnKey != new?.isOnKey else { return }
+        layout.pointed = new
+        for at in Set([old, new].compactMap { $0?.paragraph }) where at < text.length {
+            var rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: paragraph(at: at), actualCharacterRange: nil), in: textContainer!)
+            (rect.origin.x, rect.size.width) = (0, bounds.width)
+            setNeedsDisplay(rect.offsetBy(dx: 0, dy: textContainerOrigin.y).insetBy(dx: 0, dy: -6))
+        }
+    }
+
     public override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
+        point(at: nil)
         if held == nil { handle.isHidden = true }
     }
 
@@ -1385,4 +1427,8 @@ private final class MarginButton: NSAccessibilityElement {
         MainActor.assumeIsolated { action() }
         return true
     }
+}
+
+private extension Optional where Wrapped == (mark: MeetingLayoutManager.Mark, rect: NSRect, index: Int) {
+    var isKey: Bool { if case .key = self?.mark { true } else { false } }
 }

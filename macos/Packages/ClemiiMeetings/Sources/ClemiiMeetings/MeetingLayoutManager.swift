@@ -6,11 +6,13 @@ import AppKit
 /// TextKit 1 on purpose: with a two-hour meeting TextKit 2 guesses the height of what it has not
 /// laid out, and the page jumps while scrolling (measured 2026-12-27, macOS 27.2).
 final class MeetingLayoutManager: NSLayoutManager {
-    enum Mark { case name(person: String), time(Double), checkbox }
+    enum Mark { case name(person: String), time(Double), checkbox, key(Double) }
     struct Look {
         var people: [String: String] = [:], order: [String: Int] = [:], starts: [String: Double] = [:], subtitle = ""
         /// Turns whose person spoke before already: the name stands there once.
         var continued: Set<String> = []
+        /// On the page: the words of a note that lead to the moment they were said.
+        var keys: [String: String] = [:]
         /// People as they are listed under the title.
         var listed: [String] { people.keys.filter { order[$0] != nil }.sorted { order[$0]! < order[$1]! } }
     }
@@ -21,6 +23,9 @@ final class MeetingLayoutManager: NSLayoutManager {
 
     @MainActor var look: Look { get { state } set { state = newValue } }
     private nonisolated(unsafe) var state = Look()
+    /// The line under the pointer shows its time; the words under it are lit.
+    @MainActor var pointed: (paragraph: Int, isOnKey: Bool)? { get { under } set { under = newValue } }
+    private nonisolated(unsafe) var under: (paragraph: Int, isOnKey: Bool)?
 
     nonisolated(unsafe) static let nameAttributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.labelColor]
     nonisolated(unsafe) static let timeAttributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]
@@ -57,8 +62,29 @@ final class MeetingLayoutManager: NSLayoutManager {
         default: break
         }
         if form == .page, let start = tag.start {
-            // In the margin, all below each other: the words keep one edge, however long they are.
-            add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: (textContainers.first?.size.width ?? 600) + 12, y: base - 16)
+            // Right behind the last word, where the eye is already.
+            let glyphs = paragraphGlyphs(index), last = max(glyphs.location, NSMaxRange(glyphs) - 1), text = NSAttributedString(string: MeetingDocument.clock(start), attributes: Self.timeAttributes)
+            let low = lineFragmentRect(forGlyphAt: last, effectiveRange: nil).minY + location(forGlyphAt: last).y
+            out.append((.time(start), NSRect(x: glyphs.length == 0 ? line.minX + gutter + 24 : boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: textContainers[0]).maxX + 8, y: low - 16, width: ceil(text.size().width) + 13, height: 22), text))
+            for rect in keyRects(index, tag) { out.append((.key(start), rect, nil)) }
+        }
+        return out
+    }
+
+    /// Where the words stand that lead to the moment, one place for each line they are on.
+    private func keyRects(_ index: Int, _ tag: BlockTag) -> [NSRect] {
+        guard let key = state.keys[tag.id], let string = textStorage?.string as? NSString, let container = textContainers.first else { return [] }
+        let place = string.range(of: key, range: string.paragraphRange(for: NSRange(location: index, length: 0)))
+        guard place.location != NSNotFound else { return [] }
+        let glyphs = glyphRange(forCharacterRange: place, actualCharacterRange: nil)
+        var out: [NSRect] = []
+        enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, whole, _ in
+            var part = NSIntersectionRange(glyphs, whole)
+            // Not the space at the end of a line.
+            while part.length > 1, string.substring(with: self.characterRange(forGlyphRange: NSRange(location: NSMaxRange(part) - 1, length: 1), actualGlyphRange: nil)) == " " { part.length -= 1 }
+            guard part.length > 0 else { return }
+            let across = self.boundingRect(forGlyphRange: part, in: container), base = line.minY + self.location(forGlyphAt: part.location).y
+            out.append(NSRect(x: across.minX, y: base - 16, width: across.width, height: 21.5))
         }
         return out
     }
@@ -111,14 +137,18 @@ final class MeetingLayoutManager: NSLayoutManager {
         draw(paragraph: string.paragraphRange(for: NSRange(location: 0, length: 0)), at: origin)
     }
 
-    /// The times in the margin of the page, outside of what the text view lets its background draw.
+    /// The time of the line under the pointer. It may stand beside the column, where the text view does not let its background be drawn.
     func drawTimes(at origin: NSPoint, in dirty: NSRect) {
-        guard form == .page, let container = textContainers.first, let string = textStorage?.string as? NSString, string.length > 0 else { return }
-        let shown = characterRange(forGlyphRange: glyphRange(forBoundingRect: dirty.offsetBy(dx: -origin.x, dy: -origin.y), in: container), actualGlyphRange: nil)
-        var at = string.paragraphRange(for: NSRange(location: min(shown.location, string.length - 1), length: 0)).location
-        while at < string.length, at <= NSMaxRange(shown) {
-            for (mark, rect, text) in marks(at: at) { if case .time = mark { text?.draw(at: NSPoint(x: rect.minX + origin.x, y: rect.minY + origin.y + 3.5)) } }
-            at = NSMaxRange(string.paragraphRange(for: NSRange(location: at, length: 0)))
+        guard form == .page, let under, let textStorage, under.paragraph < textStorage.length else { return }
+        for case (.time, let rect, let text) in marks(at: under.paragraph) {
+            let x = rect.minX + origin.x, y = rect.minY + origin.y, play = NSBezierPath()
+            play.move(to: NSPoint(x: x, y: y + 7))
+            play.line(to: NSPoint(x: x + 7.5, y: y + 11.25))
+            play.line(to: NSPoint(x: x, y: y + 15.5))
+            play.close()
+            MeetingColors.accent.setFill()
+            play.fill()
+            text?.draw(at: NSPoint(x: x + 13, y: y + 3.5))
         }
     }
 
@@ -138,6 +168,14 @@ final class MeetingLayoutManager: NSLayoutManager {
                 }
                 let left: CGFloat = form == .page ? 14 : 0
                 text?.draw(with: NSRect(x: rect.minX + left, y: rect.minY + 3, width: rect.width - left, height: 17), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            case .key:
+                if under?.isOnKey == true, under?.paragraph == paragraph.location {
+                    MeetingColors.accent.withAlphaComponent(0.16).setFill()
+                    NSBezierPath(roundedRect: rect.insetBy(dx: -3, dy: 0), xRadius: 5, yRadius: 5).fill()
+                } else {
+                    MeetingColors.accent.withAlphaComponent(0.7).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY + 19, width: rect.width, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
+                }
             case .time where form == .page: break
             case .time:
                 text?.draw(at: NSPoint(x: rect.minX, y: rect.minY + 3.5))

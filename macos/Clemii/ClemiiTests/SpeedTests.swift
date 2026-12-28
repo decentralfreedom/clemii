@@ -46,6 +46,31 @@ import Testing
         }
     }
 
+    /// The mouse needs a real app around it, so this is not in the package.
+    @Test func aClickOnKeyWordsPlays() throws {
+        let document = MeetingDocument(title: "T", created: "2026-12-28T10:00:00Z", seconds: 60, blocks: [], notes: [.init(kind: .todo(done: false), text: "Firma bis Mittwoch zusagen", start: 38)])
+        let page = MeetingPageController(document, sound: []) { _ in }
+        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = page
+        window.setContentSize(NSSize(width: 1100, height: 820))
+        window.contentView?.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        let view = try #require(page.page), text = view.string as NSString, layout = try #require(view.layoutManager), container = try #require(view.textContainer)
+        var played: [Double] = []
+        view.onPlay = { played.append($0) }
+        func event(_ type: NSEvent.EventType, _ at: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        for (words, expected) in [("Firma", []), ("Mittwoch", [38.0]), ("zusagen", [38.0])] {
+            let rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: text.range(of: words), actualCharacterRange: nil), in: container)
+            let at = view.convert(NSPoint(x: rect.midX + view.textContainerOrigin.x, y: rect.maxY - 8 + view.textContainerOrigin.y), to: nil)
+            NSApp.postEvent(try event(.leftMouseUp, at), atStart: true)
+            view.mouseDown(with: try event(.leftMouseDown, at))
+            #expect(played == expected, "\(words)")
+        }
+    }
+
     @Test func pagesOpenAtOnce() async throws {
         let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), meetings = Meetings(store: store)
         var ids: [String] = []

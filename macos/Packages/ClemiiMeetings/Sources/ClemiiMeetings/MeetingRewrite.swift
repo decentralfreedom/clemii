@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// A passage of the notes, told again the way somebody asks for. The model gets the
 /// passage and what was said in the meeting; nothing changes before the person takes the answer.
@@ -12,7 +13,11 @@ public enum MeetingRewrite {
     public typealias Ask = @Sendable (_ instructions: String, _ text: String, _ schema: String, _ freedom: Double) async throws -> String
 
     static func write(_ passage: [MeetingDocument.Note], wish: String, instead refused: [MeetingDocument.Note]? = nil, of document: MeetingDocument, room: Int = MeetingSummary.partLength, ask: Ask) async throws -> [MeetingDocument.Note] {
-        guard let refused else { return try await write(passage, wish: wish, freedom: 0, of: document, room: room, ask: ask) }
+        guard let refused else {
+            do { return try await write(passage, wish: wish, freedom: 0, of: document, room: room, ask: ask) } catch is Unchanged {
+                return try await write(passage, wish: wish, freedom: 0.7, of: document, room: room, ask: ask)
+            }
+        }
         // Asked the same way the model says the same again, so it may choose its words more freely each time.
         for freedom in [0.6, 0.8, 1] {
             do {
@@ -36,11 +41,15 @@ public enum MeetingRewrite {
             return apply(new, to: passage)
         }
         // Another form needs no facts, and with the whole meeting beside it a small model rather copies.
-        if task != nil { return try await tell(style, schema: wish == list ? listSchema : styleSchema) }
-        let said = "What was said:\n" + lines(for: passage, wish, in: document, length: max(1_500, room - 2_000 - old.count)).map { MeetingSummary.text(document, $0..<($0 + 1)) }.joined(separator: "\n") + "\n\n"
-        do { return try await tell(instructions, said: said, schema: schema) } catch where error is NotSaid || error is Unchanged {
-            // Perhaps the wish was only about the words, of a note nobody said: then the passage is enough.
-            do { return try await tell(style + "\n" + missing, schema: schema) } catch is Unchanged { throw error }
+        if task != nil {
+            // Models slip into the language of their instructions.
+            let language = NLLanguageRecognizer.dominantLanguage(for: old).map { "\nThe passage is in \(MeetingSummary.name($0)), and so is your answer." } ?? ""
+            return try await tell(style + language, schema: wish == list ? listSchema : styleSchema)
+        }
+        // First with the passage alone: beside a whole meeting, a translation picked up a price, and got it wrong.
+        do { return try await tell(style + "\n" + missing, schema: schema) } catch where error is NotSaid || error is Unchanged {
+            let said = "What was said:\n" + lines(for: passage, wish, in: document, length: max(1_500, room - 2_000 - old.count)).map { MeetingSummary.text(document, $0..<($0 + 1)) }.joined(separator: "\n") + "\n\n"
+            return try await tell(instructions, said: said, schema: schema)
         }
     }
 
