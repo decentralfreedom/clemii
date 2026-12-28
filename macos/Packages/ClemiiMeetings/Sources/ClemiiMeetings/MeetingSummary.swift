@@ -21,10 +21,15 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     /// The notes for a meeting, and a name for it. Long meetings are read in parts.
     public static func write(_ document: MeetingDocument, ask: Ask) async throws -> (notes: [MeetingDocument.Note], title: String) {
         let turns = document.turns, language = language(document), people = names(document)
+        // What somebody marked while it was said mattered to them: the model is told so, and the page
+        // shows the very words. A small model telling them again got some of them wrong.
+        let moments = document.hasTimes ? MeetingMarks.moments(document) : []
+        let important = Set(moments.flatMap { MeetingMarks.lines(around: $0, in: turns) })
         var parts: [MeetingSummary] = []
-        for part in Self.parts(document) {
+        let pieces = Self.parts(document)
+        for part in pieces {
             try Task.checkCancellation()
-            let answer = try decode(await ask(instructions(language), text(document, part), schema))
+            let answer = try decode(await ask(instructions(language, important: part.filter(important.contains)), text(document, part), pieces.count > 1 ? partSchema : schema))
             parts.append(answer.checked(lines: part))
         }
         // Promises and decisions are small and easily missed, so they are looked for alone and in shorter parts.
@@ -39,15 +44,15 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         if parts.count > 1 {
             // What has to be done is collected, never written again: a second telling would lose some.
             whole.topics = parts.flatMap { $0.topics.prefix(max(2, 8 / parts.count)) }
-            let told = parts.enumerated().map { "[\($0)] \($1.summary) \($1.topics.map(\.text).joined(separator: " "))" }.joined(separator: "\n")
+            let told = parts.enumerated().map { "[\($0)] \($1.title): \($1.summary) \($1.topics.map(\.text).joined(separator: " "))" }.joined(separator: "\n")
             let sum = try decode(await ask(wholeInstructions(language), told, wholeSchema), as: Whole.self)
             (whole.title, whole.summary) = (sum.title, sum.summary)
         }
         whole.todos = duties
         whole.decisions = decisions
-        whole = whole.withoutRepeats()
+        whole = whole.withoutRepeats(isLong: parts.count > 1)
         guard !whole.summary.allSatisfy(\.isWhitespace) else { throw Failure.unusable }
-        return (whole.notes(turns, language, hasTimes: document.hasTimes), whole.title.trimmingCharacters(in: .whitespacesAndNewlines))
+        return (whole.notes(turns, language, hasTimes: document.hasTimes, marked: MeetingMarks.quotes(moments, in: turns, people: document.people)), whole.title.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: What the model gets
@@ -83,7 +88,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         return recognizer.dominantLanguage ?? .english
     }
 
-    static func instructions(_ language: NLLanguage) -> String {
+    static func instructions(_ language: NLLanguage, important: [Int] = []) -> String {
         """
         You write the notes of a meeting for the people who were in it. You get the transcript. Every line has a number in brackets, then who speaks.
         Write everything in \(name(language)). Short, plain sentences. Only what was said: never guess, never add advice.
@@ -91,10 +96,10 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
 
         title: what the meeting was about, 2 to 6 words, no date.
         summary: the result of the meeting in 1 to 3 short sentences. What somebody who was not there must know: what is settled and what it means. Do not begin with "The meeting".
-        topics: what else mattered and does not stand in the summary, at most 4, one short, full sentence each: reasons, facts, problems, and questions that were left open or put off, which you call open. No tasks and no decisions: they are written elsewhere. May be empty.
+        topics: what else mattered, at most 4, one short, full sentence each: reasons, facts, problems, and questions that were left open or put off, which you call open. No tasks and no decisions: they are written elsewhere. May be empty.
         line: the number of the line where it was said.
         Say what was found out, never who said it: no names, no "Speaker 1", no "Me", no "somebody mentioned".
-        """
+        """ + (important.isEmpty ? "" : "\nDuring the meeting somebody marked what was said in these lines as important: \(important.map(String.init).joined(separator: ", ")). Leave nothing of it out of the summary and the topics.")
     }
 
     /// The parts are read; only a title and the few sentences on top are missing.
@@ -111,6 +116,8 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     private static func name(_ language: NLLanguage) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) ?? "English" }
 
     static let schema = #"{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string"},"summary":{"type":"string"},"topics":\#(list(#""text":{"type":"string"}"#, #""text""#, 4))},"required":["title","summary","topics"]}"#
+    /// Of a long meeting the topics are all that is left of a part.
+    static let partSchema = schema.replacing(#""topics":{"type":"array","#, with: #""topics":{"type":"array","minItems":2,"#)
     private static func list(_ fields: String, _ required: String, _ most: Int) -> String {
         #"{"type":"array","maxItems":\#(most),"items":{"type":"object","additionalProperties":false,"properties":{"line":{"type":"integer"},\#(fields)},"required":["line",\#(required)]}}"#
     }
@@ -193,7 +200,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     private static func words(_ text: String, stems: Bool = false) -> Set<String> { Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 }.map { stems ? String($0.prefix(6)) : $0 }) }
 
     /// The same thing said twice stands there once.
-    func withoutRepeats() -> MeetingSummary {
+    func withoutRepeats(isLong: Bool = false) -> MeetingSummary {
         var out = self, seen: [Set<String>] = []
         func isNew(_ text: String, _ most: Double = 0.8, stems: Bool = false) -> Bool {
             let words = Self.words(text, stems: stems)
@@ -205,17 +212,18 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         out.todos = todos.reversed().filter { isNew($0.task) }.reversed()
         seen = []
         out.decisions = decisions.filter { isNew($0.text) }
-        // What stands above already is no topic of its own.
-        seen = (out.todos.map(\.task) + out.decisions.map(\.text) + [summary]).map { Self.words($0, stems: true) }
+        // What stands above already is no topic of its own. The few sentences over a long meeting are
+        // made of its topics, so there they do not count.
+        seen = (out.todos.map(\.task) + out.decisions.map(\.text) + (isLong ? [] : [summary])).map { Self.words($0, stems: true) }
         out.topics = topics.filter { !$0.text.contains(/^(Me|Speaker \d+)\b/) && isNew($0.text, 0.6, stems: true) }
         return out
     }
 
-    private func notes(_ turns: [MeetingDocument.Turn], _ language: NLLanguage, hasTimes: Bool) -> [MeetingDocument.Note] {
+    private func notes(_ turns: [MeetingDocument.Turn], _ language: NLLanguage, hasTimes: Bool, marked: [MeetingDocument.Note]) -> [MeetingDocument.Note] {
         func start(_ line: Int) -> Double? { hasTimes && turns.indices.contains(line) ? turns[line].words.first?.start : nil }
         /// Models write "send it.", "Send it" and "send it" by turns. A page has one way.
         func clean(_ text: String, isSentence: Bool = true) -> String {
-            var text = text.replacing(/[,;]?\s*\b(?i:date|datum|deadline):\s*/, with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            var text = (isSentence ? text : text.replacing(/[,;]?\s*\b(?i:date|datum|deadline):\s*/, with: " ")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             if !isSentence { while text.hasSuffix(".") { text.removeLast() } } else if let last = text.last, !".!?…\"“”)".contains(last) { text += "." }
             // "iPhone" keeps its small letter.
             guard let first = text.first, text.dropFirst().first?.isUppercase != true else { return text }
@@ -224,6 +232,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         let german = language == .german
         var out: [MeetingDocument.Note] = [.init(kind: .summary, text: clean(summary))]
         func add(_ heading: String, _ notes: [MeetingDocument.Note]) { if !notes.isEmpty { out += [.init(kind: .heading, text: heading)] + notes } }
+        add(german ? "Von dir markiert" : "Marked by you", marked)
         add(german ? "Aufgaben" : "To do", todos.map { .init(kind: .todo(done: false), text: ($0.person.isEmpty ? "" : "\($0.person): ") + clean($0.task, isSentence: false), start: start($0.line)) })
         add(german ? "Entscheidungen" : "Decisions", decisions.map { .init(kind: .bullet, text: clean($0.text), start: start($0.line)) })
         add(german ? "Besprochen" : "What we talked about", topics.map { .init(kind: .bullet, text: clean($0.text), start: start($0.line)) })
@@ -233,6 +242,30 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     /// What clemii wrote is told apart by its id, so that a new summary can take the place of the old one.
     private static let mark = "ai-"
     /// The notes of a page with a new summary: what a person wrote stays, on top.
-    public static func renew(_ old: [MeetingDocument.Note]?, with new: [MeetingDocument.Note]) -> [MeetingDocument.Note] { (old ?? []).filter { !wrote($0.id) } + new }
-    static func wrote(_ id: String) -> Bool { id.hasPrefix(mark) }
+    public static func renew(_ old: [MeetingDocument.Note]?, with new: [MeetingDocument.Note]) -> [MeetingDocument.Note] {
+        let written = written(old ?? [])
+        return (old ?? []).filter { !written.contains($0.id) } + new
+    }
+
+    private static let headings: Set<String> = ["Von dir markiert", "Marked by you", "Aufgaben", "To do", "Entscheidungen", "Decisions", "Besprochen", "What we talked about"]
+
+    /// The notes clemii wrote. Its first summaries had no mark: they are a highlight followed at once
+    /// by clemii's own headings and their lists. A highlight alone is the person's.
+    static func written(_ notes: [MeetingDocument.Note]) -> Set<String> {
+        var out = Set(notes.map(\.id).filter { $0.hasPrefix(mark) })
+        for (index, note) in notes.enumerated() where note.kind == .summary && !out.contains(note.id) {
+            var block = [note.id], isInList = false
+            for next in notes[(index + 1)...] {
+                switch next.kind {
+                case .heading where headings.contains(next.text): isInList = true
+                case .bullet where isInList, .todo where isInList: break
+                default: isInList = false
+                }
+                guard isInList else { break }
+                block.append(next.id)
+            }
+            if block.count > 1 { out.formUnion(block) }
+        }
+        return out
+    }
 }

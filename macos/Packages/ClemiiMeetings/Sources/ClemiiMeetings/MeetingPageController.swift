@@ -1,5 +1,11 @@
 import AppKit
 
+/// The free strip on top moves the window, as a title bar does.
+private final class WindowStrip: NSView {
+    override func draw(_ dirty: NSRect) { NSColor.textBackgroundColor.setFill(); bounds.fill() }
+    override func mouseDown(with event: NSEvent) { event.clickCount == 2 ? window?.performZoom(nil) : window?.performDrag(with: event) }
+}
+
 /// An open meeting: in the middle its page with the summary and what the person adds,
 /// at the right what was said. There is one document; each side changes its own part of it.
 public final class MeetingPageController: NSViewController {
@@ -11,10 +17,10 @@ public final class MeetingPageController: NSViewController {
     public private(set) var page: MeetingTextView!
     public private(set) var transcript: MeetingTextView!
     private let scroll = NSScrollView(), side = NSView(), sideScroll = NSScrollView(), player = MeetingPlayer()
-    private lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
+    private(set) lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
     private var voices: VoiceLine { bar.voices }
-    private let offer = NSStackView(), offerButton = NSButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
-    private var pageEnd: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
+    private let offer = NSStackView(), offerButton = HandButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
+    private var pageEnd: NSLayoutConstraint!, moreEnd: NSLayoutConstraint!, miniStart: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
     private var link: CADisplayLink?
     private var changed = false
     private var now = 0.0
@@ -22,9 +28,27 @@ public final class MeetingPageController: NSViewController {
     public var onSummarise: (() -> Void)?
     /// Transcripts dropped on the page.
     public var onFiles: (([URL]) -> Void)?
-    /// The person's choice; a narrow window lets the transcript stand over the page.
-    public private(set) var isTranscriptShown = true
-    private static let sideWidth: CGFloat = 340, narrow: CGFloat = 760, edge: CGFloat = 12
+    /// What the app adds to the menu of the page.
+    public var onDelete: (() -> Void)?
+
+    private lazy var more = QuietButton("ellipsis", "Copy, save and more", size: 15, target: self, action: #selector(showMore))
+    private lazy var toggle = QuietButton("sidebar.right", "Hide transcript", size: 14, target: self, action: #selector(toggleTranscript))
+    /// Out of sight while it plays, the player leaves a button in the free strip on top.
+    private(set) lazy var mini = QuietButton("pause.fill", "Pause", target: self, action: #selector(togglePlay))
+    private let news = NSStackView(), newsText = NSTextField(labelWithString: "Updating the summary"), newsSpinner = NSProgressIndicator()
+
+    /// Beside the page the choice holds for every meeting. Over the page, in a narrow window, it would
+    /// hide the notes of the next one, so there it is asked for each time.
+    public var isTranscriptShown: Bool { !meta.turns.isEmpty && (isBeside ? defaults.object(forKey: Self.shown) as? Bool ?? true : isOver) }
+    private var isBeside: Bool { view.bounds.width >= Self.narrow }
+    private var isOver = false
+    private static let shown = "meetings.showsTranscript"
+    var defaults = UserDefaults.standard
+    /// From 0, away, to 1, there. In between it slides.
+    private var openness: CGFloat = 0, slide: CADisplayLink?, slideFrom: (openness: CGFloat, time: CFTimeInterval) = (0, 0)
+    /// Free of text at the top, for the buttons and to move the window.
+    private static let head: CGFloat = 46
+    private static let sideWidth: CGFloat = 340, narrow: CGFloat = 760
 
     /// `save` is called at a pause and once more when the page closes.
     public init(_ document: MeetingDocument, sound: [URL], save: @escaping @MainActor (MeetingDocument) -> Void) {
@@ -41,7 +65,7 @@ public final class MeetingPageController: NSViewController {
     private func joined(_ page: MeetingDocument, _ said: MeetingDocument) -> MeetingDocument {
         var document = meta
         (document.title, document.notes) = (page.title, page.notes)
-        (document.blocks, document.people) = (said.blocks, said.people)
+        (document.blocks, document.people, document.joined) = (said.blocks, said.people, said.joined)
         return document
     }
 
@@ -62,6 +86,7 @@ public final class MeetingPageController: NSViewController {
             view.onChange = { [weak self] _ in self?.changedAtPause() }
             view.onEdit = { [weak self] in self?.changed = true; self?.placeBar(); self?.placeOffer() }
             view.onPlay = { [weak self] time in self?.seek(time); self?.play() }
+            view.onSeparate = { [weak self] in self?.transcript.separate($0) }
             view.onFiles = { [weak self] in self?.onFiles?($0) }
             view.onRename = { [weak self] in self?.rename($0, to: $1) }
             scroll.documentView = view
@@ -81,7 +106,7 @@ public final class MeetingPageController: NSViewController {
         voices.onSeek = { [weak self] in self?.seek($0) }
         page.addSubview(bar)
         scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(placeBar), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
         offerButton.bezelStyle = .rounded
         offerButton.controlSize = .large
@@ -103,30 +128,50 @@ public final class MeetingPageController: NSViewController {
         title.textColor = .secondaryLabelColor
         sideScroll.drawsBackground = false
         side.wantsLayer = true
-        side.layer?.cornerRadius = 14
-        side.layer?.cornerCurve = .continuous
-        for view in [title, sideScroll] {
+        let line = NSBox()
+        line.boxType = .separator
+        for view in [title, sideScroll, line] {
             view.translatesAutoresizingMaskIntoConstraints = false
             side.addSubview(view)
         }
 
         let root = PageRoot()
         root.onLayout = { [weak self] in self?.arrange() }
-        for view in [scroll, side] {
+        root.clipsToBounds = true
+        newsSpinner.style = .spinning
+        newsSpinner.controlSize = .small
+        newsText.font = .systemFont(ofSize: 12)
+        newsText.textColor = .secondaryLabelColor
+        news.setViews([newsSpinner, newsText], in: .leading)
+        news.spacing = 6
+        news.isHidden = true
+        toggle.isHidden = meta.turns.isEmpty
+        toggle.setAccessibilityIdentifier("clemii.meeting.transcript")
+        more.setAccessibilityIdentifier("clemii.meeting.more")
+        let strip = WindowStrip()
+        for view in [scroll, strip, mini, news, more, side, toggle] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        mini.isHidden = true
+        miniStart = mini.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        moreEnd = more.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         pageEnd = scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor)
-        sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.sideWidth - Self.edge)
+        sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: 0)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
-            side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.edge), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
-            title.topAnchor.constraint(equalTo: side.topAnchor, constant: 14), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
-            sideScroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10), sideScroll.bottomAnchor.constraint(equalTo: side.bottomAnchor, constant: -8), sideScroll.leadingAnchor.constraint(equalTo: side.leadingAnchor), sideScroll.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -4),
+            strip.topAnchor.constraint(equalTo: root.topAnchor), strip.leadingAnchor.constraint(equalTo: root.leadingAnchor), strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: Self.head),
+            // Opens and closes from one spot, so the pointer need not follow.
+            toggle.topAnchor.constraint(equalTo: root.topAnchor, constant: 11), toggle.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
+            more.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), moreEnd,
+            mini.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), miniStart,
+            news.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), news.trailingAnchor.constraint(equalTo: more.leadingAnchor, constant: -8),
+            scroll.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.head), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
+            side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
+            title.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
+            line.leadingAnchor.constraint(equalTo: side.leadingAnchor), line.topAnchor.constraint(equalTo: side.topAnchor), line.bottomAnchor.constraint(equalTo: side.bottomAnchor), line.widthAnchor.constraint(equalToConstant: 1),
+            sideScroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10), sideScroll.bottomAnchor.constraint(equalTo: side.bottomAnchor), sideScroll.leadingAnchor.constraint(equalTo: side.leadingAnchor), sideScroll.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -2),
         ])
         view = root
-        isTranscriptShown = !meta.turns.isEmpty
-        side.isHidden = !isTranscriptShown
         showPeople()
         showVoices()
         showBar()
@@ -155,9 +200,17 @@ public final class MeetingPageController: NSViewController {
     }
 
     private func arrange() {
-        let width = view.bounds.width, isBeside = isTranscriptShown && width >= Self.narrow
-        let end = isBeside ? -Self.sideWidth - Self.edge : 0
-        pageEnd.constant = end
+        let isBeside = isBeside
+        // Until the person chooses, it goes and comes with the room there is.
+        if slide == nil { openness = isTranscriptShown ? 1 : 0 }
+        side.isHidden = openness == 0
+        side.alphaValue = min(1, openness * 2)
+        sideStart.constant = -Self.sideWidth * openness
+        pageEnd.constant = isBeside ? sideStart.constant : 0
+        // Beside the page's edge, and beside the other button once the transcript is gone.
+        moreEnd.constant = meta.turns.isEmpty ? -14 : min(-48, pageEnd.constant - 12)
+        let name = isTranscriptShown ? "Hide transcript" : "Show transcript"
+        if toggle.toolTip != name { toggle.toolTip = name; toggle.setAccessibilityLabel(name) }
         // The scroll views inside get their size only now.
         for part in [scroll, side] { part.layoutSubtreeIfNeeded() }
         side.layer?.backgroundColor = view.effectiveAppearance.performed { MeetingColors.back.cgColor }
@@ -173,6 +226,7 @@ public final class MeetingPageController: NSViewController {
         fit(transcript, sideScroll)
         transcript.setSide(18)
         bar.side = side
+        miniStart.constant = side - 7
         placeBar()
         placeOffer()
     }
@@ -182,16 +236,20 @@ public final class MeetingPageController: NSViewController {
         if text.frame.width != scroll.contentSize.width { text.setFrameSize(NSSize(width: scroll.contentSize.width, height: text.frame.height)) }
     }
 
-    /// Under the people; once something was started it stays in sight while the page moves.
-    @objc private func placeBar() {
+    private func placeBar() {
         guard !bar.isHidden else { return }
-        let place = page.playerTop, top = scroll.contentView.bounds.minY
-        bar.isPinned = voices.isStarted && top > place
-        bar.frame = NSRect(x: 0, y: bar.isPinned ? top : place, width: page.bounds.width, height: PlayerBar.height)
+        bar.frame = NSRect(x: 0, y: page.playerTop, width: page.bounds.width, height: PlayerBar.height)
+        moved()
+    }
+
+    @objc private func moved() {
+        mini.isHidden = !player.isPlaying || scroll.contentView.bounds.minY < bar.frame.midY
     }
 
     public override func viewWillDisappear() {
         super.viewWillDisappear()
+        slide?.invalidate()
+        slide = nil
         pause()
         flush()
     }
@@ -227,7 +285,7 @@ public final class MeetingPageController: NSViewController {
 
     private func showPeople() {
         let said = transcript.document
-        page.show(people: said.people, order: said.order)
+        page.show(people: said.people, order: said.order, joined: said.joined)
         placeBar()
         placeOffer()
     }
@@ -242,11 +300,17 @@ public final class MeetingPageController: NSViewController {
     }
 
     /// Whether there is a summary that a new one would replace.
-    public var hasSummary: Bool { page?.document.notes?.contains { MeetingSummary.wrote($0.id) } == true }
+    public var hasSummary: Bool { page.map { !MeetingSummary.written($0.document.notes ?? []).isEmpty } == true }
 
     /// Adds what clemii wrote below what the person wrote, and gives a meeting without a name of its own one.
     public func add(_ notes: [MeetingDocument.Note], title: String?) {
         summary = .none
+        // It comes up like ink, not like a slap.
+        if view.window != nil {
+            let fade = CATransition()
+            (fade.type, fade.duration, fade.timingFunction) = (.fade, 0.4, .init(name: .easeOut))
+            page.layer?.add(fade, forKey: "summary")
+        }
         page.add(notes, title: title)
         placeOffer()
         flush()
@@ -256,12 +320,16 @@ public final class MeetingPageController: NSViewController {
 
     private func placeOffer() {
         guard page != nil else { return }
+        // A new summary for a page that has one: the old one stays until then, and it says so on top.
+        let isEmpty = page.string.dropFirst(page.derived.paragraphs.first?.range.length ?? 0).allSatisfy(\.isWhitespace)
+        news.isHidden = summary != .working || isEmpty
+        if news.isHidden { newsSpinner.stopAnimation(nil) } else { newsSpinner.startAnimation(nil) }
         let text: String? = switch summary {
         case .none: nil
         case .working: "Writing the summary"
         case .failed(let why): why
         }
-        offer.isHidden = text == nil
+        offer.isHidden = text == nil || !news.isHidden
         guard !offer.isHidden else { return }
         offerText.stringValue = text ?? ""
         let isWorking = summary == .working
@@ -274,9 +342,32 @@ public final class MeetingPageController: NSViewController {
 
     // MARK: The transcript
 
-    @objc public func toggleTranscript() {
-        isTranscriptShown.toggle()
-        side.isHidden = !isTranscriptShown
+    @objc public func toggleTranscript() { turnTranscript(slides: view.window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+
+    func turnTranscript(slides: Bool) {
+        let now = openness
+        if isBeside { defaults.set(!isTranscriptShown, forKey: Self.shown) } else { isOver.toggle() }
+        slide?.invalidate()
+        slide = nil
+        guard slides else { return settle() }
+        openness = now
+        slideFrom = (now, CACurrentMediaTime())
+        slide = view.displayLink(target: self, selector: #selector(glide))
+        slide?.add(to: .main, forMode: .common)
+    }
+
+    /// Fast at first, then it comes to rest. The text is set anew in every picture, so nothing is stretched.
+    @objc private func glide() { slide(CACurrentMediaTime() - slideFrom.time) }
+    func slide(_ seconds: Double) {
+        let part = min(1, seconds / 0.36), eased = 1 - pow(1 - part, 4)
+        guard part < 1 else { return settle() }
+        openness = slideFrom.openness + ((isTranscriptShown ? 1 : 0) - slideFrom.openness) * eased
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+    }
+    private func settle() {
+        slide?.invalidate()
+        slide = nil
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
     }
@@ -335,7 +426,7 @@ public final class MeetingPageController: NSViewController {
         now = seconds
         voices.now = seconds
         if second { showBar() }
-        transcript.mark(mark ? seconds : nil, follow: isTranscriptShown)
+        transcript.mark(mark ? seconds : nil, follow: openness > 0)
     }
 
     private func showBar() {
@@ -345,15 +436,28 @@ public final class MeetingPageController: NSViewController {
 
     // MARK: Taking it along
 
-    /// Offers the ways to take the meeting along, below `sender`.
-    public func share(from sender: NSView) {
+    /// Everything that is not needed all the time, in the order of how often it is.
+    @objc private func showMore() { more.show(menu()) }
+
+    func menu() -> NSMenu {
         let menu = NSMenu()
-        for (title, action) in [("Copy Page", #selector(copyPage)), ("Copy Transcript", #selector(copyTranscript)), ("", nil), ("Save as Markdown…", #selector(saveMarkdown)), ("Save as Text with Times…", #selector(saveText))] as [(String, Selector?)] {
-            guard let action else { menu.addItem(.separator()); continue }
-            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 6 : -6), in: sender)
+        add("Copy Page", "doc.on.doc", #selector(copyPage))
+        if !meta.turns.isEmpty { add("Copy Transcript", "text.quote", #selector(copyTranscript)) }
+        add("Save as Markdown…", "square.and.arrow.down", #selector(saveMarkdown))
+        add(meta.hasTimes ? "Save as Text with Times…" : "Save as Text…", "doc.plaintext", #selector(saveText))
+        menu.addItem(.separator())
+        if onSummarise != nil, summary != .working, MeetingSummary.isWorthwhile(document) { add(hasSummary ? "Summarise Again" : "Summarise", "sparkles", #selector(summarise)) }
+        if onDelete != nil {
+            menu.addItem(.separator())
+            add("Delete", "trash", #selector(deleteMeeting))
+        }
+        return menu
     }
+    @objc private func deleteMeeting() { onDelete?() }
 
     /// The notes; a page without any has only its transcript.
     @objc private func copyPage() {

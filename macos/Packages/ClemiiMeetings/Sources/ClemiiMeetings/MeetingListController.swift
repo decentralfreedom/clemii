@@ -34,8 +34,8 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         table.action = #selector(openClicked)
         table.setAccessibilityLabel("Meetings")
         let menu = NSMenu()
-        menu.addItem(withTitle: "Show in Finder", action: #selector(reveal), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Move to Trash", action: #selector(trash), keyEquivalent: "").target = self
+        let remove = menu.addItem(withTitle: "Delete", action: #selector(deleteClicked), keyEquivalent: "")
+        (remove.target, remove.image) = (self, NSImage(systemSymbolName: "trash", accessibilityDescription: nil))
         table.menu = menu
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -124,11 +124,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
 
     private func entry(_ row: Int) -> MeetingStore.Entry? { rows.indices.contains(row) ? rows[row] : nil }
     @objc private func openClicked() { if let entry = entry(table.clickedRow) { open(entry) } else { mark() } }
-    @objc private func reveal() { if let entry = entry(table.clickedRow) { NSWorkspace.shared.activateFileViewerSelecting([entry.folder]) } }
-    @objc private func trash() { if let entry = entry(table.clickedRow) { delete(entry) } }
-    /// Return opens, as a click does.
+    @objc private func deleteClicked() { if let entry = entry(table.clickedRow) { delete(entry) } }
+    /// Return opens, as a click does; Delete deletes.
     public override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36, let entry = entry(table.selectedRow) { open(entry) } else { super.keyDown(with: event) }
+        if event.keyCode == 36, let entry = entry(table.selectedRow) { open(entry) } else if event.keyCode == 51 || event.keyCode == 117, let entry = entry(table.selectedRow) { delete(entry) } else { super.keyDown(with: event) }
     }
 }
 

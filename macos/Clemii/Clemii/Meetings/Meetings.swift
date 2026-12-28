@@ -405,7 +405,7 @@ final class Meetings {
         gone.insert(id)
         Task {
             await saving?.value
-            do { try await store.delete(id) } catch { gone.remove(id); onMessage("The meeting could not be moved to the Trash") }
+            do { try await store.delete(id) } catch { gone.remove(id); onMessage("The meeting could not be deleted") }
             changed.send()
         }
     }

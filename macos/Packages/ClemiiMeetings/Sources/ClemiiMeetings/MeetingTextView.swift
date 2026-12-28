@@ -24,6 +24,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     /// A person was given a name here; without an answer only this side learns it.
     var onRename: ((_ person: String, _ name: String) -> Void)?
+    /// Two voices are no longer the same person.
+    var onSeparate: ((MeetingDocument.Joined) -> Void)?
     /// The names have changed, also by undo.
     var onPeople: (([String: String]) -> Void)?
 
@@ -113,7 +115,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     /// Who there is, which only the other side knows.
-    func show(people: [String: String], order: [String: Int]) {
+    func show(people: [String: String], order: [String: Int], joined: [MeetingDocument.Joined]) {
+        meta.joined = joined
         guard layout.look.people != people || layout.look.order != order else { return }
         meta.people = people
         (layout.look.people, layout.look.order) = (people, order)
@@ -121,7 +124,9 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         needsDisplay = true
     }
     /// Files dropped on the page are transcripts, not text to insert.
-    var onFiles: (([URL]) -> Void)?
+    var onFiles: (([URL]) -> Void)? { didSet { updateDragTypeRegistration() } }
+    /// Files and words, no pictures or fonts.
+    public override func updateDragTypeRegistration() { registerForDraggedTypes([.fileURL, .string]) }
     private func files(_ drag: NSDraggingInfo) -> [URL] { onFiles == nil ? [] : TranscriptImport.files(drag) }
     public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? super.draggingEntered(sender) : .copy }
     public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? super.draggingUpdated(sender) : .copy }
@@ -143,10 +148,10 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     /// Where the notes begin, also while there are none.
     var headBottom: CGFloat { textContainerOrigin.y + layout.headEnd + (playerRoom > 0 ? 14 + playerRoom : 0) }
     var playerTop: CGFloat { textContainerOrigin.y + layout.headEnd + 14 }
-    public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? 26 : 44) }
+    public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? 14 : 44) }
 
     func setSide(_ side: CGFloat) {
-        let inset = NSSize(width: side, height: form == .page ? (26 + 160) / 2 : 50)
+        let inset = NSSize(width: side, height: form == .page ? (14 + 160) / 2 : 50)
         if textContainerInset != inset { textContainerInset = inset }
         if form == .transcript { first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: textContainerOrigin.y); first.needsDisplay = true }
         fitTitle()
@@ -251,7 +256,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private var text: NSString { string as NSString }
     private func paragraph(at index: Int) -> NSRange { text.paragraphRange(for: NSRange(location: min(index, text.length), length: 0)) }
     private func tag(at index: Int) -> BlockTag? {
-        index < text.length ? textStorage?.attribute(.block, at: index, effectiveRange: nil) as? BlockTag : nil
+        index >= 0 && index < text.length ? textStorage?.attribute(.block, at: index, effectiveRange: nil) as? BlockTag : nil
     }
     /// The paragraph's text without its line break.
     private func content(of range: NSRange) -> NSRange {
@@ -478,8 +483,21 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     public override func mouseMoved(with event: NSEvent) {
-        if form == .page { hover(convert(event.locationInWindow, from: nil)) }
-        if mark(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() } else { super.mouseMoved(with: event) }
+        let point = convert(event.locationInWindow, from: nil), over = window?.contentView?.hitTest(event.locationInWindow)
+        // Under another part of the window it has no say.
+        guard over === self || over?.isDescendant(of: self) == true else { return }
+        if form == .page { hover(point) }
+        cursor(at: point, over: over).set()
+    }
+    public override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
+    // The text view would claim its whole area for the text cursor, buttons on it included.
+    public override func resetCursorRects() {}
+
+    /// The hand over everything that can be clicked, the arrow over what only stands there.
+    func cursor(at point: NSPoint, over: NSView?) -> NSCursor {
+        guard let over, over !== self else { return mark(at: point) == nil ? .iBeam : .pointingHand }
+        if let handle = over as? BlockHandle { return handle.convert(point, from: self).x < 23 ? .pointingHand : .openHand }
+        return over is VoiceLine || (over as? NSButton)?.isEnabled == true ? .pointingHand : .arrow
     }
 
     func toggle(at index: Int) {
@@ -493,20 +511,26 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard window != nil else { return }
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = PersonNameController(name: meta.people[person] ?? "", others: people(except: person)) { [weak self, weak popover] name in
+        let name = meta.people[person] ?? ""
+        popover.contentViewController = PersonNameController(name: name, others: people(except: person), joined: meta.joined.filter { $0.into == person }) { [weak self, weak popover] choice in
             popover?.close()
             guard let self else { return }
-            if let onRename { onRename(person, name) } else { rename(person, to: name) }
+            switch choice {
+            case .name(let name): onRename?(person, name) ?? rename(person, to: name)
+            // Whoever was clicked stays; the other voice comes to them.
+            case .join(let other): onRename?(other, name) ?? rename(other, to: name)
+            case .separate(let other): onSeparate?(other) ?? separate(other)
+            }
         }
         popover.show(relativeTo: rect, of: self, preferredEdge: .maxX)
     }
 
-    private func people(except person: String) -> [String] {
-        if form == .page { return layout.look.listed.filter { $0 != person }.compactMap { meta.people[$0] } }
+    private func people(except person: String) -> [(key: String, name: String)] {
+        if form == .page { return layout.look.listed.filter { $0 != person }.compactMap { key in meta.people[key].map { (key, $0) } } }
         var seen: Set<String> = [person]
         return derived.paragraphs.compactMap { line in
             guard let other = line.tag.person, seen.insert(other).inserted else { return nil }
-            return meta.people[other]
+            return meta.people[other].map { (other, $0) }
         }
     }
 
@@ -517,21 +541,40 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         breakUndoCoalescing()
         undoManager?.beginUndoGrouping()
         let same = meta.people.keys.sorted().first { $0 != person && meta.people[$0] == name }
-        var people = meta.people
+        var people = meta.people, joined = meta.joined
         if let same {
-            people[person] = nil
             derive()
+            let turns = derived.paragraphs.filter { $0.tag.person == person }.map(\.tag.id)
+            // Those who had come to this voice go along.
+            joined = joined.map { var one = $0; if one.into == person { one.into = same }; return one }
+            joined.append(.init(person: person, name: people[person] ?? "", into: same, turns: turns))
+            people[person] = nil
             for line in derived.paragraphs where line.tag.person == person { retag(paragraph(at: line.range.location)) { $0.with(person: same) } }
         } else { people[person] = name }
-        setPeople(people)
+        setPeople(people, joined)
         undoManager?.setActionName("Rename")
         undoManager?.endUndoGrouping()
     }
 
-    private func setPeople(_ people: [String: String]) {
-        let before = meta.people
-        undoManager?.registerUndo(withTarget: self) { $0.setPeople(before) }
-        meta.people = people
+    /// Makes a voice its own person again, with everything it had said.
+    func separate(_ one: MeetingDocument.Joined) {
+        guard let index = meta.joined.firstIndex(of: one) else { return }
+        breakUndoCoalescing()
+        undoManager?.beginUndoGrouping()
+        derive()
+        var people = meta.people, joined = meta.joined
+        for line in derived.paragraphs where line.tag.person == one.into && one.turns.contains(line.tag.id) { retag(paragraph(at: line.range.location)) { $0.with(person: one.person) } }
+        people[one.person] = one.name
+        joined.remove(at: index)
+        setPeople(people, joined)
+        undoManager?.setActionName("Separate")
+        undoManager?.endUndoGrouping()
+    }
+
+    private func setPeople(_ people: [String: String], _ joined: [MeetingDocument.Joined]) {
+        let before = (meta.people, meta.joined)
+        undoManager?.registerUndo(withTarget: self) { $0.setPeople(before.0, before.1) }
+        (meta.people, meta.joined) = (people, joined)
         layout.look.people = people
         needsDisplay = true
         didChangeText()
@@ -556,8 +599,9 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         breakUndoCoalescing()
         undoManager?.beginUndoGrouping()
         defer { undoManager?.endUndoGrouping() }
-        if notes.contains(where: { MeetingSummary.wrote($0.id) }) {
-            for start in starts.reversed() where tag(at: start).map({ MeetingSummary.wrote($0.id) }) == true { delete(start) }
+        if !MeetingSummary.written(notes).isEmpty {
+            let old = MeetingSummary.written(document.notes ?? [])
+            for start in starts.reversed() where tag(at: start).map({ old.contains($0.id) }) == true { delete(start) }
         }
         if let title, let first = Optional(content(of: paragraph(at: 0))) { change(first, to: NSAttributedString(string: title, attributes: model.attributes(BlockTag(id: "title", kind: .title)))) }
         var writer = model
@@ -773,15 +817,14 @@ private final class BlockHandle: NSView {
     override func mouseDown(with event: NSEvent) { convert(event.locationInWindow, from: nil).x < 23 ? onAdd() : onGrip(event) }
 }
 
-/// One field and, if there are others, "the same person as".
-private final class PersonNameController: NSViewController, NSTextFieldDelegate {
-    private let name: String, others: [String], done: (String) -> Void
+/// A name, and which other voices are the same person. A tick joins them, taking it away separates them.
+private final class PersonNameController: NSViewController {
+    enum Choice { case name(String), join(String), separate(MeetingDocument.Joined) }
+    private let name: String, others: [(key: String, name: String)], joined: [MeetingDocument.Joined], done: (Choice) -> Void
     private let field = NSTextField()
 
-    init(name: String, others: [String], done: @escaping (String) -> Void) {
-        self.name = name
-        self.others = others
-        self.done = done
+    init(name: String, others: [(key: String, name: String)], joined: [MeetingDocument.Joined], done: @escaping (Choice) -> Void) {
+        (self.name, self.others, self.joined, self.done) = (name, others, joined, done)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -792,30 +835,31 @@ private final class PersonNameController: NSViewController, NSTextFieldDelegate 
         field.setAccessibilityLabel("Name")
         field.target = self
         field.action = #selector(save)
-        field.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        field.widthAnchor.constraint(equalToConstant: 210).isActive = true
         let stack = NSStackView(views: [field])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
-        if !others.isEmpty {
-            let label = NSTextField(labelWithString: "Same person as")
-            label.font = .systemFont(ofSize: 11)
+        let rest = others.prefix(8)
+        if !joined.isEmpty || !rest.isEmpty {
+            let label = NSTextField(labelWithString: "Same person")
+            label.font = .systemFont(ofSize: 11, weight: .medium)
             label.textColor = .secondaryLabelColor
             stack.addArrangedSubview(label)
-            stack.setCustomSpacing(12, after: field)
-            for other in others.prefix(8) {
-                let button = NSButton(title: other, target: self, action: #selector(same(_:)))
-                button.bezelStyle = .accessoryBar
-                stack.addArrangedSubview(button)
-            }
+            stack.setCustomSpacing(14, after: field)
+        }
+        for (index, title) in (joined.map(\.name) + rest.map(\.name)).enumerated() {
+            let box = HandButton(checkboxWithTitle: title, target: self, action: #selector(tick(_:)))
+            (box.tag, box.state) = (index, index < joined.count ? .on : .off)
+            stack.addArrangedSubview(box)
         }
         view = stack
     }
 
     override func viewDidAppear() { view.window?.makeFirstResponder(field) }
-    @objc private func save() { done(field.stringValue) }
-    @objc private func same(_ sender: NSButton) { done(sender.title) }
+    @objc private func save() { done(.name(field.stringValue)) }
+    @objc private func tick(_ box: NSButton) { done(box.tag < joined.count ? .separate(joined[box.tag]) : .join(others[box.tag - joined.count].key)) }
 }
 
 /// A drawn mark as VoiceOver meets it.

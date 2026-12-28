@@ -58,6 +58,15 @@ import Testing
         #expect(MeetingSummary.renew([own] + notes, with: notes) == [own] + notes)
     }
 
+    @Test("A summary from before they were marked is replaced too, the person's own highlight is not") func older() {
+        typealias Note = MeetingDocument.Note
+        let mine = [Note(kind: .summary, text: "Mein Highlight"), Note(kind: .text, text: "Meins")]
+        let old = [Note(kind: .summary, text: "Alt."), Note(kind: .heading, text: "Aufgaben"), Note(kind: .todo(done: true), text: "Alt"), Note(kind: .heading, text: "Besprochen"), Note(kind: .bullet, text: "Alt")]
+        let own = [Note(kind: .heading, text: "Meine Liste"), Note(kind: .bullet, text: "Bleibt")]
+        #expect(MeetingSummary.written(mine + old + own) == Set(old.map(\.id)))
+        #expect(MeetingSummary.renew(mine + old + own, with: []) == mine + own)
+    }
+
     @Test("An answer that is none is an error, not an empty page") func unusable() async {
         await #expect(throws: MeetingSummary.Failure.self) { try await MeetingSummary.write(talk(6)) { _, _, _ in "Sorry" } }
         await #expect(throws: MeetingSummary.Failure.self) { try await MeetingSummary.write(talk(6)) { _, _, _ in Self.answer(summary: " ") } }

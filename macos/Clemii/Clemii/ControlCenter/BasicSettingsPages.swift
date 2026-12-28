@@ -84,6 +84,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         ))
         buildShortcutCard()
         buildBehaviorCard()
+        buildMeetingsCard()
         buildStartupCard()
         buildSpeedCard()
         configureControls()
@@ -92,6 +93,37 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
             .sink { [weak self] in self?.refresh() }
             .store(in: &subscriptions)
         refresh()
+    }
+
+    /// MEETING-08.
+    private let callSwitch = NSSwitch(), askAgainButton = NSButton(title: "Ask Again", target: nil, action: nil)
+    private var neverAskedRow: ControlCenterKeyValueRow?
+    private func buildMeetingsCard() {
+        callSwitch.setAccessibilityIdentifier("clemii.general.askForCalls")
+        callSwitch.setAccessibilityLabel("Ask when a call starts")
+        (callSwitch.target, callSwitch.action) = (self, #selector(callSwitchChanged))
+        callSwitch.state = Meetings.shared.asksForCalls ? .on : .off
+        askAgainButton.bezelStyle = .rounded
+        (askAgainButton.target, askAgainButton.action) = (self, #selector(askAgain))
+        let names = Meetings.shared.neverAsked
+        let rows = NSStackView()
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 0
+        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Ask when a call starts", subtitle: "clemii notices calls in Zoom, Teams, Meet and others, and offers to record them. It hears nothing before you say yes.", trailing: callSwitch, showsSeparator: !names.isEmpty))
+        if !names.isEmpty {
+            let row = ControlCenterKeyValueRow(title: "Never asked", subtitle: names.joined(separator: ", "), trailing: askAgainButton, showsSeparator: false)
+            neverAskedRow = row
+            rows.addArrangedSubview(row)
+        }
+        for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
+        addFullWidth(sectionTitle("Meetings"))
+        addFullWidth(makeCard(content: rows))
+    }
+    @objc private func callSwitchChanged() { Meetings.shared.asksForCalls = callSwitch.state == .on }
+    @objc private func askAgain() {
+        Meetings.shared.neverAsked = []
+        neverAskedRow?.isHidden = true
     }
 
     /// LOGIN-003. clemii never turns this on by itself: a new install agrees in onboarding,

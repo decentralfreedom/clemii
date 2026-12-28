@@ -20,6 +20,11 @@ import Testing
         #expect(told(try read(text)) == ["Jana Weber \(first.0) Shall we start?", "Emre \(first.1) Yes & now."])
     }
 
+    @Test("The example in both languages") func example() {
+        let example = TranscriptImport.example
+        #expect(example.hasTimes && example.people.count == 3 && example.turns.count == 15 && MeetingSummary.isWorthwhile(example))
+    }
+
     @Test("Without times it has none, and a colon alone makes nobody") func plain() throws {
         let names = try read("Jana: Shall we start at 10:30?\nEmre: Yes.\nOne thing: the list.\nJana: Good.")
         #expect(!names.hasTimes && told(names) == ["Jana  Shall we start at 10:30?", "Emre  Yes. One thing: the list.", "Jana  Good."])

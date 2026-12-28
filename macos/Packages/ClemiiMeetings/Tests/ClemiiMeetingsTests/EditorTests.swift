@@ -245,6 +245,21 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
         #expect(page.view.document == start)
     }
 
+    @Test("Everything can be deleted, and an empty page can be opened and written on") func nothing() {
+        let page = Page(meeting(), .page), before = page.view.document
+        page.step { page.view.selectAll(nil); page.view.deleteBackward(nil) }
+        _ = page.view.typingAttributes
+        page.step { page.type("New") }
+        #expect(page.view.document.title == "New")
+        page.view.undoManager!.undo()
+        page.view.undoManager!.undo()
+        #expect(page.view.document == before)
+        let blank = Page(MeetingDocument(title: "", created: "", seconds: 0, blocks: []), .page)
+        _ = blank.view.typingAttributes
+        blank.step { blank.type("Hello") }
+        #expect(blank.view.document.title == "Hello")
+    }
+
     @Test("What clemii writes stands below what was there, and goes in one step") func adding() {
         let page = Page(meeting(), .page)
         page.step {

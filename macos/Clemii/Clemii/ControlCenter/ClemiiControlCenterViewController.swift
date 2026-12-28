@@ -83,12 +83,14 @@ final class ClemiiControlCenterViewController: NSViewController {
     private let detailHost = NSView()
     private let titleLabel = NSTextField(labelWithString: "Dashboard")
     private let backButton = NSButton()
-    private let contentHost = NSView(), headerItems = NSStackView(), headerGround = NSVisualEffectView(), headerLine = NSBox(), paper = NSBox()
+    private let contentHost = NSView(), header = NSVisualEffectView(), paper = NSBox()
     private let navigationScroll = NSScrollView(), shortcutsButton = NSButton()
     /// Meetings have the whole window: their list takes the place of the sidebar.
     private lazy var meetingsSidebar = MeetingsSidebarController(meetings: meetings, onBack: { [weak self] in self.map { $0.navigate(to: $0.outside) } }, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
     /// Where the way back from the meetings leads.
     private var outside: ClemiiDestination = .dashboard
+    private lazy var belowHeader: NSLayoutConstraint = self.contentHost.topAnchor.constraint(equalTo: self.header.bottomAnchor)
+    private lazy var toTheTop: NSLayoutConstraint = self.contentHost.topAnchor.constraint(equalTo: self.detailHost.topAnchor)
     private var navigationRows: [String: SidebarRowView] = [:]
     private var currentController: NSViewController?
     private var dashboardRange: ActivityRange = .sevenDays
@@ -153,15 +155,18 @@ final class ClemiiControlCenterViewController: NSViewController {
         loadViewIfNeeded()
         // The same meeting again would lose the place on its page.
         if case .meeting(let id) = destination, (currentController as? MeetingViewController)?.id == id { return }
+        let was = self.destination, before = view.window?.isVisible == true ? picture(of: detailHost) : nil
         self.destination = destination
         titleLabel.stringValue = destination.title
         var isMeetings = destination == .meetings
         if case .meeting(let id) = destination { isMeetings = true; meetingsSidebar.selected = id; titleLabel.stringValue = "" }
         else if isMeetings { meetingsSidebar.selected = nil } else { outside = destination }
         showMeetingsSidebar(isMeetings)
-        // A meeting is one sheet of paper up to the top of the window.
-        for part in [headerGround, headerLine] { part.isHidden = isMeetings }
+        // A meeting is one sheet of paper up to the top of the window, with its own buttons.
+        header.isHidden = isMeetings
         paper.isHidden = !isMeetings
+        (belowHeader.isActive, toTheTop.isActive) = (false, false)
+        (isMeetings ? toTheTop : belowHeader).isActive = true
         let selectedIdentity = destination.parent?.identity ?? destination.identity
         for (identity, row) in navigationRows { row.isSelected = identity == selectedIdentity }
         if !isMeetings, let parent = destination.parent {
@@ -191,8 +196,62 @@ final class ClemiiControlCenterViewController: NSViewController {
             controller.view.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
         ])
         currentController = controller
-        headerItems.setViews((controller as? MeetingViewController)?.headerItems ?? [], in: .trailing)
+        arrive(from: was, over: before)
         onDestinationChanged?(destination)
+    }
+
+    // MARK: Going into Meetings
+
+    private static func isMeetings(_ destination: ClemiiDestination) -> Bool { destination == .meetings || destination.parent == .meetings }
+    private var leaving: CALayer?
+
+    private func picture(of part: NSView) -> CGImage? {
+        guard part.bounds.width > 0, let image = part.bitmapImageRepForCachingDisplay(in: part.bounds) else { return nil }
+        part.cacheDisplay(in: part.bounds, to: image)
+        return image.cgImage
+    }
+
+    /// Meetings is a room of its own: going in, the page before comes towards you and dissolves while
+    /// the new one rises from behind it into focus. Going back is the same the other way round.
+    private func arrive(from: ClemiiDestination, over before: CGImage?) {
+        let goesIn = Self.isMeetings(destination), wasIn = Self.isMeetings(from)
+        guard let before, let layer = contentHost.layer, let host = detailHost.layer, goesIn != wasIn else { return }
+        leaving?.removeFromSuperlayer()
+        let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, long = isStill ? 0.2 : 0.5
+        let old = CALayer()
+        (old.frame, old.contents, old.zPosition) = (host.bounds, before, 10)
+        leaving = old
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        host.addSublayer(old)
+        old.opacity = 0
+        CATransaction.commit()
+
+        func animate(_ layer: CALayer, _ path: String, _ values: (Any, Any), _ long: Double) {
+            let change = CABasicAnimation(keyPath: path)
+            (change.fromValue, change.toValue, change.duration) = (values.0, values.1, long)
+            change.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            layer.add(change, forKey: "arrive." + path)
+        }
+        /// Around the middle, wherever the layer has its anchor.
+        func scaled(_ layer: CALayer, _ by: CGFloat) -> CATransform3D {
+            let x = layer.bounds.width * (0.5 - layer.anchorPoint.x), y = layer.bounds.height * (0.5 - layer.anchorPoint.y)
+            return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), by, by, 1), -x, -y, 0)
+        }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak old] in old?.removeFromSuperlayer() }
+        animate(old, "opacity", (1, 0), long * 0.6)
+        animate(layer, "opacity", (0, 1), long * 0.8)
+        if !isStill {
+            animate(old, "transform", (CATransform3DIdentity, scaled(old, goesIn ? 1.09 : 0.94)), long)
+            animate(layer, "transform", (scaled(layer, goesIn ? 0.93 : 1.06), CATransform3DIdentity), long)
+            for side in goesIn ? [meetingsSidebar.view] : [navigationScroll, searchField] {
+                guard let layer = side.layer else { continue }
+                animate(layer, "opacity", (0, 1), long * 0.7)
+                animate(layer, "transform", (CATransform3DMakeTranslation(goesIn ? 26 : -26, 0, 0), CATransform3DIdentity), long)
+            }
+        }
+        CATransaction.commit()
     }
 
     /// Hands over what was typed a moment ago, before the app ends.
@@ -300,12 +359,9 @@ final class ClemiiControlCenterViewController: NSViewController {
         paper.autoresizingMask = [.width, .height]
         paper.isHidden = true
         detailHost.addSubview(paper)
-        let header = NSView()
-        headerGround.material = .headerView
-        headerGround.blendingMode = .withinWindow
-        headerGround.state = .active
-        headerGround.autoresizingMask = [.width, .height]
-        header.addSubview(headerGround)
+        header.material = .headerView
+        header.blendingMode = .withinWindow
+        header.state = .active
         header.translatesAutoresizingMaskIntoConstraints = false
         detailHost.addSubview(header)
 
@@ -333,15 +389,13 @@ final class ClemiiControlCenterViewController: NSViewController {
         backButton.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(backButton)
 
-        headerItems.spacing = 4
-        headerItems.translatesAutoresizingMaskIntoConstraints = false
-        header.addSubview(headerItems)
-
-        let separator = headerLine
+        let separator = NSBox()
         separator.boxType = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(separator)
 
+        contentHost.wantsLayer = true
+        detailHost.clipsToBounds = true
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         detailHost.addSubview(contentHost)
 
@@ -354,12 +408,9 @@ final class ClemiiControlCenterViewController: NSViewController {
             backButton.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
             titleLabel.centerXAnchor.constraint(equalTo: header.centerXAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
-            headerItems.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -14),
-            headerItems.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 1),
             separator.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             separator.bottomAnchor.constraint(equalTo: header.bottomAnchor),
-            contentHost.topAnchor.constraint(equalTo: header.bottomAnchor),
             contentHost.bottomAnchor.constraint(equalTo: detailHost.bottomAnchor),
             contentHost.leadingAnchor.constraint(equalTo: detailHost.leadingAnchor),
             contentHost.trailingAnchor.constraint(equalTo: detailHost.trailingAnchor),

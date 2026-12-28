@@ -82,6 +82,130 @@ struct PageTests {
         #expect(!offer.isHidden && offer.frame.minY > page.page.headBottom)
     }
 
+    private func shown(_ document: MeetingDocument, sound: [URL] = [], width: CGFloat = 1000, dark: Bool = false) -> (MeetingPageController, NSWindow) {
+        let page = MeetingPageController(document, sound: sound) { _ in }
+        page.defaults = UserDefaults(suiteName: "clemii.tests")!
+        page.defaults.removePersistentDomain(forName: "clemii.tests")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentViewController = page
+        window.setContentSize(NSSize(width: width, height: 700))
+        window.contentView!.layoutSubtreeIfNeeded()
+        return (page, window)
+    }
+
+    @Test("The hand is over what can be clicked, the text cursor only over text")
+    func pointer() throws {
+        let (page, window) = shown(meeting("m"), sound: [URL(filePath: "/none.wav")])
+        defer { window.close() }
+        let view = page.page!, bar = page.bar
+        bar.button.isEnabled = true
+        #expect(view.cursor(at: .zero, over: bar.button) == .pointingHand)
+        #expect(view.cursor(at: .zero, over: bar.voices) == .pointingHand)
+        #expect(view.cursor(at: .zero, over: bar) == .arrow)
+        #expect(view.cursor(at: NSPoint(x: view.textContainerOrigin.x + 20, y: view.textContainerOrigin.y + 10), over: view) == .iBeam)
+        // The rects of the text view do not cover those of the buttons any more.
+        #expect(view.subviews.contains(bar))
+        let said = page.transcript!, name = try #require(said.marginButtons().first).accessibilityFrameInParentSpace()
+        #expect(said.cursor(at: NSPoint(x: name.midX, y: name.midY), over: said) == .pointingHand)
+    }
+
+    @Test("The transcript goes and comes, and in a narrow window it waits to be asked")
+    func transcript() async throws {
+        let (page, window) = shown(meeting("m"))
+        defer { window.close() }
+        #expect(page.isTranscriptShown)
+        let before = page.page.frame.width
+        page.toggleTranscript()
+        #expect(!page.isTranscriptShown && page.page.frame.width > before + 300)
+        // Sliding: every step a little further, and it ends exactly where it should.
+        var widths: [CGFloat] = []
+        page.turnTranscript(slides: true)
+        for step in 0..<30 { page.slide(Double(step) / 60); widths.append(page.page.frame.width) }
+        #expect(Set(widths).count > 5 && zip(widths, widths.dropFirst()).allSatisfy { $0 >= $1 } && widths.last == before)
+        page.turnTranscript(slides: false)
+        // The next meeting remembers it.
+        let next = MeetingPageController(meeting("n"), sound: []) { _ in }
+        next.defaults = page.defaults
+        next.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 700)
+        next.view.layoutSubtreeIfNeeded()
+        #expect(!next.isTranscriptShown && next.page.frame.width == 1000)
+        let (narrow, small) = shown(meeting("m"), width: 640)
+        defer { small.close() }
+        #expect(!narrow.isTranscriptShown)
+        #expect(narrow.menu().items.map(\.title).contains("Copy Transcript"))
+    }
+
+    @Test("The player stays under the people, whatever plays or moves")
+    func player() throws {
+        let (page, window) = shown(meeting("m", title: "A title so long that it needs two lines on any page of this width"), sound: [URL(filePath: "/none.wav")])
+        defer { window.close() }
+        let place = page.bar.frame
+        #expect(place.minY > page.page.textContainerOrigin.y + 60)
+        page.bar.show(now: 3, seconds: 60, isPlaying: true)
+        page.seek(4)
+        page.page.scroll(NSPoint(x: 0, y: 200))
+        page.page.scroll(.zero)
+        page.view.needsLayout = true
+        window.contentView!.layoutSubtreeIfNeeded()
+        #expect(page.bar.frame == place)
+        page.page.setSelectedRange(NSRange(location: 0, length: 0))
+        page.page.insertText("Even longer than that, so that it certainly has one line more. ", replacementRange: page.page.selectedRange())
+        #expect(page.bar.frame.minY > place.minY)
+    }
+
+    @Test("Two voices can be made one person and taken apart again, also after a restart")
+    func same() throws {
+        var saved: MeetingDocument?
+        let start = meeting("m", turns: 4), page = MeetingPageController(start, sound: []) { saved = $0 }
+        page.loadViewIfNeeded()
+        page.page.onRename?("b", "Jana")
+        page.flush()
+        #expect(saved?.people == ["a": "Jana"] && saved?.turns.allSatisfy { $0.person == "a" } == true)
+        let again = MeetingPageController(try JSONDecoder().decode(MeetingDocument.self, from: JSONEncoder().encode(#require(saved))), sound: []) { saved = $0 }
+        again.loadViewIfNeeded()
+        let joined = try #require(again.document.joined.first)
+        #expect(joined.name == "Emre" && joined.into == "a")
+        again.page.onSeparate?(joined)
+        again.flush()
+        #expect(saved == start)
+    }
+
+    @Test("Files can be dropped on both sides")
+    func drops() {
+        let (page, window) = shown(meeting("m"))
+        defer { window.close() }
+        for view in [page.page!, page.transcript!] { #expect(view.registeredDraggedTypes.contains { $0 == .fileURL || $0.rawValue == "NSFilenamesPboardType" }) }
+    }
+
+    /// `CLEMII_PICTURES=<folder>`: playing, moved down while playing, narrow, and without the transcript.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false))
+    func pictures() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!)
+        var long = meeting("m", title: "Opening the café", turns: 30)
+        long.notes = [.init(kind: .summary, text: "The café opens on Saturday the 18th. A coffee costs three fifty.")]
+        for part in 0..<6 { long.notes! += [.init(kind: .heading, text: ["To do", "Decisions", "Prices", "Music", "Team", "Later"][part])] + (0..<4).map { .init(kind: part == 0 ? .todo(done: $0 == 0) : .bullet, text: "Jana: something to do number \($0)", start: Double($0 * 6)) } }
+        for (name, width, dark) in [("playing", 1000.0, false), ("moved", 1000, true), ("narrow", 640, false), ("closed", 1000, true), ("again", 1000, false)] {
+            let (page, window) = shown(long, sound: [URL(filePath: "/none.wav")], width: width, dark: dark)
+            // Not before the missing sound was looked for.
+            try await Task.sleep(for: .milliseconds(300))
+            page.bar.voices.levels = (0..<1800).map { Float(0.25 + 0.2 * sin(Double($0) / 9) + 0.15 * sin(Double($0) / 2.3)) }
+            page.bar.voices.now = 71
+            page.bar.show(now: 71, seconds: 180, isPlaying: true)
+            page.bar.button.isEnabled = true
+            page.transcript.mark(71)
+            if name == "closed" { page.toggleTranscript() }
+            if name == "again" { page.show(.working) }
+            try await Task.sleep(for: .milliseconds(700))
+            if name == "moved" { page.page.scroll(NSPoint(x: 0, y: 420)); window.contentView!.layoutSubtreeIfNeeded() }
+            let view = window.contentView!, image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            try image.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "p-\(name).png"))
+            window.close()
+        }
+    }
+
     @Test("Closing the page saves what was just typed, once")
     func savesOnClose() {
         var saved: [MeetingDocument] = []

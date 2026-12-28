@@ -14,20 +14,26 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-01 - Find a meeting
 
-1. Meetings takes the place of the sidebar: the way back to clemii, Record,
-   Add Transcript, search and all meetings, newest first. The newest opens by itself. Back leads
+1. Meetings takes the place of the sidebar: the way back to clemii, a
+   plus, search and all meetings, newest first. The newest opens by itself. Back leads
    to the page that was open before.
 2. A row shows the title, when it was and how long. One click opens it beside the
    list; what was typed in the one before is saved.
-3. The context menu shows the folder in Finder or moves it to the Trash.
+3. The context menu or the Delete key deletes it. It lies in the Trash of the Mac
+   until that is emptied.
+3a. Behind the plus: Add Transcript, Record Now, an example.
+3b. Going into Meetings the page before comes closer and dissolves while the new one
+   rises into focus; going back is the reverse. With Reduce Motion it only fades.
 4. A meeting without text says "Writing it down" or "Not written down yet".
 5. Without meetings the page offers Record, Add Transcript and an example.
 
 ### MEETING-02 - Correct what was written
 
 0. The page in the middle holds the notes: summary, tasks, decisions and whatever
-   a person adds. The transcript stands at its right and can be closed. In a narrow
-   window it stands over the page. Both can be edited.
+   a person adds. The transcript stands at its right as a sidebar. One
+   button, always in the same spot, slides it out and in; the choice holds for every
+   meeting and after a restart. In a narrow window it stands over the page and only
+   when asked for. Both can be edited.
 1. Everything on the page is text: click and type. There is no edit mode, no
    toolbar and no Save button. It is saved at a pause and when the page closes.
 2. Names, times and checkboxes are drawn beside the text. They cannot be selected or
@@ -43,13 +49,14 @@ which of them were tried for real is listed under Checks.
 
 1. A click on a name, above a turn or under the title, asks for the right one.
 2. The new name stands everywhere at once, in the notes too. Taking the name of somebody else in
-   the meeting makes the two one person.
+   the meeting makes the two one person. The same box lists the other voices: a tick
+   says "same person", taking the tick away separates them again, also later.
 
 ### MEETING-04 - Listen again
 
 1. One line under the people: play or pause, the voices in the colour of who spoke,
    the time. A click or drag goes there. Nothing changes its size or place when it
-   plays. Once started it stays at the top while the page is read further down.
+   plays. Out of sight, a pause button stays in the strip on top.
 2. A click on a time plays from there; the word being heard has an orange mark.
 3. Without sound there is no such line.
 4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
@@ -57,9 +64,8 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-05 - Take it along
 
-1. The share button copies the page or the transcript, or saves it as Markdown or
-   with times. Finder, a new summary and the Trash stand behind the button with the
-   three dots, away from Share.
+1. The button with the three dots copies the page or the transcript, or saves it as Markdown or
+   with times. A new summary and Delete stand there too, Delete last and apart.
 2. Each meeting is one folder with `meeting.json`, a Markdown copy and its sound.
 
 ### MEETING-06 - Record
@@ -117,8 +123,8 @@ which of them were tried for real is listed under Checks.
 3. Not now holds until that call is over. The question goes away with the call.
 4. When neither sound nor microphone was used for ten seconds, the pill says
    "Call ended". The recording goes on until somebody stops it.
-5. The options on the Meetings page switch the question off, or on again for a
-   program.
+5. General in the settings switches the question off, or on again for the programs
+   that are never asked about.
 
 ### MEETING-09 - Read it
 
@@ -148,6 +154,9 @@ which of them were tried for real is listed under Checks.
 4. What a person wrote stays; the summary is added below and one undo removes it.
    Summarise Again replaces only what clemii wrote, with changes made to it.
    Sentences name no people; tasks do.
+4a. What was being said at a marked moment stands word for word, with name and time,
+   under "Marked by you", first after the summary. The lines
+   from ten seconds before to ten seconds after it are given to the model as important.
    The title changes only if it is still the one clemii gave.
 5. Dictation goes first. It interrupts the summary, which then starts that part again.
 

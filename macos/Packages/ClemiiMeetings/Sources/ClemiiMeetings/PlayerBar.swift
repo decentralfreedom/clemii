@@ -1,15 +1,13 @@
 import AppKit
 
-/// Listening again, as one quiet line under the title: play, the voices, the time. While the page
-/// is read further down it stays at the top, as long as something was started.
+/// Listening again, as one quiet line under the title: play, the voices, the time. It has one place
+/// and stays there.
 final class PlayerBar: NSView {
     static let height: CGFloat = 60
     let voices = VoiceLine(), button: PlayButton
     private let time = NSTextField(labelWithString: "")
     /// The left and right edge of the text below.
     var side: CGFloat = 62 { didSet { if side != oldValue { needsLayout = true } } }
-    /// Over the text it needs a ground of its own.
-    var isPinned = false { didSet { if isPinned != oldValue { needsDisplay = true } } }
 
     init(target: AnyObject, action: Selector) {
         button = PlayButton(target: target, action: action)
@@ -25,6 +23,7 @@ final class PlayerBar: NSView {
 
     func show(now: Double, seconds: Double, isPlaying: Bool) {
         button.isPlaying = isPlaying
+        needsLayout = true
         voices.isStarted = isPlaying || now > 0
         time.stringValue = voices.isStarted ? "\(MeetingDocument.clock(now)) / \(MeetingDocument.clock(seconds))" : MeetingDocument.clock(seconds)
     }
@@ -34,18 +33,11 @@ final class PlayerBar: NSView {
         let middle = bounds.midY, size = PlayButton.size
         button.frame = NSRect(x: side, y: middle - size / 2, width: size, height: size)
         // Always the same room, so nothing moves when the time begins to run.
-        let wide = ceil(("0:00:00 / 0:00:00" as NSString).size(withAttributes: [.font: time.font!]).width) + 6, high = ceil(time.fittingSize.height)
+        let wide = ceil((String(repeating: "0", count: 2 * MeetingDocument.clock(voices.seconds).count + 3) as NSString).size(withAttributes: [.font: time.font!]).width) + 6, high = ceil(time.fittingSize.height)
         time.frame = NSRect(x: bounds.width - side - wide, y: middle - high / 2, width: wide, height: high)
         voices.frame = NSRect(x: button.frame.maxX + 16, y: middle - 20, width: max(0, time.frame.minX - button.frame.maxX - 26), height: 40)
     }
 
-    override func draw(_ dirty: NSRect) {
-        guard isPinned else { return }
-        NSColor.textBackgroundColor.setFill()
-        bounds.fill()
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
-    }
     // Between its parts it is still not the text below.
     override func mouseDown(with event: NSEvent) {}
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }

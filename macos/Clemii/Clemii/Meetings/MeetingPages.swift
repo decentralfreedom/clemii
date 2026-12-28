@@ -15,12 +15,16 @@ private final class DropView: NSView {
     }
 }
 
-/// The side of the window while meetings are open: the way back, Record, and all meetings.
+/// The side of the window while meetings are open: the way back, a plus, and all meetings.
 @MainActor
 final class MeetingsSidebarController: NSViewController {
     private let meetings: Meetings, onBack: () -> Void, onOpen: (String) -> Void
     private lazy var list = MeetingListController(open: { [onOpen] in onOpen($0.id) }, delete: { [weak self] in self?.delete($0.id) })
-    private let record = NSButton(), add = NSButton(), back = NSButton(), options = NSPopUpButton(frame: .zero, pullsDown: true)
+    private lazy var back = QuietButton("chevron.backward", "Back to clemii", target: self, action: #selector(goBack))
+    private lazy var plus = QuietButton("plus", "Add a transcript or record", size: 15, target: self, action: #selector(showPlus))
+    /// Only while something is recorded.
+    private let stop = HandButton()
+    private var stopHeight: NSLayoutConstraint!
     private var subscription: AnyCancellable?
     var selected: String? { get { list.selected } set { list.selected = newValue } }
     /// The open meeting went to the Trash.
@@ -35,56 +39,38 @@ final class MeetingsSidebarController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        for (button, title, symbol, action, name) in [(back, "clemii", "chevron.backward", #selector(goBack), "meetings.back"), (record, "Record", "record.circle", #selector(toggle), "meetings.record"), (add, "Add Transcript", "square.and.arrow.down", #selector(choose), "meetings.add")] {
-            button.title = " " + title
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-            button.imagePosition = .imageLeading
-            button.alignment = .left
-            button.isBordered = false
-            button.font = .systemFont(ofSize: 13, weight: .medium)
-            button.target = self
-            button.action = action
-            button.setAccessibilityIdentifier(name)
-        }
-        back.setAccessibilityLabel("Back to clemii")
-        back.toolTip = "Back to clemii"
+        back.setAccessibilityIdentifier("meetings.back")
+        plus.setAccessibilityIdentifier("meetings.add")
         ClemiiShortcuts.bind(back, to: .back)
-        options.isBordered = false
-        options.menu = NSMenu()
-        options.menu?.delegate = self
-        (options.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-        options.setAccessibilityLabel("Options")
-        options.toolTip = "Options"
-
-        add.toolTip = "Add a transcript from Teams, Zoom, Meet or a text file"
+        let title = NSTextField(labelWithString: "Meetings")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        (stop.title, stop.image, stop.imagePosition, stop.alignment, stop.isBordered) = (" Stop Recording", NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil), .imageLeading, .left, false)
+        (stop.font, stop.contentTintColor, stop.target, stop.action) = (.systemFont(ofSize: 13, weight: .medium), .systemRed, self, #selector(toggle))
+        stop.setAccessibilityIdentifier("meetings.stop")
         let root = DropView()
         root.onFiles = { [meetings] in meetings.add($0) }
         addChild(list)
-        for view in [back, record, add, list.view, options] {
+        for view in [back, title, plus, stop, list.view] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        stopHeight = stop.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            back.topAnchor.constraint(equalTo: root.topAnchor), back.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20), back.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16), back.heightAnchor.constraint(equalToConstant: 30),
-            record.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 6), record.leadingAnchor.constraint(equalTo: back.leadingAnchor), record.trailingAnchor.constraint(equalTo: back.trailingAnchor), record.heightAnchor.constraint(equalToConstant: 30),
-            add.topAnchor.constraint(equalTo: record.bottomAnchor), add.leadingAnchor.constraint(equalTo: back.leadingAnchor), add.trailingAnchor.constraint(equalTo: back.trailingAnchor), add.heightAnchor.constraint(equalToConstant: 30),
-            list.view.topAnchor.constraint(equalTo: add.bottomAnchor, constant: 10), list.view.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10), list.view.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            list.view.bottomAnchor.constraint(equalTo: options.topAnchor, constant: -10),
-            options.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14), options.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
+            back.topAnchor.constraint(equalTo: root.topAnchor, constant: 2), back.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+            title.centerYAnchor.constraint(equalTo: back.centerYAnchor), title.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 4),
+            plus.centerYAnchor.constraint(equalTo: back.centerYAnchor), plus.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+            stop.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 8), stop.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18), stop.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16), stopHeight,
+            list.view.topAnchor.constraint(equalTo: stop.bottomAnchor, constant: 6), list.view.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10), list.view.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            list.view.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
         ])
         view = root
-        menuNeedsUpdate(options.menu!)
         subscription = meetings.changed.sink { [weak self] in self?.refresh() }
         refresh()
     }
 
     private func refresh() {
-        record.title = meetings.isRecording ? " Stop Recording" : " Record"
-        record.image = NSImage(systemSymbolName: meetings.isRecording ? "stop.circle.fill" : "record.circle", accessibilityDescription: nil)
-        record.contentTintColor = meetings.isRecording ? .systemRed : nil
-        // The one thing to do here has the one colour.
-        record.symbolConfiguration = .init(pointSize: 13, weight: .medium).applying(.init(paletteColors: [.systemRed]))
+        stop.isHidden = !meetings.isRecording
+        stopHeight.constant = meetings.isRecording ? 30 : 0
         Task {
             let entries = await meetings.list()
             list.show(entries, writing: Set(entries.map(\.id).filter { meetings.state(of: $0) != nil }))
@@ -95,8 +81,23 @@ final class MeetingsSidebarController: NSViewController {
         meetings.delete(id)
         if id == selected { onGone() }
     }
+    /// One plus for everything new. A transcript that is there comes first; a call asks by itself.
+    @objc private func showPlus() { plus.show(plusMenu()) }
+    func plusMenu() -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
+        }
+        add("Add Transcript…", "doc.badge.plus", #selector(choose))
+        add(meetings.isRecording ? "Stop Recording" : "Record Now", meetings.isRecording ? "stop.circle" : "record.circle", #selector(toggle))
+        menu.addItem(.separator())
+        add("Add Example Meeting", "sparkles", #selector(addExample))
+        return menu
+    }
     @objc private func toggle() { meetings.toggle() }
     @objc private func choose() { meetings.chooseFiles(for: view.window) }
+    @objc private func addExample() { meetings.addExample() }
     @objc private func goBack() { onBack() }
 }
 
@@ -104,7 +105,7 @@ final class MeetingsSidebarController: NSViewController {
 @MainActor
 final class MeetingsViewController: NSViewController {
     private let meetings: Meetings, onOpen: (String) -> Void
-    private let empty = NSStackView(), record = NSButton()
+    private let empty = NSStackView(), record = HandButton()
     private var subscription: AnyCancellable?
 
     init(meetings: Meetings, onOpen: @escaping (String) -> Void) {
@@ -120,7 +121,7 @@ final class MeetingsViewController: NSViewController {
         drop.autoresizingMask = [.width, .height]
         drop.onFiles = { [meetings] in meetings.add($0) }
         view.addSubview(drop)
-        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Record one, or add a transcript. It stays on this Mac.")
+        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Add a transcript, or record one. It stays on this Mac.")
         title.font = .systemFont(ofSize: 22, weight: .semibold)
         detail.font = .systemFont(ofSize: 14)
         detail.textColor = .secondaryLabelColor
@@ -129,12 +130,13 @@ final class MeetingsViewController: NSViewController {
         record.imagePosition = .imageLeading
         record.target = self
         record.action = #selector(toggle)
-        let add = NSButton(title: "Add Transcript", target: self, action: #selector(choose)), example = NSButton(title: "Try an example", target: self, action: #selector(tryExample))
+        let add = HandButton(title: "Add Transcript", target: self, action: #selector(choose)), example = HandButton(title: "Try an example", target: self, action: #selector(tryExample))
+        add.keyEquivalent = "\r"
         add.bezelStyle = .rounded
         add.controlSize = .large
         example.isBordered = false
         example.contentTintColor = .secondaryLabelColor
-        let ways = NSStackView(views: [record, add])
+        let ways = NSStackView(views: [add, record])
         ways.spacing = 10
         empty.setViews([title, detail, ways, example], in: .center)
         empty.orientation = .vertical
@@ -143,7 +145,7 @@ final class MeetingsViewController: NSViewController {
         empty.setCustomSpacing(14, after: ways)
         empty.isHidden = true
         empty.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(empty)
+        drop.addSubview(empty)
         NSLayoutConstraint.activate([empty.centerXAnchor.constraint(equalTo: view.centerXAnchor), empty.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -20)])
         subscription = meetings.changed.sink { [weak self] in self?.refresh() }
         refresh()
@@ -164,34 +166,6 @@ final class MeetingsViewController: NSViewController {
     @objc private func tryExample() { meetings.addExample() }
 }
 
-extension MeetingsSidebarController: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        // The first item of a pull-down is what the button shows.
-        let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        face.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Options")?.withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
-        menu.addItem(face)
-        let ask = NSMenuItem(title: "Ask When a Call Starts", action: #selector(toggleAsking), keyEquivalent: "")
-        ask.state = meetings.asksForCalls ? .on : .off
-        ask.target = self
-        menu.addItem(ask)
-        let example = NSMenuItem(title: "Add an Example Meeting", action: #selector(addExample), keyEquivalent: "")
-        example.target = self
-        menu.addItem(example)
-        guard meetings.asksForCalls, !meetings.neverAsked.isEmpty else { return }
-        menu.addItem(.separator())
-        for name in meetings.neverAsked {
-            let item = NSMenuItem(title: "Ask for \(name) Again", action: #selector(askAgain(_:)), keyEquivalent: "")
-            item.representedObject = name
-            item.target = self
-            menu.addItem(item)
-        }
-    }
-    @objc private func addExample() { meetings.addExample() }
-    @objc private func toggleAsking() { meetings.asksForCalls.toggle() }
-    @objc private func askAgain(_ item: NSMenuItem) { meetings.neverAsked.removeAll { $0 == item.representedObject as? String } }
-}
-
 /// One meeting: its page, or what happens until there is one.
 @MainActor
 final class MeetingViewController: NSViewController {
@@ -201,7 +175,7 @@ final class MeetingViewController: NSViewController {
     private var waitingNotes: (notes: [MeetingDocument.Note], title: String)?
     private var page: MeetingPageController?
     private let heading = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
-    private let bar = NSProgressIndicator(), retry = NSButton(title: "Write It Down", target: nil, action: nil)
+    private let bar = NSProgressIndicator(), retry = HandButton(title: "Write It Down", target: nil, action: nil)
     private let waiting = NSStackView()
     private var subscription: AnyCancellable?
 
@@ -238,42 +212,6 @@ final class MeetingViewController: NSViewController {
         refresh()
     }
 
-    /// For the right end of the window's header.
-    private(set) lazy var headerItems: [NSButton] = [("square.and.arrow.up", "Copy or save", #selector(share(_:))), ("ellipsis", "More", #selector(more(_:))), ("sidebar.right", "Transcript", #selector(toggleTranscript))].map { symbol, name, action in
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: self, action: action)
-        // Quiet until the pointer is there.
-        button.bezelStyle = .accessoryBar
-        button.showsBorderOnlyWhileMouseInside = true
-        button.contentTintColor = .secondaryLabelColor
-        button.symbolConfiguration = .init(pointSize: 14, weight: .medium)
-        button.toolTip = name
-        button.widthAnchor.constraint(equalToConstant: 32).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
-        return button
-    }
-    private func showItems() { for (index, item) in headerItems.enumerated() where index != 1 { item.isHidden = page == nil } }
-    @objc private func toggleTranscript() { page?.toggleTranscript() }
-    @objc private func share(_ sender: NSButton) { page?.share(from: sender) }
-    /// What is rarely needed stands behind one button, and nothing that deletes beside Share.
-    @objc private func more(_ sender: NSButton) {
-        let menu = NSMenu()
-        func item(_ title: String, _ symbol: String, _ action: Selector) {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
-            menu.addItem(item)
-        }
-        if let page, page.summary != .working, MeetingSummary.isWorthwhile(page.document) { item(page.hasSummary ? "Summarise Again" : "Summarise", "sparkles", #selector(summarise)) }
-        item("Show in Finder", "folder", #selector(reveal))
-        menu.addItem(.separator())
-        item("Move to Trash", "trash", #selector(trash))
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 6 : -6), in: sender)
-    }
-    @objc private func summarise() { meetings.summarise(id) }
-    @objc private func reveal() {
-        Task { if let entry = try? await meetings.open(id)?.entry { NSWorkspace.shared.activateFileViewerSelecting([entry.folder]) } }
-    }
-    @objc private func trash() { onDelete(id) }
-
     /// Notes clemii wrote for this meeting.
     func add(_ notes: [MeetingDocument.Note], title: String) {
         guard let page else { waitingNotes = (notes, title); return }
@@ -286,7 +224,6 @@ final class MeetingViewController: NSViewController {
     @objc private func write() { meetings.write(id) }
 
     private func refresh() {
-        showItems()
         if let page { return page.show(meetings.summaries[id] ?? .none) }
         Task {
             let found = try? await meetings.open(id)
@@ -319,6 +256,7 @@ final class MeetingViewController: NSViewController {
         let page = MeetingPageController(document, sound: sound) { [meetings] in meetings.save($0) }
         self.page = page
         page.onFiles = { [meetings] in meetings.add($0) }
+        page.onDelete = { [onDelete, id] in onDelete(id) }
         page.onSummarise = { [meetings, id] in meetings.summarise(id) }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false

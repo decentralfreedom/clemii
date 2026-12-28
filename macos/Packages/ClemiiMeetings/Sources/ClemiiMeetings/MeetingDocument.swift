@@ -15,6 +15,13 @@ public struct MeetingDocument: Equatable, Sendable, Identifiable {
     public var seconds: Double
     /// Names by key. A key never changes, so a rename touches one place.
     public var people: [String: String]
+    /// Voices a person said are one, so that it can be taken back.
+    public var joined: [Joined] = []
+
+    public struct Joined: Codable, Equatable, Sendable {
+        /// Who it was before, what it was called, whom it belongs to now, and what it had said.
+        public var person: String, name: String, into: String, turns: [String]
+    }
     /// The transcript, with the marks and notes set in it.
     public var blocks: [Block]
     /// The page beside the transcript: the summary and what the person adds. Nothing if there never was one.
@@ -94,7 +101,7 @@ public enum MeetingDocumentError: LocalizedError, Equatable {
 }
 
 extension MeetingDocument: Codable {
-    private enum Key: String, CodingKey { case version, id, title, created, seconds, people, blocks, notes }
+    private enum Key: String, CodingKey { case version, id, title, created, seconds, people, blocks, notes, joined }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
@@ -105,6 +112,7 @@ extension MeetingDocument: Codable {
         seconds = try values.decode(Double.self, forKey: .seconds)
         people = try values.decode([String: String].self, forKey: .people)
         blocks = try values.decode([Block].self, forKey: .blocks)
+        joined = try values.decodeIfPresent([Joined].self, forKey: .joined) ?? []
         notes = try values.decodeIfPresent([Block].self, forKey: .notes)?.map {
             guard case .note(let note) = $0 else { throw MeetingDocumentError.newer }
             return note
@@ -120,6 +128,7 @@ extension MeetingDocument: Codable {
         try values.encode(seconds, forKey: .seconds)
         try values.encode(people, forKey: .people)
         try values.encode(blocks, forKey: .blocks)
+        if !joined.isEmpty { try values.encode(joined, forKey: .joined) }
         try values.encodeIfPresent(notes?.map(Block.note), forKey: .notes)
     }
 }

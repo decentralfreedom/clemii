@@ -126,6 +126,27 @@ import Testing
         #expect(try await meetings.open(id)?.document.notes?.count { $0.kind == .summary } == before)
     }
 
+    /// Everything new stands behind one plus, a transcript first; the page has one button of its own.
+    @Test func hasOneButtonForWhatIsNew() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meetings = Meetings(store: MeetingStore(root: root))
+        let side = MeetingsSidebarController(meetings: meetings, onBack: {}, onOpen: { _ in })
+        #expect(side.plusMenu().items.map(\.title) == ["Add Transcript…", "Record Now", "", "Add Example Meeting"])
+        let page = MeetingPageController(TranscriptImport.example, sound: []) { _ in }
+        (page.onDelete, page.onSummarise) = ({}, {})
+        page.loadViewIfNeeded()
+        #expect(page.menu().items.map(\.title) == ["Copy Page", "Copy Transcript", "Save as Markdown…", "Save as Text with Times…", "", "Summarise", "", "Delete"])
+        // In and out again, with the page that was open before.
+        let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)
+        center.navigate(to: .general)
+        try await picture(center, "general", NSSize(width: 1280, height: 1500), ProcessInfo.processInfo.environment["CLEMII_PICTURES"] ?? "")
+        center.navigate(to: .meetings)
+        #expect(center.destination == .meetings)
+        center.navigate(to: .general)
+        #expect(center.destination == .general)
+    }
+
     private func tell(_ document: MeetingDocument) {
         print("[meeting] # \(document.title)")
         for note in document.notes ?? [] { print("[meeting] \(note.kind) \(note.text) \(note.start.map(MeetingDocument.clock) ?? "")") }
@@ -136,8 +157,8 @@ import Testing
     func sumsUp() async throws {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_SUMMARIES"]!)
         let model = try #require(LLMRuntime.shared.summaryModel)
-        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter({ $0.pathExtension == "json" }) {
-            var document = try JSONDecoder().decode(MeetingDocument.self, from: Data(contentsOf: file))
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter(TranscriptImport.reads) {
+            var document = try TranscriptImport.read(file)
             let began = Date()
             (document.notes, document.title) = try await MeetingSummary.write(document) {
                 try await LLMRuntime.shared.fillInForm(instructions: $0, text: $1, schema: $2, model: model)
