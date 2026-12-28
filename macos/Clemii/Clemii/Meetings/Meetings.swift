@@ -159,7 +159,7 @@ final class Meetings {
         }
         seconds = Int(status.seconds)
         pill.state = Self.state(status, inCall: call != nil, callIsOver: callIsOver)
-        if pill.isOpen { pill.hear(await session.recorder.levels, isCall: call != nil) }
+        if pill.isOpen { pill.hear(await session.recorder.levels, count: await session.recorder.levelCount, isCall: call != nil) }
     }
 
     /// Missing sound is said while something can still be done about it.

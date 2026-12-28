@@ -26,10 +26,25 @@ struct PillTests {
 
     @Test("Every state says only what others may see")
     func words() throws {
-        for (state, wide) in [(MeetingPill.State.recording(seconds: 5), 40.0), (.recording(seconds: 36_061), 40), (.paused(seconds: 5), 40), (.ended(seconds: 5), 40), (.noSound(seconds: 5), 40), (.saved(note: nil), 150), (.question(app: "Zoom"), 264)] {
-            let size = NSHostingView(rootView: PillView(state: state) { _ in }).fittingSize
-            #expect(size.width <= wide && size.height > 30, "\(state) \(size)")
+        for (state, isOpen) in [(MeetingPill.State.recording(seconds: 5), false), (.recording(seconds: 36_061), false), (.recording(seconds: 36_061), true), (.paused(seconds: 5), false), (.ended(seconds: 5), false), (.noSound(seconds: 5), false), (.saved(note: nil), false), (.saved(note: "The call was silent."), false), (.question(app: "Zoom"), false)] {
+            let size = NSHostingView(rootView: PillView(state: state, isOpen: isOpen) { _ in }).fittingSize, given = PillView.size(state, isOpen: isOpen)
+            #expect(abs(size.width - given.width - 40) < 1 && abs(size.height - given.height - 40) < 1, "\(state) \(size)")
         }
+    }
+
+    @Test("The wave glides evenly although the sound comes in uneven steps")
+    func glides() {
+        let glide = PillView.Glide()
+        var last = glide.move(to: 100, 0), steps: [Double] = []
+        for frame in 1...600 {
+            let time = Double(frame) / 60, late = [0.0, 0.07, 0.02][Int(time * 10) % 3]
+            let next = glide.move(to: 100 + Int((time - late) * 10), time)
+            if frame > 120 { steps.append(next - last) }
+            last = next
+        }
+        // A sixth of a level each frame, never back and never a jump.
+        #expect(steps.allSatisfy { $0 > 0.11 && $0 < 0.22 }, "\(steps.min()!) \(steps.max()!)")
+        #expect(abs(last - 197.5) < 1.5)
     }
 
     @Test("It opens away from the edge it stands at", arguments: [1_392.0, 0, 200, 1_100])

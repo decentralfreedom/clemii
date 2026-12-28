@@ -46,6 +46,8 @@ public actor MeetingRecorder {
     private var origin: Double?, placed = false, joins = false
     /// How loud each tenth of a second was, for the last few seconds: the microphone and the call.
     public private(set) var levels: [SIMD2<Float>] = []
+    /// How many there have been in all, so a picture of them can glide.
+    public private(set) var levelCount = 0
     private var tenth = SIMD2<Float>.zero, tenthCount = 0
     private var lastSound = 0.0, lastTry = 0.0, lastFlush = 0.0
     private var loop: Task<Void, Never>?, activity: (any NSObjectProtocol)?
@@ -68,7 +70,7 @@ public actor MeetingRecorder {
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a meeting")
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: .milliseconds(100))
                 await self?.step()
             }
         }
@@ -79,7 +81,7 @@ public actor MeetingRecorder {
         guard !status.isPaused, !status.isFull else { return }
         if input != nil { take(); end() }
         (status.isPaused, status.isInterrupted) = (true, false)
-        (levels, tenth, tenthCount) = ([], .zero, 0)
+        (tenth, tenthCount) = (.zero, 0)
         for file in files { try? file.flush() }
     }
 
@@ -155,6 +157,7 @@ public actor MeetingRecorder {
             tenthCount += 1
             if tenthCount >= Int(rate / 10) {
                 levels.append((tenth / Float(tenthCount)).squareRoot())
+                levelCount += 1
                 (tenth, tenthCount) = (.zero, 0)
             }
         }

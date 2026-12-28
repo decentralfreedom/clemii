@@ -66,8 +66,9 @@ which of them were tried for real is listed under Checks.
 4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
 5. The Mac does not fall asleep by itself while a meeting is recorded.
-6. A small glass pill at the right edge of the screen shows the meeting symbol, a
-   red dot and the time. Nothing in it blinks or moves. It can be dragged anywhere,
+6. A small pill of clear glass at the right edge of the screen shows the meeting
+   symbol, a red dot, the time and Stop. Nothing in it blinks; a red line goes
+   round its edge once a minute. It can be dragged anywhere,
    remembers its place and never takes the keyboard. "Paused", "No sound" and
    "Call ended" are the only things it adds. It shows no names and no words, since
    the screen may be shared.

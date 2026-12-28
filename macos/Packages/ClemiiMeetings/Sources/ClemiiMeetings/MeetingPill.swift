@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// The small glass pill at the edge of the screen. It asks once whether to record, then only shows
-/// that a recording runs: nothing in it moves except the time. A click opens it. It never takes the
+/// that a recording runs: nothing in it moves but the time and the red line, which goes round once a minute. A click opens it. It never takes the
 /// keyboard away from the call, and since others may see it in a shared screen it shows no names, no
 /// title and nothing that was said.
 @MainActor
@@ -32,6 +32,8 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
     /// What only the open pill shows. Apart from `state`, so the sound never moves the window.
     @Observable @MainActor final class Live {
         var levels: [SIMD2<Float>] = []
+        /// All there have been, for the wave; nothing is redrawn for it alone.
+        @ObservationIgnored var count = 0
         var isCall = false
         var marked = false
     }
@@ -48,7 +50,7 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
     let live = Live()
     private let answer: @MainActor (Answer) -> Void, defaults: UserDefaults
     private(set) var panel: NSPanel?
-    private var host: Host?, moving = false, marking: Task<Void, Never>?
+    private var host: Host?, moving = false, marking: Task<Void, Never>?, shrinking: Task<Void, Never>?
     static let place = "meetingPillPlace"
 
     public init(defaults: UserDefaults = .standard, answer: @escaping @MainActor (Answer) -> Void) {
@@ -57,7 +59,8 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
     }
 
     /// The last seconds of sound; `isCall` says whether there are others to tell apart from.
-    public func hear(_ levels: [SIMD2<Float>], isCall: Bool) {
+    public func hear(_ levels: [SIMD2<Float>], count: Int, isCall: Bool) {
+        live.count = count
         if live.levels != levels { live.levels = levels }
         if live.isCall != isCall { live.isCall = isCall }
     }
@@ -90,30 +93,57 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
     private func update() {
         guard let state else {
             panel?.orderOut(nil)
-            (panel, host) = (nil, nil)
+            shrinking?.cancel()
+            (panel, host, shrinking) = (nil, nil, nil)
             return
         }
-        let view = PillView(state: state, isOpen: isOpen, live: live, open: { [weak self] in self?.open($0) }, answer: answer)
         let shown = panel != nil, panel = panel ?? make()
-        moving = true
-        defer { moving = false }
-        // The view changes in place: a new one each second would swallow a click on Stop.
-        if let host { host.rootView = view } else {
-            host = Host(rootView: view)
-            // Otherwise it sizes the window itself, from the lower left: over the edge of the screen.
-            host?.sizingOptions = .intrinsicContentSize
-        }
-        if !shown { panel.contentView = host }
         self.panel = panel
         // A panel that is up stays on its screen; a new one comes where the person is working.
-        guard let host, let area = ((shown ? panel.screen : nil) ?? NSScreen.main)?.visibleFrame else { return }
-        let frame = Self.frame(host.fittingSize, in: area, place: defaults.array(forKey: Self.place) as? [Double])
-        if frame.size != panel.frame.size || !shown {
-            panel.setFrame(frame, display: true)
-            panel.invalidateShadow()
+        guard let area = ((shown ? panel.screen : nil) ?? NSScreen.main)?.visibleFrame else { return }
+        let place = defaults.array(forKey: Self.place) as? [Double], size = PillView.size(state, isOpen: isOpen)
+        let view = PillView(state: state, isOpen: isOpen, isLeft: (place?.first ?? 0) < 0, live: live, open: { [weak self] in self?.open($0) }, answer: answer)
+        let frame = Self.frame(size, in: area, place: place).insetBy(dx: -PillView.margin, dy: -PillView.margin)
+        moving = true
+        defer { moving = false }
+        // The glass changes its shape inside the window, so the window has room for both shapes until
+        // that is done. The corner they share stays where it is.
+        if shown, frame.size != panel.frame.size {
+            let room = NSSize(width: max(frame.width, panel.frame.width), height: max(frame.height, panel.frame.height))
+            if room != frame.size {
+                shrink()
+                let inner = NSSize(width: room.width - 2 * PillView.margin, height: room.height - 2 * PillView.margin)
+                panel.setFrame(Self.frame(inner, in: area, place: place).insetBy(dx: -PillView.margin, dy: -PillView.margin), display: true)
+            } else { shrinking?.cancel(); shrinking = nil; panel.setFrame(frame, display: true) }
+        } else if !shown { panel.setFrame(frame, display: false) }
+        // The view changes in place: a new one each second would swallow a click on Stop.
+        if let host {
+            // First the new window at rest, or the glass would glide in from its other side.
+            host.layoutSubtreeIfNeeded()
+            host.rootView = view
+        } else {
+            let host = Host(rootView: view)
+            // Otherwise it sizes the window itself, from the lower left: over the edge of the screen.
+            host.sizingOptions = []
+            panel.contentView = host
+            self.host = host
         }
         // In front of the call, but the call stays the active app.
         if !shown { panel.orderFrontRegardless() }
+    }
+
+    /// The window takes the size of the glass once that has come to rest.
+    private func shrink() {
+        guard shrinking == nil else { return }
+        shrinking = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled else { return }
+            shrinking = nil
+            guard let state, let panel, let area = panel.screen?.visibleFrame else { return }
+            moving = true
+            panel.setFrame(Self.frame(PillView.size(state, isOpen: isOpen), in: area, place: defaults.array(forKey: Self.place) as? [Double]).insetBy(dx: -PillView.margin, dy: -PillView.margin), display: true)
+            moving = false
+        }
     }
 
     private func make() -> Panel {
@@ -122,7 +152,8 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // The view draws it: one of the window would lag behind the changing shape.
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
@@ -134,7 +165,7 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
 
     public func windowDidMove(_: Notification) {
         guard !moving, let panel, let area = panel.screen?.visibleFrame else { return }
-        defaults.set(Self.place(of: panel.frame, in: area), forKey: Self.place)
+        defaults.set(Self.place(of: panel.frame.insetBy(dx: PillView.margin, dy: PillView.margin), in: area), forKey: Self.place)
     }
 
     /// The distance from the nearer side and from the top: the pill opens away from its edge. A
@@ -176,41 +207,89 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
 
 struct PillView: View {
     let state: MeetingPill.State
-    var isOpen = false
+    var isOpen = false, isLeft = false
     var live = MeetingPill.Live()
     var open: @MainActor (Bool) -> Void = { _ in }
     let answer: @MainActor (MeetingPill.Answer) -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
-    private static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    /// Room around the glass for its shadow.
+    static let margin: CGFloat = 20
 
-    var body: some View {
+    static func size(_ state: MeetingPill.State, isOpen: Bool) -> NSSize {
         switch state {
-        case .question(let app): question(app).modifier(Glass(shape: Self.card))
-        case .saved(let note): saved(note).modifier(Glass(shape: Self.card))
-        default:
-            if isOpen { opened.modifier(Glass(shape: Self.card)) } else { closed.modifier(Glass(shape: Capsule())) }
+        case .question: NSSize(width: 264, height: 112)
+        case .saved(let note): NSSize(width: note == nil ? 150 : 232, height: 52)
+        case _ where isOpen: NSSize(width: 272, height: 178)
+        case .recording: NSSize(width: 48, height: 122)
+        case .paused: NSSize(width: 48, height: 136)
+        case .ended, .noSound: NSSize(width: 48, height: 148)
         }
     }
+
+    /// Which of the four faces the glass shows.
+    private enum Face { case question, saved, open, closed }
+    private var face: Face {
+        switch state {
+        case .question: .question
+        case .saved: .saved
+        default: isOpen ? .open : .closed
+        }
+    }
+
+    var body: some View {
+        let size = Self.size(state, isOpen: isOpen), side: Alignment = isLeft ? .topLeading : .topTrailing
+        let shape = RoundedRectangle(cornerRadius: min(28, size.width / 2, size.height / 2), style: .continuous)
+        ZStack(alignment: side) {
+            switch face {
+            case .question: if case .question(let app) = state { question(app).transition(change) }
+            case .saved: if case .saved(let note) = state { saved(note).transition(change) }
+            case .open: opened.transition(change)
+            case .closed: closed.transition(change)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: side)
+        .clipShape(shape)
+        .modifier(LiquidGlass(shape: shape, veil: (scheme == .dark ? Color.black : .white).opacity(face == .closed ? 0.12 : 0.3), isDark: scheme == .dark))
+        .overlay { if let seconds = state.seconds { Lap(part: Double(seconds % 60) / 60).stroke(isPaused ? Color.orange : Self.red, style: StrokeStyle(lineWidth: 1.5, lineCap: .round)).allowsHitTesting(false).accessibilityHidden(true) } }
+        .contentShape(shape)
+        // Dragged by everything but its buttons, without a first click to wake it.
+        .gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
+        .padding(Self.margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side)
+        .animation(isStill ? nil : .spring(duration: 0.42, bounce: 0.12), value: size)
+    }
+
+    private var change: AnyTransition { isStill ? .identity : .opacity }
 
     // MARK: Closed
 
-    /// As little as possible: what it is, that it runs and for how long.
+    /// What it is, that it runs, for how long, and the way to end it.
     private var closed: some View {
-        VStack(spacing: 5) {
-            Image(systemName: "person.2.wave.2").font(.system(size: 12, weight: .medium)).foregroundStyle(Self.soft)
-            HStack(spacing: 0) { dot }.frame(height: 7)
-            Text(MeetingPill.clock(state.seconds ?? 0)).font(.system(size: (state.seconds ?? 0) < 3_600 ? 11 : 9, weight: .medium).monospacedDigit())
-            if let word { Text(word.replacingOccurrences(of: " ", with: "\n")).font(.system(size: 9.5)).foregroundStyle(Self.soft).multilineTextAlignment(.center) }
-        }
-        .padding(.vertical, 12).frame(width: 40).fixedSize().contentShape(Capsule())
-        .onTapGesture { open(true) }.help("Show the recording")
-        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(word ?? "Recording"), \(MeetingPill.clock(state.seconds ?? 0))")
-        .accessibilityAction { open(true) }
+        VStack(spacing: 0) {
+            VStack(spacing: 6) {
+                Image(systemName: "person.2.wave.2").font(.system(size: 13))
+                dot
+                Text(clock).font(.system(size: isLong ? 10 : 12.5, weight: .medium).monospacedDigit())
+                if let word { Text(word.replacingOccurrences(of: " ", with: "\n")).font(.system(size: 9.5)).foregroundStyle(Self.soft).multilineTextAlignment(.center) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.top, 8).contentShape(Rectangle())
+            .onTapGesture { open(true) }.help("Show the recording")
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+            .accessibilityLabel("\(word ?? "Recording"), \(clock)")
+            .accessibilityAction { open(true) }
+            stop.padding(.bottom, 8)
+        }.frame(width: 48, height: Self.size(state, isOpen: false).height)
     }
 
+    private var clock: String { MeetingPill.clock(state.seconds ?? 0) }
+    private var isLong: Bool { (state.seconds ?? 0) >= 3_600 }
     private var isPaused: Bool { if case .paused = state { true } else { false } }
-    private var dot: some View { Circle().fill(isPaused ? Color.orange : Self.red).frame(width: 6, height: 6) }
+    private var dot: some View { Circle().fill(isPaused ? Color.orange : Self.red).frame(width: 7, height: 7) }
+    private var stop: some View {
+        round("Stop") { answer(.stop) } label: { Image(systemName: "stop.fill").font(.system(size: 12)) }
+    }
     private var word: String? {
         switch state {
         case .paused: "Paused"
@@ -224,26 +303,26 @@ struct PillView: View {
 
     private var opened: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(clock).font(.system(size: isLong ? 32 : 38, weight: .thin).monospacedDigit()).kerning(-0.5)
                 dot
-                Text(MeetingPill.clock(state.seconds ?? 0)).font(.system(size: 20, weight: .light).monospacedDigit())
+                Who(word: word, live: live)
                 Spacer(minLength: 0)
-                round("Make it small") { open(false) } label: { Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .semibold)) }
             }
-            HStack(spacing: 10) {
-                Who(word: word, live: live).frame(width: 84, alignment: .leading)
-                Wave(live: live)
-            }.frame(height: 24).padding(.top, 8)
-            HStack(spacing: 6) {
+            .overlay(alignment: .topTrailing) {
+                round("Make it small") { open(false) } label: { Image(systemName: isLeft ? "chevron.left" : "chevron.right").font(.system(size: 11, weight: .medium)) }
+            }
+            Wave(live: live, isRunning: !isPaused).frame(height: 38).padding(.top, 6)
+            HStack(spacing: 8) {
                 Button { answer(.mark) } label: { Mark(live: live) }.buttonStyle(.plain).disabled(isPaused).opacity(isPaused ? 0.4 : 1)
-                round(isPaused ? "Go on" : "Pause") { answer(isPaused ? .resume : .pause) } label: { Image(systemName: isPaused ? "play.fill" : "pause.fill").font(.system(size: 11)) }
-                round("Stop") { answer(.stop) } label: { RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Self.red).frame(width: 10, height: 10) }
+                round(isPaused ? "Go on" : "Pause") { answer(isPaused ? .resume : .pause) } label: { Image(systemName: isPaused ? "play.fill" : "pause.fill").font(.system(size: 12)) }
+                stop
             }.padding(.top, 12)
-        }.padding(14).frame(width: 232)
+        }.padding(18).frame(width: 272, height: 178)
     }
 
     private func round(_ name: String, action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> some View) -> some View {
-        Button(action: action) { label().frame(width: 30, height: 30).background(.primary.opacity(0.08), in: Circle()).contentShape(Circle()) }
+        Button(action: action) { label().frame(width: 32, height: 32).background(.primary.opacity(0.08), in: Circle()).contentShape(Circle()) }
             .buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
 
@@ -254,7 +333,7 @@ struct PillView: View {
         }
         private var text: String {
             switch MeetingPill.speaking(live.levels) {
-            case .nobody: "Quiet"
+            case .nobody: "Recording"
             case .me: live.isCall ? "You" : "Speaking"
             case .others: live.isCall ? "Others" : "Speaking"
             }
@@ -264,24 +343,44 @@ struct PillView: View {
     private struct Mark: View {
         let live: MeetingPill.Live
         var body: some View {
-            Label(live.marked ? "Marked" : "Mark moment", systemImage: live.marked ? "checkmark" : "flag").font(.system(size: 12, weight: .medium))
-                .frame(maxWidth: .infinity).frame(height: 30).background(.primary.opacity(0.08), in: Capsule()).contentShape(Capsule())
+            Label(live.marked ? "Marked" : "Mark moment", systemImage: live.marked ? "checkmark" : "flag").font(.system(size: 13, weight: .medium))
+                .frame(maxWidth: .infinity).frame(height: 32).background(.primary.opacity(0.08), in: Capsule()).contentShape(Capsule())
         }
     }
 
-    /// The last seconds of sound, grey and small.
+    /// The last seconds of sound. The sound comes in steps of a tenth of a second; the picture glides
+    /// a quarter of a second behind it, drawn anew with every frame.
     private struct Wave: View {
-        let live: MeetingPill.Live
+        let live: MeetingPill.Live, isRunning: Bool
+        @State private var glide = Glide()
         var body: some View {
-            Canvas { context, size in
-                let step = 4.0
-                for (back, level) in live.levels.reversed().enumerated() {
-                    let x = size.width - 2 - Double(back) * step
-                    guard x >= 0 else { break }
-                    let height = max(2, size.height * Double(min(1, max(0, (20 * log10(max(level.max(), 1e-5)) + 55) / 45))))
-                    context.fill(Path(roundedRect: CGRect(x: x, y: (size.height - height) / 2, width: 2, height: height), cornerRadius: 1), with: .color(PillView.soft))
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !isRunning)) { time in
+                Canvas { context, size in
+                    let levels = live.levels, at = glide.move(to: live.count, time.date.timeIntervalSinceReferenceDate)
+                    for (index, level) in levels.enumerated() {
+                        let x = size.width - (at - Double(live.count - levels.count + index)) * 5
+                        guard x > -2, x < size.width else { continue }
+                        let height = max(2, size.height * Double(min(1, max(0, (20 * log10(max(level.max(), 1e-5)) + 55) / 45))))
+                        context.fill(Path(roundedRect: CGRect(x: x, y: (size.height - height) / 2, width: 2, height: height), cornerRadius: 1), with: .color(.primary.opacity(0.8)))
+                    }
                 }
-            }.mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: UnitPoint(x: 0.3, y: 0.5))).accessibilityHidden(true)
+            }.mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.97), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Turns steps that come unevenly into an even motion.
+    final class Glide {
+        private var at = 0.0, last: Double?
+        /// The place of the right edge, counted in levels.
+        func move(to count: Int, _ time: Double) -> Double {
+            let count = Double(count), passed = last.map { time - $0 } ?? 1
+            last = time
+            // Just opened, or long not looked at.
+            if passed > 0.5 || count - at > 10 || at > count { at = max(0, count - 2.5); return at }
+            // Ten a second, a little faster or slower to stay a quarter of a second behind.
+            at = min(count, at + max(0, passed) * 10 * (1 + 0.2 * (count - at - 2.5)))
+            return at
         }
     }
 
@@ -327,16 +426,39 @@ struct PillView: View {
     /// The orange-red of the played word, a little deeper so white text on it is easy to read.
     static let red = Color(red: 0.84, green: 0.22, blue: 0.13)
 
-    /// Apple's own glass, nothing drawn on top. Before macOS 26 its older material.
-    private struct Glass<S: InsettableShape>: ViewModifier {
-        let shape: S
+    /// The edge as the hand of a clock: once round in a minute, a step each second.
+    private struct Lap: Shape {
+        let part: Double
+        /// From the middle of the upper edge, to the right.
+        func path(in rect: CGRect) -> Path {
+            let radius = min(28, rect.width / 2, rect.height / 2) - 0.75, box = rect.insetBy(dx: 0.75, dy: 0.75)
+            var out = Path()
+            out.move(to: CGPoint(x: box.midX, y: box.minY))
+            for (corner, next) in [((box.maxX, box.minY), (box.maxX, box.midY)), ((box.maxX, box.maxY), (box.midX, box.maxY)), ((box.minX, box.maxY), (box.minX, box.midY)), ((box.minX, box.minY), (box.midX, box.minY))] {
+                out.addArc(tangent1End: CGPoint(x: corner.0, y: corner.1), tangent2End: CGPoint(x: next.0, y: next.1), radius: radius)
+                out.addLine(to: CGPoint(x: next.0, y: next.1))
+            }
+            return out.trimmedPath(from: 0, to: part)
+        }
+    }
+
+    /// Apple's clear glass, which bends what is behind it, with a light veil so the text stays easy to
+    /// read and the bright edge of a lens. Before macOS 26 its older material.
+    private struct LiquidGlass: ViewModifier {
+        let shape: RoundedRectangle, veil: Color, isDark: Bool
         func body(content: Content) -> some View {
-            // Dragged by everything but its buttons, without a first click to wake it.
             Group {
-                if #available(macOS 26.0, *) { content.glassEffect(.regular, in: shape) } else {
-                    content.background(.regularMaterial, in: shape).overlay(shape.inset(by: 0.5).stroke(.primary.opacity(0.1), lineWidth: 1))
-                }
-            }.contentShape(shape).gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
+                if #available(macOS 26.0, *) { content.glassEffect(.clear.tint(veil), in: shape) } else { content.background(.regularMaterial, in: shape) }
+            }
+            .overlay {
+                shape.strokeBorder(AngularGradient(colors: [.white.opacity(0.15), .white.opacity(isDark ? 0.45 : 0.9), .white.opacity(0.15), .white.opacity(0.1), .white.opacity(isDark ? 0.5 : 0.95), .white.opacity(0.15)], center: .center, angle: .degrees(20)), lineWidth: 1).allowsHitTesting(false)
+            }
+            .background {
+                // Only around the glass: under it, the glass would show it as dirt.
+                shape.fill(.black).shadow(color: .black, radius: 8, y: 3)
+                    .overlay { shape.fill(.black).blendMode(.destinationOut) }
+                    .compositingGroup().opacity(isDark ? 0.5 : 0.22).allowsHitTesting(false)
+            }
         }
     }
 }
