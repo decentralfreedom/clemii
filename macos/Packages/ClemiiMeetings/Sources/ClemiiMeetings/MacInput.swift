@@ -14,6 +14,10 @@ final class MacInput: MeetingInput, @unchecked Sendable {
     private let ring: SoundRing
     private let microphone: AudioObjectID, speaker: AudioObjectID, isStandard: Bool
     private var lastLook = now()
+    /// How many channels the microphone had when it was opened.
+    private var channels = 0
+    /// Only the built-in microphone does this: one channel becomes the three raw ones.
+    var isQuiet: Bool { channels == 3 && Sound.value(microphone, kAudioDevicePropertyTransportType, UInt32(0)) == kAudioDeviceTransportTypeBuiltIn }
     private var tap = AudioObjectID(kAudioObjectUnknown), device = AudioObjectID(kAudioObjectUnknown), callback: AudioDeviceIOProcID?
 
     static let now: @Sendable () -> Double = { seconds(mach_absolute_time()) }
@@ -34,7 +38,9 @@ final class MacInput: MeetingInput, @unchecked Sendable {
     func read() -> [SIMD2<Float>] { ring.read() }
 
     var isCurrent: Bool {
+        // A call that begins or ends changes the channels of the built-in microphone.
         guard speaker == Sound.device(kAudioHardwarePropertyDefaultOutputDevice),
+              microphone == kAudioObjectUnknown || Sound.inputs(microphone) == channels,
               Sound.value(device, kAudioDevicePropertyNominalSampleRate, 0.0) == rate, Sound.isAlive(device) else { return false }
         // Asking about every program takes a few milliseconds: every two seconds is enough.
         guard Self.now() - lastLook > 2 else { return true }
@@ -69,7 +75,6 @@ final class MacInput: MeetingInput, @unchecked Sendable {
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: what.uuid.uuidString, kAudioSubTapDriftCompensationKey: true]],
         ]
         // A Mac without a microphone still records the call.
-        var channels = 0
         if microphone != kAudioObjectUnknown {
             let uid = Sound.value(microphone, kAudioDevicePropertyDeviceUID, "" as CFString) as String
             parts[kAudioAggregateDeviceMainSubDeviceKey] = uid
@@ -81,14 +86,16 @@ final class MacInput: MeetingInput, @unchecked Sendable {
         guard rate > 0 else { throw MeetingRecorderError.sound("rate", kAudioHardwareUnspecifiedError) }
 
         // The channels of the microphone come first, the tap last.
-        try check("callback", AudioDeviceCreateIOProcIDWithBlock(&callback, device, nil) { [ring] _, input, time, _, _ in
+        try check("callback", AudioDeviceCreateIOProcIDWithBlock(&callback, device, nil) { [ring, channels] _, input, time, _, _ in
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             var total = 0, count = Int.max
             for buffer in buffers where buffer.mNumberChannels > 0 {
                 total += Int(buffer.mNumberChannels)
                 count = min(count, Int(buffer.mDataByteSize) / 4 / Int(buffer.mNumberChannels))
             }
-            guard total > channels, count < Int.max else { return }
+            // The tap has two. Anything else means that the devices changed: until they are opened again,
+            // a microphone must not be taken for the call.
+            guard total == channels + 2, count < Int.max else { return }
             // One voice on one input of many must not vanish in an average.
             let microphoneShare = 1 / Float(max(1, min(2, channels))), callShare = 1 / Float(total - channels)
             ring.write(sample: time.pointee.mSampleTime, seconds: Self.seconds(time.pointee.mHostTime), count: count) { frame in

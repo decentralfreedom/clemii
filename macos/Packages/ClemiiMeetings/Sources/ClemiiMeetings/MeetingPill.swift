@@ -85,7 +85,7 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
     /// `place` is the distance from the right and the upper edge, so question and pill share a corner.
     /// Without one: at the right, a third of the way down. Always wholly on the screen.
     static func frame(_ size: NSSize, in area: NSRect, place: [Double]?) -> NSRect {
-        let place = place?.count == 2 ? place! : [12, area.height / 3]
+        let place = place?.count == 2 ? place! : [8, area.height / 3]
         let x = min(max(area.maxX - place[0] - size.width, area.minX), area.maxX - size.width)
         let y = min(max(area.maxY - place[1] - size.height, area.minY), area.maxY - size.height)
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
@@ -103,9 +103,9 @@ struct PillView: View {
     var body: some View {
         switch state {
         case .question(let app): question(app).modifier(Ground(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
-        case .recording(let seconds): running(seconds, nil).modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
-        case .ended(let seconds): running(seconds, "Call ended").modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
-        case .noSound(let seconds): running(seconds, "No sound").modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
+        case .recording(let seconds): running(seconds, nil).modifier(Ground(shape: Capsule()))
+        case .ended(let seconds): running(seconds, "Call\nended").modifier(Ground(shape: Capsule()))
+        case .noSound(let seconds): running(seconds, "No\nsound").modifier(Ground(shape: Capsule()))
         }
     }
 
@@ -132,17 +132,22 @@ struct PillView: View {
             .frame(maxWidth: .infinity).frame(height: 30).background(ground, in: Capsule()).contentShape(Capsule())
     }
 
+    /// Upright and narrow, so it covers as little as possible of what is behind it.
     private func running(_ seconds: Int, _ message: String?) -> some View {
-        HStack(spacing: 0) {
-            Circle().fill(Self.red).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(MeetingPill.time(seconds)).font(.system(size: 13, weight: .medium).monospacedDigit()).padding(.leading, 8)
+        VStack(spacing: 0) {
+            Image(systemName: "person.2.wave.2").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).accessibilityHidden(true)
+            Circle().fill(Self.red).frame(width: 7, height: 7).padding(.top, 10).accessibilityHidden(true)
+            Text(MeetingPill.time(seconds)).font(.system(size: seconds < 3_600 ? 12 : 10, weight: .medium).monospacedDigit()).padding(.top, 5)
                 .accessibilityLabel("Recording, \(MeetingPill.time(seconds))")
-            if let message { Text(message).font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 8) }
+            if let message {
+                Text(message).font(.system(size: 10.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 4)
+                    .accessibilityLabel(message.replacingOccurrences(of: "\n", with: " "))
+            }
             Button { answer(.stop) } label: {
                 RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(.primary).frame(width: 10, height: 10)
-                    .frame(width: 26, height: 26).background(.primary.opacity(0.08), in: Circle()).contentShape(Circle())
-            }.buttonStyle(.plain).padding(.leading, 10).help("Stop").accessibilityLabel("Stop recording")
-        }.padding(.leading, 14).padding(.trailing, 5).frame(height: 36).fixedSize()
+                    .frame(width: 30, height: 30).background(.primary.opacity(0.08), in: Circle()).contentShape(Circle())
+            }.buttonStyle(.plain).padding(.top, 9).help("Stop").accessibilityLabel("Stop recording")
+        }.padding(.top, 13).padding(.bottom, 8).frame(width: 46).fixedSize()
     }
 
     /// The orange-red of the played word, a little deeper so white text on it is easy to read.
@@ -151,7 +156,9 @@ struct PillView: View {
     private struct Ground<S: InsettableShape>: ViewModifier {
         let shape: S
         func body(content: Content) -> some View {
-            content.background(Color(nsColor: .windowBackgroundColor), in: shape)
+            // Dragged by everything but its buttons, without a first click to wake it.
+            content.background { shape.fill(Color(nsColor: .windowBackgroundColor)) }
+                .contentShape(shape).gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
                 .overlay(shape.inset(by: 0.5).stroke(.primary.opacity(0.1), lineWidth: 1))
         }
     }

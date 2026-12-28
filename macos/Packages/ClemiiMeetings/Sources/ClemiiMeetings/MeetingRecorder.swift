@@ -7,9 +7,14 @@ protocol MeetingInput: AnyObject, Sendable {
     var start: Double? { get }
     /// False once the devices are no longer the ones in use, such as after putting in AirPods.
     var isCurrent: Bool { get }
+    /// A call has taken the microphone for itself and what arrives here is far too quiet.
+    var isQuiet: Bool { get }
     /// Microphone and call, frame by frame, everything since the last time.
     func read() -> [SIMD2<Float>]
     func close()
+}
+extension MeetingInput {
+    var isQuiet: Bool { false }
 }
 
 /// Records a meeting into its folder: what the microphone hears and what the Mac plays, as two
@@ -30,6 +35,7 @@ public actor MeetingRecorder {
     }
 
     public private(set) var status = Status()
+    private var voice = QuietVoice()
     private let files: [TrackFile], open: @Sendable () throws -> any MeetingInput, now: @Sendable () -> Double
     private let queue = DispatchSerialQueue(label: "com.clemii.meeting-recorder", qos: .userInitiated)
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -104,7 +110,7 @@ public actor MeetingRecorder {
 
     private func take() {
         guard let input else { return }
-        let frames = input.read()
+        var frames = input.read()
         guard !frames.isEmpty, let start = input.start else { return }
         lastSound = now()
         status.isInterrupted = false
@@ -116,6 +122,7 @@ public actor MeetingRecorder {
         }
         if !status.microphoneHeard { status.microphoneHeard = frames.contains { $0.x != 0 } }
         if !status.callHeard { status.callHeard = frames.contains { $0.y != 0 } }
+        if input.isQuiet { voice.lift(&frames, rate: input.rate) }
         convert(frames)
     }
 

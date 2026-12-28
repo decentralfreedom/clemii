@@ -95,7 +95,7 @@ extension MeetingsViewController: NSMenuDelegate {
 final class MeetingViewController: NSViewController {
     private let id: String, meetings: Meetings
     private var page: MeetingPageController?
-    private let title_ = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
+    private let heading = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator(), retry = NSButton(title: "Write It Down", target: nil, action: nil)
     private let waiting = NSStackView()
     private var subscription: AnyCancellable?
@@ -109,7 +109,7 @@ final class MeetingViewController: NSViewController {
 
     override func loadView() {
         view = ControlCenterBackgroundView()
-        title_.font = .systemFont(ofSize: 22, weight: .semibold)
+        heading.font = .systemFont(ofSize: 22, weight: .semibold)
         detail.font = .systemFont(ofSize: 14)
         detail.textColor = .secondaryLabelColor
         bar.style = .bar
@@ -119,7 +119,7 @@ final class MeetingViewController: NSViewController {
         retry.target = self
         retry.action = #selector(write)
         retry.bezelStyle = .rounded
-        waiting.setViews([title_, detail, bar, retry], in: .center)
+        waiting.setViews([heading, detail, bar, retry], in: .center)
         waiting.orientation = .vertical
         waiting.spacing = 6
         waiting.setCustomSpacing(18, after: detail)
@@ -155,7 +155,7 @@ final class MeetingViewController: NSViewController {
     /// `progress` below zero is a bar without an end in sight.
     private func show(_ title: String, _ detail: String, _ progress: Double?, retry: Bool) {
         waiting.isHidden = false
-        title_.stringValue = title
+        heading.stringValue = title
         self.detail.stringValue = detail
         self.retry.isHidden = !retry
         bar.isHidden = progress == nil

@@ -11,12 +11,12 @@ struct PillTests {
     @Test("Question and pill share their upper right corner, and stay on the screen")
     func places() {
         let question = MeetingPill.frame(NSSize(width: 264, height: 120), in: area, place: nil)
-        let pill = MeetingPill.frame(NSSize(width: 110, height: 36), in: area, place: nil)
-        #expect(question.maxX == pill.maxX && question.maxY == pill.maxY && pill.maxX == 1_428)
+        let pill = MeetingPill.frame(NSSize(width: 46, height: 116), in: area, place: nil)
+        #expect(question.maxX == pill.maxX && question.maxY == pill.maxY && pill.maxX == 1_432)
         // Remembered on a large screen, shown on a small one; a damaged value counts as none.
         #expect(area.contains(MeetingPill.frame(NSSize(width: 264, height: 120), in: area, place: [3_000, 2_000])))
         #expect(area.contains(MeetingPill.frame(NSSize(width: 264, height: 120), in: area, place: [-50, -50])))
-        #expect(MeetingPill.frame(NSSize(width: 110, height: 36), in: area, place: [1]) == pill)
+        #expect(MeetingPill.frame(NSSize(width: 46, height: 116), in: area, place: [1]) == pill)
     }
 
     @Test("The time")
@@ -26,7 +26,7 @@ struct PillTests {
 
     @Test("Every state says only what others may see")
     func words() throws {
-        for (state, wide) in [(MeetingPill.State.recording(seconds: 5), 120.0), (.ended(seconds: 5), 220), (.noSound(seconds: 5), 220), (.question(app: "Zoom"), 264)] {
+        for (state, wide) in [(MeetingPill.State.recording(seconds: 5), 46.0), (.recording(seconds: 36_061), 46), (.ended(seconds: 5), 46), (.noSound(seconds: 5), 46), (.question(app: "Zoom"), 264)] {
             let size = NSHostingView(rootView: PillView(state: state) { _ in }).fittingSize
             #expect(size.width <= wide && size.height > 30, "\(state) \(size)")
         }

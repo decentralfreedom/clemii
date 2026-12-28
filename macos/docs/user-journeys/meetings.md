@@ -43,6 +43,8 @@ which of them were tried for real is listed under Checks.
 1. The line at the bottom shows who spoke when. A click or drag goes there.
 2. A click on a time plays from there; the word being heard has an orange mark.
 3. Without sound there is no Play button.
+4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
+   stay as they were recorded.
 
 ### MEETING-05 - Take it along
 
@@ -64,11 +66,15 @@ which of them were tried for real is listed under Checks.
 4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
 5. The Mac does not fall asleep by itself while a meeting is recorded.
-6. A small pill at the edge of the screen shows a red dot, the time and Stop. It
-   can be dragged, remembers its place and never takes the keyboard. It shows no
-   names and no text. "No sound" and "Call ended" are the only things it adds.
+6. A narrow upright pill at the right edge of the screen shows the meeting symbol,
+   a red dot, the time and Stop. It can be dragged anywhere, remembers its place
+   and never takes the keyboard. It shows no names and no text. "No sound" and
+   "Call ended" are the only things it adds.
 7. Stop opens the meeting. Quitting clemii completes the recording first, and an
    update waits for its end.
+8. A call can take the built-in microphone for itself; macOS then hands everybody
+   else a far quieter one. The person is lifted back to a usual loudness before
+   the file is written, without making pauses louder.
 
 ### MEETING-07 - Only my own words under my name
 

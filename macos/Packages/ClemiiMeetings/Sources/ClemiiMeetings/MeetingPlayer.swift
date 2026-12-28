@@ -14,15 +14,22 @@ final class MeetingPlayer {
 
     func load(_ files: [URL]) async {
         let whole = AVMutableComposition()
+        var levels: [AVMutableAudioMixInputParameters] = []
         for file in files {
             let asset = AVURLAsset(url: file)
             guard let track = try? await asset.loadTracks(withMediaType: .audio).first, let range = try? await track.load(.timeRange),
                   let into = whole.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
             try? into.insertTimeRange(range, of: track, at: .zero)
+            let level = AVMutableAudioMixInputParameters(track: into)
+            level.setVolume(await Task.detached { PlayLevel.factor(file) }.value, at: .zero)
+            levels.append(level)
         }
         guard !whole.tracks.isEmpty else { return }
         seconds = whole.duration.seconds
         let item = AVPlayerItem(asset: whole)
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = levels
+        item.audioMix = mix
         player = AVPlayer(playerItem: item)
         end = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onEnd?() }

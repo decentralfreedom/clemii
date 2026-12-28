@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 @testable import ClemiiMeetings
 import Foundation
+import SwiftUI
 import Testing
 @testable import Clemii
 
@@ -92,12 +93,25 @@ import Testing
     /// Draws a page into `CLEMII_PICTURES`, light and dark, without showing a window.
     private func picture(_ controller: NSViewController, _ name: String) async throws {
         guard let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty else { return }
+        try await picture(controller, name, NSSize(width: 808, height: 668), folder)
+    }
+
+    /// The upright pill over a coloured ground, as over a call.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func drawsThePill() async throws {
+        let states: [MeetingPill.State] = [.recording(seconds: 754), .recording(seconds: 4_210), .noSound(seconds: 31), .ended(seconds: 1_830), .question(app: "Zoom")]
+        let view = HStack(alignment: .top, spacing: 24) { ForEach(states.indices, id: \.self) { PillView(state: states[$0]) { _ in } } }
+            .padding(24).background(Color(red: 0.45, green: 0.55, blue: 0.6))
+        let host = NSHostingController(rootView: view)
+        try await picture(host, "pill", host.view.fittingSize, ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!)
+    }
+
+    private func picture(_ controller: NSViewController, _ name: String, _ size: NSSize, _ folder: String) async throws {
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 808, height: 668), styleMask: [.titled], backing: .buffered, defer: false)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: look)
             window.contentViewController = controller
-            window.setContentSize(NSSize(width: 808, height: 668))
+            window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(900))
             let view = window.contentView!
             view.layoutSubtreeIfNeeded()
