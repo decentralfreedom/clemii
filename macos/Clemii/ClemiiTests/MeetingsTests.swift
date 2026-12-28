@@ -238,13 +238,13 @@ import Testing
     @Test func keepsTheSidebarShort() throws {
         let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
         center.loadViewIfNeeded()
-        #expect(center.shownNavigation == ["Dashboard", "Meetings", "Transcription", "clemii AI", "Verified Messages", "Permissions", "General", "About"])
+        #expect(center.shownNavigation == ["Dashboard", "Meetings", "Transcription", "Vocabulary", "clemii AI", "Verified Messages", "Permissions", "General", "About"])
         center.search("hist")
         #expect(center.shownNavigation == ["History"])
         center.search("hud")
         #expect(center.shownNavigation == ["HUD & Menu"])
         center.search("")
-        #expect(center.shownNavigation.count == 8)
+        #expect(center.shownNavigation.count == 9)
         #expect(ClemiiDestination.history().parent == .dashboard && ClemiiDestination.activity().parent == .dashboard && ClemiiDestination.interface.parent == .general)
     }
 

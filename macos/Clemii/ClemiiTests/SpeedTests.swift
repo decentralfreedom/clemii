@@ -26,6 +26,26 @@ import Testing
         return .turn(MeetingDocument.Turn(id: "\(i)", person: i % 2 == 0 ? "a" : "b", words: words))
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func pictures() async throws {
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            for (name, to, preview) in [("dashboard", ClemiiDestination.dashboard, true), ("vocabulary", .vocabulary, true), ("no-words", .vocabulary, false), ("transcription", .transcription, true)] {
+                let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: preview, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
+                let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: look)
+                window.contentViewController = center
+                window.setContentSize(NSSize(width: 1100, height: 820))
+                window.orderBack(nil)
+                defer { window.close() }
+                center.navigate(to: to)
+                try await Task.sleep(for: .milliseconds(700))
+                let image = try #require(center.view.bitmapImageRepForCachingDisplay(in: center.view.bounds))
+                center.view.cacheDisplay(in: center.view.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!).appending(path: "app-\(name)-\(look == .aqua ? "light" : "dark").png"))
+            }
+        }
+    }
+
     @Test func pagesOpenAtOnce() async throws {
         let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), meetings = Meetings(store: store)
         var ids: [String] = []
@@ -57,7 +77,7 @@ import Testing
             return beat.longest
         }
         for round in 1...2 {
-            for (name, to) in [("dashboard", ClemiiDestination.dashboard), ("activity", .activity()), ("dashboard", .dashboard), ("history", .history()), ("dashboard", .dashboard), ("general", .general), ("dashboard", .dashboard), ("meetings", .meetings), ("long", .meeting(id: ids[0])), ("short", .meeting(id: ids[3])), ("short2", .meeting(id: ids[4])), ("dashboard", .dashboard), ("general", .general), ("permissions", .permissions())] {
+            for (name, to) in [("dashboard", ClemiiDestination.dashboard), ("activity", .activity()), ("dashboard", .dashboard), ("history", .history()), ("dashboard", .dashboard), ("general", .general), ("vocabulary", .vocabulary), ("dashboard", .dashboard), ("meetings", .meetings), ("long", .meeting(id: ids[0])), ("short", .meeting(id: ids[3])), ("short2", .meeting(id: ids[4])), ("dashboard", .dashboard), ("general", .general), ("permissions", .permissions())] {
                 #expect(try await go("\(round) \(name)", to) < 0.6, "\(name) holds everything up")
             }
         }
