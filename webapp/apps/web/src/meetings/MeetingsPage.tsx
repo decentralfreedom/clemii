@@ -103,7 +103,7 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       <footer>
         <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>
         <button type="button" className="meet-privacy" popoverTarget={privacyId}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5M5.5 10.5h13v9h-13z" /></svg>{m.meet_privacy()}</button>
-        <div popover="auto" id={privacyId} className="meet-note" role="dialog" aria-labelledby={`${privacyId}-title`}>
+        <div popover="auto" id={privacyId} className="meet-popup" role="dialog" aria-labelledby={`${privacyId}-title`}>
           <h2 id={`${privacyId}-title`}>{m.meet_privacy_title()}</h2>
           <p>{m.live_notice()}</p><p>{m.meet_where()}{isSafari && ` ${m.meet_where_safari()}`}</p>
         </div>

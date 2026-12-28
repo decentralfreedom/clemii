@@ -1,7 +1,7 @@
 /* The visitor's meetings: the list at the left, the open one on paper beside it. The colours, the
    buttons and the tape are the deck's (tools/audio-to-text/tape.css). */
-.meet { --voice-0: #4a90e2; --voice-1: #e8794e; --voice-2: #dfae32; --voice-3: #dd6fa6; --voice-4: #4fae7c; --voice-5: #8f78d6; --voice-6: #3fafb8; --voice-7: #9a8066; --ton-top: #fff; --ton-bg: #f4f6f5; min-height: 100svh; background: var(--ton-top); }
-@media (prefers-color-scheme: dark) { .meet { --ton-top: #1d1e20; --ton-bg: #262827; } }
+.meet { --voice-0: #4a90e2; --voice-1: #e8794e; --voice-2: #dfae32; --voice-3: #dd6fa6; --voice-4: #4fae7c; --voice-5: #8f78d6; --voice-6: #3fafb8; --voice-7: #9a8066; --ton-top: #fff; --ton-bg: #f4f5f6; min-height: 100svh; background: var(--ton-top); }
+@media (prefers-color-scheme: dark) { .meet { --ton-top: #1d1e20; --ton-bg: #252628; --ton-key: #36383c; } }
 .meet:has(.meet-list) { display: grid; grid-template-columns: 296px minmax(0, 1fr); }
 .meet .ton-button { min-height: 40px; padding: 0 16px; border-radius: 20px; font-size: 15px; white-space: nowrap; }
 .meet main { min-width: 0; }
@@ -24,8 +24,8 @@
 .meet-list ul { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .meet-list li { position: relative; }
 .meet-list li a { display: grid; gap: 2px; padding: 10px 44px 10px 12px; border-radius: 12px; color: var(--ton-ink); text-decoration: none; }
-.meet-list li a:hover { background: color-mix(in srgb, var(--ton-key) 60%, transparent); }
-.meet-list li a[aria-current] { background: var(--ton-top); }
+.meet-list li a:hover { background: color-mix(in srgb, var(--ton-ink) 5%, transparent); }
+.meet-list li a[aria-current] { background: color-mix(in srgb, var(--ton-ink) 9%, transparent); }
 .meet-list strong { overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 .meet-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--ton-dim); }
 .meet-list li > button { position: absolute; top: calc(50% - 20px); right: 2px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ton-dim); cursor: pointer; }
@@ -40,10 +40,10 @@
 .meet-privacy { justify-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: none; font: inherit; font-size: 13px; color: var(--ton-dim); cursor: pointer; }
 .meet-privacy:hover { color: var(--ton-ink); }
 .meet-privacy svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.meet-note { position: fixed; inset: auto auto 68px 12px; box-sizing: border-box; width: min(320px, calc(100vw - 24px)); margin: 0; padding: 20px; border: 0; border-radius: 20px; background: var(--ton-top); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); font-size: 15px; line-height: 22px; color: var(--ton-dim); }
-.meet-note h2 { margin: 0 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ton-ink); }
-.meet-note p { margin: 0; text-wrap: pretty; }
-.meet-note p + p { margin-top: 8px; }
+.meet-popup { position: fixed; inset: auto auto 68px 12px; box-sizing: border-box; width: min(320px, calc(100vw - 24px)); margin: 0; padding: 20px; border: 0; border-radius: 20px; background: var(--ton-top); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); font-size: 15px; line-height: 22px; color: var(--ton-dim); }
+.meet-popup h2 { margin: 0 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ton-ink); }
+.meet-popup p { margin: 0; text-wrap: pretty; }
+.meet-popup p + p { margin-top: 8px; }
 /* The note about the Mac app stays on top and has the logo; without it the list has. */
 .meet .mac-bar { position: sticky; top: 0; grid-column: 1 / -1; }
 :root:not([data-mac-bar="closed"]) .meet:has(.mac-bar) :is(.meet-list header, .meet-first a) { display: none; }

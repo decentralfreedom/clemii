@@ -51,6 +51,9 @@ test("MEET-001 keeps a meeting, its corrections and its names in the browser unt
   expect(asked.voices).toBe(0);
   await page.getByRole("button", { name: "Tell people apart" }).click();
   await expect(names(page)).toHaveText(["Person 1", "Person 2", "Person 1"]);
+  // What is said about the people stands with them, not over the list.
+  const [told, heading] = await Promise.all([page.getByText("Told apart automatically").boundingBox(), page.getByRole("textbox", { name: "Title" }).boundingBox()]);
+  expect(Math.abs(told!.x - heading!.x)).toBeLessThan(2);
   await names(page).nth(1).click();
   await page.getByRole("dialog", { name: "Who is Person 2?" }).getByRole("textbox", { name: "Name" }).fill("Jana");
   await page.keyboard.press("Enter");
