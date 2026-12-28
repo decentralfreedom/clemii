@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { recordingsPaths } from "../shared/site";
-import { speechFilePath, voicesPath } from "../shared/transcription";
+import { speechFilePath, speechPath, voicesPath } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -175,4 +175,45 @@ test("MEET-005 finds a meeting by what was said, marks it and goes there", async
   await expect(row).toHaveCount(1);
   expect(await marked()).toEqual([]);
   expect(page.url()).not.toMatch(/nowhere|SIGNED/);
+});
+
+/** A WAV file of a steady tone. */
+function tone(seconds: number) {
+  const rate = 8_000, data = Buffer.alloc(44 + seconds * rate);
+  data.write("RIFF", 0); data.writeUInt32LE(36 + seconds * rate, 4); data.write("WAVEfmt ", 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22); data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate, 28);
+  data.writeUInt16LE(1, 32); data.writeUInt16LE(8, 34); data.write("data", 36); data.writeUInt32LE(seconds * rate, 40);
+  for (let index = 0; index < seconds * rate; index++) data[44 + index] = 128 + Math.round(60 * Math.sin(index / 4));
+  return { name: "Long meeting.wav", mimeType: "audio/wav", buffer: data };
+}
+
+test("MEET-006 writes down ten minutes, says so and offers the Mac app for the rest", async ({ page }) => {
+  await speechService(page);
+  await page.goto(recordingsPaths.en);
+  await page.locator('input[type="file"]').first().setInputFiles(tone(640));
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveText("Long meeting", { timeout: 15_000 });
+  await expect(page.getByText("the first 10 minutes", { exact: false }).first()).toBeVisible();
+  expect(Number(await page.getByRole("slider").getAttribute("aria-valuemax"))).toBe(600);
+  await expect(page.getByRole("button", { name: "Keep recording" })).toHaveCount(0);
+  const more = page.getByRole("complementary").filter({ hasText: "The web stops at 10 minutes" });
+  await expect(more.getByText("Get clemii for Mac")).toBeVisible();
+});
+
+test("MEET-006 goes on only until the ten minutes are full", async ({ page }) => {
+  await speechService(page);
+  await page.route(`**${speechPath}`, (route) => route.fulfill({ json: { words: [{ text: "word", start: 0, end: 0.5 }] } }));
+  await page.addInitScript(() => {
+    MediaDevices.prototype.getUserMedia = async () => {
+      const context = new AudioContext(), voice = context.createOscillator(), out = context.createMediaStreamDestination();
+      voice.connect(out); voice.start();
+      return out.stream;
+    };
+  });
+  await page.goto(recordingsPaths.en);
+  await page.locator('input[type="file"]').first().setInputFiles(tone(594));
+  await page.getByRole("button", { name: "Keep recording" }).click({ timeout: 15_000 });
+  await expect(page.locator(".ton-status")).toHaveText(/Ends in [1-6] s/);
+  // Nobody presses Stop.
+  await expect(page.getByText("The web stops at 10 minutes")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Keep recording" })).toHaveCount(0);
 });

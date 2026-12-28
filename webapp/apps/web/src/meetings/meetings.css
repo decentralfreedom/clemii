@@ -134,6 +134,12 @@
 .meet .ton-gap { flex: 1; }
 .meet .ton-menu { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); }
 
+/* Where the web's ten minutes end, the way on. */
+.meet-full { display: grid; justify-items: center; margin-top: 40px; padding: 32px 24px; border-radius: 24px; background: color-mix(in srgb, var(--ton-ink) 5%, transparent); text-align: center; }
+.meet-full h2 { margin: 0 0 4px; font-size: 21px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; }
+.meet-full p { max-width: 380px; margin: 0 0 20px; line-height: 24px; color: var(--ton-dim); text-wrap: balance; }
+.meet-full .meet-get { padding: 0 28px; }
+
 /* Glass: what lies under it shines through, with a bright rim on top as on the Mac. A little of the
    logo's colour behind the page gives it something to bend. */
 .meet { --glass: color-mix(in srgb, var(--ton-top) 58%, transparent); --blur: blur(28px) saturate(1.8); --rim: inset 0 1px 0 rgb(255 255 255 / .9), inset 0 0 0 1px rgb(255 255 255 / .35), 0 0 0 1px rgb(0 0 0 / .07); --lift: 0 8px 28px rgb(0 0 0 / .08);

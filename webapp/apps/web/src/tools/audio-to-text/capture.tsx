@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { communityLinks } from "../../../shared/site";
-import { durationBucket } from "../../../shared/transcription";
+import { durationBucket, freeSeconds } from "../../../shared/transcription";
 import { VoiceLine } from "../../mic-test/instrument";
 import { capability, failureOf, MicEngine, type MicFailure } from "../../mic-test/mic-engine";
 import { m } from "../../paraglide/messages";
@@ -13,10 +13,6 @@ import { Resampler } from "./resampler";
 import { recognizeFileOnServer, recognizeOnServer } from "./speech-client";
 import { drawLiveTape } from "./Tape";
 
-/** The longest recording. At the limit it ends by itself, and nothing is lost. */
-const maxRecordingSeconds = 30 * 60;
-/** The longest file: the server writes for everybody. */
-const maxFileMinutes = 60;
 const maxFileBytes = 2 * 1024 ** 3;
 
 type Phase = "idle" | "asking" | "listening" | "finishing" | "reading" | "writing";
@@ -87,8 +83,8 @@ function lines({ settled, open }: LiveText) {
 type Voice = { line: VoiceLine; canvas: HTMLCanvasElement | null };
 
 /** The dark room: only the words, the voice and one button. A modal dialog, so nothing behind it can be reached. */
-function Room({ phase, text, seconds, percent, waiting, voice, onStop }: {
-  phase: Phase; text: LiveText; seconds: number; percent: number; waiting: boolean; voice: React.RefObject<Voice>; onStop: () => void;
+function Room({ phase, text, left, seconds, percent, waiting, voice, onStop }: {
+  phase: Phase; text: LiveText; /** Seconds until the recording ends by itself. */ left: number; seconds: number; percent: number; waiting: boolean; voice: React.RefObject<Voice>; onStop: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), stop = useRef<HTMLButtonElement>(null);
   /** The text follows the voice until the reader scrolls up. */
@@ -106,13 +102,13 @@ function Room({ phase, text, seconds, percent, waiting, voice, onStop }: {
     : phase === "asking" ? m.live_status_asking()
     : phase === "finishing" ? m.live_status_finishing()
     : phase === "reading" ? m.live_status_reading()
-    : phase === "writing" ? m.ton_writing() : m.live_status_listening();
+    : phase === "writing" ? m.ton_writing() : left <= 60 ? m.live_status_ending({ seconds: String(left) }) : m.live_status_listening();
   // Escape would throw a recording away by accident; Stop is the way out.
   return <dialog ref={dialog} className="ton-room" data-phase={phase} aria-label={m.live_label()} onCancel={(event) => event.preventDefault()}>
     <header>
       {!file && <i className="ton-dot" />}
       <span className="ton-room-time" role={file ? undefined : "timer"}>{file ? `${percent} %` : clockTime(seconds)}</span>
-      <span className="ton-status" role="status">{status}</span>
+      <span className="ton-status" role={phase === "listening" && left <= 60 ? undefined : "status"}>{status}</span>
     </header>
     <div className="ton-said" ref={scroller} tabIndex={0} role="region" aria-label={m.att_transcript_label()}
       onScroll={(event) => { const box = event.currentTarget; follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}>
@@ -138,6 +134,7 @@ export function useCapture(onWritten: (written: Written) => void) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [text, setText] = useState<LiveText>(nothing);
   const [seconds, setSeconds] = useState(0);
+  const [most, setMost] = useState(freeSeconds);
   const [percent, setPercent] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string>();
@@ -218,16 +215,18 @@ export function useCapture(onWritten: (written: Written) => void) {
       return;
     }
     if (stopped) return;
-    if (samples.length > maxFileMinutes * 60 * modelSampleRate) return end(m.live_error_long({ minutes: String(maxFileMinutes) }));
-    await write(samples, file.name.replace(/\.[^.]+$/, "").slice(0, 80) || undefined);
+    await write(samples.slice(0, freeSeconds * modelSampleRate), file.name.replace(/\.[^.]+$/, "").slice(0, 80) || undefined);
   }, [begin, end, write]);
 
-  const listen = useCallback(async (to?: string) => {
+  const listen = useCallback(async (to?: string, before = 0) => {
     const problem = capability();
     if (problem) { setError(micFailureText(problem)); return; }
     // In the click: Safari starts audio only from one.
     const engine = new MicEngine();
     begin("asking");
+    // Going on with a recording does not start its minutes anew.
+    const most = freeSeconds - before;
+    setMost(most);
     const session = new LiveSession(recognizeOnServer, { onText: setText, onWaiting: setWaiting });
     const sound: Float32Array[] = [];
     let gone = false, frame = 0, whole = 0, ended = false;
@@ -268,7 +267,7 @@ export function useCapture(onWritten: (written: Written) => void) {
       session.end();
       engine.close();
       setPhase("finishing");
-    }, maxRecordingSeconds, (block) => hear(resampler.push(block)));
+    }, most, (block) => hear(resampler.push(block)));
     if (gone) return;
     if (!started) return fail("unsupported");
     setPhase("listening");
@@ -281,7 +280,7 @@ export function useCapture(onWritten: (written: Written) => void) {
     choose, listen,
     alert: error && <div className="ton-alert" role="alert"><p>{error}</p>
       {failed && <button type="button" className="ton-button" onClick={() => { const { samples, name, to } = failed; begin("writing"); void write(samples, name, to); }}>{m.live_retry()}</button>}</div>,
-    room: busy && <Room phase={phase} text={text} seconds={seconds} percent={percent} waiting={waiting} voice={voice} onStop={() => run.current?.stop()} />,
+    room: busy && <Room phase={phase} text={text} left={Math.ceil(most - seconds)} seconds={seconds} percent={percent} waiting={waiting} voice={voice} onStop={() => run.current?.stop()} />,
   };
 }
 

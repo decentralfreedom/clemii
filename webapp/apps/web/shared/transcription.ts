@@ -15,6 +15,8 @@ export const speechFilePath = "/speech/transcribe-file";
 /** Where the page asks which voices speak in a piece, when the visitor wants people told apart. */
 export const voicesPath = "/speech/voices";
 /** The longest piece the server takes: 30 seconds. The page sends 20 at most. */
+/** How much of one recording or file the web writes down. Whole meetings are what the Mac app is for. */
+export const freeSeconds = 10 * 60;
 export const maxSpeechBytes = 30 * 16_000 * 2;
 
 /**

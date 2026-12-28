@@ -28,9 +28,9 @@ export function registerSpeech<E extends Env>(app: Hono<E>, { speechUrl, fetcher
     return context.json({ error: { code } }, status);
   };
   // Each path has its own budget, so finding voices never slows down somebody who is speaking.
-  // Speaking live needs 40 to 60 pieces a minute. An hour's file has 180 or more, sent as fast as they are answered.
+  // Speaking live needs 40 to 60 pieces a minute. A file's ten minutes have 30 to 60, sent as fast as they are answered.
   for (const [path, service, field, most] of [
-    [speechPath, "/transcribe", "words", 120], [speechFilePath, "/transcribe-file", "words", 240], [voicesPath, "/voices", "voices", 480],
+    [speechPath, "/transcribe", "words", 120], [speechFilePath, "/transcribe-file", "words", 120], [voicesPath, "/voices", "voices", 480],
   ] as const) {
     const limits = new RateLimitStore({ windowMs: 60_000, limit: perMinute ?? most });
     let inFlight = 0;

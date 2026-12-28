@@ -22,7 +22,7 @@ percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
 The sentence being said is large, earlier ones step back. Words are pale while
 they may change and settled words never change. Stop and read writes the last
 words, releases the microphone and shows the text. Keep recording adds to the same
-text and the same tape. A recording ends by itself after 30 minutes or when the
+text and the same tape. A recording ends by itself after 10 minutes or when the
 microphone is unplugged, and keeps its text.
 
 AUDIO-003: when the service is busy or away, recording goes on, the page says that
@@ -30,7 +30,7 @@ nothing is lost, and the text catches up. If the service stays away for a minute
 after Stop, the page says so and offers Try again with the recording it still has.
 
 AUDIO-004: a file is added with Upload, by keyboard, or by dropping it there. The browser reads its sound and sends only that, in pieces of at most
-20 seconds, three at a time (`POST /speech/transcribe-file`); the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
+20 seconds, three at a time (`POST /speech/transcribe-file`); the page shows the percentage written. Of a file the first 10 minutes are written down; it can have 2 GB at most.
 
 AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,
 and the other way in still works. How it works opens a dialog

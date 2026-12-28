@@ -4,7 +4,6 @@ import type { TranscriptDocument } from "@clemii/transcript";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { recordingsPaths, sitePages, type SiteLanguage } from "../../shared/site";
-import { siApple } from "simple-icons";
 import { DocumentMetadata } from "../components/DocumentMetadata";
 import { DownloadLink } from "../components/DownloadExperience";
 import { Logo } from "../components/Logo";
@@ -16,6 +15,7 @@ import { FileInput, useCapture, Ways } from "../tools/audio-to-text/capture";
 import "../tools/audio-to-text/audio-to-text.css";
 import "../tools/audio-to-text/tape.css";
 import "./meetings.css";
+import { GetClemii } from "./controls";
 import { find, wordsOfSearch, type Found } from "./find";
 import { lengthOf, MeetingView } from "./MeetingView";
 import { meetings } from "./store";
@@ -44,8 +44,6 @@ function DeleteDialog({ document, onDelete, onClose }: { document: TranscriptDoc
     </div>
   </dialog>;
 }
-
-const GetClemii = () => <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>;
 
 /** Where the audio goes and where the recordings are, and the way to have it all on one Mac. */
 function PrivacyDialog({ onClose }: { onClose: () => void }) {
@@ -137,7 +135,7 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       {alert}
       {open ? <>
         <a className="meet-back" href={recordingsPaths[lang]} onClick={(event) => { event.preventDefault(); history.push(recordingsPaths[lang]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{m.meet_library()}</a>
-        <MeetingView key={open.id} document={open} kept={kept} words={words} target={isChosen && target?.meeting === open.id ? target : undefined} onMore={() => void listen(open.id)} />
+        <MeetingView key={open.id} document={open} kept={kept} words={words} target={isChosen && target?.meeting === open.id ? target : undefined} onMore={() => void listen(open.id, open.seconds)} />
       </> : !all ? <h1 className="att-live">{m.meet_library()}</h1> : <div className="ton-start">
         <header className="meet-first"><Logo href={lang === "de" ? "/de" : "/"} /><h1>{m.meet_library()}</h1><p>{m.meet_empty()}</p></header>
         <Ways choose={choose} listen={listen} />

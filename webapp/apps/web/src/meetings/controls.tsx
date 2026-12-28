@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { siApple } from "simple-icons";
+import { DownloadLink } from "../components/DownloadExperience";
 import { m } from "../paraglide/messages";
 
 /** Saves a file through a temporary link; a download is a navigation, not a request. */
@@ -63,3 +65,6 @@ export function NameDialog({ name, others, onName, onClose }: { name: string; ot
     </form>
   </dialog>;
 }
+
+/** The one strong button to the Mac app. */
+export const GetClemii = () => <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>;

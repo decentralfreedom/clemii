@@ -3,13 +3,14 @@
 import { assignPeople, rename, retime, wordsOf, type TranscriptDocument, type Turn, type Word } from "@clemii/transcript";
 import { clockTime, toMarkdown, toPlainText, toSubtitles, toTimedText } from "@clemii/transcript/export";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { freeSeconds } from "../../shared/transcription";
 import { encodeWav } from "../mic-test/mic-engine";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import { findVoicesOnServer } from "../tools/audio-to-text/speech-client";
 import { Tape } from "../tools/audio-to-text/Tape";
 import { groupVoices, hearVoices, wordPeople } from "../tools/audio-to-text/voices";
-import { NameDialog, save, ShareMenu } from "./controls";
+import { GetClemii, NameDialog, save, ShareMenu } from "./controls";
 import { Editable } from "./Editable";
 import { placesOf } from "./find";
 import { meetings, soundRate, toSamples, type Kept, type Sound } from "./store";
@@ -174,6 +175,8 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
   /** Whose voice a place in the recording is, for the colours of its line. */
   const spoken = turns.filter((turn) => turn.words.length);
   const tintAt = (time: number) => { const next = spoken.findIndex((item) => item.words[0]!.start > time), turn = spoken[next < 0 ? spoken.length - 1 : Math.max(0, next - 1)]; return turn?.person === undefined ? undefined : colour(meeting, turn.person); };
+  // The last seconds are not worth starting the microphone for.
+  const isFull = meeting.seconds > freeSeconds - 5;
   let last: string | undefined;
   return <article className="meet-page" ref={root} aria-label={meeting.title}>
     <div className="meet-tools">
@@ -184,7 +187,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
         { label: m.live_save_srt(), run: file(() => toSubtitles(meeting), "application/x-subrip;charset=utf-8", "srt") },
         ...sound ? [{ label: m.live_save_wav(), run: file(() => encodeWav(toSamples(sound), soundRate), "audio/wav", "wav") }] : [],
       ]} />
-        <button type="button" aria-label={m.ton_more()} title={m.ton_more()} onClick={() => { audio.current?.pause(); onMore(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle className="is-now" cx="12" cy="12" r="4.5" /></svg></button>
+        {!isFull && <button type="button" aria-label={m.ton_more()} title={m.ton_more()} onClick={() => { audio.current?.pause(); onMore(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle className="is-now" cx="12" cy="12" r="4.5" /></svg></button>}
         {playing && isAway && <button type="button" aria-label={m.ton_pause()} onClick={() => audio.current?.pause()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg></button>}
       </div>
       <span className="ton-gap" />
@@ -193,7 +196,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
     <div className="meet-paper">
       {kept !== "all" && <p className="meet-alert" role="alert">{kept === "text" ? m.meet_sound_not_kept() : m.meet_not_kept()}</p>}
       <h1><Editable text={meeting.title} label={m.meet_title_label()} onChange={(title) => { if (title) change({ ...now.current, title }); }} /></h1>
-      <p className="meet-when">{dateLine(meeting.created)} · {lengthOf(meeting.seconds)}</p>
+      <p className="meet-when">{dateLine(meeting.created)} · {isFull ? m.meet_first_minutes() : lengthOf(meeting.seconds)}</p>
       <div className="meet-people">
         {people.map(([person, name]) => <button key={person} type="button" style={{ "--tint": colour(meeting, person) } as React.CSSProperties} aria-label={m.ton_rename({ name })} onClick={() => setNaming(person)}><i />{name}</button>)}
         {!isTold && sound && <button type="button" className="is-ask" disabled={searching !== undefined} onClick={() => void tell()}>{searching === undefined ? m.ton_people() : `${m.ton_people_searching()} ${searching} %`}</button>}
@@ -216,6 +219,7 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
             tint={block.person === undefined ? undefined : colour(meeting, block.person)} onPlay={play} onName={setNaming} onText={onText} />;
         })}
       </section>
+      {isFull && <aside className="meet-full"><h2>{m.meet_full_title()}</h2><p>{m.meet_full()}</p><GetClemii /></aside>}
     </div>
     {naming !== undefined && meeting.people[naming] !== undefined && <NameDialog key={naming} name={meeting.people[naming]} others={people.filter(([person]) => person !== naming).map(([, name]) => name)}
       onClose={() => setNaming(undefined)} onName={(name) => { change(rename(now.current, naming, name)); setNaming(undefined); }} />}
