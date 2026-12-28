@@ -125,7 +125,8 @@ final class MeetingLayoutManager: NSLayoutManager {
         guard let textStorage, textStorage.length > 0 else { return }
         let string = textStorage.string as NSString
         let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
-        if let heard, NSIntersectionRange(heard, visible).length > 0 { drawPlayed(at: origin) }
+        for range in sought where NSIntersectionRange(range, visible).length > 0 { drawMark(range, Self.foundColor, at: origin) }
+        if let heard, NSIntersectionRange(heard, visible).length > 0 { drawMark(heard, Self.playedColor, at: origin) }
         var at = string.paragraphRange(for: NSRange(location: min(visible.location, string.length - 1), length: 0)).location
         while at < string.length, at <= NSMaxRange(visible) {
             let paragraph = string.paragraphRange(for: NSRange(location: at, length: 0))
@@ -247,17 +248,43 @@ final class MeetingLayoutManager: NSLayoutManager {
     private nonisolated(unsafe) var heard: NSRange?
     private static let playedColor = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemOrange.withAlphaComponent(0.5) : .systemOrange.withAlphaComponent(0.32) }
 
-    private func drawPlayed(at origin: NSPoint) {
-        guard let heard, let container = textContainers.first, NSMaxRange(heard) <= textStorage?.length ?? 0 else { return }
-        Self.playedColor.setFill()
-        let word = glyphRange(forCharacterRange: heard, actualCharacterRange: nil)
+    /// What was searched for. Drawn as well: the text, its undo and what is copied know nothing of it.
+    @MainActor var found: [NSRange] { get { sought } set { sought = newValue } }
+    private nonisolated(unsafe) var sought: [NSRange] = []
+    private static let foundColor = NSColor(name: nil) { .systemYellow.withAlphaComponent($0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.38 : 0.45) }
+
+    private func drawMark(_ range: NSRange, _ color: NSColor, at origin: NSPoint) {
+        guard let container = textContainers.first, let textStorage, NSMaxRange(range) <= textStorage.length, range.length > 0 else { return }
+        color.setFill()
+        let font = textStorage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 15)
+        let word = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         // A long word can stand on two lines.
         enumerateLineFragments(forGlyphRange: word) { line, _, _, glyphs, _ in
             let part = NSIntersectionRange(word, glyphs)
             guard part.length > 0 else { return }
             let across = self.boundingRect(forGlyphRange: part, in: container), base = line.minY + self.location(forGlyphAt: part.location).y
-            NSBezierPath(roundedRect: NSRect(x: across.minX + origin.x - 2, y: base + origin.y - 14, width: across.width + 4, height: 18.5), xRadius: 4, yRadius: 4).fill()
+            NSBezierPath(roundedRect: NSRect(x: across.minX + origin.x - 2, y: base + origin.y - font.ascender, width: across.width + 4, height: font.ascender - font.descender), xRadius: 4, yRadius: 4).fill()
         }
+    }
+
+    /// Where the caret stands: as tall as the letters beside it, not as the line.
+    @MainActor func caret(at index: Int, isUpstream: Bool) -> NSRect? {
+        guard let textStorage, index < textStorage.length else { return nil }
+        let glyph = glyphIndexForCharacter(at: index)
+        var line = NSRange(), rect = lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line), at = location(forGlyphAt: glyph)
+        // At the end of a line that goes on below, the caret can stand behind its last letter.
+        if isUpstream, glyph == line.location, index > 0, !(textStorage.string as NSString).substring(with: NSRange(location: index - 1, length: 1)).contains(where: \.isNewline) {
+            rect = lineFragmentRect(forGlyphAt: glyph - 1, effectiveRange: nil)
+            at = NSPoint(x: boundingRect(forGlyphRange: NSRange(location: glyph - 1, length: 1), in: textContainers[0]).maxX - rect.minX, y: location(forGlyphAt: glyph - 1).y)
+        } else {
+            // Also inside a joined pair of letters, and in text that runs from the right.
+            let count = getLineFragmentInsertionPoints(forCharacterAt: index, alternatePositions: false, inDisplayOrder: false, positions: nil, characterIndexes: nil)
+            var places = [CGFloat](repeating: 0, count: count), letters = [Int](repeating: 0, count: count)
+            getLineFragmentInsertionPoints(forCharacterAt: index, alternatePositions: false, inDisplayOrder: false, positions: &places, characterIndexes: &letters)
+            if let place = letters.firstIndex(of: index) { at.x = places[place] }
+        }
+        let font = textStorage.attribute(.font, at: index, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 15)
+        return NSRect(x: rect.minX + at.x - 1, y: rect.minY + at.y - font.ascender, width: 2, height: font.ascender - font.descender)
     }
 
     private static func drawCheckbox(done: Bool, in rect: NSRect) {

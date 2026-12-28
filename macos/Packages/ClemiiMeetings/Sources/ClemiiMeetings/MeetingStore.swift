@@ -12,6 +12,8 @@ public actor MeetingStore {
 
     private let root: URL
     private var folders: [String: URL] = [:]
+    /// The words of every meeting, as they were when the list was last read.
+    private var texts: [String: MeetingSearch.Index] = [:]
 
     public init(root: URL) { self.root = root }
 
@@ -22,13 +24,22 @@ public actor MeetingStore {
     /// Newest first. A folder that cannot be read is left alone and not listed.
     public func list() -> [Entry] {
         let found = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        var current: [String: MeetingSearch.Index] = [:]
+        defer { texts = current }
         return found.compactMap { folder in
             guard let document = try? read(folder) else { return nil }
             folders[document.id] = folder
+            current[document.id] = MeetingSearch.Index(document, after: texts[document.id])
             var seen: Set<String> = []
             let people = document.turns.compactMap(\.person).filter { seen.insert($0).inserted }.compactMap { document.people[$0] }
             return Entry(id: document.id, title: document.title, created: Self.date(document.created) ?? .distantPast, seconds: document.seconds, people: people, folder: folder, isUnwritten: FileManager.default.fileExists(atPath: folder.appending(path: Self.unwritten).path(percentEncoded: false)))
         }.sorted { $0.created > $1.created }
+    }
+
+    /// Every meeting that has all the words, and where. It reads no files: the list has them already.
+    public func find(_ wanted: String) -> [String: MeetingSearch.Found] {
+        let words = MeetingSearch.words(wanted)
+        return texts.compactMapValues { $0.find(words) }
     }
 
     public func open(_ id: String) throws -> MeetingDocument {

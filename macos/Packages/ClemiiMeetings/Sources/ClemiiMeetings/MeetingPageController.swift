@@ -56,7 +56,7 @@ public final class MeetingPageController: NSViewController {
     /// hide the notes of the next one, so there it is asked for each time.
     public var isTranscriptShown: Bool { !meta.turns.isEmpty && (isBeside ? isLed || defaults.object(forKey: Self.shown) as? Bool ?? true : isOver) }
     /// Opened by a click on key words, until it is closed: no answer to whether one wants to see it always.
-    private var isLed = false, seeks = false
+    private var isLed = false, onShown: (() -> Void)?
     private var isBeside: Bool { view.bounds.width >= Self.narrow }
     private var isOver = false
     static let shown = "meetings.showsTranscript"
@@ -392,10 +392,25 @@ public final class MeetingPageController: NSViewController {
         turn(from: now, slides: slides)
     }
 
-    private func showTranscriptForNow() {
+    /// Marks what is searched for on both sides and, for a result that was chosen, goes to it. A
+    /// transcript that is away comes for it, as for key words; the choice to see it stays as it was.
+    public func find(_ words: [String], goTo block: String? = nil) {
+        loadViewIfNeeded()
+        page.find(words)
+        transcript.find(words)
+        guard let block else { return }
+        view.layoutSubtreeIfNeeded()
+        if page.reveal(block) { return }
+        guard meta.turns.contains(where: { $0.id == block }) else { return }
+        let go = { [weak self] in _ = self?.transcript.reveal(block) }
+        if isTranscriptShown { go() } else { showTranscriptForNow(then: go) }
+    }
+
+    private func showTranscriptForNow(then go: (() -> Void)? = nil) {
         let now = openness
         if isBeside { isLed = true } else { isOver = true }
-        seeks = true
+        // It had no size to scroll in before.
+        onShown = go ?? { [weak self] in if let transcript = self?.transcript, let played = transcript.played { transcript.scrollRangeToVisible(played) } }
         turn(from: now, slides: view.window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
@@ -423,9 +438,8 @@ public final class MeetingPageController: NSViewController {
         slide = nil
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
-        // It had no size to scroll in before.
-        if seeks, let played = transcript.played { transcript.scrollRangeToVisible(played) }
-        seeks = false
+        onShown?()
+        onShown = nil
     }
 
     private func copy(_ text: String) {

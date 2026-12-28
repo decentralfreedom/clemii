@@ -279,7 +279,7 @@ enum ClemiiShortcuts {
         case .composerClose: return ("Close the composer", "Stops a running request first.")
         case .closePanel: return ("Close a panel", "Closes the persona wheel, or stops the assistant.")
         case .settings: return ("Settings", "Also in the clemii menu bar menu.")
-        case .keyboardShortcuts: return ("Keyboard shortcuts", "Shows this list. Also in the Help menu and the menu bar menu.")
+        case .keyboardShortcuts: return ("Keyboard shortcuts", "Shows this list. Also in the Help menu and in General.")
         case .back: return ("Back", "Returns to the previous settings page.")
         case .closeWindow: return ("Close window", "")
         case .minimize: return ("Minimize", "")

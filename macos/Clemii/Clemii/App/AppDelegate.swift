@@ -110,7 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menuBar = MenuBarController(coordinator: coordinator, updateReadiness: updateManager?.readiness)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
-        menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
         menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
         menuBar.onQuit = { NSApp.terminate(nil) }

@@ -9,6 +9,13 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     public var onRead: (@MainActor (MeetingStore.Entry) async -> MeetingDocument?)?
     /// Asks for a new summary of a meeting.
     public var onSummarise: ((_ entry: MeetingStore.Entry, _ focus: String?) -> Void)?
+    /// Finds meetings by anything in them.
+    public var onSearch: ((String) async -> [String: MeetingSearch.Found])?
+    /// What is searched for has changed; nothing when the field is empty.
+    public var onWords: (([String]) -> Void)?
+    /// A result was chosen: the passage it leads to.
+    public var onResult: ((_ entry: MeetingStore.Entry, _ block: String) -> Void)?
+    private var asked = "", found: [String: MeetingSearch.Found]?, looking: Task<Void, Never>?
     /// The one that is open.
     public var selected: String? { didSet { if selected != oldValue { mark() } } }
 
@@ -20,7 +27,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     required init?(coder: NSCoder) { fatalError() }
 
     public override func loadView() {
-        search.placeholderString = "Search meetings"
+        search.placeholderString = "Search"
+        search.setAccessibilityLabel("Search meetings")
+        // The cross in the field does not count as typing.
+        (search.target, search.action, search.sendsSearchStringImmediately) = (self, #selector(searched), true)
         search.font = .systemFont(ofSize: 12.5)
         search.delegate = self
         search.setAccessibilityIdentifier("meetings.search")
@@ -67,17 +77,56 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     public func show(_ meetings: [MeetingStore.Entry], writing: Set<String> = []) {
         loadViewIfNeeded()
         (all, self.writing) = (meetings, writing)
+        if !asked.isEmpty { look() }
         filter()
     }
 
-    /// By title, person or day, as people remember a meeting.
+    public func controlTextDidChange(_: Notification) { searched() }
+    @objc private func searched() {
+        let wanted = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard wanted != asked else { return }
+        asked = wanted
+        onWords?(MeetingSearch.words(wanted))
+        looking?.cancel()
+        looking = nil
+        guard !wanted.isEmpty else { found = nil; return filter() }
+        look()
+    }
+    /// Away from the main thread. Until the answer is there the list stays as it is.
+    private func look() {
+        looking?.cancel()
+        looking = Task { [weak self, asked] in
+            guard let answer = await self?.onSearch?(asked), let self, !Task.isCancelled else { return }
+            looking = nil
+            found = answer
+            filter()
+        }
+    }
+    public func search(for words: String) {
+        search.stringValue = words
+        searched()
+    }
+    public func endSearch() { search(for: "") }
+    /// Return opens the first result, the arrow goes on into the list.
+    public func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline) where !asked.isEmpty && looking == nil && !rows.isEmpty: choose(rows[0])
+        case #selector(NSResponder.moveDown) where !rows.isEmpty:
+            table.selectRowIndexes([0], byExtendingSelection: false)
+            view.window?.makeFirstResponder(table)
+        case #selector(NSResponder.cancelOperation) where !asked.isEmpty: endSearch()
+        default: return false
+        }
+        return true
+    }
+    private func choose(_ entry: MeetingStore.Entry) {
+        open(entry)
+        if let block = found?[entry.id]?.block { onResult?(entry, block) }
+    }
+
     private func filter() {
         let chosen = table.numberOfSelectedRows > 1 ? Set(table.selectedRowIndexes.compactMap { entry($0)?.id }) : []
-        let words = search.stringValue.lowercased().split(separator: " ")
-        rows = all.filter { entry in
-            let text = ([entry.title, Self.day(entry.created)] + entry.people).joined(separator: " ").lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+        rows = found.map { found in all.filter { found[$0.id] != nil } } ?? all
         nothing.stringValue = all.isEmpty ? "No meetings yet" : "Nothing found"
         nothing.isHidden = !rows.isEmpty
         table.reloadData()
@@ -85,7 +134,6 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         let still = IndexSet(rows.indices.filter { chosen.contains(rows[$0].id) })
         if still.count > 1 { table.selectRowIndexes(still, byExtendingSelection: false) } else { mark() }
     }
-    public func controlTextDidChange(_: Notification) { filter() }
 
     private func mark() {
         guard isViewLoaded else { return }
@@ -93,7 +141,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         else { table.deselectAll(nil) }
     }
 
-    static func day(_ date: Date) -> String {
+    nonisolated static func day(_ date: Date) -> String {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return "Today" }
         if calendar.isDateInYesterday(date) { return "Yesterday" }
@@ -123,6 +171,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         }
         let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 13, .medium, .labelColor), below = label(detail(entry), 11.5, .regular, .secondaryLabelColor)
         cell.textField = title
+        if let found = found?[entry.id], found.block != nil { below.attributedStringValue = Self.passage(found, on: Self.day(entry.created)) }
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), title.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10), title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 10),
             below.leadingAnchor.constraint(equalTo: title.leadingAnchor), below.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10), below.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
@@ -130,11 +179,21 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         return cell
     }
 
+    /// What was found, in place of the time and the length.
+    private static func passage(_ found: MeetingSearch.Found, on day: String) -> NSAttributedString {
+        let line = NSMutableParagraphStyle(), text = NSMutableAttributedString()
+        line.lineBreakMode = .byTruncatingTail
+        for (part, isHit) in [(day + "  ", false), (found.before, false), (found.hit, true), (found.after, false)] {
+            text.append(NSAttributedString(string: part, attributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: isHit ? .semibold : .regular), .foregroundColor: isHit ? NSColor.labelColor : .secondaryLabelColor, .paragraphStyle: line]))
+        }
+        return text
+    }
+
     private func entry(_ row: Int) -> MeetingStore.Entry? { rows.indices.contains(row) ? rows[row] : nil }
     @objc private func openClicked() {
         // Selecting several opens none of them.
         guard table.numberOfSelectedRows < 2, NSApp.currentEvent?.modifierFlags.isDisjoint(with: [.command, .shift]) != false else { return }
-        if let entry = entry(table.clickedRow) { open(entry) } else { mark() }
+        if let entry = entry(table.clickedRow) { choose(entry) } else { mark() }
     }
 
     /// A right click means the row under it, or all that are selected if it is one of them.
@@ -179,7 +238,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     public override func keyDown(with event: NSEvent) {
         let chosen = table.selectedRowIndexes.compactMap(entry)
         switch event.keyCode {
-        case 36 where chosen.count == 1: open(chosen[0])
+        case 36 where chosen.count == 1: choose(chosen[0])
         case 51 where !chosen.isEmpty, 117 where !chosen.isEmpty: delete(chosen)
         default: super.keyDown(with: event)
         }

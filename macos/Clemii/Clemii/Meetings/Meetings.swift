@@ -34,6 +34,9 @@ final class Meetings {
     private(set) var summaries: [String: MeetingPageController.Summary] = [:]
     /// The page that is open: what is written for its meeting goes through it.
     weak var openPage: MeetingViewController?
+    /// What is searched for in the list, and the passage a chosen result leads to. The page that is
+    /// open shows it, or the one that is still being opened.
+    var sought: (words: [String], passage: (meeting: String, block: String)?) = ([], nil) { didSet { openPage?.find() } }
     private var saving: Task<Void, Never>?, summing: Task<Void, Never>?, idle: [() -> Void] = []
 
     private lazy var pill = MeetingPill { [weak self] in self?.answered($0) }
@@ -511,6 +514,8 @@ final class Meetings {
         guard let entry = await store.list().first(where: { $0.id == id }) else { return nil }
         return (try await store.open(id), entry)
     }
+
+    func find(_ wanted: String) async -> [String: MeetingSearch.Found] { await store.find(wanted) }
 
     func delete(_ id: String) {
         guard session?.id != id else { return }

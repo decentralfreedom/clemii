@@ -5,7 +5,7 @@ import ClemiiMeetings
 // opens them, `--pictures <folder>` draws them into files and shows no window.
 let arguments = CommandLine.arguments.dropFirst()
 let pictures = arguments.firstIndex(of: "--pictures").map { URL(filePath: arguments[$0 + 1]) }
-let store = MeetingStore(root: URL(filePath: arguments.first(where: { !$0.hasPrefix("--") }) ?? "."))
+let store = MeetingStore(root: URL(filePath: arguments.first(where: { !$0.hasPrefix("-") }) ?? "."))
 let app = NSApplication.shared
 if arguments.contains("--light") { app.appearance = NSAppearance(named: .aqua) }
 app.setActivationPolicy(pictures == nil ? .regular : .prohibited)
@@ -72,6 +72,8 @@ Task { @MainActor in
             }
         }
         let list = MeetingListController(open: open, delete: { entries in _ = Task { for entry in entries { try await store.delete(entry.id) } } })
+        list.onSearch = { await store.find($0) }
+        list.onWords = { words in for case let page as MeetingPageController in pages.map(\.contentViewController) { page.find(words) } }
         list.show(entries)
         // `--open` begins with the first meeting.
         if arguments.contains("--open"), let entry = entries.first { open(entry) }
@@ -79,6 +81,19 @@ Task { @MainActor in
         first.center()
         first.makeKeyAndOrderFront(nil)
         app.activate()
+        // `--find <words>` searches, goes to the first result and puts the caret into the last line.
+        if let at = arguments.firstIndex(of: "--find"), let entry = entries.first {
+            try await Task.sleep(for: .milliseconds(700))
+            let wanted = arguments[at + 1]
+            list.search(for: wanted)
+            if let page = pages.first?.contentViewController as? MeetingPageController {
+                page.find(MeetingSearch.words(wanted), goTo: await store.find(wanted)[entry.id]?.block)
+                pages[0].makeKeyAndOrderFront(nil)
+                pages[0].makeFirstResponder(page.page)
+                page.page.setSelectedRange(NSRange(location: (page.page.string as NSString).length - 1, length: 0))
+                if arguments.contains("--end") { page.page.scrollToEndOfDocument(nil) }
+            }
+        }
     } catch { print(error); exit(1) }
 }
 app.run()

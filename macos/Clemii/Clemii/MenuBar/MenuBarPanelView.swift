@@ -37,7 +37,6 @@ final class MenuBarPanelView: NSView {
     static let panelWidth: CGFloat = 260
 
     private let onSettings: () -> Void
-    private let onShortcuts: () -> Void
     private let onPermissions: () -> Void
     private let onPersona: () -> Void
     private let onMeeting: () -> Void
@@ -72,11 +71,6 @@ final class MenuBarPanelView: NSView {
         trailing: ClemiiShortcuts.chord(.settings).displayName,
         action: { [weak self] in self?.onSettings() }
     )
-    private lazy var shortcutsRow = MenuActionRow(
-        title: "Keyboard Shortcuts...",
-        trailing: "",
-        action: { [weak self] in self?.onShortcuts() }
-    )
     private lazy var quitRow = MenuActionRow(
         title: "Quit clemii",
         trailing: ClemiiShortcuts.chord(.quit).displayName,
@@ -96,7 +90,6 @@ final class MenuBarPanelView: NSView {
 
     init(
         onSettings: @escaping () -> Void,
-        onShortcuts: @escaping () -> Void,
         onPermissions: @escaping () -> Void,
         onPersona: @escaping () -> Void,
         onMeeting: @escaping () -> Void = {},
@@ -105,7 +98,6 @@ final class MenuBarPanelView: NSView {
         onRecent: @escaping (RecentInsert) -> Void
     ) {
         self.onSettings = onSettings
-        self.onShortcuts = onShortcuts
         self.onPermissions = onPermissions
         self.onPersona = onPersona
         self.onMeeting = onMeeting
@@ -153,8 +145,6 @@ final class MenuBarPanelView: NSView {
         configureSeparator(actionSeparator)
         addSubview(actionSeparator)
         addSubview(settingsRow)
-        addSubview(shortcutsRow)
-        shortcutsRow.setAccessibilityIdentifier("clemii.menu.shortcuts")
         updateRow.setAccessibilityIdentifier("clemii.menu.update")
         addSubview(updateRow)
         addSubview(quitRow)
@@ -231,7 +221,7 @@ final class MenuBarPanelView: NSView {
         }
 
         let visibleRowCount = max(recentRows.count, 1)
-        frame.size.height = 343 + CGFloat(visibleRowCount * 34)
+        frame.size.height = 309 + CGFloat(visibleRowCount * 34)
         needsLayout = true
     }
 
@@ -268,9 +258,8 @@ final class MenuBarPanelView: NSView {
         permissionsRow.frame = NSRect(x: 8, y: separatorY + 76, width: bounds.width - 16, height: 34)
         actionSeparator.frame = NSRect(x: 14, y: separatorY + 117, width: bounds.width - 28, height: 1)
         settingsRow.frame = NSRect(x: 8, y: separatorY + 125, width: bounds.width - 16, height: 34)
-        shortcutsRow.frame = NSRect(x: 8, y: separatorY + 159, width: bounds.width - 16, height: 34)
-        updateRow.frame = NSRect(x: 8, y: separatorY + 193, width: bounds.width - 16, height: 34)
-        quitRow.frame = NSRect(x: 8, y: separatorY + 227, width: bounds.width - 16, height: 34)
+        updateRow.frame = NSRect(x: 8, y: separatorY + 159, width: bounds.width - 16, height: 34)
+        quitRow.frame = NSRect(x: 8, y: separatorY + 193, width: bounds.width - 16, height: 34)
     }
 
     override func viewDidChangeEffectiveAppearance() {

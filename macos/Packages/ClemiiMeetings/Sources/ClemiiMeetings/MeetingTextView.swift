@@ -52,8 +52,6 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         allowsUndo = true
         usesFindBar = true
         isIncrementalSearchingEnabled = true
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
         drawsBackground = false
         // The text is what was said: nothing rewrites it unasked.
         isAutomaticSpellingCorrectionEnabled = false
@@ -76,6 +74,60 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             handle.onGrip = { [weak self] in self?.grip($0) }
             addSubview(handle)
         }
+    }
+
+    // MARK: Caret
+
+    /// The system's own caret, with its soft blinking. AppKit makes it as tall as the line, whose air
+    /// is all above the letters, so it seemed to float.
+    let caret = NSTextInsertionIndicator(frame: .zero)
+    /// Asked anew the indicator would begin to blink from the start.
+    private(set) var isCaretShown = false { didSet { if isCaretShown != oldValue { caret.displayMode = isCaretShown ? .automatic : .hidden } } }
+    private func placeCaret() {
+        guard isEditable, shouldDrawInsertionPoint, selectedRange().length == 0, window?.isKeyWindow == true, window?.firstResponder === self,
+              let rect = layout.caret(at: selectedRange().location, isUpstream: selectionAffinity == .upstream) else { return isCaretShown = false }
+        if caret.superview == nil { caret.color = insertionPointColor; addSubview(caret) }
+        let place = rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        if caret.frame != place { caret.frame = place }
+        isCaretShown = true
+    }
+    public override func updateInsertionPointStateAndRestartTimer(_ restarts: Bool) {
+        super.updateInsertionPointStateAndRestartTimer(restarts)
+        placeCaret()
+    }
+    /// Only where dragged text would land. The caret is a view of its own.
+    public override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn: Bool) {
+        placeCaret()
+        guard !isCaretShown || abs(rect.midX - caret.frame.midX) > 3 || !rect.intersects(caret.frame) else { return }
+        super.drawInsertionPoint(in: rect, color: color, turnedOn: turnedOn)
+    }
+    // MARK: Search
+
+    private var sought: [String] = []
+    var found: [NSRange] { layout.found }
+    /// Marks the words until others are searched for.
+    func find(_ words: [String]) {
+        sought = words
+        findAgain()
+    }
+    private func findAgain() {
+        let found = sought.isEmpty ? [] : MeetingSearch.places(sought, in: text)
+        guard found != layout.found else { return }
+        layout.found = found
+        needsDisplay = true
+    }
+    /// Goes to a passage and to the first word found in it. False if it is not on this side.
+    func reveal(_ block: String) -> Bool {
+        derive()
+        guard let whole = derived.paragraphs.first(where: { $0.tag.id == block })?.range, let container = textContainer, let scroll = enclosingScrollView else { return false }
+        let place = found.first { NSIntersectionRange($0, whole).length > 0 } ?? NSRange(location: whole.location, length: 0)
+        layout.ensureLayout(for: container)
+        let clip = scroll.contentView, y = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: place, actualCharacterRange: nil), in: container).midY + textContainerOrigin.y
+        // Where one reads, free of the buttons on top. From this view's own top: while the transcript
+        // is away it grows upwards, so its frame need not begin at 0.
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: frame.minY + max(0, min(y - clip.bounds.height / 3, frame.height - clip.bounds.height))))
+        scroll.reflectScrolledClipView(clip)
+        return true
     }
 
     private var storage: NSTextStorage?
@@ -121,6 +173,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         refresh?.cancel()
         refresh = nil
         derived = model.derive(from: textStorage!, meta: meta)
+        findAgain()
         guard form == .transcript else { return findKeys() }
         layout.look.people = meta.people
         layout.look.order = derived.document.order
@@ -177,6 +230,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         if textContainerInset != inset { textContainerInset = inset }
         if form == .transcript { first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: textContainerOrigin.y); first.needsDisplay = true }
         fitTitle()
+        placeCaret()
     }
 
     /// As many rows of people as there are need their place under the title.
@@ -206,6 +260,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         normalize()
         super.didChangeText()
         clearPlayed()
+        // At once: the marks would stand beside their words.
+        findAgain()
         updateSlash()
         // Undo, or typing beside it: then the answer is part of the page like everything else.
         if trial != nil, !isTrialChange { endChange(keep: true) }
@@ -320,6 +376,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     public override func setFrameSize(_ size: NSSize) {
         let isNew = size.width != frame.width
         super.setFrameSize(size)
+        placeCaret()
         guard isNew, trial != nil else { return }
         placeAskBar()
         if shimmer.superview != nil, let trial { shimmer.frame = bounds; shimmer.show(over: rects(of: trial.range)) }
@@ -1270,7 +1327,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         let hint = switch tag.kind { case .title: "Title"; case .heading: "Heading"; case .bullet: "List"; case .todo: "Task"; case .summary: "Highlight"; case .text: "Write, or press / to choose"; case .turn: "" }
         let glyph = layout.glyphIndexForCharacter(at: whole.location), line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil), at = layout.location(forGlyphAt: glyph)
         let looks = model.attributes(tag), font = looks[.font] as? NSFont ?? .systemFont(ofSize: 15)
-        (hint as NSString).draw(at: NSPoint(x: textContainerOrigin.x + line.minX + at.x, y: textContainerOrigin.y + line.minY + at.y - font.ascender), withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
+        (hint as NSString).draw(at: NSPoint(x: textContainerOrigin.x + line.minX + at.x + 2, y: textContainerOrigin.y + line.minY + at.y - font.ascender), withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
     }
 
     public override func draw(_ dirty: NSRect) {

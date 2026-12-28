@@ -19,6 +19,12 @@ which of them were tried for real is listed under Checks.
    to the page that was open before.
 2. A row shows the title, when it was and how long. One click opens it beside the
    list; what was typed in the one before is saved.
+2a. Search above the list finds a meeting by anything in it: title, people, day, notes and
+   every word that was said. Each word typed must be there, also inside longer words;
+   capitals and accents do not matter. The row shows the passage. While one types, the
+   words are marked in the open meeting and nothing moves. A click or Return opens the
+   result at the passage, and the transcript comes for it if it is away; the choice to
+   see it stays as it was. Escape or the cross clears. The website finds the same way.
 3. A right click offers what Share offers on the page, a new summary and Delete.
    That or the Delete key deletes it. Command or Shift and a click select
    several, which are deleted together; selecting opens none. It lies in the Trash of the Mac
@@ -53,7 +59,8 @@ which of them were tried for real is listed under Checks.
    starts one new line.
 4b. Copied blocks are pasted as blocks, and as Markdown or HTML elsewhere. Pasted
    Markdown becomes blocks; a time comes along only within the same meeting.
-4c. Command-F finds; the other keys stand in the list of keyboard shortcuts.
+4c. The caret is the system's own, as tall as the letters beside it.
+   Command-F finds within the notes or the transcript; the other keys stand in the list of keyboard shortcuts.
 5. Undo leads back to the start, including who said what.
 6. Selected notes show a "Change" button under them; Command-J does the same, also for
    the line the caret is in. A bar opens right there: describe the change, or take

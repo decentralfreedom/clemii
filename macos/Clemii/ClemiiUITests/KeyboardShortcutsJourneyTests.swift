@@ -4,17 +4,17 @@ import AppKit
 import XCTest
 
 /// KS-001 and DR-005 from docs/user-journeys/keyboard-shortcuts.md and dictation-recording.md:
-/// the shortcut list opens from the control center, the Help menu, ⌘/ and the menu bar menu,
+/// the shortcut list opens from General, the Help menu and ⌘/,
 /// and the recording mode reads as an explicit choice.
 final class KeyboardShortcutsJourneyTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    func testSidebarButtonOpensTheListAndEscapeClosesIt() throws {
+    func testGeneralOpensTheListAndEscapeClosesIt() throws {
         let app = launchGeneralSettings()
-        let button = app.buttons["clemii.sidebar.keyboardShortcuts"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "The sidebar has a keyboard button")
+        let button = app.buttons["clemii.general.showShortcuts"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "General offers the list")
         button.click()
         assertListIsShown(in: app)
 
@@ -38,29 +38,13 @@ final class KeyboardShortcutsJourneyTests: XCTestCase {
         let app = launchGeneralSettings()
         // ⌘/ on a US layout; AppKit adapts menu keys to the layout (⌘ß on German). Read the
         // key the list names for this shortcut, then press it.
-        app.buttons["clemii.sidebar.keyboardShortcuts"].click()
+        app.buttons["clemii.general.showShortcuts"].click()
         let listed = app.staticTexts["clemii.shortcuts.keys.keyboardShortcuts"]
         XCTAssertTrue(listed.waitForExistence(timeout: 5))
         let key = String((listed.value as? String ?? "⌘/").dropFirst())
         app.buttons["clemii.shortcuts.done"].click()
         XCTAssertTrue(waitForDisappearance(of: app.sheets.firstMatch))
         app.typeKey(key, modifierFlags: .command)
-        assertListIsShown(in: app)
-    }
-
-    func testMenuBarMenuOpensTheList() throws {
-        let app = launchGeneralSettings()
-        revealMenuBar(of: app)
-        let statusItem = app.statusItems.firstMatch
-        if !statusItem.waitForExistence(timeout: 10) {
-            print("STATUS-DUMP", app.menuBars.debugDescription.prefix(3000))
-        }
-        XCTAssertTrue(statusItem.exists, "clemii is in the menu bar")
-        revealMenuBar(of: app)
-        statusItem.click()
-        let row = app.descendants(matching: .any)["clemii.menu.shortcuts"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "The menu bar menu offers the shortcut list")
-        row.click()
         assertListIsShown(in: app)
     }
 

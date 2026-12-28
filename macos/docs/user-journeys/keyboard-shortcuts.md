@@ -15,10 +15,10 @@ This document defines where the user finds every keyboard shortcut clemii respon
 
 ### KS-001 - Find every shortcut
 
-Given the control center is open, when the user clicks the keyboard button at the bottom of the sidebar (tooltip and accessibility label "Keyboard shortcuts"), chooses Help > Keyboard Shortcuts, presses ⌘/ in a clemii window, chooses "Keyboard Shortcuts..." in the menu bar menu, or clicks "Show All..." next to Keyboard shortcuts in General, then a sheet lists every shortcut in two columns, grouped as: Anywhere on your Mac; While clemii is listening; In the composer; In clemii panels; In clemii windows; Editing text; Sheets and dialogs. From the menu bar menu with no window open, the control center opens first, then the sheet. Escape or Done closes it.
+Given the control center is open, when the user chooses Help > Keyboard Shortcuts, presses ⌘/ in a clemii window, or clicks "Show All..." next to Keyboard shortcuts in General, then a sheet lists every shortcut in two columns, grouped as: Anywhere on your Mac; While clemii is listening; In the composer; In clemii panels; In clemii windows; Editing text; Sheets and dialogs. Neither the sidebar nor the menu bar menu lists it: it is looked up now and then, not a place one goes to. From the Help menu with no window open, the control center opens first, then the sheet. Escape or Done closes it.
 
 ## Test ownership
 
 | Journey | Coverage |
 | --- | --- |
-| KS-001 | `KeyboardShortcutsJourneyTests` (sidebar button and Escape, Help menu and Done, ⌘/, menu bar menu), `KeyboardShortcutRegistryTests` (every shortcut listed once, defaults, a customised hotkey, conflicts refused, glyph order, fn in recorded shortcuts, Carbon fn mask, event matching, menu keys built from the registry, the list follows the menu's layout adaptation, no key bound outside the registry); screenshots in light and dark with `--preview-general --preview-keyboard-shortcuts` |
+| KS-001 | `KeyboardShortcutsJourneyTests` ("Show All..." and Escape, Help menu and Done, ⌘/), `KeyboardShortcutRegistryTests` (every shortcut listed once, defaults, a customised hotkey, conflicts refused, glyph order, fn in recorded shortcuts, Carbon fn mask, event matching, menu keys built from the registry, the list follows the menu's layout adaptation, no key bound outside the registry); screenshots in light and dark with `--preview-general --preview-keyboard-shortcuts` |

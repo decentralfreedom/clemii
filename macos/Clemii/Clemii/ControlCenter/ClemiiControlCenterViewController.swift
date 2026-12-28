@@ -88,7 +88,7 @@ final class ClemiiControlCenterViewController: NSViewController {
     private let titleLabel = NSTextField(labelWithString: "Dashboard")
     private let backButton = NSButton()
     private let contentHost = NSView(), header = NSVisualEffectView(), paper = NSBox()
-    private let navigationScroll = NSScrollView(), shortcutsButton = NSButton()
+    private let navigationScroll = NSScrollView()
     /// Meetings have the whole window: their list takes the place of the sidebar.
     private lazy var meetingsSidebar = MeetingsSidebarController(meetings: meetings, onBack: { [weak self] in self.map { $0.navigate(to: $0.outside) } }, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
     /// Where the way back from the meetings leads.
@@ -271,7 +271,7 @@ final class ClemiiControlCenterViewController: NSViewController {
     func flush() { (currentController as? MeetingViewController)?.flush() }
 
     private func showMeetingsSidebar(_ isShown: Bool) {
-        for view in [searchField, navigationScroll, shortcutsButton] { view.isHidden = isShown }
+        for view in [searchField, navigationScroll] { view.isHidden = isShown }
         if isShown, meetingsSidebar.parent == nil {
             meetingsSidebar.onGone = { [weak self] in self?.navigate(to: .meetings) }
             addChild(meetingsSidebar)
@@ -307,32 +307,11 @@ final class ClemiiControlCenterViewController: NSViewController {
         sidebar.addSubview(navigationScroll)
         navigationDocument.addSubview(navigationStack)
 
-        // A secondary action, not a destination: the sidebar's footer, like the bottom bar
-        // of a Finder or Mail sidebar.
-        shortcutsButton.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "Keyboard shortcuts")
-        shortcutsButton.title = ""
-        shortcutsButton.imagePosition = .imageOnly
-        shortcutsButton.target = self
-        shortcutsButton.action = #selector(showKeyboardShortcuts)
-        shortcutsButton.bezelStyle = .accessoryBarAction
-        shortcutsButton.isBordered = false
-        shortcutsButton.contentTintColor = .secondaryLabelColor
-        shortcutsButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        shortcutsButton.toolTip = "Keyboard shortcuts (\(ClemiiShortcuts.chords(.keyboardShortcuts).first?.displayName ?? ""))"
-        shortcutsButton.setAccessibilityLabel("Keyboard shortcuts")
-        shortcutsButton.setAccessibilityIdentifier("clemii.sidebar.keyboardShortcuts")
-        shortcutsButton.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(shortcutsButton)
-
         NSLayoutConstraint.activate([
-            shortcutsButton.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16),
-            shortcutsButton.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
-            shortcutsButton.widthAnchor.constraint(equalToConstant: 28),
-            shortcutsButton.heightAnchor.constraint(equalToConstant: 24),
             navigationScroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 16),
             navigationScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
             navigationScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            navigationScroll.bottomAnchor.constraint(equalTo: shortcutsButton.topAnchor, constant: -10),
+            navigationScroll.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
             navigationDocument.widthAnchor.constraint(equalTo: navigationScroll.contentView.widthAnchor),
             navigationStack.topAnchor.constraint(equalTo: navigationDocument.topAnchor),
             navigationStack.bottomAnchor.constraint(equalTo: navigationDocument.bottomAnchor),

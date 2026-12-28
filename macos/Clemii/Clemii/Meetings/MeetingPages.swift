@@ -55,6 +55,9 @@ final class MeetingsSidebarController: NSViewController {
             return try? await meetings.open(entry.id)?.document
         }
         list.onNotes = { [weak self] in if let self { MeetingNotesSheetController.show(over: self) } }
+        list.onSearch = { [meetings] in await meetings.find($0) }
+        list.onWords = { [meetings] in meetings.sought = ($0, nil) }
+        list.onResult = { [meetings] in meetings.sought.passage = ($0.id, $1) }
         list.onSummarise = { [meetings] in meetings.summarise($0.id, focus: $1) }
         addChild(list)
         for view in [back, title, plus, stop, list.view] {
@@ -105,7 +108,7 @@ final class MeetingsSidebarController: NSViewController {
     @objc private func toggle() { meetings.toggle() }
     @objc private func choose() { meetings.chooseFiles(for: view.window) }
     @objc private func addExample() { meetings.addExample() }
-    @objc private func goBack() { onBack() }
+    @objc private func goBack() { list.endSearch(); onBack() }
 }
 
 /// What stands beside the list before a meeting is open: the newest one opens by itself.
@@ -249,6 +252,15 @@ final class MeetingViewController: NSViewController {
         page.add(notes, title: Meetings.isUnnamed(page.document.title) && !title.isEmpty ? title : nil)
     }
 
+    /// Shows what is searched for. A passage is gone to once.
+    func find() {
+        guard let page else { return }
+        let sought = meetings.sought
+        guard sought.passage?.meeting == id else { return page.find(sought.words) }
+        page.find(sought.words, goTo: sought.passage?.block)
+        meetings.sought.passage = nil
+    }
+
     /// Saves what was typed a moment ago.
     func flush() { page?.flush() }
 
@@ -307,5 +319,6 @@ final class MeetingViewController: NSViewController {
         // emptied by hand are not nil, so they stay empty.
         else if document.notes == nil, MeetingNotes.isOn, MeetingSummary.isWorthwhile(document) { meetings.summarise(id) }
         refresh()
+        if !meetings.sought.words.isEmpty { find() }
     }
 }
