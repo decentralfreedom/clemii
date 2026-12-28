@@ -89,8 +89,12 @@
   .vm-finale h2 { font-size: clamp(40px, 9.5vw, 56px); }
   .vm-finale .vm-download { margin-top: 32px; }
 }
-/* German's longer lines keep their two-line rhythm on the narrowest phones. */
-@media (max-width: 360px) {
-  .vm-opening h1:lang(de) { font-size: 41px; }
-  .verified-editorial h2:lang(de) { font-size: 37px; }
+/* German's longer lines keep their two-line rhythm: the size follows the room there is, with
+   some to spare for the wider system fonts of Android and Linux. */
+@media (max-width: 380px) {
+  .vm-opening h1:lang(de) { font-size: min(46px, calc((100vw - 48px) / 7.1)); }
+  .verified-editorial h2:lang(de) { font-size: min(40px, calc((100vw - 48px) / 7.8)); }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  #message-story-title:lang(de) { font-size: 49px; }
 }

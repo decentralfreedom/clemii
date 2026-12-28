@@ -47,15 +47,17 @@ test("LANDING-VM-006 tells the same story in German at /de/verified-messages", a
   await expect(proof.locator("li")).toHaveCount(3);
   await expect(page.getByText("Deine Aufnahme bleibt auf deinem Mac.")).toBeVisible();
   await expect(page.getByText("Verified Messages sind optional.")).toBeVisible();
-  // The headings keep their two lines down to the narrowest phone, and nothing overflows.
-  for (const width of [320, 390, 768, 1280]) {
+  // The headings keep their two lines down to the narrowest phone, and nothing overflows, also
+  // in the wider letters of Android and Linux, which this computer may not use by itself.
+  for (const [width, font] of [[320, ""], [390, ""], [768, ""], [1280, ""], [320, "Arial"], [361, "Arial"], [768, "Arial"]] as const) {
+    if (font) await page.addStyleTag({ content: `* { font-family: ${font} !important }` });
     await page.setViewportSize({ width, height: 844 });
     for (const heading of await page.locator("main h1, main h2").all()) {
       const lines = await heading.evaluate((element) => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
       expect([width, await heading.innerText(), lines]).toEqual([width, await heading.innerText(), 2]);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await page.screenshot({ path: testInfo.outputPath(`verified-de-${width}.png`), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`verified-de-${width}${font}.png`), fullPage: true });
   }
   await page.getByRole("contentinfo").getByRole("navigation", { name: "Sprache" }).getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/[^e]\/verified-messages$/);
