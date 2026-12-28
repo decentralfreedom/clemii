@@ -203,7 +203,7 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(3)))
     func answersWhileASummaryIsWritten() async throws {
         let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))), document = TranscriptImport.example
-        let summary = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2) } }
+        let summary = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2, MeetingNotes.engines[0]) } }
         try await Task.sleep(for: .seconds(5))
         let began = Date()
         let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "The café opens on Saturday the 18th, and the menu is being written.")], wish: "Shorter", of: document) { try await meetings.ask($0, $1, $2, freedom: $3) }
@@ -211,7 +211,7 @@ import Testing
         #expect(Date().timeIntervalSince(began) < 15)
         #expect(try await summary.value.notes.first?.kind == .summary)
         // Given up halfway, it ends at once and nothing stays behind.
-        let other = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2) } }
+        let other = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2, MeetingNotes.engines[0]) } }
         try await Task.sleep(for: .seconds(1))
         other.cancel()
         await #expect(throws: (any Error).self) { try await other.value }
@@ -257,14 +257,18 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SUMMARIES"]?.isEmpty == false), .timeLimit(.minutes(10)))
     func sumsUp() async throws {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_SUMMARIES"]!)
-        let model = try #require(LLMRuntime.shared.summaryModel)
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        let isApple = ProcessInfo.processInfo.environment["CLEMII_ENGINE"] == "apple"
+        LLMRuntime.shared.refreshAppleAvailability()
+        let engine: MeetingNotes.Engine = isApple ? .apple : .qwen(try #require(LLMRuntime.shared.summaryModel))
+        let length = ProcessInfo.processInfo.environment["CLEMII_LENGTH"].flatMap(MeetingSummary.Length.init) ?? .standard
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter(TranscriptImport.reads) {
             var document = try TranscriptImport.read(file)
             let began = Date()
-            (document.notes, document.title) = try await MeetingSummary.write(document) {
-                try await LLMRuntime.shared.fillInForm(instructions: $0, text: $1, schema: $2, model: model)
+            (document.notes, document.title) = try await MeetingSummary.write(document, length: length, room: engine.room) {
+                try await meetings.askQuietly($0, $1, $2, engine)
             }
-            print("[meeting] \(file.lastPathComponent), \(model.rawValue), \(MeetingSummary.parts(document).count) parts, \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
+            print("[meeting] \(file.lastPathComponent), \(engine), room \(engine.room), \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
             tell(document)
             #expect(document.notes?.first?.kind == .summary)
         }

@@ -14,6 +14,7 @@ enum ClemiiDestination: Hashable {
     case liveWrite(focusEnableAI: Bool = false)
     case ai
     case assistant
+    case meetingNotes
     case interface
     case verifiedMessages
     case permissions(focusFirstMissing: Bool = false)
@@ -34,6 +35,7 @@ enum ClemiiDestination: Hashable {
         case .liveWrite: return "Live Write"
         case .ai: return "clemii AI"
         case .assistant: return "Assistant"
+        case .meetingNotes: return "Meeting Notes"
         case .interface: return "HUD & Menu"
         case .verifiedMessages: return "Verified Messages"
         case .permissions: return "Permissions"
@@ -44,7 +46,7 @@ enum ClemiiDestination: Hashable {
     /// Drill-in pages return to their parent through the header's back button.
     var parent: ClemiiDestination? {
         switch self {
-        case .liveWrite, .assistant: return .ai
+        case .liveWrite, .assistant, .meetingNotes: return .ai
         case .timeSaved, .activity, .history: return .dashboard
         case .interface: return .general
         case .meeting: return .meetings
@@ -68,6 +70,7 @@ enum ClemiiDestination: Hashable {
         case .liveWrite: return "live-write"
         case .ai: return "ai"
         case .assistant: return "assistant"
+        case .meetingNotes: return "meeting-notes"
         case .interface: return "interface"
         case .verifiedMessages: return "verified-messages"
         case .permissions: return "permissions"
@@ -507,6 +510,8 @@ final class ClemiiControlCenterViewController: NSViewController {
             return ClemiiAIPageViewController(coordinator: coordinator, onNavigate: { [weak self] in self?.navigate(to: $0) })
         case .assistant:
             return AssistantSettingsPageViewController(coordinator: coordinator, onNavigate: { [weak self] in self?.navigate(to: $0) })
+        case .meetingNotes:
+            return MeetingNotesPageViewController()
         case .interface:
             return InterfaceSettingsPageViewController()
         case .verifiedMessages:
@@ -555,7 +560,7 @@ private final class SidebarRowView: NSView {
     private var isHovered = false { didSet { updateBackground() } }
 
     init(title: String, symbol: String, badge: String? = nil) {
-        searchText = (title + " " + (badge ?? "") + (title == "clemii AI" ? " live write personas assistant beta screen recording models voice" : "")).lowercased()
+        searchText = (title + " " + (badge ?? "") + (title == "clemii AI" ? " live write personas assistant beta screen recording models voice meeting notes summary summaries chatgpt" : "")).lowercased()
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true

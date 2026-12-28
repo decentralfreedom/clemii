@@ -1,6 +1,6 @@
 import Foundation
 
-/// A passage of the notes, told again the way somebody asks for. The model on this Mac gets the
+/// A passage of the notes, told again the way somebody asks for. The model gets the
 /// passage and what was said in the meeting; nothing changes before the person takes the answer.
 public enum MeetingRewrite {
     struct Answer: Codable { var text: String?; var missing: String?; var points: [String]? }
@@ -11,19 +11,19 @@ public enum MeetingRewrite {
     /// Like `MeetingSummary.Ask`, with how freely the model may choose its words, from 0 to 1.
     public typealias Ask = @Sendable (_ instructions: String, _ text: String, _ schema: String, _ freedom: Double) async throws -> String
 
-    static func write(_ passage: [MeetingDocument.Note], wish: String, instead refused: [MeetingDocument.Note]? = nil, of document: MeetingDocument, ask: Ask) async throws -> [MeetingDocument.Note] {
-        guard let refused else { return try await write(passage, wish: wish, freedom: 0, of: document, ask: ask) }
+    static func write(_ passage: [MeetingDocument.Note], wish: String, instead refused: [MeetingDocument.Note]? = nil, of document: MeetingDocument, room: Int = MeetingSummary.partLength, ask: Ask) async throws -> [MeetingDocument.Note] {
+        guard let refused else { return try await write(passage, wish: wish, freedom: 0, of: document, room: room, ask: ask) }
         // Asked the same way the model says the same again, so it may choose its words more freely each time.
         for freedom in [0.6, 0.8, 1] {
             do {
-                let new = try await write(passage, wish: wish, freedom: freedom, of: document, ask: ask)
+                let new = try await write(passage, wish: wish, freedom: freedom, of: document, room: room, ask: ask)
                 if new.map(\.text) != refused.map(\.text) { return new }
             } catch is Unchanged {}
         }
         throw Unchanged()
     }
 
-    private static func write(_ passage: [MeetingDocument.Note], wish: String, freedom: Double, of document: MeetingDocument, ask: Ask) async throws -> [MeetingDocument.Note] {
+    private static func write(_ passage: [MeetingDocument.Note], wish: String, freedom: Double, of document: MeetingDocument, room: Int = MeetingSummary.partLength, ask: Ask) async throws -> [MeetingDocument.Note] {
         let isOne = passage.count == 1, old = isOne ? passage[0].text : passage.map(MeetingClipboard.line).joined(separator: "\n"), task = tasks[wish]
         // What to do stands after the text: before it, the model gave the text back as it was.
         func tell(_ instructions: String, said: String = "", schema: String) async throws -> [MeetingDocument.Note] {
@@ -37,7 +37,7 @@ public enum MeetingRewrite {
         }
         // Another form needs no facts, and with the whole meeting beside it a small model rather copies.
         if task != nil { return try await tell(style, schema: wish == list ? listSchema : styleSchema) }
-        let said = "What was said:\n" + lines(for: passage, wish, in: document).map { MeetingSummary.text(document, $0..<($0 + 1)) }.joined(separator: "\n") + "\n\n"
+        let said = "What was said:\n" + lines(for: passage, wish, in: document, length: max(1_500, room - 2_000 - old.count)).map { MeetingSummary.text(document, $0..<($0 + 1)) }.joined(separator: "\n") + "\n\n"
         do { return try await tell(instructions, said: said, schema: schema) } catch where error is NotSaid || error is Unchanged {
             // Perhaps the wish was only about the words, of a note nobody said: then the passage is enough.
             do { return try await tell(style + "\n" + missing, schema: schema) } catch is Unchanged { throw error }

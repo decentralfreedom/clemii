@@ -127,7 +127,7 @@ final class MeetingsViewController: NSViewController {
         drop.autoresizingMask = [.width, .height]
         drop.onFiles = { [meetings] in meetings.add($0) }
         view.addSubview(drop)
-        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Record one, or add a recording or a transcript. It stays on this Mac.")
+        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Record one, or add a recording or a transcript." + (MeetingNotes.chosen == .chatGPT ? "" : " It stays on this Mac."))
         title.font = .systemFont(ofSize: 22, weight: .semibold)
         detail.font = .systemFont(ofSize: 14)
         detail.textColor = .secondaryLabelColor
@@ -183,7 +183,7 @@ final class MeetingViewController: NSViewController {
     private let heading = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator(), retry = HandButton(title: "Write It Down", target: nil, action: nil)
     private let waiting = NSStackView()
-    private var subscription: AnyCancellable?
+    private var subscription: AnyCancellable?, choice: AnyCancellable?
 
     init(id: String, meetings: Meetings) {
         self.id = id
@@ -214,6 +214,11 @@ final class MeetingViewController: NSViewController {
         view.addSubview(waiting)
         NSLayoutConstraint.activate([waiting.centerXAnchor.constraint(equalTo: view.centerXAnchor), waiting.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -20)])
         subscription = meetings.changed.sink { [weak self] in self?.refresh() }
+        // Chosen, or the model has arrived: the summary that waited for it is written.
+        choice = MeetingNotes.changes.merge(with: LLMRuntime.shared.stateChange, ChatGPTAccount.shared.changes).receive(on: RunLoop.main).sink { [weak self] in
+            guard let self, case .undecided = meetings.summaries[id], !MeetingNotes.engines.isEmpty else { return }
+            meetings.summarise(id)
+        }
         refresh()
     }
 
@@ -262,7 +267,11 @@ final class MeetingViewController: NSViewController {
         self.page = page
         page.onFiles = { [meetings] in meetings.add($0) }
         page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2, freedom: $3) }
-        page.onSummarise = { [meetings, id] in meetings.summarise(id) }
+        page.room = { MeetingNotes.engines.last?.room ?? MeetingSummary.partLength }
+        page.onSummarise = { [weak self, meetings, id] in
+            guard let self, MeetingNotes.engines.isEmpty else { return meetings.summarise(id) }
+            MeetingNotesSheetController.show(over: self)
+        }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(page.view)
@@ -273,7 +282,7 @@ final class MeetingViewController: NSViewController {
         if let (notes, title) = waitingNotes { waitingNotes = nil; add(notes, title: title) }
         // From before there were summaries, or cut off: nobody has to ask for one. Notes that were
         // emptied by hand are not nil, so they stay empty.
-        else if document.notes == nil, MeetingSummary.isWorthwhile(document) { meetings.summarise(id) }
+        else if document.notes == nil, MeetingNotes.isOn, MeetingSummary.isWorthwhile(document) { meetings.summarise(id) }
         refresh()
     }
 }

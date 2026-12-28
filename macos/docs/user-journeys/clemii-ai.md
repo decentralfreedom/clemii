@@ -1,14 +1,14 @@
 # clemii AI journey
 
-This document defines the user-visible contract for the clemii AI area: Live Write, the AI writing feature, and Assistant, the voice coworker. See the Live Write PRD for the reasoning.
+This document defines the user-visible contract for the clemii AI area: Live Write, the AI writing feature, Meeting Notes, which sums up meetings, and Assistant, the voice coworker. See the Live Write PRD for the reasoning.
 
 ## Product intent
 
-Each AI feature is one product with one switch. Its status says, in one line, where it stands, and its card offers the one next step: download an engine, set up, open System Settings, retry. Personas are optional on top of Live Write, not a choice the user has to make. Everything runs on the Mac; model downloads are the only network use.
+Each AI feature is one product with one switch. Its status says, in one line, where it stands, and its card offers the one next step: download an engine, set up, open System Settings, retry. Personas are optional on top of Live Write, not a choice the user has to make. Everything runs on the Mac, and model downloads are the only network use, unless the user chooses their ChatGPT plan for a feature. The page then names the features that send text to OpenAI.
 
 ## Invariants
 
-- clemii AI lists Live Write and Assistant as cards with an app-style icon, a one-line description, a status line, a switch and a chevron into the feature's page. The switches work in place.
+- clemii AI lists Live Write, Meeting Notes and Assistant as cards with an app-style icon, a one-line description, a status line, a switch and a chevron into the feature's page. The switches work in place.
 - Live Write is off for new installs. Turning it on picks the best ready engine (Qwen 3.5 4B, then Apple Intelligence, then Qwen 3.5 2B, ranked by clemii's live persona benchmark). With no engine ready it stays on, says that dictation works as usual meanwhile, and offers `Download Qwen 3.5 4B`.
 - With Live Write on and no persona, a request becomes the requested text and anything else is cleaned up. A chosen persona applies on top. Turning Live Write off leaves the engine loaded for Assistant.
 - Settings from before Live Write keep their behaviour once: AI on with a persona becomes Live Write on with that persona; AI on with `No persona` stays plain dictation (Live Write off).
@@ -16,6 +16,7 @@ Each AI feature is one product with one switch. Its status says, in one line, wh
 - During Assistant setup the card shows the current step; at a permission step it offers `Open System Settings` and `Cancel`.
 - Live Write's Writing engine is one always-visible list, recommended first: Qwen 3.5 4B, Apple Intelligence, Qwen 3.5 2B, then ChatGPT. Each row has its status and one action (Use, Download, Continue with ChatGPT); the engine in use says Active.
 - ChatGPT is the user's own plan through Sign in with ChatGPT. `Continue with ChatGPT` first says what leaves the Mac (what is dictated, sent to OpenAI; no screen, no password, no chats) and that the user's ChatGPT settings and OpenAI's privacy policy apply, so OpenAI may keep requests and use them to improve its models unless the user turns that off in ChatGPT's data controls (as Apple's ChatGPT extension discloses). Its help button (?) opens OpenAI's privacy policy. Then it opens the browser. Connected, the row shows the model and `Using ChatGPT plan`; its More menu holds the model, `Manage Usage…` and `Disconnect ChatGPT…`. Disconnecting revokes the session and says when OpenAI did not confirm it.
+- Meeting Notes is on for everybody and writes with what is there: a downloaded Qwen, otherwise Apple Intelligence. Its page has the same engine list and one more choice, the length: Short, Standard or Detailed. ChatGPT needs a consent of its own, because a transcript holds what others said; it is never picked by itself, and when it cannot answer, a model on this Mac writes. Off, a summary is written only when asked for.
 - When the plan's limit is reached or ChatGPT cannot write, Live Write writes that dictation on the best engine on this Mac, or inserts the user's words, and says so after inserting. Plan requests pause for 15 minutes after a limit.
 - While the AI writes, the HUD shows `Writing` and the engine (`Qwen 3.5 4B`, `Apple Intelligence`, or a cloud mark and `ChatGPT`), nothing more.
 
@@ -23,7 +24,7 @@ Each AI feature is one product with one switch. Its status says, in one line, wh
 
 ### AI-001 - See and switch the AI features
 
-Given the user opens clemii AI, then Live Write and Assistant each show their status and a switch. Turning a switch changes the feature in place; the chevron or the card opens its page.
+Given the user opens clemii AI, then Live Write, Meeting Notes and Assistant each show their status and a switch. Turning a switch changes the feature in place; the chevron or the card opens its page.
 
 ### AI-002 - Turn on Live Write
 

@@ -10,7 +10,7 @@ private final class WindowStrip: NSView {
 /// at the right what was said. There is one document; each side changes its own part of it.
 public final class MeetingPageController: NSViewController {
     /// What a page says about its summary. It is never asked for: it comes by itself.
-    public enum Summary: Equatable { case none, working, failed(String) }
+    public enum Summary: Equatable { case none, working, failed(String), undecided(String) }
 
     private var meta: MeetingDocument
     private let sound: [URL], save: @MainActor (MeetingDocument) -> Void
@@ -27,12 +27,14 @@ public final class MeetingPageController: NSViewController {
 
     public var onSummarise: (() -> Void)?
     /// The model on this Mac, for a passage that should be different.
+    /// How many letters the model behind `onAsk` takes in at once.
+    public var room: () -> Int = { MeetingSummary.partLength }
     public var onAsk: MeetingRewrite.Ask? { didSet { if isViewLoaded { connect() } } }
     private func connect() {
         guard let onAsk else { return page.onRewrite = nil }
         page.onRewrite = { [weak self] passage, wish, refused in
             guard let self else { throw CancellationError() }
-            return try await MeetingRewrite.write(passage, wish: wish, instead: refused, of: document, ask: onAsk)
+            return try await MeetingRewrite.write(passage, wish: wish, instead: refused, of: document, room: room(), ask: onAsk)
         }
     }
     /// Transcripts dropped on the page.
@@ -339,8 +341,9 @@ public final class MeetingPageController: NSViewController {
         let text: String? = switch summary {
         case .none: nil
         case .working: "Writing the summary"
-        case .failed(let why): why
+        case .failed(let why), .undecided(let why): why
         }
+        if case .undecided = summary { offerButton.title = "Choose…" } else { offerButton.title = "Try Again" }
         offer.isHidden = text == nil || !news.isHidden
         guard !offer.isHidden else { return }
         offerText.stringValue = text ?? ""

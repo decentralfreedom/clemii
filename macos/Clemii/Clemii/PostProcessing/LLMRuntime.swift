@@ -1001,7 +1001,7 @@ final class LLMRuntime {
     // MARK: - Meeting summaries
 
     /// The model on this Mac that sums up meetings: the one in memory, so it displaces none, or the
-    /// better one. Never ChatGPT: a meeting does not leave the Mac unasked.
+    /// better one. Who else may write is in `MeetingNotes`.
     var summaryModel: QwenModel? {
         let ready = [QwenModel(provider: Settings.shared.llmProvider), .qwen35_4b, .qwen35_2b].compactMap(\.self).filter { model in
             switch qwenStates[model] ?? .notDownloaded { case .warm, .downloaded: true; default: false }

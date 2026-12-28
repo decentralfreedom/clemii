@@ -39,6 +39,7 @@ final class AIFeatureIcon: NSView {
 
     static let liveWrite = [DesignTokens.brand300, DesignTokens.brand500]
     static let assistant = [DesignTokens.auroraBlue, DesignTokens.info]
+    static let meetings = [DesignTokens.good, DesignTokens.goodInk]
 }
 
 /// One AI feature: what it does, whether it is on, where it stands, and the one thing to

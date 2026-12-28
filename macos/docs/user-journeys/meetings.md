@@ -230,6 +230,21 @@ meetings prints what the model on this Mac makes of them.
 Tried for real: recording by hand and a Google Meet in Safari, alone. Not yet:
 a call with others, Teams, Zoom, other browsers, AirPods.
 
+### MEETING-12 Who writes the notes
+
+1. Nobody has to choose: Qwen writes if it is downloaded, otherwise Apple Intelligence.
+2. The choice stands under clemii AI > Meeting Notes, not in the meeting: Qwen 3.5 4B,
+   Apple Intelligence, Qwen 3.5 2B or the user's ChatGPT plan, and how long the notes are.
+3. With nothing there to write, the meeting says "Choose who writes your meeting notes."
+   and "Choose…" opens the same list over it. Once a model is ready, the summary that
+   waited is written by itself.
+4. ChatGPT gets the transcript with the names, and the notes somebody wants changed, only
+   after a consent for meetings. Recordings are never sent. When it does not answer, a
+   model on this Mac writes and clemii says so.
+
+Tests: `MeetingNotesTests` (who writes, who steps in, consent, forms for Apple's model),
+`MeetingsTests.sumsUp` with `CLEMII_ENGINE=apple`. A summary by ChatGPT is checked by hand.
+
 ## Speed
 
 Every change of page, the dashboard with its subpages and a two-hour meeting included,

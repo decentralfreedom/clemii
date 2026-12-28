@@ -18,6 +18,12 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     /// Too little for a summary shorter than itself.
     public static func isWorthwhile(_ document: MeetingDocument) -> Bool { document.turns.reduce(0) { $0 + $1.words.count } >= 40 }
 
+    /// How much stands on the page. Tasks and decisions always do.
+    public enum Length: String, CaseIterable, Sendable {
+        case short, standard, detailed
+        var topics: Int { switch self { case .short: 0; case .standard: 4; case .detailed: 8 } }
+    }
+
     // MARK: What matters most to the reader
 
     struct Focus: Codable { var points: [Promises.Settled] }
@@ -33,10 +39,10 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     }
 
     /// What was said about it, a section of its own. Told to begin with it, the summary itself got facts wrong.
-    private static func section(_ focus: String, _ document: MeetingDocument, _ language: NLLanguage, ask: Ask) async throws -> [MeetingDocument.Note] {
+    private static func section(_ focus: String, _ document: MeetingDocument, _ language: NLLanguage, _ room: Int, ask: Ask) async throws -> [MeetingDocument.Note] {
         let turns = document.turns, schema = #"{"type":"object","additionalProperties":false,"properties":{"points":\#(list(#""words":{"type":"string"},"text":{"type":"string"}"#, #""words","text""#, 8))},"required":["points"]}"#
         var points: [Point] = []
-        for part in Self.parts(document, length: dutyLength) {
+        for part in Self.parts(document, length: duties(room)) {
             try Task.checkCancellation()
             let instructions = """
                 You get the transcript of a meeting and what a reader wants to know. Every line has a number in brackets, then who speaks. Find everything that was said about it, in every line.
@@ -56,7 +62,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
             return !seen.contains { Double($0.intersection(words).count) / Double(max(1, min($0.count, words.count))) > 0.7 }
         }
         if points.count > most {
-            let parts = Self.parts(document, length: dutyLength), each = max(1, most / parts.count)
+            let parts = Self.parts(document, length: duties(room)), each = max(1, most / parts.count)
             points = Array(parts.flatMap { part in points.filter { part.contains($0.line) }.prefix(each) }.prefix(most))
         }
         let german = language == .german, heading = german ? ["Open Questions": "Offene Fragen", "Numbers": "Zahlen"][focus] ?? short(focus) : short(focus)
@@ -64,23 +70,24 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         return ([.init(kind: .heading, text: heading)] + (notes.isEmpty ? [.init(kind: .text, text: german ? "Dazu wurde nichts gesagt." : "Nobody said anything about that.")] : notes)).map { var note = $0; note.id = mark + note.id; return note }
     }
 
-    /// The notes for a meeting, and a name for it. Long meetings are read in parts.
-    public static func write(_ document: MeetingDocument, focus: String? = nil, ask: Ask) async throws -> (notes: [MeetingDocument.Note], title: String) {
+    /// The notes for a meeting, and a name for it. Long meetings are read in parts of at most `room`
+    /// letters, as many as the model can take in at once.
+    public static func write(_ document: MeetingDocument, focus: String? = nil, length: Length = .standard, room: Int = partLength, ask: Ask) async throws -> (notes: [MeetingDocument.Note], title: String) {
         let turns = document.turns, language = language(document), people = names(document)
         // What somebody marked while it was said mattered to them: the model is told so, and the page
         // shows the very words. A small model telling them again got some of them wrong.
         let moments = document.hasTimes ? MeetingMarks.moments(document) : []
         let important = Set(moments.flatMap { MeetingMarks.lines(around: $0, in: turns) })
         var parts: [MeetingSummary] = []
-        let pieces = Self.parts(document)
+        let pieces = Self.parts(document, length: room), most = max(1, length.topics)
         for part in pieces {
             try Task.checkCancellation()
-            let answer = try decode(await ask(instructions(language, important: part.filter(important.contains)), text(document, part), pieces.count > 1 ? partSchema : schema))
+            let answer = try decode(await ask(instructions(language, important: part.filter(important.contains), topics: most), text(document, part), schema(topics: most, atLeast: pieces.count > 1 ? min(2, most) : 0)))
             parts.append(answer.checked(lines: part))
         }
         // Promises and decisions are small and easily missed, so they are looked for alone and in shorter parts.
         var duties: [Duty] = [], decisions: [Point] = []
-        for part in Self.parts(document, length: dutyLength) {
+        for part in Self.parts(document, length: Self.duties(room)) {
             try Task.checkCancellation()
             let found = try decode(await ask(dutyInstructions(language), text(document, part), dutySchema(people)), as: Promises.self)
             duties += found.todos.compactMap { $0.duty(turns, part, people, document.people) }
@@ -89,24 +96,30 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         guard var whole = parts.first else { throw Failure.unusable }
         if parts.count > 1 {
             // What has to be done is collected, never written again: a second telling would lose some.
-            whole.topics = parts.flatMap { $0.topics.prefix(max(2, 8 / parts.count)) }
-            let told = parts.enumerated().map { "[\($0)] \($1.title): \($1.summary) \($1.topics.map(\.text).joined(separator: " "))" }.joined(separator: "\n")
+            whole.topics = parts.flatMap { $0.topics.prefix(max(2, 2 * max(4, most) / parts.count)) }
+            var told = parts.enumerated().map { "[\($0)] \($1.title): \($1.summary) \($1.topics.map(\.text).joined(separator: " "))" }.joined(separator: "\n")
+            // Hours of talk and a small model: then of every part the beginning.
+            if told.count > room { told = parts.enumerated().map { "[\($0)] " + "\($1.title): \($1.summary)".prefix(max(60, room / parts.count - 8)) }.joined(separator: "\n") }
             let sum = try decode(await ask(wholeInstructions(language), told, wholeSchema), as: Whole.self)
             (whole.title, whole.summary) = (sum.title, sum.summary)
         }
         whole.todos = duties
         whole.decisions = decisions
         whole = whole.withoutRepeats(isLong: parts.count > 1)
+        if length == .short { whole.topics = [] }
         guard !whole.summary.allSatisfy(\.isWhitespace) else { throw Failure.unusable }
         var notes = whole.notes(turns, language, hasTimes: document.hasTimes, marked: MeetingMarks.quotes(moments, in: turns, people: document.people))
         let wish = String((focus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
-        if !wish.isEmpty { notes.insert(contentsOf: try await section(wish, document, language, ask: ask), at: 1) }
+        if !wish.isEmpty { notes.insert(contentsOf: try await section(wish, document, language, room, ask: ask), at: 1) }
         return (notes, whole.title.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: What the model gets
 
-    static let partLength = 13_000, dutyLength = 6_000
+    public static let partLength = 13_000
+    static let dutyLength = 6_000
+    /// Tasks are easily missed, so they are looked for in shorter parts; a large model misses fewer.
+    static func duties(_ room: Int) -> Int { room < partLength ? min(dutyLength, room) : max(dutyLength, room / 2 - 500) }
 
     /// Turns by number, in stretches the model can take in at once.
     static func parts(_ document: MeetingDocument, length most: Int = partLength) -> [Range<Int>] {
@@ -137,7 +150,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         return recognizer.dominantLanguage ?? .english
     }
 
-    static func instructions(_ language: NLLanguage, important: [Int] = []) -> String {
+    static func instructions(_ language: NLLanguage, important: [Int] = [], topics: Int = 4) -> String {
         """
         You write the notes of a meeting for the people who were in it. You get the transcript. Every line has a number in brackets, then who speaks.
         Write everything in \(name(language)). Short, plain sentences. Only what was said: never guess, never add advice.
@@ -145,7 +158,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
 
         title: what the meeting was about, 2 to 6 words, no date.
         summary: the result of the meeting in 1 to 3 short sentences. What somebody who was not there must know: what is settled and what it means. Do not begin with "The meeting".
-        topics: what else mattered, at most 4, one short, full sentence each: reasons, facts, problems, and questions that were left open or put off, which you call open. No tasks and no decisions: they are written elsewhere. May be empty.
+        topics: what else mattered, at most \(topics), one short, full sentence each: reasons, facts, problems, and questions that were left open or put off, which you call open. No tasks and no decisions: they are written elsewhere. May be empty.
         line: the number of the line where it was said.
         Say what was found out, never who said it: no names, no "Speaker 1", no "Me", no "somebody mentioned".
         """ + (important.isEmpty ? "" : "\nDuring the meeting somebody marked what was said in these lines as important: \(important.map(String.init).joined(separator: ", ")). Leave nothing of it out of the summary and the topics.")
@@ -164,9 +177,11 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     }
     private static func name(_ language: NLLanguage) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) ?? "English" }
 
-    static let schema = #"{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string"},"summary":{"type":"string"},"topics":\#(list(#""text":{"type":"string"}"#, #""text""#, 4))},"required":["title","summary","topics"]}"#
-    /// Of a long meeting the topics are all that is left of a part.
-    static let partSchema = schema.replacing(#""topics":{"type":"array","#, with: #""topics":{"type":"array","minItems":2,"#)
+    /// Of a long meeting the topics are all that is left of a part, so there it has some.
+    static func schema(topics: Int = 4, atLeast: Int = 0) -> String {
+        let schema = #"{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string"},"summary":{"type":"string"},"topics":\#(list(#""text":{"type":"string"}"#, #""text""#, topics))},"required":["title","summary","topics"]}"#
+        return atLeast == 0 ? schema : schema.replacing(#""topics":{"type":"array","#, with: #""topics":{"type":"array","minItems":\#(atLeast),"#)
+    }
     private static func list(_ fields: String, _ required: String, _ most: Int) -> String {
         #"{"type":"array","maxItems":\#(most),"items":{"type":"object","additionalProperties":false,"properties":{"line":{"type":"integer"},\#(fields)},"required":["line",\#(required)]}}"#
     }

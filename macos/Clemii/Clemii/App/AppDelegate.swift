@@ -466,6 +466,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .transcriptionEngine(.fluidAudio)
         } else if arguments.contains("--preview-transcription-whisper") {
             destination = .transcriptionEngine(.whisperKit)
+        } else if arguments.contains("--preview-meeting-notes") {
+            destination = .meetingNotes
         } else if arguments.contains("--preview-vocabulary") {
             destination = .vocabulary
         } else if arguments.contains("--preview-transcription") {

@@ -28,7 +28,7 @@ import Testing
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func pictures() async throws {
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            for (name, to, preview) in [("dashboard", ClemiiDestination.dashboard, true), ("vocabulary", .vocabulary, true), ("no-words", .vocabulary, false), ("transcription", .transcription, true)] {
+            for (name, to, preview) in [("dashboard", ClemiiDestination.dashboard, true), ("vocabulary", .vocabulary, true), ("no-words", .vocabulary, false), ("transcription", .transcription, true), ("ai", .ai, true), ("meeting-notes", .meetingNotes, true)] {
                 let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: preview, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
                 let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false

@@ -1,6 +1,7 @@
 import AppKit
 import ClemiiMeetings
 import Combine
+import NaturalLanguage
 import OSLog
 
 /// Everything about meetings in one place: notices calls, asks, records, has the text written and
@@ -256,7 +257,7 @@ final class Meetings {
                 try await prepare()
                 if let (document, folder) = try await store.beginWriting(id) {
                     try await store.finishWriting(try await scribe.write(document, in: folder))
-                    summarise(id)
+                    if MeetingNotes.isOn { summarise(id) }
                 }
             } catch {
                 AppDelegate.log.error("Meeting not written: \(error.localizedDescription, privacy: .public)")
@@ -283,22 +284,16 @@ final class Meetings {
             var state: MeetingPageController.Summary = .none
             do {
                 guard let document = try await current(id), MeetingSummary.isWorthwhile(document) else { summaries[id] = nil; return changed.send() }
-                let runtime = LLMRuntime.shared
-                guard let model = runtime.summaryModel else { throw NoModel() }
-                let wasLoaded = runtime.qwenState(for: model) == .warm
+                let engines = MeetingNotes.engines
+                guard !engines.isEmpty else { throw MeetingNotes.Undecided() }
                 let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Summing up a meeting")
-                defer {
-                    ProcessInfo.processInfo.endActivity(awake)
-                    // Gigabytes nobody else asked for.
-                    if !wasLoaded, waiting == 0, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
-                }
-                let (notes, title) = try await MeetingSummary.write(document, focus: focus) { [weak self] in
-                    guard let self else { throw CancellationError() }
-                    return try await askQuietly($0, $1, $2)
-                }
+                defer { ProcessInfo.processInfo.endActivity(awake) }
+                let (notes, title) = try await write(document, focus: focus, with: engines)
                 await deliver(notes, title: title, to: id)
-            } catch is NoModel {
-                state = .failed("Summaries are written on this Mac. Download Qwen under clemii AI first.")
+            } catch let error as MeetingNotes.Undecided {
+                state = .undecided(error.localizedDescription)
+            } catch let error as ChatGPTError {
+                state = .failed(ChatGPTAccount.message(for: error))
             } catch {
                 AppDelegate.log.error("Meeting not summed up: \(error.localizedDescription, privacy: .public)")
                 state = .failed("The summary did not work out.")
@@ -307,7 +302,28 @@ final class Meetings {
             changed.send()
         }
     }
-    private struct NoModel: LocalizedError { var errorDescription: String? { "This is written on this Mac. Download Qwen under clemii AI first." } }
+    /// The first one writes; if that does not work out, the next one does.
+    private func write(_ document: MeetingDocument, focus: String?, with engines: [MeetingNotes.Engine]) async throws -> (notes: [MeetingDocument.Note], title: String) {
+        for (index, engine) in engines.enumerated() {
+            let runtime = LLMRuntime.shared
+            var borrowed: LLMRuntime.QwenModel?
+            if case .qwen(let model) = engine, runtime.qwenState(for: model) != .warm { borrowed = model }
+            defer {
+                // Gigabytes nobody else asked for.
+                if let borrowed, waiting == 0, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != borrowed { runtime.unloadQwen() }
+            }
+            do {
+                return try await MeetingSummary.write(document, focus: focus, length: MeetingNotes.length, room: engine.room) { [weak self] in
+                    guard let self else { throw CancellationError() }
+                    return try await askQuietly($0, $1, $2, engine)
+                }
+            } catch where index + 1 < engines.count && !(error is CancellationError) {
+                AppDelegate.log.error("Summary goes on with the next engine: \(error.localizedDescription, privacy: .public)")
+                onMessage("ChatGPT could not answer. Your notes are written on this Mac.")
+            }
+        }
+        throw MeetingNotes.Undecided()
+    }
 
     private struct Busy: LocalizedError { var errorDescription: String? { "A recording is being written down. Try again when it is done." } }
     /// The model was loaded only for an answer, and is let go when no other wish follows.
@@ -318,17 +334,32 @@ final class Meetings {
     private func waited() async throws { while waiting > 0 { try await Task.sleep(for: .milliseconds(200)) } }
 
     /// For a summary: what somebody waits for goes first.
-    func askQuietly(_ instructions: String, _ text: String, _ schema: String) async throws -> String {
-        guard let model = LLMRuntime.shared.summaryModel else { throw NoModel() }
-        return try await Self.ask(instructions, text, schema, model) { try await waited() }
+    func askQuietly(_ instructions: String, _ text: String, _ schema: String, _ engine: MeetingNotes.Engine) async throws -> String {
+        var instructions = instructions
+        // Apple's model slips into the language of its instructions.
+        if engine == .apple, let language = NLLanguageRecognizer.dominantLanguage(for: text), let name = Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) {
+            instructions += "\nThe meeting was held in \(name): every title, sentence and task you write is in \(name)."
+        }
+        return try await Self.ask(instructions, text, schema, engine) { try await waited() }
     }
 
     /// An answer somebody waits for: a passage of the notes that should be different.
     func ask(_ instructions: String, _ text: String, _ schema: String, freedom: Double = 0) async throws -> String {
-        let runtime = LLMRuntime.shared
-        guard let model = runtime.summaryModel else { throw NoModel() }
+        let engines = MeetingNotes.engines
+        guard let first = engines.first else { throw MeetingNotes.Undecided() }
         waiting += 1
         defer { waiting -= 1 }
+        do { return try await ask(instructions, text, schema, first, freedom) } catch let error as ChatGPTError {
+            guard engines.count > 1, !Task.isCancelled else { throw Unanswered(errorDescription: ChatGPTAccount.message(for: error)) }
+            // The question was made for a large model; one on this Mac may have to say that it is too long.
+            return try await ask(instructions, text, schema, engines[1], freedom)
+        }
+    }
+    private struct Unanswered: LocalizedError { var errorDescription: String? }
+
+    private func ask(_ instructions: String, _ text: String, _ schema: String, _ engine: MeetingNotes.Engine, _ freedom: Double) async throws -> String {
+        guard case .qwen(let model) = engine else { return try await Self.ask(instructions, text, schema, engine, freedom: freedom) {} }
+        let runtime = LLMRuntime.shared
         // A recording being written has a large model of its own; two at once are too much for a small Mac.
         guard writing == nil else { throw Busy() }
         if runtime.qwenState(for: model) != .warm { isBorrowed = true }
@@ -342,14 +373,20 @@ final class Meetings {
                 if LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
             } }
         }
-        return try await Self.ask(instructions, text, schema, model, freedom: freedom) {}
+        return try await Self.ask(instructions, text, schema, engine, freedom: freedom) {}
     }
 
     /// Dictation goes first: it ends a running answer, which is then asked for again.
-    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, freedom: Double = 0, before: @Sendable () async throws -> Void) async throws -> String {
+    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ engine: MeetingNotes.Engine, freedom: Double = 0, before: @Sendable () async throws -> Void) async throws -> String {
         for _ in 0..<40 {
             try await before()
-            do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model, freedom: freedom) } catch is CancellationError {
+            do {
+                switch engine {
+                case .qwen(let model): return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model, freedom: freedom)
+                case .apple: return try await LLMRuntime.shared.fillInFormApple(instructions: instructions, text: text, schema: schema, freedom: freedom)
+                case .chatGPT: return try await MeetingNotes.askChatGPT(instructions, text, schema)
+                }
+            } catch is CancellationError {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .seconds(4))
             }
@@ -412,7 +449,7 @@ final class Meetings {
 
     private func take(_ document: MeetingDocument) {
         save(document)
-        if document.notes?.isEmpty != false { summarise(document.id) }
+        if MeetingNotes.isOn, document.notes?.isEmpty != false { summarise(document.id) }
     }
 
     func chooseFiles(for window: NSWindow?) {
