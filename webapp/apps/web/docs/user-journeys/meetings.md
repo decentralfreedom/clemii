@@ -1,0 +1,34 @@
+# Meetings on the web
+
+A visitor comes back to what they recorded: read it, correct it, listen, take it along. No account.
+
+`/meetings` and `/de/meetings` open by themselves after a recording or a file on `/audio-to-text`
+(AUDIO-002, AUDIO-004). They look like Meetings in clemii for Mac on purpose: the list at the left,
+Share in the left corner of the page, title, date, people, the voice line in the people's colours,
+and the text in turns with a bar in the colour of whoever speaks. A meeting is the same document in
+both (`webapp/packages/transcript`). The Mac has the summary in the middle and the transcript beside
+it; the web has no summaries, so the transcript is the page.
+
+MEET-001: text, corrections, names and sound are kept in the visitor's browser (IndexedDB, `src/meetings/store.ts`)
+until they delete them, and are there after a reload. The page says that they are kept only there.
+The open meeting stands after the # of the address, so no server learns it. Text is changed where it
+stands; a corrected word keeps its time. An emptied turn is removed when it is left. Share copies the
+text or saves text, times, Markdown, subtitles or the recording; it never deletes. Delete stands in the
+list and asks first. A phone shows the list or a meeting, not both.
+
+MEET-002: a time plays from there, the word being heard is marked, and the voice line works by
+keyboard. Two names for one person can be made one. Voices are told apart only when asked
+(AUDIO-008 in audio-to-text.md).
+
+MEET-003: when the browser refuses to keep a meeting, the page says so, keeps it open and the browser
+asks before the page is closed. When only the sound finds no room, the text is kept.
+
+MEET-004: the pages are not indexed. They carry one line about the Mac app, under the text.
+
+Safari deletes what a site keeps after seven days of browsing without using the site. The page asks for
+lasting storage after a recording, but nothing we found promises that this lifts the limit, so Safari
+gets a sentence about it. Not measured yet: a week in a real Safari.
+
+## Later
+
+Notes between turns, meetings of the Mac app, accounts and sync.

@@ -6,13 +6,13 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { VoiceLine } from "../../mic-test/instrument";
 import { m } from "../../paraglide/messages";
-import { modelSampleRate } from "./audio";
+import { soundRate, type Sound } from "../../meetings/store";
 import { clockTime } from "./formats";
 
 const pitch = 5;
 
 /** The loudest sample behind each bar, as a share of the loudest bar. */
-export function tapeBars(samples: Float32Array, count: number) {
+export function tapeBars(samples: Sound, count: number) {
   const bars = new Float32Array(count), step = samples.length / count;
   let most = 0;
   for (let bar = 0; bar < count; bar++) {
@@ -22,25 +22,31 @@ export function tapeBars(samples: Float32Array, count: number) {
     most = Math.max(most, peak);
   }
   // A quiet recording fills the tape too; silence stays a row of dots.
-  return bars.map((peak) => most > 0.001 ? (peak / most) ** 0.7 : 0);
+  return bars.map((peak) => most > 32 ? (peak / most) ** 0.7 : 0);
 }
 
 /** The recording as a slider. `place` moves the needle without rendering anything again. */
-export function Tape({ samples, place, onSeek, onDrag }: {
-  samples: Float32Array; place: RefObject<((seconds: number) => void) | undefined>; onSeek: (seconds: number) => void; onDrag: (seconds: number) => void;
+export function Tape({ samples, place, onSeek, onDrag, tintAt }: {
+  samples: Sound; place: RefObject<((seconds: number) => void) | undefined>; onSeek: (seconds: number) => void; onDrag: (seconds: number) => void;
+  /** The colour of whoever speaks at a time. */
+  tintAt?: (seconds: number) => string | undefined;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const seconds = samples.length / modelSampleRate;
+  const seconds = samples.length / soundRate;
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry!.contentRect.width)));
     observer.observe(root.current!);
     return () => observer.disconnect();
   }, []);
-  const path = useMemo(() => {
-    const count = Math.floor(width / pitch);
-    return count ? [...tapeBars(samples, count)].map((level, index) => { const half = Math.max(0.5, level * 26); return `M${index * pitch + 2.5} ${28 - half}V${28 + half}`; }).join("") : "";
-  }, [samples, width]);
+  const bars = useMemo(() => tapeBars(samples, Math.floor(width / pitch)), [samples, width]);
+  // One path for each colour: a path for every bar would be hundreds.
+  const paths = new Map<string, string>();
+  bars.forEach((level, index) => {
+    const half = Math.max(0.5, level * 26), tint = tintAt?.((index + 0.5) / bars.length * seconds) ?? "var(--ton-voice)";
+    paths.set(tint, `${paths.get(tint) ?? ""}M${index * pitch + 2.5} ${28 - half}V${28 + half}`);
+  });
+  const lines = [...paths].map(([tint, path]) => <path key={tint} d={path} style={{ stroke: tint }} />);
   const now = useRef(0);
   useEffect(() => {
     place.current = (at) => {
@@ -70,8 +76,8 @@ export function Tape({ samples, place, onSeek, onDrag }: {
       event.preventDefault();
       onSeek(Math.min(seconds, Math.max(0, to)));
     }}>
-    <svg className="ton-tape-far" aria-hidden="true"><path d={path} /></svg>
-    <svg className="ton-tape-near" aria-hidden="true"><path d={path} /></svg>
+    <svg className="ton-tape-far" aria-hidden="true">{lines}</svg>
+    <svg className="ton-tape-near" aria-hidden="true">{lines}</svg>
     <i className="ton-needle" />
   </div>;
 }

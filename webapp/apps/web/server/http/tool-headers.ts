@@ -27,6 +27,9 @@ export const siteContentSecurityPolicy = {
   defaultSrc: ["'self'"],
   connectSrc: ["'self'"],
   imgSrc: ["'self'", "data:"],
+  // A recording is played from the visitor's own browser. On every page, because the policy of the
+  // page somebody arrived on stays in force when they open their meetings from it.
+  mediaSrc: ["'self'", "blob:"],
   scriptSrc: ["'self'"],
   styleSrc: ["'self'", "'unsafe-inline'"],
   objectSrc: ["'none'"],
@@ -35,7 +38,7 @@ export const siteContentSecurityPolicy = {
 };
 
 const directiveNames: Record<keyof typeof siteContentSecurityPolicy, string> = {
-  defaultSrc: "default-src", connectSrc: "connect-src", imgSrc: "img-src", scriptSrc: "script-src",
+  defaultSrc: "default-src", connectSrc: "connect-src", imgSrc: "img-src", mediaSrc: "media-src", scriptSrc: "script-src",
   styleSrc: "style-src", objectSrc: "object-src", baseUri: "base-uri", frameAncestors: "frame-ancestors",
 };
 

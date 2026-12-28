@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Clemens Kressmann
+import type { TranscriptDocument } from "@clemii/transcript";
+import { toPlainText } from "@clemii/transcript/export";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState } from "react";
+import { meetingsPaths, sitePages, type SiteLanguage } from "../../shared/site";
+import { DocumentMetadata } from "../components/DocumentMetadata";
+import { Logo } from "../components/Logo";
+import { useBrowserValue } from "../components/useBrowserValue";
+import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
+import { FileInput, useCapture, Ways } from "../tools/audio-to-text/capture";
+import "../tools/audio-to-text/audio-to-text.css";
+import "../tools/audio-to-text/tape.css";
+import "./meetings.css";
+import { lengthOf, MeetingView } from "./MeetingView";
+import { meetings } from "./store";
+import { meetingAddress, useMeetings, useOpenWritten } from "./useMeetings";
+
+/** From this many meetings on it is quicker to search than to look. */
+const manyMeetings = 6;
+
+/** Safari alone removes what a site keeps when it is not used for a while; every browser on an iPhone is one. */
+const isSafariBrowser = () => /^Apple/.test(navigator.vendor);
+
+/** Today a time is enough, before that the day. */
+function shortDate(created: string) {
+  const date = new Date(created), isToday = date.toDateString() === new Date().toDateString();
+  return isToday ? date.toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString(getLocale(), { day: "numeric", month: "short" });
+}
+
+function DeleteDialog({ document, onDelete, onClose }: { document: TranscriptDocument; onDelete: () => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
+  useEffect(() => { dialog.current!.showModal(); }, []);
+  return <dialog ref={dialog} className="ton-sure" aria-labelledby={titleId} onClose={onClose}>
+    <h2 id={titleId}>{m.meet_delete_title({ title: document.title })}</h2>
+    <p>{m.meet_delete_body()}</p>
+    <div>
+      <button type="button" className="ton-button" onClick={() => dialog.current?.close()}>{m.att_cancel()}</button>
+      <button type="button" className="ton-button is-main" onClick={onDelete}>{m.meet_delete()}</button>
+    </div>
+  </dialog>;
+}
+
+/** The visitor's meetings: `/meetings` in English, `/de/meetings` in German. The open one stands after the #. */
+export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
+  const all = useMeetings(), { history } = useRouter();
+  const chosen = useRouterState({ select: (state) => state.location.hash });
+  const { choose, listen, alert, room } = useCapture(useOpenWritten());
+  const [wanted, setWanted] = useState("");
+  const [deleting, setDeleting] = useState<TranscriptDocument>();
+  // A wide window shows the newest one until another is chosen; a phone shows the list first.
+  const open = all?.find(({ id }) => id === chosen) ?? all?.[0];
+  const isChosen = open !== undefined && open.id === chosen;
+  const kept = open ? meetings().kept(open.id) : "all";
+  const isAtRisk = all?.some(({ id }) => meetings().kept(id) === "nothing") === true;
+  useEffect(() => {
+    if (!isAtRisk) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [isAtRisk]);
+  const isSafari = useBrowserValue(isSafariBrowser, false);
+  const search = wanted.trim().toLocaleLowerCase();
+  const shown = search ? all?.filter((document) => `${document.title} ${toPlainText(document)}`.toLocaleLowerCase().includes(search)) : all;
+
+  return <div className="att-page ton meet" data-view={isChosen ? "meeting" : "list"}>
+    <DocumentMetadata {...sitePages[meetingsPaths[lang]]!} />
+    {all && all.length > 0 && <nav className="meet-list" aria-label={m.meet_library()}>
+      <header><Logo href={lang === "de" ? "/de" : "/"} /></header>
+      <div className="meet-new">
+        <button type="button" className="ton-button is-main" aria-label={m.live_record()} onClick={() => void listen()}><i className="ton-dot" />{m.ton_record()}</button>
+        <label className="ton-button"><FileInput choose={choose} />{m.ton_file()}</label>
+      </div>
+      {all.length >= manyMeetings && <input type="search" value={wanted} placeholder={m.meet_search()} aria-label={m.meet_search()} onChange={(event) => setWanted(event.target.value)} />}
+      <ul>{shown!.map((document) => <li key={document.id}>
+        <a href={meetingAddress(document.id)} aria-current={document === open ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); history.push(meetingAddress(document.id)); }}>
+          <strong>{document.title}</strong><span>{shortDate(document.created)} · {lengthOf(document.seconds)}</span>
+        </a>
+        <button type="button" aria-label={m.meet_delete_label({ title: document.title })} onClick={() => setDeleting(document)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 4h4M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></svg></button>
+      </li>)}</ul>
+      {shown!.length === 0 && <p className="meet-none">{m.meet_search_none()}</p>}
+      <p className="meet-where">{m.live_notice()} {m.meet_where()}{isSafari && ` ${m.meet_where_safari()}`}</p>
+    </nav>}
+    <main id="main">
+      {alert}
+      {open ? <>
+        <a className="meet-back" href={meetingsPaths[lang]} onClick={(event) => { event.preventDefault(); history.push(meetingsPaths[lang]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{m.meet_library()}</a>
+        <MeetingView key={open.id} document={open} kept={kept} onMore={() => void listen(open.id)} />
+      </> : !all ? <h1 className="att-live">{m.meet_library()}</h1> : <div className="ton-start">
+        <header className="meet-first"><Logo href={lang === "de" ? "/de" : "/"} /><h1>{m.meet_library()}</h1><p>{m.meet_empty()}</p></header>
+        <Ways choose={choose} listen={listen} />
+      </div>}
+    </main>
+    {deleting && <DeleteDialog document={deleting} onClose={() => setDeleting(undefined)} onDelete={() => {
+      void meetings().remove(deleting.id);
+      if (deleting.id === chosen) history.replace(meetingsPaths[lang]);
+      setDeleting(undefined);
+    }} />}
+    {room}
+  </div>;
+}
+
+/** /de/meetings. */
+export function GermanMeetingsPage() {
+  return <MeetingsPage lang="de" />;
+}

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { audioToTextPaths, speechPath, voicesPath } from "../shared/transcription";
+import { audioToTextPaths, speechPath } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
 // The journeys run against a stand-in for the speech service. To run the last one with the real
@@ -89,25 +89,26 @@ test("AUDIO-002 writes while the person still speaks, and settled words never ch
   await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
   await expect(page.locator(".ton-soft")).toHaveCount(0);
   expect(await micReleased(page)).toBe(true);
-  const first = (await page.locator(".ton-text").innerText()).trim();
+  const first = (await paper(page).innerText()).trim();
 
   // Recording again goes on after what is there, on the same tape.
   await page.getByRole("button", { name: "Keep recording" }).click();
   await expect(page.getByRole("timer")).toHaveText("00:03", { timeout: 10_000 });
   await page.getByRole("button", { name: "Stop and read" }).click();
   await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible();
-  await expect.poll(async () => (await page.locator(".ton-text").innerText()).split("word").length).toBeGreaterThan(first.split("word").length);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(async () => (await paper(page).innerText()).split("word").length).toBeGreaterThan(first.split("word").length);
   expect(Number(await page.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(7);
 
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
   const saved = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "Recording (.wav)" }).click();
   const file = await saved;
-  expect(file.suggestedFilename()).toMatch(/^clemii-[\d-]+\.wav$/);
+  expect(file.suggestedFilename()).toBe("Recording.wav");
   expect((await readFile((await file.path())!)).subarray(0, 4).toString()).toBe("RIFF");
-  // Saved, so starting again asks nothing.
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+  // The next visit finds it again.
+  await page.goto(audioToTextPaths.en);
+  await expect(page.getByRole("link", { name: "Your meetings" })).toBeVisible();
 });
 
 test("AUDIO-003 loses nothing while the service is busy, and catches up", async ({ page }) => {
@@ -139,7 +140,7 @@ test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitle
   await expect(page.getByRole("button", { name: "Copy text" })).toBeVisible({ timeout: 15_000 });
   await expect(paper(page)).toContainText("word");
   for (const [item, name, content] of [["Text (.txt)", "fleurs-en-000.txt", /^word/], ["Subtitles (.srt)", "fleurs-en-000.srt", /^1\n00:00:0\d,\d{3} --> 00:00:\d\d,\d{3}\nword/]] as const) {
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
     await expect(page.getByRole("menuitem").first()).toBeFocused();
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: item }).click();
@@ -147,7 +148,7 @@ test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitle
     expect(file.suggestedFilename()).toBe(name);
     expect(await readFile((await file.path())!, "utf8")).toMatch(content);
   }
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
@@ -196,71 +197,6 @@ test("the first screen is the deck alone, and a question opens in place", async 
   await expect(answer).toBeHidden();
   await page.getByText("Is my audio uploaded?").click();
   await expect(answer).toBeVisible();
-});
-
-test("AUDIO-007 plays the sound from any word, moves the needle, and asks before unsaved text is thrown away", async ({ page }) => {
-  await speechService(page);
-  await page.goto(audioToTextPaths.en);
-  await chooseFixture(page);
-  const slider = page.getByRole("slider", { name: "Position in the recording" });
-  await expect(slider).toHaveAttribute("aria-valuenow", "0", { timeout: 15_000 });
-  await page.locator('.ton-text [data-at="4"]').click();
-  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  await expect(page.locator(".ton-text .is-now")).toHaveCount(1);
-  await expect(slider).toHaveAttribute("aria-valuenow", "5", { timeout: 6_000 });
-  await page.getByRole("button", { name: "Pause" }).click();
-  await slider.focus();
-  await page.keyboard.press("Home");
-  await expect(slider).toHaveAttribute("aria-valuenow", "0");
-  await page.keyboard.press("ArrowRight");
-  await expect(slider).toHaveAttribute("aria-valuetext", "00:05");
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  const question = page.getByRole("dialog", { name: "Start again?" });
-  await expect(question).toBeVisible();
-  await question.getByRole("button", { name: "Cancel" }).click();
-  await expect(slider).toBeVisible();
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await question.getByRole("button", { name: "Discard text" }).click();
-  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
-});
-
-test("AUDIO-008 tells people apart when asked, names them, and saves names and times", async ({ page }) => {
-  await speechService(page);
-  let asked = 0;
-  // Two voices take turns of two seconds; they sound nothing alike.
-  await page.route(`**${voicesPath}`, async (route) => {
-    asked++;
-    await route.fulfill({ json: { voices: [
-      { window: 0, turns: [[0, 1.9], [4, 20]], alone: 9, voice: [1, 0] }, { window: 0, turns: [[1.9, 3.9]], alone: 2, voice: [0, 1] },
-    ] } });
-  });
-  await page.goto(audioToTextPaths.en);
-  await chooseFixture(page);
-  const apart = page.getByRole("button", { name: "Tell people apart" });
-  await expect(apart).toBeVisible({ timeout: 15_000 });
-  // How somebody sounds is only looked at when the visitor asks for it.
-  expect(asked).toBe(0);
-  await apart.click();
-  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Person 2", "Person 1"]);
-  await expect(page.getByText("Told apart automatically.")).toBeVisible();
-
-  await page.getByRole("button", { name: "Rename Person 2" }).click();
-  const dialog = page.getByRole("dialog", { name: "Who is Person 2?" });
-  await dialog.getByRole("textbox", { name: "Name" }).fill("Jana");
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(".ton-name")).toHaveText(["Person 1", "Jana", "Person 1"]);
-
-  await page.getByRole("button", { name: "Save" }).click();
-  const saved = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Text with times and names (.txt)" }).click();
-  expect(await readFile((await (await saved).path())!, "utf8")).toContain("[00:02] Jana: word word");
-
-  // Taken for two by mistake: the same person as somebody else.
-  await page.getByRole("button", { name: "Rename Jana" }).click();
-  await page.getByRole("dialog", { name: "Who is Jana?" }).getByRole("button", { name: "Person 1" }).click();
-  await expect(page.locator(".ton-name")).toHaveText(["Person 1"]);
-  expect(await fits(page)).toBe(true);
 });
 
 test("AUDIO-006 writes down real speech with the real model", async ({ page }) => {

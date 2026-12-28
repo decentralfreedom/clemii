@@ -39,11 +39,7 @@ that fits the screen without scrolling.
 AUDIO-006: with the real service, the spoken test recording is written down
 correctly. Run it locally (`tests/audio-to-text.spec.ts` says how).
 
-AUDIO-007: the finished text stands with its times above a tape of its sound.
-Selecting a word or a time plays from there; the needle and an underline show the
-word being heard. The tape works by keyboard (arrows 5 seconds, Home, End). The
-text can be copied or saved as text, subtitles or WAV (16 kHz). New asks first
-when the text was neither copied nor saved. The sound stays in the tab.
+AUDIO-007: the finished text opens among the visitor's meetings (`meetings.md`).
 
 The speech routes answer only this site's own pages and take at most 30 seconds of
 sound per request. A visitor can send 120 live pieces, 240 file pieces and 480 pieces

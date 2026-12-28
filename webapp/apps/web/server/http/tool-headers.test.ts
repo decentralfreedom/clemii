@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { needsToolHeaders, siteContentSecurityPolicy, toolContentSecurityPolicy, toolHeaders } from "./tool-headers";
 
-const site = "default-src 'self'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const site = "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 describe("the audio-to-text tool's headers", () => {
   test("change only connect-src, by adding the model origin, and script-src, by adding 'wasm-unsafe-eval'", () => {

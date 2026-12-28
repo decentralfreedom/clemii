@@ -121,29 +121,10 @@ html:has(.ton-how[open]) { overflow: hidden; }
 .ton-reel > i { position: relative; display: block; height: 80px; min-width: 2px; background: linear-gradient(#86a9ff, #86a9ff) 0 50% / 100% 3px no-repeat; transition: width .3s; }
 .ton-reel .ton-needle { right: -2px; inset-block: 0; }
 
-/* The text with its sound. */
-.ton-reader { display: flex; flex-direction: column; min-height: calc(100svh - 116px); background: var(--ton-bg); }
-.ton-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px var(--pad); border-bottom: 1px solid var(--ton-line); }
-.ton-gap { flex: 1; }
-.ton-text { flex: 1; width: 100%; max-width: 980px; padding: 40px var(--pad) 64px; }
-.ton-part { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; padding: 12px 0; }
-.ton-part p { margin: 0; font-size: 22px; line-height: 34px; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.ton-part [data-at] { cursor: pointer; }
-.ton-part [data-at]:hover { background: var(--ton-key); border-radius: 3px; }
-.ton-part .is-now { box-shadow: 0 3px 0 var(--ton-now); }
-.ton-stamp { align-self: start; min-height: 34px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; text-align: right; color: var(--ton-dim); cursor: pointer; }
-.ton-stamp:hover { color: var(--ton-ink); text-decoration: underline; }
-.ton-part.is-named { margin-top: 24px; }
-.ton-part.is-named:first-child { margin-top: 0; }
-.ton-name { grid-column: 2; justify-self: start; min-height: 32px; margin-bottom: -12px; padding: 0; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--ton-ink); cursor: pointer; }
-.ton-name:hover { text-decoration: underline; text-underline-offset: 4px; }
-.ton-note { margin: 0; padding: 24px var(--pad) 0; font-size: 16px; line-height: 24px; color: var(--ton-dim); }
 .ton-note:empty { display: none; }
 .ton-sure input { box-sizing: border-box; width: 100%; height: 56px; margin-top: 8px; padding: 0 16px; border: 1px solid var(--ton-line); border-radius: 12px; background: var(--ton-bg); font: inherit; font-size: 20px; color: var(--ton-ink); }
 .ton-sure input + p { margin-top: 24px; }
 .ton-sure .ton-others { justify-content: flex-start; margin-top: 8px; }
-.ton-player { position: sticky; bottom: 0; padding: 24px var(--pad) 16px; border-top: 1px solid var(--ton-line); background: var(--ton-top); }
-.ton-player > div:last-child { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
 .ton-tape { --at: 0%; position: relative; height: 56px; cursor: pointer; touch-action: pan-y; user-select: none; }
 .ton-tape svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ton-voice); stroke-width: 2.4; stroke-linecap: round; }
 .ton-tape-far { opacity: .3; }
@@ -262,14 +243,7 @@ html:has(.ton-how[open]) { overflow: hidden; }
   .ton-way strong { font-size: 32px; line-height: 40px; }
 }
 @media (max-width: 600px) {
-  .ton-bar .ton-button { flex: 1 1 auto; padding: 0 14px; }
   .ton-save { flex: 1; display: flex; }
-  .ton-gap { flex-basis: 100%; height: 0; margin-top: -8px; }
-  .ton-text { padding-top: 16px; }
-  .ton-part { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .ton-stamp { min-height: 24px; text-align: left; }
-  .ton-name { grid-column: 1; margin-bottom: 0; }
-  .ton-part p { font-size: 19px; line-height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ton-run, .ton-how[open], .ton-room[open], .ton-room .ton-dot { animation: none; }

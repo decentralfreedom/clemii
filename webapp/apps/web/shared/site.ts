@@ -50,6 +50,8 @@ export const communityLinks = {
 export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const satisfies Record<SiteLanguage, string>;
 
 /** The microphone test in each language, an on-device tool page. */
+/** The visitor's meetings, kept in their own browser: a workspace, not a page to be found. */
+export const meetingsPaths = { en: "/meetings", de: "/de/meetings" } as const satisfies Record<SiteLanguage, string>;
 export const micTestPaths = { en: "/mic-test", de: "/de/mikrofon-test" } as const satisfies Record<SiteLanguage, string>;
 
 export const sitePages: Record<string, PageMetadata> = {
@@ -105,6 +107,16 @@ export const sitePages: Record<string, PageMetadata> = {
     description: "Sprich und lies mit, oder mach aus Sprachmemo, MP3 oder Video Text. Kostenlos, ohne Konto und Download. Server in Deutschland, nichts wird gespeichert.",
     canonicalPath: audioToTextPaths.de, indexable: true, language: "de",
     alternatePaths: audioToTextPaths,
+  },
+  [meetingsPaths.en]: {
+    title: "Your meetings - clemii",
+    description: "Your recordings and their text, kept in this browser.",
+    canonicalPath: meetingsPaths.en, indexable: false, language: "en",
+  },
+  [meetingsPaths.de]: {
+    title: "Deine Meetings - clemii",
+    description: "Deine Aufnahmen und ihr Text, gespeichert in diesem Browser.",
+    canonicalPath: meetingsPaths.de, indexable: false, language: "de",
   },
   "/releases": {
     title: "clemii release notes",

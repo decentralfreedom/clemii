@@ -47,6 +47,8 @@ const pageModules: Record<string, string> = {
   "/de/mikrofon-test": "src/mic-test/MicTestPage.tsx",
   "/audio-to-text": "src/tools/audio-to-text/AudioToTextPage.tsx",
   "/de/audio-transkribieren": "src/tools/audio-to-text/AudioToTextPage.tsx",
+  "/meetings": "src/meetings/MeetingsPage.tsx",
+  "/de/meetings": "src/meetings/MeetingsPage.tsx",
   "/releases": "src/releases/ReleaseNotesPage.tsx",
   "/releases/latest": "src/releases/ReleaseNotesPage.tsx",
   "/impressum": "src/legal/LegalPages.tsx",

@@ -17,12 +17,12 @@ import { campaignOf } from "../shared/campaign";
 import { mobileUserAgent } from "../shared/devices";
 import { RateLimitStore, clientKey } from "./http/rate-limiter";
 import { validSource } from "./download-source";
-import { micTestPaths } from "../shared/site";
+import { meetingsPaths, micTestPaths } from "../shared/site";
 import { audioToTextPaths, durationBuckets, transcriptionModel } from "../shared/transcription";
 
 /** The audio-to-text tool's two events (shared/transcription.ts): the page, the length bucket and the model, nothing else. */
 const transcriptionSteps = new Set(["started", "completed"]);
-const transcriptionPages = new Set<string>(Object.values(audioToTextPaths));
+const transcriptionPages = new Set<string>([...Object.values(audioToTextPaths), ...Object.values(meetingsPaths)]);
 const transcriptionDurations = new Set<string>(durationBuckets);
 
 export type Analytics = NonNullable<ServerConfig["analytics"]>;
