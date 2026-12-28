@@ -244,11 +244,11 @@ a call with others, Teams, Zoom, other browsers, AirPods.
 ### MEETING-12 Who writes the notes
 
 1. Nobody has to choose: Qwen writes if it is downloaded, otherwise Apple Intelligence.
-2. The choice belongs to Meetings. One quiet line under the player says who sums up
-   ("Summaries: Qwen 3.5 4B"); a click opens a small window: whether every new meeting is
-   summed up, who writes (Qwen 3.5 4B, Apple Intelligence, Qwen 3.5 2B or the user's ChatGPT
-   plan) and how long the notes are. "Summary Settings…" on a right click opens it too.
-   A meeting without a summary offers "Summarise This Meeting" in the same place.
+2. The choice belongs to Meetings, but the page never says who wrote: what counts is
+   whether the summary is good. The sparkle button beside Share has "Summarise Again..."
+   and "Summary Settings...", as a right click on the meeting has. The settings are a
+   small window: whether every new meeting is summed up, who writes (Qwen 3.5 4B, Apple
+   Intelligence, Qwen 3.5 2B or the user's ChatGPT plan) and how long the notes are.
 3. With nothing there to write, the meeting says "Choose who writes your meeting notes."
    and "Choose…" opens the same list over it. Once a model is ready, the summary that
    waited is written by itself.

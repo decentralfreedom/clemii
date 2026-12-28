@@ -98,7 +98,7 @@ import Testing
         defer { MeetingNotes.defaults = before }
         var document = TranscriptImport.example
         document.id = "m"
-        for (name, notes) in [("line-offer", []), ("line-who", [MeetingDocument.Note(id: "ai-1", kind: .summary, text: "Das Café öffnet am Samstag.")])] {
+        for (name, notes) in [("page-empty", []), ("page", [MeetingDocument.Note(id: "ai-1", kind: .summary, text: "Das Café öffnet am Samstag.")])] {
             document.notes = notes
             _ = try await store.save(document)
             let controller = MeetingViewController(id: "m", meetings: meetings)
@@ -109,13 +109,13 @@ import Testing
             window.orderBack(nil)
             defer { window.close() }
             func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-            var line: NSButton?
-            for _ in 0..<40 where line == nil {
-                try await Task.sleep(for: .milliseconds(50))
-                line = all(controller.view).compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "clemii.meeting.summaries" && !$0.isHidden }
-            }
-            let button = try #require(line)
-            #expect(button.title.contains(notes.isEmpty ? "Summarise This Meeting" : "Summaries: "))
+            for _ in 0..<40 where controller.children.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            let page = try #require(controller.children.first as? MeetingPageController)
+            window.layoutIfNeeded()
+            let menu = page.summaryMenu()
+            #expect(menu.items.map(\.title) == [notes.isEmpty ? "Summarise" : "Summarise Again…", "Summary Settings…"])
+            // Who writes is nowhere on the page.
+            #expect(!all(controller.view).contains { ($0 as? NSTextField)?.stringValue.contains("Qwen") == true || ($0 as? NSButton)?.title.contains("Qwen") == true })
             func picture(_ view: NSView, _ name: String) throws {
                 guard let folder, !folder.isEmpty else { return }
                 window.layoutIfNeeded()
@@ -128,7 +128,7 @@ import Testing
             // One on each side, however wide the window is.
             #expect(share.convert(share.bounds, to: nil).midX < 550 && corner.convert(corner.bounds, to: nil).midX > 1000)
             guard !notes.isEmpty else { continue }
-            button.performClick(nil)
+            menu.performActionForItem(at: 1)
             let sheet = try #require(controller.presentedViewControllers?.first as? MeetingNotesSheetController)
             try await Task.sleep(for: .milliseconds(500))
             try picture(sheet.view, "line-sheet")

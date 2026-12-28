@@ -25,12 +25,10 @@ public final class MeetingPageController: NSViewController {
     private var changed = false
     private var now = 0.0
 
-    public var onSummarise: (() -> Void)?
-    /// Who sums meetings up now, or nil if nobody can. Shown under the player; a click opens the choice.
-    public var writer: () -> String? = { nil }
-    public var onSettings: (() -> Void)? { didSet { if isViewLoaded { placeLine() } } }
-    private let line = HandButton()
-    private static let lineHeight: CGFloat = 24
+    /// Asked for a summary, with what matters most to the person if they said so.
+    public var onSummarise: ((String?) -> Void)?
+    /// Asked who sums up, and how. The page itself never says it: what counts is the summary.
+    public var onSettings: (() -> Void)?
     /// The model on this Mac, for a passage that should be different.
     /// How many letters the model behind `onAsk` takes in at once.
     public var room: () -> Int = { MeetingSummary.partLength }
@@ -46,7 +44,8 @@ public final class MeetingPageController: NSViewController {
     public var onFiles: (([URL]) -> Void)?
 
     private lazy var share = QuietButton("square.and.arrow.up", "Share", size: 14, isGlass: true, target: self, action: #selector(showShare))
-    /// All that belongs to the page stands together over its title: share, pause, what goes on.
+    private lazy var sparkle = QuietButton("sparkles", "Summary", size: 14, isGlass: true, target: self, action: #selector(showSparkle))
+    /// All that belongs to the page stands together over its title: share, summary, pause, what goes on.
     private let tools = NSStackView()
     private lazy var toggle = QuietButton("sidebar.right", "Hide transcript", size: 14, isGlass: true, target: self, action: #selector(toggleTranscript))
     /// Out of sight while it plays, the player leaves a button in the free strip on top, beside the others.
@@ -125,12 +124,7 @@ public final class MeetingPageController: NSViewController {
 
         // Under the title, and only if there is something to listen to.
         bar.isHidden = sound.isEmpty || meta.turns.isEmpty
-        page.playerRoom = (bar.isHidden ? 0 : PlayerBar.height + 14) + (meta.turns.isEmpty ? 0 : Self.lineHeight)
-        (line.isBordered, line.imagePosition, line.alignment) = (false, .imageLeading, .left)
-        (line.target, line.action) = (self, #selector(pressLine))
-        line.setAccessibilityIdentifier("clemii.meeting.summaries")
-        line.isHidden = true
-        page.addSubview(line)
+        page.playerRoom = bar.isHidden ? 0 : PlayerBar.height + 14
         bar.button.isEnabled = false
         voices.seconds = max(1, meta.seconds)
         voices.onSeek = { [weak self] in self?.seek($0) }
@@ -178,8 +172,10 @@ public final class MeetingPageController: NSViewController {
         toggle.isHidden = meta.turns.isEmpty
         toggle.setAccessibilityIdentifier("clemii.meeting.transcript")
         share.setAccessibilityIdentifier("clemii.meeting.share")
-        tools.setViews([share, mini, news], in: .leading)
-        tools.spacing = 4
+        sparkle.setAccessibilityIdentifier("clemii.meeting.summary")
+        sparkle.isHidden = meta.turns.isEmpty
+        tools.setViews([share, sparkle, mini, news], in: .leading)
+        tools.spacing = 8
         tools.setCustomSpacing(10, after: mini)
         let strip = WindowStrip()
         for view in [scroll, strip, tools, side, toggle] {
@@ -290,7 +286,6 @@ public final class MeetingPageController: NSViewController {
         showVoices()
         showPeople()
         flush()
-        placeLine()
     }
 
     /// Saves what was typed since the last pause, on both sides at once.
@@ -349,31 +344,22 @@ public final class MeetingPageController: NSViewController {
         flush()
     }
 
-    @objc private func summarise() { onSummarise?() }
+    @objc private func summarise() { onSummarise?(nil) }
 
-    /// One quiet line right under the player: it offers a summary where there is none, and otherwise
-    /// says who writes them.
-    private var offersSummary: Bool { summary == .none && !hasSummary && MeetingSummary.isWorthwhile(meta) }
-    private func placeLine() {
-        guard page != nil else { return }
-        // While something is offered below, that says it already.
-        let isWaiting = switch summary { case .undecided, .failed: true; default: false }
-        line.isHidden = meta.turns.isEmpty || onSettings == nil || isWaiting
-        guard !line.isHidden else { return }
-        let text = offersSummary ? "Summarise This Meeting" : "Summaries: \(writer() ?? "Choose who writes")", color = offersSummary ? MeetingColors.accent : NSColor.secondaryLabelColor
-        line.image = NSImage(systemSymbolName: offersSummary ? "sparkles" : "chevron.right", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: offersSummary ? 12 : 9, weight: .medium))
-        line.imagePosition = offersSummary ? .imageLeading : .imageTrailing
-        line.contentTintColor = color
-        line.attributedTitle = NSAttributedString(string: offersSummary ? " " + text : text + " ", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: offersSummary ? .medium : .regular), .foregroundColor: color])
-        line.toolTip = offersSummary ? nil : "Who sums up your meetings, and how"
-        line.setAccessibilityLabel(text)
-        line.frame = NSRect(x: page.textContainerOrigin.x, y: page.playerTop + (bar.isHidden ? 0 : PlayerBar.height + 8), width: ceil(line.fittingSize.width), height: Self.lineHeight)
+    /// All about the summary in one place, beside Share.
+    @objc private func showSparkle() { sparkle.show(summaryMenu()) }
+    func summaryMenu() -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector) { menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self }
+        if summary != .working { add(hasSummary ? "Summarise Again…" : "Summarise", hasSummary ? #selector(summariseAgain) : #selector(summarise)) }
+        if onSettings != nil { add("Summary Settings…", #selector(showSettings)) }
+        return menu
     }
-    @objc private func pressLine() { offersSummary ? onSummarise?() : onSettings?() }
+    @objc private func showSettings() { onSettings?() }
+    @objc private func summariseAgain() { AskController.askForFocus(at: sparkle.bounds, of: sparkle, edge: .maxY) { [weak self] in self?.onSummarise?($0) } }
 
     private func placeOffer() {
         guard page != nil else { return }
-        placeLine()
         // A new summary for a page that has one: the old one stays until then, and it says so on top.
         let isEmpty = page.string.dropFirst(page.derived.paragraphs.first?.range.length ?? 0).allSatisfy(\.isWhitespace)
         news.isHidden = summary != .working || isEmpty

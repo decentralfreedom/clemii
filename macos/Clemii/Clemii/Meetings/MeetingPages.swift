@@ -237,7 +237,6 @@ final class MeetingViewController: NSViewController {
         // Chosen, or the model has arrived: the summary that waited for it is written.
         choice = MeetingNotes.changes.merge(with: LLMRuntime.shared.stateChange, ChatGPTAccount.shared.changes).receive(on: RunLoop.main).sink { [weak self] in
             guard let self else { return }
-            page?.show(meetings.summaries[id] ?? .none)
             guard case .undecided = meetings.summaries[id], !MeetingNotes.engines.isEmpty else { return }
             meetings.summarise(id)
         }
@@ -290,12 +289,11 @@ final class MeetingViewController: NSViewController {
         page.onFiles = { [meetings] in meetings.add($0) }
         page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2, freedom: $3) }
         page.room = { MeetingNotes.engines.last?.room ?? MeetingSummary.partLength }
-        page.onSummarise = { [weak self, meetings, id] in
+        page.onSummarise = { [weak self, meetings, id] focus in
             // It is written as soon as somebody is there to write it.
-            meetings.summarise(id)
+            meetings.summarise(id, focus: focus)
             if let self, MeetingNotes.engines.isEmpty { MeetingNotesSheetController.show(over: self) }
         }
-        page.writer = { MeetingNotes.engines.first?.provider.displayName }
         page.onSettings = { [weak self] in if let self { MeetingNotesSheetController.show(over: self) } }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false

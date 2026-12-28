@@ -187,6 +187,17 @@ import AppKit
         bar.onSize = { [weak self] in if let self { preferredContentSize = NSSize(width: 330, height: bar.height) } }
     }
     override func viewDidAppear() { bar.focus() }
+
+    static let everything = "Everything"
+    /// Before a new summary: what matters most to the person, or nil for everything.
+    static func askForFocus(at rect: NSRect, of view: NSView, edge: NSRectEdge, then: @escaping (String?) -> Void) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = AskController(hint: "What matters most to you?", wishes: [
+            .init(title: everything, symbol: "text.alignleft", hint: ""), .init(title: "Open Questions", symbol: "questionmark.circle", hint: ""), .init(title: "Numbers", symbol: "number", hint: ""),
+        ], onWish: { then($0 == everything ? nil : $0) }, onClose: { [weak popover] in popover?.close() })
+        popover.show(relativeTo: rect, of: view, preferredEdge: edge)
+    }
 }
 
 /// Light passing slowly over words that are being written anew.

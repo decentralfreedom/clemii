@@ -169,16 +169,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     public var onNotes: (() -> Void)?
     @objc private func notesClicked() { onNotes?() }
 
-    static let everything = "Everything"
     /// A new summary, with what matters most to the person first.
     private func askForFocus(_ entry: MeetingStore.Entry) {
         guard let row = rows.firstIndex(where: { $0.id == entry.id }) else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = AskController(hint: "What matters most to you?", wishes: [
-            .init(title: Self.everything, symbol: "text.alignleft", hint: ""), .init(title: "Open Questions", symbol: "questionmark.circle", hint: ""), .init(title: "Numbers", symbol: "number", hint: ""),
-        ], onWish: { [weak self] in self?.onSummarise?(entry, $0 == Self.everything ? nil : $0) }, onClose: { [weak popover] in popover?.close() })
-        popover.show(relativeTo: table.rect(ofRow: row), of: table, preferredEdge: .maxX)
+        AskController.askForFocus(at: table.rect(ofRow: row), of: table, edge: .maxX) { [weak self] in self?.onSummarise?(entry, $0) }
     }
     func select(_ rows: IndexSet) { table.selectRowIndexes(rows, byExtendingSelection: false) }
     /// Return opens, as a click does; Delete deletes.
