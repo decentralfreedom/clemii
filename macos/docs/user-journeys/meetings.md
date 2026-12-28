@@ -168,9 +168,9 @@ which of them were tried for real is listed under Checks.
    what, what was decided, what was talked about. The transcript can be read
    meanwhile; the page says "Writing the summary". A meeting that has none gets it
    when it is opened. Only after a failure there is a button, Try Again.
-2. It is written on this Mac, by the Qwen model that is already there. A meeting
-   is never sent to ChatGPT, even if dictation uses it. Without a model the page
-   says where to get one; the text is there all the same.
+2. It is written on this Mac, unless the user chose ChatGPT for meetings. That
+   dictation or Assistant uses ChatGPT is no such choice (MEETING-12). Without a
+   model the page offers to choose one; the text is there all the same.
 3. Each task and decision must quote words that are in the transcript, or it is
    left out. The time behind it plays that moment. A task nobody clearly took on
    has no name. Things can be missing: it is a draft to correct.
