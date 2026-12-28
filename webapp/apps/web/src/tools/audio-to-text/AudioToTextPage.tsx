@@ -5,9 +5,10 @@ import { audioToTextPaths } from "../../../shared/transcription";
 import { DocumentMetadata } from "../../components/DocumentMetadata";
 import { Footer } from "../../layout/Footer";
 import { m } from "../../paraglide/messages";
-import { Languages, MacBand, Questions, Uses } from "./Below";
+import { Questions } from "../parts";
+import { Languages, MacBand, Uses } from "./Below";
 import { LiveTranscriber } from "./LiveTranscriber";
-import { ToolHeader } from "./ToolHeader";
+import { ToolHeader } from "../ToolHeader";
 import "./audio-to-text.css";
 import "./tape.css";
 

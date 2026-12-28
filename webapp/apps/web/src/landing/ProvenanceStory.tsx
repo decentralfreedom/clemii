@@ -1,6 +1,8 @@
 import { artwork } from "../media/artwork";
 import { Lines } from "../i18n/Lines";
+import { verifiedMessagesPaths } from "../../shared/site";
 import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
 import "./provenance.css";
 
 const pressSource = "https://commons.wikimedia.org/wiki/File:Buchdrucker-1568.png";
@@ -73,7 +75,7 @@ export function ProvenanceStory() {
 
       <div className="provenance-resolution">
         <h3><Lines text={m.provenance_resolution()} /></h3>
-        <a className="provenance-link" href="/verified-messages">{m.provenance_link()}<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg></a>
+        <a className="provenance-link" href={verifiedMessagesPaths[getLocale()]}>{m.provenance_link()}<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg></a>
       </div>
     </div>
   </section>;

@@ -17,7 +17,7 @@ A visitor understands clemii as a local voice interface for familiar Mac apps an
 - The entrance turns the logo into the brothers: the header's mark stands in the hero from the first paint, and the 3D scene takes over from it in place, face-on and in its own colours. Its globe swells into the globe of water and its ring leans back into the orbit; each ribbon runs off from its tip as a stream of drops, the drops flow round the globe and gather into one drop per brother, and each brother forms inside his drop, clemii first, while its water runs back into his cape and splashes. Then the greeting: open eyes, then glad and waving, while a heart rises. With reduced motion the finished scene shows at once, without logo or water. Nothing of them is cut off by the hero's edge. The page does not request microphone access.
 - The button fades in during entrance; hover and press preserve the background, text colour and position of the header and both landing download actions. Keyboard focus retains a visible outline.
 - The beta assistant, macOS 15 / Apple silicon requirements, optional 16 GB recommendation and online-task exceptions remain clear in FAQ disclosures.
-- The hero, the local-intelligence chapter and the footer say clemii is local by default, never that everything always stays local: the user's own ChatGPT plan is an opt-in engine for Live Write and the assistant. The homepage story names it neutrally ("your own cloud AI plan"); the FAQ names ChatGPT and OpenAI and says per feature what is sent, matching the app's consent dialogs and section 7 of the privacy policy.
+- The local-intelligence chapter and the footer say clemii is local by default, never that everything always stays local: the user's own ChatGPT plan is an opt-in engine for Live Write and the assistant. The homepage story names it neutrally ("your own cloud AI plan"); the FAQ names ChatGPT and OpenAI and says per feature what is sent, matching the app's consent dialogs and section 7 of the privacy policy.
 - Optional verification links to the complete proof explanation and limits. No new tracking is introduced.
 - Below the hero, public-domain art tells a story about voice, human expression, ownership and personal creativity. No generated images or product feature showcase is used. Visible source credits link to the original rights statements.
 - Artwork is hosted locally, lazy-loaded with responsive sizes, and has intrinsic dimensions and descriptive alternative text. Decorative duplicates are hidden from assistive technology. Image failure does not hide the narrative or download.
@@ -35,7 +35,7 @@ All automated scenarios live in `tests/landing.spec.ts` and run on desktop Chrom
 | Journey | User outcome |
 | --- | --- |
 | LANDING-001 | Read the headline, see app imagery and download without icon/button overlap or horizontal scrolling. |
-| LANDING-002 | Read "Local by default." in the hero, then open hardware, offline, cloud-engine ("Does anything leave my Mac?") and beta disclosures using keyboard or pointer. |
+| LANDING-002 | Read the promise in the hero ("Think out loud, and your Mac keeps up."), then open hardware, offline, cloud-engine ("Does anything leave my Mac?") and beta disclosures using keyboard or pointer. |
 | LANDING-003 | Continue to see the illustration and download if WebGL is unavailable or the scene module cannot load. |
 | LANDING-004 | Reduced motion shows content immediately and keeps collage fragments still on hover; Escape ends entrance without blocking content. |
 | LANDING-005 | Hover and press preserve the background, text colour and position of the header, hero and closing downloads. Keyboard focus remains visible. |
@@ -69,11 +69,17 @@ manual check beyond the automated WebKit coverage.
 
 ## Entrance recovery
 
-LANDING-FOOTER-001: on mobile, the brand and description sit above two balanced
-columns for Product and Legal. Both groups and their links are left-aligned.
-Desktop retains its brand, Product and Legal layout. Links remain readable
-without horizontal overflow at 320px. Covered in `tests/footer.spec.ts` across
-Chromium, mobile Chromium and WebKit.
+LANDING-FOOTER-001: on a phone, the brand and description sit above two columns:
+Product, and beside it Free tools (Kostenlose Tools) over Legal. From 640px the
+three groups are columns below the brand; from 1024px brand and groups share one
+row. Groups and their links are left-aligned, and labels
+stay on one line except German's longest at 320px. Links remain
+readable without horizontal overflow at 320px, in English and German. Covered in
+`tests/footer.spec.ts` across Chromium, mobile Chromium and WebKit.
+
+LANDING-TOOLS-001: below the closing download, one quiet line names the two free
+browser tools, the microphone test and audio to text, and links to them in the
+page's language. Covered with the footer by SEARCH-007 in `tests/footer.spec.ts`.
 
 LANDING-ENTRY-001: the whole entrance is CSS and starts with the first paint on every device and network: it never waits for the scene, hydration or a loader. The headline fades in from 20% opacity for 0.9 seconds from the first paint: it is never fully transparent, so Chrome counts it as the largest contentful paint with the first paint instead of seconds later; the header fades for 1.05 seconds after 0.12 seconds; the download for 0.7 seconds after 1.1 seconds. Movement does not shift layout or blur the header. The logo stands in its place from the first paint, without an entrance of its own. On the same calendar icons arrive for 1.15 seconds after 1 second plus their 0.08-second stagger; paths for 1.5 seconds after 0.85 seconds; the background texture for 2.4 seconds; and the halo for 1.4 seconds after 0.3 seconds. The 3D scene is an enhancement: when it is ready it takes over from the flat logo in 0.15 seconds, in place, since its first frame is that logo at rest, and turns it at once into water and into the brothers. It plays when the hero is in view at the top of a visible page and the visitor has not asked for less motion; otherwise the finished scene takes over. The scene never replays or moves the text. `tests/entrance.spec.ts` holds the scene and checks this one calendar from the first paint, the flat logo standing in, and the takeover and opening once the scene is released.
 

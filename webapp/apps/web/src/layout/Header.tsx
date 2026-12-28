@@ -6,7 +6,7 @@ import { PageProgress } from "./PageProgress";
 import { LanguageHint } from "../i18n/LanguageControls";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
-import { communityLinks } from "../../shared/site";
+import { communityLinks, verifiedMessagesPaths } from "../../shared/site";
 import "./header.css";
 
 /** clemii's Discord server, through its permanent invite. */
@@ -93,7 +93,7 @@ export function Header({
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siGithub.path} fill="currentColor" /></svg>
             GitHub
           </a>
-          <a href="/verified-messages" aria-current={currentPage === "verified-messages" ? "page" : undefined}>Verified Messages</a>
+          <a href={verifiedMessagesPaths[getLocale()]} aria-current={currentPage === "verified-messages" ? "page" : undefined}>Verified Messages</a>
           <a href={communityURL} target="_blank" rel="noopener noreferrer" className="site-community">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siDiscord.path} fill="currentColor" /></svg>
             {m.nav_community()}

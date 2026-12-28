@@ -9,8 +9,10 @@ Monitor the aggregate `Proof retention cleanup` log counts. A nonzero `failed`
 count or `cleanup failed; will retry` requires checking database/object-storage
 availability. Logs deliberately omit proof IDs, ciphertext, URLs and keys.
 Cleanup resumes after restart; a backlog drains in bounded batches. S3 deletion
-has a ten-second request deadline. Keep presigned upload validity below the
-24-hour cleanup grace interval.
+has a ten-second request deadline. While proofs move to S3 storage
+(`CLEMII_S3_KEEP_LOCAL_COPY=1`), cleanup deletes both copies and keeps the
+record for the next pass if either deletion fails. Do not enable versioning or
+object locks on the bucket: a deleted proof must be gone.
 
 ## Erasure requests
 

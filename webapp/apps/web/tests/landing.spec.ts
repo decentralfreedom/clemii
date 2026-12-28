@@ -52,7 +52,7 @@ test.describe("FAQ", () => {
 
   test("explains hardware, offline limits, the optional cloud engine and the beta with native disclosures", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".hero-introduction").getByText("Local by default.", { exact: false })).toBeVisible();
+    await expect(page.locator(".hero-introduction").getByText("Think out loud, and your Mac keeps up.")).toBeVisible();
     const hardware = page.locator("summary").filter({ hasText: "Will it work on my Mac?" });
     await hardware.focus();
     await page.keyboard.press("Enter");
@@ -357,7 +357,8 @@ test("discloses the confirmed host and processing limits in both languages", asy
     const article = page.locator("article");
     await expect(article.getByText(/Hetzner Online GmbH, Industriestr\. 25, 91710 Gunzenhausen/)).toBeVisible();
     await expect(article.getByText(german ? /Serverstandort: Deutschland/ : /Server location: Germany/)).toBeVisible();
-    await expect(article.getByText(german ? /Stand: 24\. Dezember 2026/ : /Last updated: 24 December 2026/)).toBeVisible();
+    await expect(article.getByText(german ? /Stand: 28\. Dezember 2026/ : /Last updated: 29 December 2026/)).toBeVisible();
+    await expect(article.getByText(german ? /verschlüsselte Inhalt von Verified Messages liegt in einem nicht öffentlichen R2-Bucket in der EU/ : /encrypted content of Verified Messages is stored in a non-public R2 bucket in the EU/)).toBeVisible();
     await expect(article.getByText(german ? "10. Cookies, lokale Speicherung und Besuchszählung" : "10. Cookies, local storage and visit counting")).toBeVisible();
     await expect(article.getByText(german ? /kein Analyse-Skript in deinem Browser/ : /no analytics script in your browser/)).toBeVisible();
     await expect(article.getByText(german ? /gekürzt auf ihr Netz/ : /shortened to its network/)).toBeVisible();

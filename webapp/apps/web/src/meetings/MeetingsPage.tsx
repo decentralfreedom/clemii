@@ -10,7 +10,7 @@ import { Logo } from "../components/Logo";
 import { useBrowserValue } from "../components/useBrowserValue";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
-import { MacBar } from "../tools/audio-to-text/MacBar";
+import { MacBar } from "../tools/ToolHeader";
 import { FileInput, useCapture, Ways } from "../tools/audio-to-text/capture";
 import "../tools/audio-to-text/audio-to-text.css";
 import "../tools/audio-to-text/tape.css";

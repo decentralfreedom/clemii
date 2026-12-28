@@ -82,7 +82,8 @@ async function syntheticMic(page: Page, signal: Signal) {
       tone.frequency.value = 220;
       const gate = context.createGain();
       gate.gain.value = signal.steady ? signal.tone : 0;
-      for (let at = 0; !signal.steady && at < 120; at += 0.5) {
+      // A third of the time is a pause: the noise floor is read there, also on a busy computer.
+      for (let at = 0; !signal.steady && at < 120; at += 0.6) {
         gate.gain.setValueAtTime(signal.tone, context.currentTime + at);
         gate.gain.setValueAtTime(0, context.currentTime + at + 0.4);
       }
@@ -710,6 +711,8 @@ test("MIC-016 the page follows the system's dark appearance, its sheets too, and
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/mic-test");
   await expect(page.locator(".mic-scope")).toHaveCSS("background-color", "rgb(20, 21, 23)");
+  // The guide's pictures are drawn in the theme's voice colour.
+  await expect(page.locator(".mic-picture.is-echo path").first()).toHaveCSS("stroke", "rgb(134, 169, 255)");
   await page.getByRole("button", { name: "How the check works" }).click();
   await expect(page.getByRole("dialog")).toHaveCSS("background-color", "rgb(30, 31, 34)");
   await page.keyboard.press("Escape");
@@ -720,4 +723,20 @@ test("MIC-016 the page follows the system's dark appearance, its sheets too, and
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(note).toBeHidden();
+});
+
+test("MIC-017 the header leads to the other tool and to the home page, on phones through its menu, and stays when the note is closed", async ({ page }) => {
+  await page.goto("/de/mikrofon-test");
+  await page.locator(".mac-bar-close").click();
+  const header = page.locator(".tool-header"), links = header.getByRole("navigation");
+  await expect(header.getByRole("link", { name: "clemii Startseite" })).toHaveAttribute("href", "/de");
+  const open = async () => {
+    const menu = header.getByRole("button", { name: "Navigation öffnen" });
+    if (await menu.isVisible()) { await expect(links).toBeHidden(); await menu.click(); }
+  };
+  await open();
+  await expect(links.getByRole("link", { name: "Mikrofon-Test" })).toHaveAttribute("aria-current", "page");
+  await expect(links.getByRole("link", { name: "Audio zu Text" })).toHaveAttribute("href", "/de/audio-transkribieren");
+  await links.getByRole("link", { name: "clemii für Mac" }).click();
+  await expect(page).toHaveURL(/\/de$/);
 });

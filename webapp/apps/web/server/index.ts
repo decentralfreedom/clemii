@@ -9,12 +9,12 @@ import { startProofCleanup } from "./services/proof-cleanup";
 import { ProofService } from "./services/proof-service";
 import { PostgresProofRepository } from "./repositories/postgres-proof-repository";
 import { SQLiteProofRepository } from "./repositories/sqlite-proof-repository";
-import { LocalProofObjectStore } from "./storage/local-object-store";
-import { S3ProofObjectStore } from "./storage/s3-object-store";
+import { createProofObjectStore } from "./storage/create-object-store";
 import { latestRelease, releasePath } from "../shared/releases";
 import { notFoundDocumentKey, sitePages } from "../shared/site";
 import { blogRedirects } from "../shared/blog-redirects.generated";
 import { registerBlogRedirects } from "./http/blog-redirects";
+import { registerTrailingSlashRedirects } from "./http/trailing-slash";
 import {
   HTML_CACHE_CONTROL,
   cacheControlForStaticPath,
@@ -29,9 +29,7 @@ const repository = config.environment === "test" && !config.databaseUrl
   : config.databaseUrl
   ? new PostgresProofRepository(config.databaseUrl)
   : new SQLiteProofRepository(`${config.dataDirectory}/hush.sqlite`);
-const objects = config.s3
-  ? new S3ProofObjectStore(config.s3.bucket, config.s3)
-  : new LocalProofObjectStore(`${config.dataDirectory}/objects`, config.publicBaseUrl);
+const objects = createProofObjectStore(config);
 const serviceKey = await loadServiceKey(config);
 const proofService = new ProofService(
   repository,
@@ -43,7 +41,6 @@ const proofService = new ProofService(
 let draining = false;
 const app = createApp({
   proofService,
-  modelOrigin: config.modelOrigin,
   allowedOrigin: config.allowedOrigin,
   registerRootAlias: false,
   readOnly: config.readOnly,
@@ -66,6 +63,8 @@ const withSource = (html: string, headers: Headers) => declinesTracking(headers)
 }));
 // Former article addresses first: they redirect (301) to where the article lives now.
 registerBlogRedirects(app, blogRedirects);
+// Before /releases/*, which answers 404 for the releases it does not know.
+registerTrailingSlashRedirects(app, Object.keys(sitePages));
 for (const [path, metadata] of Object.entries(sitePages)) {
   app.get(path, (context) => {
     const html = renderedPages[path];
@@ -140,7 +139,7 @@ console.info(
     message: "clemii proof service listening",
     port: server.port,
     environment: config.environment,
-    storage: config.s3 ? "s3" : "local",
+    storage: !config.s3 ? "local" : config.s3.keepLocalCopy ? "s3+local" : "s3",
     database: config.databaseUrl ? "postgres" : "sqlite",
     shortBaseUrl: config.shortBaseUrl,
   }),

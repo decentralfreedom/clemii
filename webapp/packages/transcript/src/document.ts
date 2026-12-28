@@ -26,6 +26,14 @@ export type TranscriptDocument = {
   blocks: Block[];
 };
 
+/** Reads a saved document. One written by a newer clemii is refused, so nothing in it gets lost on saving. */
+export function read(json: string): TranscriptDocument {
+  const document = JSON.parse(json) as TranscriptDocument;
+  const known = ["turn", "heading", "text", "bullet", "todo"];
+  if (document.version !== 1 || !document.blocks.every((block) => known.includes(block.type))) throw new Error("This recording was saved by a newer clemii.");
+  return document;
+}
+
 export const newId = () => crypto.randomUUID().slice(0, 8);
 const ended = (word: Word) => /[.!?…]["')\]]?$/.test(word.text);
 

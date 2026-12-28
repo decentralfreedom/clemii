@@ -56,6 +56,9 @@ jobs:
           restore-keys: proof-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('macos/Packages/ClemiiProvenance/Package.resolved', 'macos/Packages/ClemiiProvenance/Package.swift') }}-
       - name: Test the proof package
         run: swift test --package-path macos/Packages/ClemiiProvenance --force-resolved-versions
+      # Meetings, including the document rules shared with the website (webapp/packages/transcript).
+      - name: Test the meetings package
+        run: swift test --package-path macos/Packages/ClemiiMeetings
       # Bun's package cache: every run reads it, only main writes it, so a pull
       # request cannot change what later runs install.
       - name: Restore the Bun package cache

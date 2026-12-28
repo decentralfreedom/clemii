@@ -14,26 +14,14 @@
 .att-page:has(.tool-header) { --head: 64px; }
 :root[data-mac-bar="closed"] :is(.mac-bar, .mac-note) { display: none; }
 /* A tool's top: one line about the Mac app that can be closed, and the header that always stays. */
-.mac-note { position: relative; display: grid; place-items: center; box-sizing: border-box; height: var(--bar); padding: 0 48px; background: var(--ton-bg); border-bottom: 1px solid var(--ton-line); color: var(--ton-ink); text-align: center; }
-.mac-note p { margin: 0; font-size: 15px; line-height: 20px; letter-spacing: -.01em; }
-.mac-note .mac-bar-close { position: absolute; right: calc(var(--pad) - 12px); top: 0; height: 39px; }
-.tool-header { position: relative; z-index: 10; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; height: var(--head); padding: 0 var(--pad); border-bottom: 1px solid var(--ton-line); background: var(--ton-top); color: var(--ton-ink); }
-.tool-header nav { position: static; display: flex; gap: 8px; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
-.tool-header nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 16px; letter-spacing: -.01em; color: var(--ton-dim); white-space: nowrap; }
-.tool-header nav a:hover, .tool-header nav a[aria-current] { color: var(--ton-ink); }
-.tool-header nav a[aria-current] { font-weight: 500; }
-.tool-menu { display: none; }
 .mac-bar { position: relative; z-index: 10; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; height: 64px; padding: 0 16px 0 var(--pad); --pad: clamp(16px, 3.75vw, 48px); border-bottom: 1px solid var(--ton-line); background: var(--ton-top); color: var(--ton-ink); }
 :is(.mac-bar, .tool-header) > a:first-child { justify-self: start; gap: 7px; min-height: 44px; }
 :is(.mac-bar, .tool-header) .logo-mark { width: auto; height: 28px; }
 :is(.mac-bar, .tool-header) .logo-wordmark { font-family: inherit; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .mac-bar p { margin: 0; font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: -.015em; color: var(--ton-ink); }
 :is(.mac-bar, .tool-header) .mac-bar-download { position: relative; justify-self: end; gap: 7px; min-height: 40px; padding: 0 18px 0 15px; border-radius: 20px; background: var(--ton-ink); font-size: 15px; font-weight: 500; color: var(--ton-top); white-space: nowrap; }
-.mac-bar-download:hover { opacity: .86; }
 :is(.mac-bar, .tool-header) .mac-bar-download svg { width: 16px; height: 16px; margin-top: -2px; }
 /* A finger gets 44 pixels, the eye sees 40. */
-.mac-bar-download::after, .mac-bar-close::after { content: ""; position: absolute; inset: -2px 0; }
-.mac-bar-close { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ton-dim); cursor: pointer; }
 /* Both on the right share one column, so the line stands in the very middle. */
 @media (min-width: 761px) {
   .mac-bar { padding-right: var(--pad); }
@@ -41,17 +29,8 @@
   .mac-bar .mac-bar-download { grid-column: 3; margin-right: 40px; }
   .mac-bar-close { grid-column: 3; justify-self: end; margin-right: -12px; }
 }
-.mac-bar-close:hover { background: var(--ton-key); color: var(--ton-ink); }
-.mac-bar-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .ton { --pad: clamp(16px, 3.75vw, 48px); color: var(--ton-ink); font-variant-numeric: tabular-nums; scroll-margin-top: 0; }
-.ton-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--ton-key); font: inherit; font-size: 16px; font-weight: 500; color: var(--ton-ink); white-space: nowrap; cursor: pointer; }
-.ton-button:hover { background: var(--ton-line); }
-.ton-button.is-main { background: var(--ton-ink); color: var(--ton-top); }
-.ton-button.is-main:hover { opacity: .86; }
-.ton-button:disabled { opacity: .5; cursor: default; }
 .ton-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ton-now); }
-.ton-needle { position: absolute; width: 4px; margin-left: -2px; background: var(--ton-now); pointer-events: none; }
-.ton-needle::before { content: ""; position: absolute; top: -4px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--ton-now); }
 .ton-link { min-height: 32px; padding: 0 4px; border: 0; background: none; font: inherit; color: var(--ton-ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* How it works: three steps side by side, all in view at once. */
@@ -175,8 +154,6 @@ html:has(.ton-how[open]) { overflow: hidden; }
 .ton-picture strong { font-size: clamp(32px, 4.2vw, 54px); line-height: 1.12; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
 .ton-picture strong i { font-style: normal; color: #77777b; }
 .is-speak .ton-picture > span { margin-bottom: 16px; font-size: 22px; line-height: 32px; letter-spacing: -.015em; color: #a3a3a6; }
-.ton-bars { display: block; width: 100%; height: 64px; fill: none; stroke: var(--ton-voice); stroke-width: 2.6; stroke-linecap: round; }
-.ton-bars path { vector-effect: non-scaling-stroke; }
 .is-memo .ton-picture { gap: 24px; }
 .is-memo .ton-picture > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 16px; }
 .is-memo .ton-picture b { font-size: 32px; font-weight: 500; letter-spacing: -.035em; }
@@ -189,34 +166,13 @@ html:has(.ton-how[open]) { overflow: hidden; }
 .is-video .ton-picture path + path { fill: #1a2333; }
 .is-video .ton-picture span { position: absolute; inset: auto 16px 24px; margin: auto; width: fit-content; padding: 6px 12px; border-radius: 4px; background: #000000c7; font-size: 19px; line-height: 26px; text-align: center; }
 .ton-languages { padding: 64px var(--pad); background: var(--ton-bg); }
-.ton-questions h2, .ton-mac h2 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.08; font-weight: 500; letter-spacing: -.04em; color: var(--ton-ink); text-wrap: balance; }
 .ton-languages h2 { margin: 48px 0 0; font-size: clamp(26px, 2.8vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.035em; color: var(--ton-ink); text-wrap: balance; }
 .ton-languages ul { display: grid; grid-template-columns: repeat(5, max-content); justify-content: space-between; max-width: 1120px; gap: 20px 12px; margin: 0 auto; padding: 0; list-style: none; }
 .ton-languages h2, .ton-languages p { text-align: center; }
 .ton-languages p { max-width: 600px; margin: 12px auto 0; text-wrap: balance; font-size: 18px; line-height: 26px; color: var(--ton-dim); }
 .ton-languages li { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 24px; color: var(--ton-ink); }
 .ton-languages svg { flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ton-line); }
-.ton-questions { padding: calc(var(--pad) * 2) 0 0; background: var(--ton-top); }
-.ton-questions h2 { padding: 0 var(--pad) var(--pad); }
-.ton-question { border-top: 1px solid var(--ton-line); interpolate-size: allow-keywords; }
-.ton-question summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 28px; align-items: baseline; gap: 8px 32px; padding: 32px var(--pad); list-style: none; cursor: pointer; }
-.ton-question summary::-webkit-details-marker { display: none; }
-.ton-question summary:hover { background: var(--ton-bg); }
-.ton-question summary:focus-visible { outline: 3px solid var(--ton-ink); outline-offset: -8px; }
-.ton-question h3 { margin: 0; font-size: 18px; font-weight: 400; line-height: 26px; color: var(--ton-dim); }
-.ton-question strong { font-size: clamp(26px, 2.8vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.035em; color: var(--ton-ink); text-wrap: balance; }
-.ton-question svg { align-self: center; width: 28px; height: 28px; fill: none; stroke: var(--ton-ink); stroke-width: 1.6; stroke-linecap: round; }
-.ton-question path + path { transform-origin: center; transition: transform .25s; }
-.ton-question[open] path + path { transform: scaleY(0); }
-.ton-question::details-content { height: 0; overflow: hidden; transition: height .3s cubic-bezier(.2, .8, .2, 1), content-visibility .3s allow-discrete; }
-.ton-question[open]::details-content { height: auto; }
 /* The answer starts where its short form does: past the question's column. */
-.ton-question p { margin: 0; padding: 0 calc(var(--pad) + 60px) 40px calc(var(--pad) + 32px + (100% - 2 * var(--pad) - 92px) / 2.4); font-size: 18px; line-height: 28px; color: var(--ton-dim); text-wrap: pretty; }
-.ton-mac { display: grid; justify-items: center; gap: 24px; padding: calc(var(--pad) * 3.5) var(--pad); background: #000; text-align: center; --ton-ink: #fff; --ton-top: #000; }
-.ton-mac h2 { font-size: clamp(44px, 7.5vw, 104px); line-height: 1; letter-spacing: -.05em; }
-.ton-mac p { max-width: 640px; margin: 0 0 24px; text-wrap: balance; font-size: clamp(18px, 1.7vw, 22px); line-height: 1.5; color: #a3a3a6; }
-.ton-mac .ton-button { min-height: 56px; padding: 0 28px; border-radius: 28px; font-size: 17px; }
-.ton-mac svg { width: 15px; height: 18px; }
 
 @media (max-width: 760px) {
   .att-page:has(.language-hint) { --hint: 59px; }

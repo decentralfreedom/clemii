@@ -102,11 +102,20 @@ Cloudflare into Coolify; it must not pass through Git, `.env` files or chat.
 
 ## Website deploys and IndexNow
 
-The scheduler keeps behu.sh in step with the CMS (`src/site/deploy.ts`): when
+The scheduler keeps clemii.com in step with the CMS (`src/site/deploy.ts`): when
 the site serves an older revision than the CMS holds, it asks Coolify for a
 forced build of `hush-website` (a normal deploy reuses the image of the current
 commit and skips the build), which pulls the export; once the new revision is live it
-submits the changed pages to IndexNow.
+submits the changed articles to IndexNow.
+
+In the same submission it reports the website's other pages (home, tools,
+releases, authors): every minute it reads `<CMS_SITE_URL>/sitemap.xml` and compares
+addresses and `lastmod` with the table `reported_pages`, so a website deploy needs
+no step of its own. Its addresses must be on `CMS_SITE_URL`; any other or an
+incomplete sitemap is ignored as a whole and logged as "Reading the website's
+sitemap failed". The first run after the migration reports every such page once.
+To see what was last reported: `select * from reported_pages`; deleting a row
+reports that page again on the next tick.
 
 The CMS reaches Coolify's API only over a private network, never the internet:
 
@@ -126,7 +135,7 @@ The CMS reaches Coolify's API only over a private network, never the internet:
 5. **Keys & Tokens > API tokens**: `hush-cms deploy`, only the `deploy`
    permission, scoped to the `hush-website` resource, one year. Renew it before
    it expires; the scheduler turns unhealthy when deploys fail.
-6. In hush-cms, locked and runtime only: `CMS_SITE_URL=https://behu.sh`,
+6. In hush-cms, locked and runtime only: `CMS_SITE_URL=https://clemii.com`,
    `CMS_COOLIFY_URL=http://172.16.0.2:8000`, `CMS_COOLIFY_TOKEN`,
    `CMS_COOLIFY_WEBSITE_UUID` and `CMS_INDEXNOW_KEY` (the key the website
    serves at `/<key>.txt`).

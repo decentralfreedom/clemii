@@ -274,6 +274,9 @@ def classify(paths, dependents=None, lockfile=None):
                 return full_scope()
             for app in users:
                 scope[app] = True
+            # Its cases are the Mac app's too (macos/Packages/ClemiiMeetings).
+            if match.group(1) == "transcript":
+                scope.update(web=True, native=True, integration=True)
         elif path == LOCKFILE and lockfile is not None:
             scope.update({name: True for name, enabled in lockfile.items() if enabled})
         elif path.startswith("webapp/"):

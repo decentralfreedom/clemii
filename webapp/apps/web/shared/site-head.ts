@@ -3,7 +3,7 @@
 import type { AboutPage, BlogPosting, BreadcrumbList, Person, ProfilePage } from "schema-dts";
 import { blogCopy } from "./blog.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
-import { communityLinks, landingPaths, micTestPaths, organizationData, recordingsPaths, siteOrigin, sitePages, softwareDescription, websiteData, type PageMetadata } from "./site.ts";
+import { communityLinks, landingPaths, micTestPaths, organizationData, recordingsPaths, siteOrigin, sitePages, softwareDescription, verifiedMessagesPaths, websiteData, type PageMetadata } from "./site.ts";
 import { audioToTextPaths } from "./transcription.ts";
 
 const escapeHTML = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -42,11 +42,13 @@ export function renderPageHead(page: PageMetadata): string {
   const description = escapeHTML(page.description);
   const canonical = escapeHTML(`${siteOrigin}${page.canonicalPath}`);
   const article = page.article;
-  const verified = page.canonicalPath === "/verified-messages";
+  const verified = Object.values<string>(verifiedMessagesPaths).includes(page.canonicalPath);
   const social = page.socialImage;
-  const image = `${siteOrigin}${article ? article.image : social ? social.path : `/social/${verified ? "verified-messages" : "clemii"}.png`}`;
+  const image = `${siteOrigin}${article ? article.image : social ? social.path : `/social/${!verified ? "clemii" : page.language === "de" ? "verified-messages-de" : "verified-messages"}.png`}`;
   const imageAlt = article ? article.imageAlt : social ? social.alt : verified
-    ? "Give your words their story back. A clemii message mock-up with signed capture and edit history."
+    ? page.language === "de"
+      ? "Gib deinen Worten ihre Geschichte. Eine clemii-Beispielnachricht mit signiertem Aufnahme- und Bearbeitungsverlauf."
+      : "Give your words their story back. A clemii message mock-up with signed capture and edit history."
     : page.language === "de"
       ? "Die Sprachebene für den Mac. Das clemii HUD hört zu, mit Wellenform neben einer Beispielnachricht."
       : "The voice layer for your Mac. The clemii listening HUD with a waveform beside an example message.";

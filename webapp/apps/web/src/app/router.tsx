@@ -33,6 +33,11 @@ const verifiedMessagesRoute = createRoute({
   path: "/verified-messages",
   component: lazyRouteComponent(() => import("../verified/VerifiedMessagesPage"), "VerifiedMessagesPage"),
 });
+const germanVerifiedMessagesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/de/verified-messages",
+  component: lazyRouteComponent(() => import("../verified/VerifiedMessagesPage"), "GermanVerifiedMessagesPage"),
+});
 const aboutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/about",
@@ -112,6 +117,7 @@ const routeTree = rootRoute.addChildren([
     landingRoute,
     germanLandingRoute,
     verifiedMessagesRoute,
+    germanVerifiedMessagesRoute,
     aboutRoute,
     germanAboutRoute,
     micTestRoute,

@@ -1,7 +1,6 @@
 import { withFormerNames } from "../shared/former-names";
 import { link, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { modelOriginFrom } from "../shared/transcription";
 import {
   createEphemeralServiceKey,
   importServiceKey,
@@ -30,13 +29,6 @@ export type ServerConfig = {
    * downloads, on the server only: there is no browser tracker.
    */
   analytics?: { umamiUrl: string; websiteId: string };
-  /**
-   * The origin that serves the audio-to-text tool's speech model (an R2 bucket behind
-   * models.clemii.com, docs/operations/transcription-model.md): CLEMII_MODEL_ORIGIN.
-   * The tool's pages may connect to it, and only they; the page is built with the same
-   * value (vite.config.ts).
-   */
-  modelOrigin: string;
   /** The speech service of the audio-to-text page (webapp/apps/speech), on a private address: CLEMII_SPEECH_URL. */
   speechUrl?: string;
   s3?: {
@@ -45,6 +37,11 @@ export type ServerConfig = {
     endpoint?: string;
     accessKeyId?: string;
     secretAccessKey?: string;
+    /**
+     * While proofs move from the disk to S3: write to both and read the disk for
+     * proofs not copied yet (CLEMII_S3_KEEP_LOCAL_COPY=1).
+     */
+    keepLocalCopy: boolean;
   };
 };
 
@@ -67,6 +64,7 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
         endpoint: env.CLEMII_S3_ENDPOINT,
         accessKeyId: env.CLEMII_S3_ACCESS_KEY_ID,
         secretAccessKey: env.CLEMII_S3_SECRET_ACCESS_KEY,
+        keepLocalCopy: env.CLEMII_S3_KEEP_LOCAL_COPY === "1",
       }
     : undefined;
   return {
@@ -82,7 +80,6 @@ export function loadConfig(settings: Record<string, string | undefined> = proces
     readOnly: env.CLEMII_READ_ONLY === "1",
     shutdownDrainMs: boundedInteger(env.CLEMII_SHUTDOWN_DRAIN_MS, 10_000, 0, 60_000, "CLEMII_SHUTDOWN_DRAIN_MS"),
     analytics: loadAnalytics(env, environment),
-    modelOrigin: modelOriginFrom(env),
     speechUrl: loadSpeechUrl(env.CLEMII_SPEECH_URL),
     s3,
   };

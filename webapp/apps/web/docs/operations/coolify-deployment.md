@@ -211,6 +211,26 @@ ever appears in a terminal log, chat or ticket, rotate.
 
 For multiple web replicas, replace the local encrypted-object volume with S3-compatible storage and configure `CLEMII_S3_BUCKET`, `CLEMII_S3_REGION`, `CLEMII_S3_ENDPOINT`, `CLEMII_S3_ACCESS_KEY_ID`, and `CLEMII_S3_SECRET_ACCESS_KEY`. PostgreSQL remains the source of truth. The included single-web-service stack does not require S3.
 
+### Move proofs to S3 storage
+
+Proofs keep opening and publishing during the whole move, and every step can be
+undone by removing the variables it added.
+
+1. Create a private bucket in the EU jurisdiction, without versioning, object
+   locks or a public address, and an access key limited to that bucket (read and
+   write objects). Enter the key only as locked, runtime-only Coolify variables.
+2. Set the five `CLEMII_S3_` variables above and `CLEMII_S3_KEEP_LOCAL_COPY=1`,
+   then redeploy. The start log shows `"storage":"s3+local"`: new proofs are
+   written to both places and reads fall back to the disk.
+3. In the website's container run `bun run proofs:copy-to-s3`. It reads every
+   copy back and reports counts; `failed` must be 0. It is safe to repeat.
+4. Publish and open a proof, and open an older one. Before relying on the bucket
+   alone, run the copy again: it must report `"copied":0,"failed":0`.
+5. Remove `CLEMII_S3_KEEP_LOCAL_COPY` and redeploy. The log shows
+   `"storage":"s3"`. From here on, going back needs the newer proofs copied to
+   the disk first. Delete the old files once every proof from before this step
+   has expired (at most 90 days).
+
 ## Zero-downtime deployments
 
 Goal: a deployment never fails a visitor's or the Mac app's request. A Docker
