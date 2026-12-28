@@ -61,7 +61,7 @@ which of them were tried for real is listed under Checks.
    While clemii writes, light passes over the words. The answer then stands in the page,
    tinted: Return keeps it, Try Again writes another one, Escape brings the old words
    back, and a further wish goes on from the answer. Clicking or typing elsewhere keeps
-   it. Nothing is saved before it is kept, and Undo takes it back in one step. The model
+   it; leaving the meeting before that does not. Nothing is saved before it is kept, and Undo takes it back in one step. The model
    on this Mac writes it. What nobody said is refused, not made up. Tasks stay tasks.
 7. All notes share one line height and one left edge. Their times stand in the right margin.
 

@@ -104,6 +104,7 @@ public final class MeetingPageController: NSViewController {
             scroll.backgroundColor = .textBackgroundColor
             scroll.automaticallyAdjustsContentInsets = false
         }
+        transcript.onPress = { [weak self] in if let page = self?.page { page.endChange(keep: page.isTrying) } }
         transcript.onVisit = { [weak self] time in if self?.player.isPlaying == false { self?.seek(time, mark: false) } }
         transcript.onPeople = { [weak self] _ in self?.showPeople() }
 
@@ -265,7 +266,7 @@ public final class MeetingPageController: NSViewController {
 
     private func changedAtPause() {
         // What nobody has kept yet is not saved.
-        guard changed, !page.isTrying else { return }
+        guard changed, page.askBar == nil else { return }
         showVoices()
         showPeople()
         flush()

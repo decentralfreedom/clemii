@@ -297,6 +297,14 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         return NSRange(location: whole.location, length: whole.length - 1)
     }
 
+    public override func setFrameSize(_ size: NSSize) {
+        let isNew = size.width != frame.width
+        super.setFrameSize(size)
+        guard isNew, trial != nil else { return }
+        placeAskBar()
+        if shimmer.superview != nil, let trial { shimmer.frame = bounds; shimmer.show(over: rects(of: trial.range)) }
+    }
+
     private var text: NSString { string as NSString }
     private func paragraph(at index: Int) -> NSRange { text.paragraphRange(for: NSRange(location: min(index, text.length), length: 0)) }
     private func tag(at index: Int) -> BlockTag? {
@@ -594,10 +602,12 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     /// A passage somebody wants different: what it was, and what stands there for now.
     private struct Trial {
-        var range: NSRange, before: String, notes: [MeetingDocument.Note], bar: AskBar
+        var range: NSRange, before: String, old: NSAttributedString, length: Int, notes: [MeetingDocument.Note], bar: AskBar
         var answer: [MeetingDocument.Note] = [], wish = "", isApplied = false, work: Task<Void, Never>?
     }
     private var trial: Trial?, isTrialChange = false
+    /// The mouse went down here.
+    var onPress: (() -> Void)?
     private let shimmer = Shimmer()
     /// An answer stands in the page that nobody has kept yet.
     var isTrying: Bool { trial?.isApplied == true }
@@ -606,7 +616,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     func askForChange() {
         guard canChange, onRewrite != nil, trial == nil else { return }
         let (range, notes) = passage, bar = AskBar(hint: "Describe your change", wishes: MeetingRewrite.wishes)
-        trial = Trial(range: range, before: text.substring(with: range), notes: notes, bar: bar)
+        trial = Trial(range: range, before: text.substring(with: range), old: textStorage!.attributedSubstring(from: range), length: text.length, notes: notes, bar: bar)
         bar.onWish = { [weak self] in self?.write($0) }
         bar.onAnswer = { [weak self] in
             switch $0 {
@@ -689,6 +699,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         self.trial = trial
         setSelectedRange(NSRange(location: trial.range.location, length: 0))
         layout.addTemporaryAttribute(.backgroundColor, value: MeetingColors.accent.withAlphaComponent(0.13), forCharacterRange: trial.range)
+        trial.bar.hasAnswer = true
         trial.bar.show(.written)
         trial.bar.focus()
         trial.bar.scrollToVisible(trial.bar.bounds.insetBy(dx: 0, dy: -12))
@@ -698,9 +709,14 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private func takeBack() {
         guard let trial, trial.isApplied else { return }
         isTrialChange = true
+        let was = NSRange(location: trial.range.location, length: (trial.before as NSString).length)
+        func isBack() -> Bool { NSMaxRange(was) <= text.length && text.length == trial.length && text.substring(with: was) == trial.before }
         undoManager?.undo()
+        // Whatever else came onto the pile: the old words are what counts.
+        if !isBack(), NSMaxRange(trial.range) <= text.length { change(trial.range, to: trial.old) }
         isTrialChange = false
-        self.trial?.range.length = (trial.before as NSString).length
+        self.trial?.range = was
+        trial.bar.hasAnswer = false
         self.trial?.isApplied = false
     }
 
@@ -716,7 +732,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: text.length))
         window?.makeFirstResponder(self)
         if NSMaxRange(range) <= text.length { setSelectedRange(keep ? NSRange(location: NSMaxRange(range), length: 0) : range) }
-        if keep { onChange?(document) }
+        // What was typed before the bar opened waited to be saved.
+        onChange?(document)
     }
 
     /// Takes an answer in one step of undo, if the passage is still what it was.
@@ -844,6 +861,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     public override func mouseDown(with event: NSEvent) {
         // Going on elsewhere keeps what stands there; Undo does the rest.
+        onPress?()
         endChange(keep: isTrying)
         let point = convert(event.locationInWindow, from: nil)
         guard let (mark, rect, index) = mark(at: point) else {

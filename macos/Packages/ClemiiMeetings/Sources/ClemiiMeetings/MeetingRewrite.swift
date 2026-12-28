@@ -15,8 +15,10 @@ public enum MeetingRewrite {
         guard let refused else { return try await write(passage, wish: wish, freedom: 0, of: document, ask: ask) }
         // Asked the same way the model says the same again, so it may choose its words more freely each time.
         for freedom in [0.6, 0.8, 1] {
-            guard let new = try? await write(passage, wish: wish, freedom: freedom, of: document, ask: ask) else { try Task.checkCancellation(); continue }
-            if new.map(\.text) != refused.map(\.text) { return new }
+            do {
+                let new = try await write(passage, wish: wish, freedom: freedom, of: document, ask: ask)
+                if new.map(\.text) != refused.map(\.text) { return new }
+            } catch is Unchanged {}
         }
         throw Unchanged()
     }

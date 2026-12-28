@@ -190,6 +190,67 @@ import Testing
         #expect(view.bounds.contains(try #require(view.askBar).frame))
     }
 
+    private func shown(_ notes: [MeetingDocument.Note], _ save: @escaping (MeetingDocument) -> Void) -> (MeetingPageController, NSWindow) {
+        var document = meeting()
+        document.notes = notes
+        let page = MeetingPageController(document, sound: []) { save($0) }, window = NSWindow(contentViewController: page)
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 1100, height: 700))
+        window.layoutIfNeeded()
+        return (page, window)
+    }
+
+    @Test("Real keys in the bar never come between an answer and taking it back") func keys() async throws {
+        var saved: [MeetingDocument] = []
+        let (page, window) = shown([.init(id: "s", kind: .summary, text: "Eins zwei drei.")]) { saved.append($0) }, view = page.page!, writer = Writer()
+        view.onRewrite = { try await writer.write($0, $1, $2) }
+        func press(_ characters: String, _ code: UInt16 = 0) {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+            }
+        }
+        // Typed a moment ago, and the bar at once: it stays open, and what was typed is saved later.
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: NSMaxRange((view.string as NSString).range(of: "drei.")), length: 0))
+        view.insertText(" Vier.", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setSelectedRange((view.string as NSString).range(of: "Eins zwei drei. Vier."))
+        view.askForChange()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.askBar?.state == .asking && saved.isEmpty)
+        view.askBar?.onWish?("Shorter")
+        try await until(view, .written)
+        for letter in "kurz" { press(String(letter)); try await Task.sleep(for: .milliseconds(5)) }
+        #expect(view.askBar?.field.stringValue == "kurz")
+        // It fails: the answer in the page can still be kept.
+        writer.fails = true
+        press("\r", 36)
+        try await until(view, .failed("Nobody said that in the meeting."))
+        #expect(view.askBar?.hasAnswer == true && view.isTrying)
+        writer.fails = false
+        for letter in "neu" { press(String(letter)); try await Task.sleep(for: .milliseconds(5)) }
+        press("\u{1b}", 53)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(view.askBar == nil && view.document.notes?.map(\.text) == ["Eins zwei drei. Vier."])
+        page.flush()
+        #expect(saved.last?.notes?.map(\.text) == ["Eins zwei drei. Vier."])
+        // Left with an answer nobody kept.
+        view.setSelectedRange((view.string as NSString).range(of: "zwei"))
+        view.askForChange()
+        view.askBar?.onWish?("Shorter")
+        try await until(view, .written)
+        page.flush()
+        #expect(view.askBar == nil && saved.last?.notes?.map(\.text) == ["Eins zwei drei. Vier."] && view.document.notes?.map(\.text) == ["Eins zwei drei. Vier."])
+        // Something else on the pile of undo in between.
+        view.setSelectedRange((view.string as NSString).range(of: "zwei"))
+        view.askForChange()
+        view.askBar?.onWish?("Shorter")
+        try await until(view, .written)
+        page.transcript.undoManager?.registerUndo(withTarget: page) { _ in }
+        try await Task.sleep(for: .milliseconds(20))
+        view.askBar?.escape()
+        #expect(view.document.notes?.map(\.text) == ["Eins zwei drei. Vier."])
+    }
+
     @Test("Nothing is saved that nobody has kept") func saving() async throws {
         var saved: [MeetingDocument] = [], document = meeting()
         document.notes = [.init(id: "s", kind: .summary, text: "Eins zwei drei.")]
@@ -235,6 +296,21 @@ import Testing
             try picture("1")
             page.page.askBar?.onWish?("Shorter")
             try picture("2")
+            // The light is a layer that moves, so it is drawn from the layers and halfway through.
+            let light = try #require(page.page.subviews.compactMap { $0 as? Shimmer }.first)
+            #expect(light.frame.size == page.page.bounds.size && light.layer?.sublayers?.isEmpty == false)
+            // In the window it lies on the very lines, not mirrored.
+            let whole = try #require(window.contentView?.layer), shape = try #require((light.layer?.sublayers?.first?.mask as? CAShapeLayer)?.path?.boundingBox)
+            let there = try #require(light.layer).convert(shape, to: whole), first = page.page.firstRect(forCharacterRange: page.page.selectedRange(), actualRange: nil)
+            let line = window.convertFromScreen(first), top = whole.isGeometryFlipped ? whole.bounds.height - line.maxY : line.maxY
+            print("LIGHT", there, line, whole.isGeometryFlipped)
+            #expect(abs((whole.isGeometryFlipped ? there.minY : there.maxY) - top) < 3)
+            (light.layer?.sublayers?.first as? CAGradientLayer)?.removeAllAnimations()
+            (light.layer?.sublayers?.first as? CAGradientLayer)?.locations = [0.2, 0.5, 0.8]
+            let size = page.page.visibleRect.size, context = try #require(CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.scaleBy(x: 2, y: 2)
+            light.layer?.render(in: context)
+            try NSBitmapImageRep(cgImage: #require(context.makeImage())).representation(using: .png, properties: [:])!.write(to: URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!).appending(path: "ask-\(name)-light.png"))
             try await until(page.page, .written)
             try picture("3")
         }

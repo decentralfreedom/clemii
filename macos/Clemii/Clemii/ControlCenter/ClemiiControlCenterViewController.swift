@@ -9,6 +9,7 @@ enum ClemiiDestination: Hashable {
     case meeting(id: String)
     case general
     case transcription
+    case vocabulary
     case transcriptionEngine(SpeechEngine)
     case liveWrite(focusEnableAI: Bool = false)
     case ai
@@ -28,6 +29,7 @@ enum ClemiiDestination: Hashable {
         case .meeting: return "Meeting"
         case .general: return "General"
         case .transcription: return "Transcription"
+        case .vocabulary: return "Vocabulary"
         case .transcriptionEngine(let engine): return engine.familyName
         case .liveWrite: return "Live Write"
         case .ai: return "clemii AI"
@@ -61,6 +63,7 @@ enum ClemiiDestination: Hashable {
         case .meeting: return "meeting"
         case .general: return "general"
         case .transcription: return "transcription"
+        case .vocabulary: return "vocabulary"
         case .transcriptionEngine: return "transcription-engine"
         case .liveWrite: return "live-write"
         case .ai: return "ai"
@@ -212,18 +215,21 @@ final class ClemiiControlCenterViewController: NSViewController {
     /// The old page itself leaves, for a moment longer on the screen. A picture of it, as before, took
     /// more than two seconds for the dashboard and held everything up.
     private func arrive(from: ClemiiDestination, over before: NSView?, at place: NSRect?) {
-        leaving?.removeFromSuperview()
-        leaving = nil
         let goesIn = Self.isMeetings(destination), wasIn = Self.isMeetings(from)
         guard let before, let place, let layer = contentHost.layer, view.window?.isVisible == true, goesIn != wasIn else { return }
+        leaving?.removeFromSuperview()
+        leaving = nil
         let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, long = isStill ? 0.2 : 0.5
         // A meeting saves when its page goes, so that one goes at once.
         if goesIn {
             before.translatesAutoresizingMaskIntoConstraints = true
             before.frame = place
             before.autoresizingMask = []
-            detailHost.addSubview(before)
-            leaving = before
+            let gone = GonePage(frame: detailHost.bounds)
+            gone.wantsLayer = true
+            gone.addSubview(before)
+            detailHost.addSubview(gone)
+            leaving = gone
         }
 
         func animate(_ layer: CALayer, _ path: String, _ values: (Any, Any), _ long: Double) {
@@ -343,6 +349,7 @@ final class ClemiiControlCenterViewController: NSViewController {
 
         addGroupHeader("Workflow")
         addNavigation(.transcription, symbol: "waveform")
+        addNavigation(.vocabulary, symbol: "character.book.closed.fill")
         addNavigation(.ai, symbol: "sparkles")
 
         addGroupHeader("Privacy")
@@ -456,7 +463,6 @@ final class ClemiiControlCenterViewController: NSViewController {
         switch destination {
         case .dashboard:
             return DashboardViewController(
-                coordinator: coordinator,
                 previewMode: previewMode,
                 initialRange: dashboardRange,
                 onNavigate: { [weak self] in self?.navigate(to: $0) },
@@ -491,6 +497,8 @@ final class ClemiiControlCenterViewController: NSViewController {
                 coordinator: coordinator,
                 onOpenEngine: { [weak self] in self?.navigate(to: .transcriptionEngine($0)) }
             )
+        case .vocabulary:
+            return VocabularyPageViewController(coordinator: coordinator, previewMode: previewMode)
         case .transcriptionEngine(let engine):
             return TranscriptionEngineModelsViewController(engine: engine, coordinator: coordinator)
         case .liveWrite(let focusEnableAI):
@@ -622,4 +630,9 @@ private final class SidebarRowView: NSView {
             }
         }
     }
+}
+
+/// A page on its way out: it is only looked at, clicks go to the new one below.
+private final class GonePage: NSView {
+    override func hitTest(_: NSPoint) -> NSView? { nil }
 }

@@ -4,6 +4,8 @@ import AppKit
 /// for those who would rather choose. What clemii writes stands in the page itself, never in here.
 @MainActor final class AskBar: NSView, NSTextFieldDelegate {
     enum State: Equatable { case asking, writing, written, failed(String) }
+    /// An answer stands in the page: then every state offers to keep it.
+    var hasAnswer = false
     struct Row { let title: String, symbol: String, hint: String }
     enum Answer: Int { case keep, again, discard }
     static let answers = [Row(title: "Keep", symbol: "checkmark", hint: "↩"), Row(title: "Try Again", symbol: "arrow.clockwise", hint: ""), Row(title: "Discard", symbol: "arrow.uturn.backward", hint: "esc")]
@@ -27,6 +29,8 @@ import AppKit
         field.font = .systemFont(ofSize: 14.5)
         (field.isBezeled, field.drawsBackground, field.focusRingType, field.delegate) = (false, false, .none, self)
         field.cell?.isScrollable = true
+        // Its letters must not come between the answer and the undo that takes it back.
+        (field.cell as? NSTextFieldCell)?.allowsUndo = false
         field.setAccessibilityIdentifier("clemii.meeting.wish")
         send.target = self
         send.contentTintColor = MeetingColors.accent
@@ -52,7 +56,7 @@ import AppKit
     private var rows: [Row] {
         switch state {
         // Somebody writing knows what they want.
-        case .asking, .failed: field.stringValue.isEmpty ? wishes : []
+        case .asking, .failed: field.stringValue.isEmpty ? (hasAnswer ? Self.answers : wishes) : []
         case .writing: []
         case .written: field.stringValue.isEmpty ? Self.answers : []
         }
@@ -62,7 +66,7 @@ import AppKit
         self.state = state
         selected = 0
         field.stringValue = ""
-        field.placeholderString = switch state { case .asking, .failed: hint; case .writing: "Writing…"; case .written: "Tell clemii what to change" }
+        field.placeholderString = switch state { case .writing: "Writing…"; default: hasAnswer ? "Tell clemii what to change" : hint }
         field.setAccessibilityLabel(field.placeholderString)
         if #available(macOS 15, *) {
             if state == .writing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { sparkles.addSymbolEffect(.breathe, options: .repeating) } else { sparkles.removeAllSymbolEffects() }
@@ -151,7 +155,7 @@ import AppKit
 
     func escape() {
         switch state {
-        case .asking, .failed: onClose?()
+        case .asking, .failed: if hasAnswer { onAnswer?(.discard) } else { onClose?() }
         case .writing: onStop?()
         case .written: onAnswer?(.discard)
         }
@@ -161,7 +165,7 @@ import AppKit
     func choose() {
         guard state != .writing else { return }
         let wish = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !wish.isEmpty { onWish?(wish) } else if state == .written { if let answer = Answer(rawValue: selected) { onAnswer?(answer) } } else if rows.indices.contains(selected) { onWish?(rows[selected].title) }
+        if !wish.isEmpty { onWish?(wish) } else if hasAnswer { if let answer = Answer(rawValue: selected) { onAnswer?(answer) } } else if rows.indices.contains(selected) { onWish?(rows[selected].title) }
     }
     @objc private func press() { if state == .writing { onStop?() } else { choose() } }
 }
