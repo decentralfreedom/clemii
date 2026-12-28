@@ -14,7 +14,7 @@ clemii's server in Germany and is not stored; the button's description says it
 too. Opening the page sends no sound and loads no model. It is prerendered and
 indexable, and fits 320px without horizontal scrolling, in light and dark.
 
-AUDIO-002: the first screen has two ways in, File and Record, under three
+AUDIO-002: the first screen has two ways in, Upload and Record, under three
 lines, one for each person in a meeting, where sound runs into an orange needle
 and leaves it as words. Above it stands one low line with the logo, a note about the Mac app, its download and an X. Closing it is remembered for six hours (`localStorage` `clemii.mac-bar`); until then the tool has the whole screen, also on a new visit, and the line never flashes up. Orange marks "now" and
 nothing else. Record asks for the microphone and records at once, without a
@@ -29,7 +29,7 @@ AUDIO-003: when the service is busy or away, recording goes on, the page says th
 nothing is lost, and the text catches up. If the service stays away for a minute
 after Stop, the page says so and offers Try again with the recording it still has.
 
-AUDIO-004: a file is added with File, by keyboard, or by dropping it there. The browser reads its sound and sends only that, in pieces of at most
+AUDIO-004: a file is added with Upload, by keyboard, or by dropping it there. The browser reads its sound and sends only that, in pieces of at most
 20 seconds, three at a time (`POST /speech/transcribe-file`); the page shows the percentage written. Files can be 60 minutes and 2 GB at most.
 
 AUDIO-005: a blocked, missing or busy microphone and an unreadable file are named,

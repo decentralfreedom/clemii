@@ -25,8 +25,8 @@ MEET-003: when the browser refuses to keep a meeting, the page says so, keeps it
 asks before the page is closed. When only the sound finds no room, the text is kept.
 
 MEET-004: the pages are not indexed. The line about the Mac app stands on top as on
-`/audio-to-text`; closed, it is back after six hours. Here it speaks of
-meetings with a summary, so the page must not go live before the released Mac app has them. The download also stands under the list.
+`/audio-to-text`; closed, it is back after six hours. It speaks of
+recording meetings, so neither page must go live with it before the released Mac app can do that. The download also stands under the list.
 
 Safari deletes what a site keeps after seven days of browsing without using the site. The page asks for
 lasting storage after a recording, but nothing we found promises that this lifts the limit, so Safari

@@ -106,7 +106,7 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
 
   return <div className="att-page ton meet" data-view={isChosen ? "meeting" : "list"}>
     <DocumentMetadata {...sitePages[recordingsPaths[lang]]!} />
-    <MacBar hasLanguageHint={false} text={m.meet_bar()} />
+    <MacBar hasLanguageHint={false} />
     {all && all.length > 0 && <nav className="meet-list" aria-label={m.meet_library()}>
       <header><Logo href={lang === "de" ? "/de" : "/"} /></header>
       <div className="meet-new">

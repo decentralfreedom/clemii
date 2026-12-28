@@ -132,7 +132,7 @@ test("AUDIO-004 writes down a file, by keyboard too, and saves text and subtitle
   await page.goto(audioToTextPaths.en);
   if (isMobile) await chooseFixture(page);
   else {
-    await page.getByLabel("File", { exact: true }).focus();
+    await page.getByLabel("Upload", { exact: true }).focus();
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
     await (await chooser).setFiles(fixture);
