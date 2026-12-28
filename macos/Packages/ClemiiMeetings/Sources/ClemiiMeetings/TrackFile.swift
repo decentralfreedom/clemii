@@ -7,7 +7,7 @@ import Foundation
 /// repair: the file simply ends earlier.
 final class TrackFile {
     static let rate = 16_000.0
-    private static let header: Data = {
+    fileprivate static let header: Data = {
         var data = Data("caff".utf8)
         func add<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) } }
         add(UInt16(1)); add(UInt16(0))
@@ -44,5 +44,26 @@ final class TrackFile {
     static func seconds(_ url: URL) -> Double {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int) ?? 0
         return Double(max(0, size - header.count) / 2) / rate
+    }
+}
+
+/// Reads a track piece by piece, finished or not.
+final class TrackReader {
+    private let handle: FileHandle
+
+    init(_ url: URL) throws {
+        handle = try FileHandle(forReadingFrom: url)
+        guard try handle.read(upToCount: TrackFile.header.count) == TrackFile.header else { throw EchoCleaner.Failure.trackUnreadable }
+    }
+
+    deinit { try? handle.close() }
+
+    /// Fewer than `count` samples only at the end, then none.
+    func read(_ count: Int) throws -> [Int16] {
+        let data = try handle.read(upToCount: count * 2) ?? Data()
+        return [Int16](unsafeUninitializedCapacity: data.count / 2) { buffer, filled in
+            filled = data.count / 2
+            data.prefix(filled * 2).copyBytes(to: UnsafeMutableRawBufferPointer(buffer))
+        }
     }
 }
