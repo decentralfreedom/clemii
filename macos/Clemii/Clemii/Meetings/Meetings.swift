@@ -324,7 +324,7 @@ final class Meetings {
     }
 
     /// An answer somebody waits for: a passage of the notes that should be different.
-    func ask(_ instructions: String, _ text: String, _ schema: String) async throws -> String {
+    func ask(_ instructions: String, _ text: String, _ schema: String, freedom: Double = 0) async throws -> String {
         let runtime = LLMRuntime.shared
         guard let model = runtime.summaryModel else { throw NoModel() }
         waiting += 1
@@ -342,14 +342,14 @@ final class Meetings {
                 if LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
             } }
         }
-        return try await Self.ask(instructions, text, schema, model) {}
+        return try await Self.ask(instructions, text, schema, model, freedom: freedom) {}
     }
 
     /// Dictation goes first: it ends a running answer, which is then asked for again.
-    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, before: @Sendable () async throws -> Void) async throws -> String {
+    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, freedom: Double = 0, before: @Sendable () async throws -> Void) async throws -> String {
         for _ in 0..<40 {
             try await before()
-            do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model) } catch is CancellationError {
+            do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model, freedom: freedom) } catch is CancellationError {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .seconds(4))
             }

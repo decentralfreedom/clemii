@@ -8,11 +8,24 @@ public enum MeetingRewrite {
     static let listSchema = form(#""points":{"type":"array","minItems":2,"maxItems":12,"items":{"type":"string"}}"#, #""points""#)
     private static func form(_ fields: String, _ required: String) -> String { #"{"type":"object","additionalProperties":false,"properties":{\#(fields)},"required":[\#(required)]}"# }
 
-    static func write(_ passage: [MeetingDocument.Note], wish: String, of document: MeetingDocument, ask: MeetingSummary.Ask) async throws -> [MeetingDocument.Note] {
+    /// Like `MeetingSummary.Ask`, with how freely the model may choose its words, from 0 to 1.
+    public typealias Ask = @Sendable (_ instructions: String, _ text: String, _ schema: String, _ freedom: Double) async throws -> String
+
+    static func write(_ passage: [MeetingDocument.Note], wish: String, instead refused: [MeetingDocument.Note]? = nil, of document: MeetingDocument, ask: Ask) async throws -> [MeetingDocument.Note] {
+        guard let refused else { return try await write(passage, wish: wish, freedom: 0, of: document, ask: ask) }
+        // Asked the same way the model says the same again, so it may choose its words more freely each time.
+        for freedom in [0.6, 0.8, 1] {
+            guard let new = try? await write(passage, wish: wish, freedom: freedom, of: document, ask: ask) else { try Task.checkCancellation(); continue }
+            if new.map(\.text) != refused.map(\.text) { return new }
+        }
+        throw Unchanged()
+    }
+
+    private static func write(_ passage: [MeetingDocument.Note], wish: String, freedom: Double, of document: MeetingDocument, ask: Ask) async throws -> [MeetingDocument.Note] {
         let isOne = passage.count == 1, old = isOne ? passage[0].text : passage.map(MeetingClipboard.line).joined(separator: "\n"), task = tasks[wish]
         // What to do stands after the text: before it, the model gave the text back as it was.
         func tell(_ instructions: String, said: String = "", schema: String) async throws -> [MeetingDocument.Note] {
-            let answer = try MeetingSummary.decode(await ask(instructions + (isOne ? "" : marks), "\(said)Passage:\n\(old)\n\nTask: \(task ?? wish)", schema), as: Answer.self)
+            let answer = try MeetingSummary.decode(await ask(instructions + (isOne ? "" : marks), "\(said)Passage:\n\(old)\n\nTask: \(task ?? wish)", schema, freedom), as: Answer.self)
             // Asked for something nobody said, the model makes it up, and says so here.
             guard (answer.missing ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NotSaid() }
             let new = (answer.points?.map { "- " + (isOne ? $0 : String($0.trimmingPrefix(/(?:[-*>]\s+|#+\s+)?(?:\[[ x]\]\s*)?/))) }.joined(separator: "\n") ?? answer.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,10 +46,15 @@ public enum MeetingRewrite {
     struct NotSaid: LocalizedError { var errorDescription: String? { "Nobody said that in the meeting." } }
 
     /// The wishes on the buttons, as exactly as a small model needs them. Tried with the 4B model, 2026-12-28.
-    static let list = "As a list", wishes = ["Shorter", "Simpler", list]
+    static let list = "As a List", wishes: [AskBar.Row] = [
+        .init(title: "Shorter", symbol: "arrow.down.and.line.horizontal.and.arrow.up", hint: ""), .init(title: "Simpler", symbol: "leaf", hint: ""),
+        .init(title: "Professional", symbol: "briefcase", hint: ""), .init(title: "Fix Mistakes", symbol: "text.magnifyingglass", hint: ""), .init(title: list, symbol: "list.bullet", hint: ""),
+    ]
     static let tasks = [
         "Shorter": "Make it about half as long. Leave out the less important facts entirely. Full, natural sentences.",
         "Simpler": "Say it in simple, everyday words, as one would tell a friend. Short sentences. Keep every fact.",
+        "Professional": "Write it in a professional, polite and factual tone, as in a business letter. Keep every fact.",
+        "Fix Mistakes": "Correct spelling, grammar and punctuation. Change nothing else.",
         list: "Split it into its single facts, one short point each. Keep every fact.",
     ]
     static let style = """

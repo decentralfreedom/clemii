@@ -1011,7 +1011,7 @@ final class LLMRuntime {
 
     /// Fills in a form in the background. Anything the user waits for ends it with a
     /// `CancellationError`; the caller asks again later.
-    func fillInForm(instructions: String, text: String, schema: String, model: QwenModel) async throws -> String {
+    func fillInForm(instructions: String, text: String, schema: String, model: QwenModel, freedom: Double = 0) async throws -> String {
         let container = try await requireQwenContainer(model)
         let task = Task { () -> String in
             try await container.perform { context in
@@ -1020,7 +1020,7 @@ final class LLMRuntime {
                 let grammar: Grammar = .schema(schema, format: .init(whitespace: .none))
                 let input = try await context.processor.prepare(input: UserInput(chat: [.system(instructions), .user(text)], additionalContext: ["enable_thinking": false]))
                 guard input.text.tokens.size <= 8_192 else { throw AssistantFailure.contextTooLarge }
-                let stream = try await MLXStructured.generate(input: input, parameters: GenerateParameters(maxTokens: 2_048, temperature: 0, topP: 1, repetitionPenalty: 1, presencePenalty: 0), context: context, grammar: grammar)
+                let stream = try await MLXStructured.generate(input: input, parameters: GenerateParameters(maxTokens: 2_048, temperature: Float(freedom), topP: freedom > 0 ? 0.9 : 1, repetitionPenalty: 1, presencePenalty: 0), context: context, grammar: grammar)
                 var output = "", completed = false
                 for await update in stream {
                     try Task.checkCancellation()

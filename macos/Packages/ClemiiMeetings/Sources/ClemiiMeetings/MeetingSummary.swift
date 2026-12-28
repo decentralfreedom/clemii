@@ -22,7 +22,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
 
     struct Focus: Codable { var points: [Promises.Settled] }
     /// The wishes on the buttons, told more exactly.
-    static let focuses = ["Open questions": "questions that were asked or came up and are still open at the end, and what was put off", "Numbers": "every price, amount, number and date that was said, each sentence with the number itself, such as \"A ticket costs 12 euros.\""]
+    static let focuses = ["Open Questions": "questions that were asked or came up and are still open at the end, and what was put off", "Numbers": "every price, amount, number and date that was said, each sentence with the number itself, such as \"A ticket costs 12 euros.\""]
 
     private static let most = 10
     /// A long wish, perhaps dictated, is too much for a heading.
@@ -59,7 +59,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
             let parts = Self.parts(document, length: dutyLength), each = max(1, most / parts.count)
             points = Array(parts.flatMap { part in points.filter { part.contains($0.line) }.prefix(each) }.prefix(most))
         }
-        let german = language == .german, heading = german ? ["Open questions": "Offene Fragen", "Numbers": "Zahlen"][focus] ?? short(focus) : short(focus)
+        let german = language == .german, heading = german ? ["Open Questions": "Offene Fragen", "Numbers": "Zahlen"][focus] ?? short(focus) : short(focus)
         let notes: [MeetingDocument.Note] = points.map { .init(kind: .bullet, text: $0.text, start: document.hasTimes ? turns[$0.line].words.first?.start : nil) }
         return ([.init(kind: .heading, text: heading)] + (notes.isEmpty ? [.init(kind: .text, text: german ? "Dazu wurde nichts gesagt." : "Nobody said anything about that.")] : notes)).map { var note = $0; note.id = mark + note.id; return note }
     }

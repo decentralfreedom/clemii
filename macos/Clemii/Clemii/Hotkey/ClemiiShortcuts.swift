@@ -119,7 +119,7 @@ enum ShortcutID: String, CaseIterable, Sendable {
     // Editing text in clemii
     case undo, redo, cut, copy, paste, selectAll, find
     // On the page of a meeting (`MeetingTextView` in ClemiiMeetings answers to them)
-    case blockUp, blockDown, blockTick, blockDuplicate, blockText, blockHeading
+    case blockUp, blockDown, blockTick, blockDuplicate, blockText, blockHeading, blockChange
     // Sheets and dialogs
     case confirmDialog, cancelDialog
 }
@@ -174,6 +174,7 @@ enum ClemiiShortcuts {
         case .blockDown: return ShortcutChord([.control, .command], .keyCode(UInt16(kVK_DownArrow)))
         case .blockTick: return ShortcutChord([.command], .keyCode(ShortcutChord.returnKey))
         case .blockDuplicate: return ShortcutChord([.command], .character("d"))
+        case .blockChange: return ShortcutChord([.command], .character("j"))
         case .blockText: return ShortcutChord([.option, .command], .character("0"))
         case .blockHeading: return ShortcutChord([.option, .command], .character("1"))
         case .dictate: return ShortcutChord(KeyCombo.defaultHotkey)
@@ -235,7 +236,7 @@ enum ClemiiShortcuts {
             ("In clemii panels", [.closePanel]),
             ("In clemii windows", [.settings, .keyboardShortcuts, .back, .closeWindow, .minimize, .hide, .hideOthers, .quit]),
             ("Editing text", [.undo, .redo, .cut, .copy, .paste, .selectAll, .find]),
-            ("In a meeting", [.blockUp, .blockDown, .blockTick, .blockDuplicate, .blockText, .blockHeading]),
+            ("In a meeting", [.blockUp, .blockDown, .blockTick, .blockDuplicate, .blockText, .blockHeading, .blockChange]),
             ("Sheets and dialogs", [.confirmDialog, .cancelDialog]),
         ]
         return groups.map { title, ids in
@@ -296,6 +297,7 @@ enum ClemiiShortcuts {
         case .blockDown: return ("Move down", "The line, or all that are selected.")
         case .blockTick: return ("Tick a task", "")
         case .blockDuplicate: return ("Duplicate", "")
+        case .blockChange: return ("Change with clemii AI", "What is selected, or the line.")
         case .blockText: return ("Turn into text", "")
         case .blockHeading: return ("Turn into a heading", "")
         case .confirmDialog: return ("Confirm", "The highlighted button, such as Done or Save.")

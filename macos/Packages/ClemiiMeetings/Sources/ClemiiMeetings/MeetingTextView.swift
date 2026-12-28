@@ -187,6 +187,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         super.didChangeText()
         clearPlayed()
         updateSlash()
+        // Undo, or typing beside it: then the answer is part of the page like everything else.
+        if trial != nil, !isTrialChange { endChange(keep: true) }
         onEdit?()
         // A new line needs its time at once; the rest can wait for a pause.
         refresh?.cancel()
@@ -394,6 +396,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard form == .page, window?.firstResponder === self, let kind = tag(at: selectedRange().location)?.kind else { return super.performKeyEquivalent(with: event) }
         let keys = event.modifierFlags.intersection([.command, .option, .control, .shift]), blocks = selectedBlocks
         if keys == .command, event.charactersIgnoringModifiers == "d" { duplicate(blocks); return true }
+        if keys == .command, event.charactersIgnoringModifiers == "j" { if selectedRange().length < 2 { setSelectedRange(content(of: blocks)) }; askForChange(); return true }
         switch (keys, event.keyCode) {
         // As in Notes.
         case ([.command, .control], 126): shift(up: true)
@@ -551,25 +554,25 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     // MARK: Another way to say it
 
     /// Writes a passage again as somebody wishes. Without it there is no button.
-    var onRewrite: ((_ passage: [MeetingDocument.Note], _ wish: String) async throws -> [MeetingDocument.Note])?
+    var onRewrite: ((_ passage: [MeetingDocument.Note], _ wish: String, _ refused: [MeetingDocument.Note]?) async throws -> [MeetingDocument.Note])?
     private(set) lazy var askButton = AskButton { [weak self] in self?.askForChange() }
 
-    /// Above what is selected, once the mouse is up; over the title there is nothing to say again.
+    /// Under what is selected, where the bar will open, once the mouse is up; over the title there is nothing to say again.
     private func placeAsk() {
         let selected = selectedRange()
         guard canChange, window != nil else { return askButton.isHidden = true }
         if askButton.superview == nil { addSubview(askButton) }
-        let glyphs = layout.glyphRange(forCharacterRange: selected, actualCharacterRange: nil)
-        var first = NSRange()
-        let line = layout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: &first), part = layout.boundingRect(forGlyphRange: NSIntersectionRange(glyphs, first), in: textContainer!)
-        let size = askButton.fittingSize, x = min(textContainerOrigin.x + part.minX, bounds.width - size.width - 12)
-        askButton.frame = NSRect(x: x, y: textContainerOrigin.y + line.maxY - 23 - size.height - 5, width: size.width, height: size.height)
+        guard let last = rects(of: selected).last else { return askButton.isHidden = true }
+        let size = askButton.fittingSize
+        var at = NSPoint(x: min(last.minX, bounds.width - size.width - 12), y: last.maxY + 6)
+        if at.y + size.height > bounds.height, let first = rects(of: selected).first { at.y = max(0, first.minY - size.height - 6) }
+        askButton.frame = NSRect(origin: at, size: size)
         askButton.isHidden = false
     }
 
     /// The title is no passage, and neither is a line break.
     var canChange: Bool {
-        guard form == .page, isEditable, onRewrite != nil, selectedRange().length > 1, let kind = tag(at: selectedRange().location)?.kind else { return false }
+        guard form == .page, isEditable, onRewrite != nil, trial == nil, selectedRange().length > 1, let kind = tag(at: selectedRange().location)?.kind else { return false }
         return kind != .title && passage.notes.contains { !$0.text.allSatisfy(\.isWhitespace) }
     }
 
@@ -589,38 +592,148 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         return (range, out)
     }
 
+    /// A passage somebody wants different: what it was, and what stands there for now.
+    private struct Trial {
+        var range: NSRange, before: String, notes: [MeetingDocument.Note], bar: AskBar
+        var answer: [MeetingDocument.Note] = [], wish = "", isApplied = false, work: Task<Void, Never>?
+    }
+    private var trial: Trial?, isTrialChange = false
+    private let shimmer = Shimmer()
+    /// An answer stands in the page that nobody has kept yet.
+    var isTrying: Bool { trial?.isApplied == true }
+    var askBar: AskBar? { trial?.bar }
+
     func askForChange() {
-        guard canChange, let onRewrite else { return }
-        let (range, notes) = passage, before = text.substring(with: range)
-        var answer: [MeetingDocument.Note] = []
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = ChangeController(hint: "How should it be different?", wishes: MeetingRewrite.wishes, write: { wish in
-            // A second wish goes on from the first answer.
-            answer = try await onRewrite(answer.isEmpty ? notes : answer, wish)
-            return answer.count == 1 ? answer[0].text : answer.map { ($0.kind == .bullet ? "•  " : "") + $0.text }.joined(separator: "\n")
-        }, take: { [weak self] in self?.replace(range, was: before, with: answer, of: notes) }, close: { [weak popover] in popover?.close() })
+        guard canChange, onRewrite != nil, trial == nil else { return }
+        let (range, notes) = passage, bar = AskBar(hint: "Describe your change", wishes: MeetingRewrite.wishes)
+        trial = Trial(range: range, before: text.substring(with: range), notes: notes, bar: bar)
+        bar.onWish = { [weak self] in self?.write($0) }
+        bar.onAnswer = { [weak self] in
+            switch $0 {
+            case .keep: self?.endChange(keep: true)
+            case .discard: self?.endChange(keep: false)
+            case .again: if let wish = self?.trial?.wish { self?.write(wish, again: true) }
+            }
+        }
+        bar.onStop = { [weak self] in
+            guard let self, let trial else { return }
+            trial.work?.cancel()
+            shimmer.removeFromSuperview()
+            trial.bar.show(isTrying ? .written : .asking)
+        }
+        bar.onClose = { [weak self] in self?.endChange(keep: false) }
+        bar.onSize = { [weak self] in self?.placeAskBar() }
         askButton.isHidden = true
-        popover.show(relativeTo: firstLine(of: range), of: self, preferredEdge: .maxY)
+        handle.isHidden = true
+        addSubview(bar)
+        placeAskBar()
+        bar.arrive()
+        bar.focus()
+        bar.scrollToVisible(bar.bounds.insetBy(dx: 0, dy: -12))
     }
 
-    private func firstLine(of range: NSRange) -> NSRect {
-        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), rect = layout.boundingRect(forGlyphRange: glyphs, in: textContainer!).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-        return rect.intersection(visibleRect).isEmpty ? rect : rect.intersection(visibleRect)
+    private func rects(of range: NSRange) -> [NSRect] {
+        var out: [NSRect] = []
+        layout.enumerateEnclosingRects(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer!) { rect, _ in
+            out.append(rect.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y))
+        }
+        return out
+    }
+
+    /// Right under the words, as wide as the text up to a point; above them where the page ends.
+    private func placeAskBar() {
+        guard let trial else { return }
+        let lines = rects(of: trial.range), left = textContainerOrigin.x, width = min(520, bounds.width - 2 * left)
+        guard let first = lines.first, let last = lines.last else { return }
+        trial.bar.frame.size.width = max(280, width)
+        let height = trial.bar.height
+        var y = last.maxY + 8
+        if y + height > bounds.height - 8, first.minY - height - 8 > 0 { y = first.minY - height - 8 }
+        y = max(0, min(y, bounds.height - height - 8))
+        trial.bar.frame = NSRect(x: left, y: y, width: max(280, width), height: height)
+    }
+
+    private func write(_ wish: String, again: Bool = false) {
+        guard let trial, let onRewrite else { return }
+        // A further wish goes on from the answer; another try starts from the words as they were.
+        let from = again || trial.answer.isEmpty ? trial.notes : trial.answer
+        let refused = again ? trial.answer : nil
+        trial.bar.show(.writing)
+        shimmer.frame = bounds
+        addSubview(shimmer, positioned: .below, relativeTo: trial.bar)
+        shimmer.show(over: rects(of: trial.range))
+        self.trial?.work = Task { [weak self] in
+            let out: Result<[MeetingDocument.Note], any Error>
+            do { out = .success(try await onRewrite(from, again ? trial.wish : wish, refused)) } catch { out = .failure(error) }
+            guard !Task.isCancelled, let self, self.trial != nil else { return }
+            shimmer.removeFromSuperview()
+            switch out {
+            case .success(let answer): show(answer, wish)
+            case .failure(let error) where error is CancellationError: trial.bar.show(isTrying ? .written : .asking)
+            case .failure(let error): trial.bar.show(.failed((error as? LocalizedError)?.errorDescription ?? "That did not work out. Try it in other words."))
+            }
+        }
+    }
+
+    /// The answer in place of the words, tinted until somebody keeps it.
+    private func show(_ answer: [MeetingDocument.Note], _ wish: String) {
+        takeBack()
+        guard var trial else { return }
+        let before = text.length
+        isTrialChange = true
+        let isDone = replace(trial.range, was: trial.before, with: answer, of: trial.notes)
+        isTrialChange = false
+        guard isDone else { return trial.bar.show(.failed("The words have changed in the meantime.")) }
+        (trial.answer, trial.wish, trial.isApplied) = (answer, wish, true)
+        trial.range.length += text.length - before
+        self.trial = trial
+        setSelectedRange(NSRange(location: trial.range.location, length: 0))
+        layout.addTemporaryAttribute(.backgroundColor, value: MeetingColors.accent.withAlphaComponent(0.13), forCharacterRange: trial.range)
+        trial.bar.show(.written)
+        trial.bar.focus()
+        trial.bar.scrollToVisible(trial.bar.bounds.insetBy(dx: 0, dy: -12))
+    }
+
+    /// Puts back the words as they were. The answer can still be had with Redo.
+    private func takeBack() {
+        guard let trial, trial.isApplied else { return }
+        isTrialChange = true
+        undoManager?.undo()
+        isTrialChange = false
+        self.trial?.range.length = (trial.before as NSString).length
+        self.trial?.isApplied = false
+    }
+
+    /// The end of it, with the answer or without. Clicking or typing elsewhere keeps it, as Undo does the rest.
+    func endChange(keep: Bool) {
+        guard let trial else { return }
+        trial.work?.cancel()
+        if !keep { takeBack() }
+        let range = self.trial?.range ?? trial.range
+        self.trial = nil
+        shimmer.removeFromSuperview()
+        trial.bar.removeFromSuperview()
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: text.length))
+        window?.makeFirstResponder(self)
+        if NSMaxRange(range) <= text.length { setSelectedRange(keep ? NSRange(location: NSMaxRange(range), length: 0) : range) }
+        if keep { onChange?(document) }
     }
 
     /// Takes an answer in one step of undo, if the passage is still what it was.
-    func replace(_ range: NSRange, was: String, with answer: [MeetingDocument.Note], of old: [MeetingDocument.Note]) {
-        guard NSMaxRange(range) <= text.length, text.substring(with: range) == was, let first = answer.first else { return }
+    @discardableResult
+    func replace(_ range: NSRange, was: String, with answer: [MeetingDocument.Note], of old: [MeetingDocument.Note]) -> Bool {
+        guard NSMaxRange(range) <= text.length, text.substring(with: range) == was, let first = answer.first else { return false }
         breakUndoCoalescing()
-        defer { breakUndoCoalescing(); undoManager?.setActionName("Change") }
+        undoManager?.beginUndoGrouping()
+        defer { breakUndoCoalescing(); undoManager?.setActionName("Change"); undoManager?.endUndoGrouping() }
         window?.makeFirstResponder(self)
         if old.count == 1, answer.count == 1 {
             let new = first.text.replacing("\n", with: "\u{2028}")
             change(range, to: NSAttributedString(string: new, attributes: textStorage!.attributes(at: range.location, effectiveRange: nil)))
-            return setSelectedRange(NSRange(location: range.location, length: (new as NSString).length))
+            setSelectedRange(NSRange(location: range.location, length: (new as NSString).length))
+            return true
         }
-        if old.count == 1 { setSelectedRange(range); return paste(answer, isOwn: true) }
+        if old.count == 1 { setSelectedRange(range); paste(answer, isOwn: true); return true }
         let new = NSMutableAttributedString()
         for note in answer {
             let kind: BlockTag.Kind = switch note.kind { case .heading: .heading; case .text: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
@@ -628,12 +741,13 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         }
         change(range, to: new)
         setSelectedRange(NSRange(location: range.location, length: new.length - 1))
+        return true
     }
 
     public override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
         guard canChange else { return menu }
-        let item = NSMenuItem(title: "Change…", action: #selector(changeFromMenu), keyEquivalent: "")
+        let item = NSMenuItem(title: "Change…", action: #selector(changeFromMenu), keyEquivalent: "j")
         (item.target, item.image) = (self, NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil))
         menu?.insertItem(item, at: 0)
         menu?.insertItem(.separator(), at: 1)
@@ -729,6 +843,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     public override func mouseDown(with event: NSEvent) {
+        // Going on elsewhere keeps what stands there; Undo does the rest.
+        endChange(keep: isTrying)
         let point = convert(event.locationInWindow, from: nil)
         guard let (mark, rect, index) = mark(at: point) else {
             // Below everything a new line begins, as on paper.
@@ -810,7 +926,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     func cursor(at point: NSPoint, over: NSView?) -> NSCursor {
         guard let over, over !== self else { return mark(at: point) == nil ? .iBeam : .pointingHand }
         if let handle = over as? BlockHandle { return handle.convert(point, from: self).x < 23 ? .pointingHand : .openHand }
-        return over is VoiceLine || (over as? NSButton)?.isEnabled == true ? .pointingHand : .arrow
+        if over is NSTextField || over is NSTextView { return .iBeam }
+        return over is VoiceLine || over is SlashList || (over as? NSButton)?.isEnabled == true ? .pointingHand : .arrow
     }
 
     func toggle(at index: Int) {
@@ -935,7 +1052,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private var held: Int?
 
     private func hover(_ point: NSPoint) {
-        guard text.length > 0, let container = textContainer, held == nil else { return }
+        guard text.length > 0, let container = textContainer, held == nil, trial == nil else { return }
         let inside = NSPoint(x: 1, y: point.y - textContainerOrigin.y)
         let start = paragraph(at: layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))).location
         guard inside.y > 0, inside.y < layout.usedRect(for: container).maxY + 8, let kind = tag(at: start)?.kind, kind != .title else { handle.isHidden = true; return }
@@ -1138,7 +1255,7 @@ private final class FirstLine: NSView {
     override func draw(_ dirty: NSRect) { paint() }
 }
 
-/// "Change", above what is selected.
+/// "Change", under what is selected.
 final class AskButton: NSView {
     private let action: () -> Void, button = HandButton(title: "Change", target: nil, action: nil)
     init(_ action: @escaping () -> Void) {
@@ -1150,6 +1267,7 @@ final class AskButton: NSView {
         (button.font, button.contentTintColor) = (.systemFont(ofSize: 12.5, weight: .medium), .labelColor)
         button.symbolConfiguration = .init(pointSize: 12, weight: .medium)
         button.setAccessibilityLabel("Change what is selected")
+        toolTip = "Change what is selected (⌘J)"
         button.setAccessibilityIdentifier("clemii.meeting.change")
         button.translatesAutoresizingMaskIntoConstraints = false
         addSubview(button)
@@ -1162,9 +1280,9 @@ final class AskButton: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer.backgroundColor = MeetingColors.card.cgColor
         layer.borderColor = NSColor.separatorColor.cgColor
-        (layer.borderWidth, layer.cornerRadius, layer.masksToBounds) = (1, 8, false)
+        (layer.borderWidth, layer.cornerRadius, layer.cornerCurve, layer.masksToBounds) = (0.5, 9, .continuous, false)
         (layer.shadowOpacity, layer.shadowRadius, layer.shadowOffset) = (0.16, 7, CGSize(width: 0, height: -2))
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }

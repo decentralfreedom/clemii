@@ -153,13 +153,13 @@ import Testing
         let sum = MeetingDocument.Note(kind: .summary, text: "The café opens on Saturday the 18th. The menu, door sign, and new coffee price are being arranged. Live music is postponed to next week.")
         let tasks: [MeetingDocument.Note] = [.init(kind: .todo(done: true), text: "Sofia: Write the menu by Wednesday", start: 38), .init(kind: .todo(done: false), text: "Emre: Order the door sign tomorrow", start: 46)]
         func tell(_ notes: [MeetingDocument.Note], _ wish: String) async throws -> [MeetingDocument.Note] {
-            let began = Date(), out = try await MeetingRewrite.write(notes, wish: wish, of: document) { try await meetings.ask($0, $1, $2) }
+            let began = Date(), out = try await MeetingRewrite.write(notes, wish: wish, of: document) { try await meetings.ask($0, $1, $2, freedom: $3) }
             print("[meeting] \(wish) (\(String(format: "%.1f", Date().timeIntervalSince(began))) s): \(out.map(MeetingClipboard.line).joined(separator: " | "))")
             return out
         }
         let short = try await tell([sum], "Shorter")
         #expect(short.count == 1 && short[0].text.count < sum.text.count && short[0].kind == .summary)
-        #expect(try await tell([sum], "As a list").count >= 2)
+        #expect(try await tell([sum], MeetingRewrite.list).count >= 2)
         #expect(try await tell([sum], "Simpler")[0].text != sum.text)
         #expect(try await tell([sum], "Say what a coffee will cost")[0].text.lowercased().contains(/3[.,]50|three fifty/))
         // Nobody said it, so it must not be made up.
@@ -168,9 +168,18 @@ import Testing
         }
         #expect(try await tell([sum], "Auf Deutsch")[0].text.contains("Samstag"))
         let shop = MeetingDocument.Note(kind: .bullet, text: "Der Online-Shop soll am 19. Januar starten. Für die Produktfotos wird ein externer Fotograf für maximal 900 Euro beauftragt, da die eigenen Bilder aufgrund schlechter Beleuchtung nicht ausreichen. Die Zahlung per Rechnung wird erst nach dem Start angeboten.")
-        for wish in MeetingRewrite.wishes {
+        for wish in MeetingRewrite.wishes.map(\.title) where wish != "Fix Mistakes" {
             let out = try await tell([shop], wish)
             #expect(out.contains { $0.text.contains("19. Januar") } && (out.count > 1) == (wish == MeetingRewrite.list))
+        }
+        let wrong = MeetingDocument.Note(kind: .text, text: "Wir haben gestern beschloßen das der Shop am 19. Januar startet, die Fotos fehlt noch.")
+        let fixed = try await tell([wrong], "Fix Mistakes")
+        #expect(fixed[0].text.contains("beschlossen") && fixed[0].text.contains("dass") && fixed[0].text.contains("19. Januar"))
+        for wish in ["Shorter", "Simpler"] {
+            let one = try await tell([shop], wish)
+            let two = try await MeetingRewrite.write([shop], wish: wish, instead: one, of: document) { try await meetings.ask($0, $1, $2, freedom: $3) }
+            print("[meeting] again \(wish): \(two[0].text)")
+            #expect(two[0].text != one[0].text && two[0].text != shop.text)
         }
         // Notes of somebody's own, that nobody said, can be told again too.
         for wish in ["etwas förmlicher bitte", "in English", "Make it sound friendlier"] { #expect(try await tell([shop], wish)[0].text != shop.text) }
@@ -182,7 +191,7 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(3)))
     func putsFirstWhatMattersMost() async throws {
         let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))), document = TranscriptImport.example
-        for focus in ["Numbers", "Open questions", "What about the music?", "Parking spaces"] {
+        for focus in ["Numbers", "Open Questions", "What about the music?", "Parking spaces"] {
             let (notes, _) = try await MeetingSummary.write(document, focus: focus) { try await meetings.ask($0, $1, $2) }
             print("[meeting] focus \(focus): \(notes.map(MeetingClipboard.line).joined(separator: " | "))")
             #expect(notes.first?.kind == .summary && notes[1].text == focus && notes[2].kind == (focus == "Parking spaces" ? .text : .bullet))
@@ -197,7 +206,7 @@ import Testing
         let summary = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2) } }
         try await Task.sleep(for: .seconds(5))
         let began = Date()
-        let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "The café opens on Saturday the 18th, and the menu is being written.")], wish: "Shorter", of: document) { try await meetings.ask($0, $1, $2) }
+        let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "The café opens on Saturday the 18th, and the menu is being written.")], wish: "Shorter", of: document) { try await meetings.ask($0, $1, $2, freedom: $3) }
         print("[meeting] while writing: \(Date().timeIntervalSince(began)) s: \(out[0].text)")
         #expect(Date().timeIntervalSince(began) < 15)
         #expect(try await summary.value.notes.first?.kind == .summary)

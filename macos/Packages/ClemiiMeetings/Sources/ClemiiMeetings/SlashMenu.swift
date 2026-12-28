@@ -84,6 +84,8 @@ final class SlashList: NSView {
     static let row: CGFloat = 34
     var onChoose: ((SlashMenu.Choice) -> Void)?, onPoint: ((Int) -> Void)?
     private var choices: [SlashMenu.Choice] = [], selected = 0
+    /// A hint of grey for the lit row, where it is only one of the ways to go on.
+    var isQuiet = false
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 
@@ -118,8 +120,8 @@ final class SlashList: NSView {
             return ("Nothing found" as NSString).draw(at: NSPoint(x: 18, y: 14), withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
         }
         for (at, choice) in choices.enumerated() {
-            let row = NSRect(x: 6, y: 6 + CGFloat(at) * Self.row, width: bounds.width - 12, height: Self.row), isOn = at == selected
-            if isOn { MeetingColors.accent.setFill(); NSBezierPath(roundedRect: row, xRadius: 7, yRadius: 7).fill() }
+            let row = NSRect(x: 6, y: 6 + CGFloat(at) * Self.row, width: bounds.width - 12, height: Self.row), isLit = at == selected, isOn = isLit && !isQuiet
+            if isLit { (isQuiet ? NSColor.labelColor.withAlphaComponent(0.07) : MeetingColors.accent).setFill(); NSBezierPath(roundedRect: row, xRadius: 7, yRadius: 7).fill() }
             let ink = isOn ? NSColor.white : .labelColor, soft = isOn ? NSColor.white.withAlphaComponent(0.75) : .secondaryLabelColor
             if let image = NSImage(systemSymbolName: choice.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [ink]))) {
                 image.draw(in: NSRect(x: row.minX + 20 - image.size.width / 2, y: row.midY - image.size.height / 2, width: image.size.width, height: image.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

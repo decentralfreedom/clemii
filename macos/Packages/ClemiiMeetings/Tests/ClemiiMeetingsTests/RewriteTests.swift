@@ -44,21 +44,24 @@ import Testing
 
     @Test("The model gets the passage, the wish and what was said; of a long meeting what belongs to it") func material() async throws {
         let document = meeting(), sent = Sent()
-        let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "alt")], wish: "kürzer", of: document) { instructions, text, _ in
+        let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "alt")], wish: "kürzer", of: document) { instructions, text, _, _ in
             await sent.keep(instructions + text)
             return #"{"text":" neu "}"#
         }
         #expect(out.map(\.text) == ["neu"])
         let text = await sent.text
         #expect(text.contains("alt") && text.contains("kürzer") && text.contains(document.turns[0].text))
-        await #expect(throws: (any Error).self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _ in #"{"text":" "}"# } }
-        await #expect(throws: MeetingRewrite.NotSaid.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "address", of: document) { _, _, _ in #"{"text":"123 Main Street","missing":"the address"}"# } }
-        await #expect(throws: MeetingRewrite.Unchanged.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _ in #"{"text":"a","missing":""}"# } }
-        let list = try await MeetingRewrite.write([.init(id: "x", kind: .text, text: "a und b")], wish: MeetingRewrite.list, of: document) { _, text, schema in
+        await #expect(throws: (any Error).self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _, _ in #"{"text":" "}"# } }
+        await #expect(throws: MeetingRewrite.NotSaid.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "address", of: document) { _, _, _, _ in #"{"text":"123 Main Street","missing":"the address"}"# } }
+        await #expect(throws: MeetingRewrite.Unchanged.self) { try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "b", of: document) { _, _, _, _ in #"{"text":"a","missing":""}"# } }
+        let list = try await MeetingRewrite.write([.init(id: "x", kind: .text, text: "a und b")], wish: MeetingRewrite.list, of: document) { _, text, schema, _ in
             #expect(schema == MeetingRewrite.listSchema && !text.contains("What was said"))
             return #"{"points":["a","b"]}"#
         }
         #expect(list.map(\.text) == ["a", "b"] && list.allSatisfy { $0.kind == .bullet })
+        // Another try may choose its words more freely, until it says something else.
+        let again = try await MeetingRewrite.write([.init(kind: .text, text: "a")], wish: "Shorter", instead: [.init(kind: .text, text: "b")], of: document) { _, _, _, freedom in freedom > 0.7 ? #"{"text":"c"}"# : #"{"text":"b"}"# }
+        #expect(again.map(\.text) == ["c"])
         var long = document
         long.blocks = (0..<600).map { index in .turn(.init(id: "\(index)", person: nil, words: (index == 400 ? "Der Fotograf kostet neunhundert Euro" : "Etwas ganz anderes ohne Belang hier").split(separator: " ").enumerated().map { .init(text: String($0.element), start: Double(index * 5) + Double($0.offset) / 10, end: Double(index * 5) + Double($0.offset) / 10 + 0.1) })) }
         let lines = MeetingRewrite.lines(for: [.init(kind: .text, text: "Fotograf", start: 100)], "Was kostet er?", in: long)
@@ -67,7 +70,7 @@ import Testing
     }
     @Test("A whole line taken with its break leaves the next one alone; the title is never changed") func edges() {
         let page = page(), before = page.view.document.notes
-        page.view.onRewrite = { notes, _ in notes }
+        page.view.onRewrite = { notes, _, _ in notes }
         page.view.setSelectedRange(page.text.paragraphRange(for: page.text.range(of: "Shop")))
         let (range, notes) = page.view.passage
         #expect(page.view.canChange && page.text.substring(with: range) == "Der Shop startet bald")
@@ -96,66 +99,144 @@ import Testing
         #expect(MeetingSummary.short(String(repeating: "wort ", count: 40)).count < 50 && MeetingSummary.short("Preise") == "Preise")
     }
 
-    @Test("Escape closes in every state and takes nothing") func escape() async throws {
-        for isWorking in [false, true] {
-            var taken = 0, closed = 0
-            let change = ChangeController(hint: "Wie?", wishes: [], write: { _ in try await Task.sleep(for: .seconds(5)); return "x" }, take: { taken += 1 }, close: { closed += 1 })
-            let window = NSWindow(contentViewController: change)
-            window.isReleasedWhenClosed = false
-            if isWorking {
-                change.ask("a")
-                let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-                #expect(window.performKeyEquivalent(with: key))
-            } else { #expect(change.control(change.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))) }
-            #expect(closed == 1 && taken == 0)
-        }
-    }
     private actor Sent { var text = ""; func keep(_ text: String) { self.text = text } }
 
-    @Test("The button stands over a selection only, the answer is shown before it is taken") func controller() async throws {
+    @Test("The button stands over a selection only") func button() {
         let page = page()
         page.view.setSelectedRange(page.text.range(of: "Shop"))
         #expect(page.view.askButton.superview == nil)
-        page.view.onRewrite = { notes, _ in notes }
+        page.view.onRewrite = { notes, _, _ in notes }
         page.view.setSelectedRange(page.text.range(of: "Shop"))
         #expect(!page.view.askButton.isHidden && page.view.bounds.contains(page.view.askButton.frame))
-        if let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty {
-            for (name, look) in [("change-light", NSAppearance.Name.aqua), ("change-dark", .darkAqua)] {
-                page.view.window?.appearance = NSAppearance(named: look)
+        page.view.setSelectedRange(NSRange(location: 0, length: 3))
+        #expect(page.view.askButton.isHidden)
+    }
+
+    /// Answers "neu 1", "neu 2" and so on, and remembers what it was asked.
+    @MainActor private final class Writer {
+        var asked: [(words: String, wish: String, refused: [MeetingDocument.Note]?)] = [], fails = false
+        func write(_ notes: [MeetingDocument.Note], _ wish: String, _ refused: [MeetingDocument.Note]?) async throws -> [MeetingDocument.Note] {
+            asked.append((notes.map(\.text).joined(separator: "|"), wish, refused))
+            if fails { throw MeetingRewrite.NotSaid() }
+            return MeetingRewrite.apply(wish == MeetingRewrite.list ? "- neu \(asked.count)\n- noch" : "neu \(asked.count)", to: notes)
+        }
+    }
+    private func until(_ view: MeetingTextView, _ state: AskBar.State) async throws {
+        for _ in 0..<400 where view.askBar?.state != state { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(view.askBar?.state == state)
+    }
+
+    @Test("The answer stands in the page at once, and is kept, tried again, changed further or taken back") func inPlace() async throws {
+        let page = page(), writer = Writer(), view = page.view, before = view.document.notes
+        view.onRewrite = { try await writer.write($0, $1, $2) }
+        func ask() { view.setSelectedRange(page.text.range(of: "zwei drei")); view.askForChange() }
+        ask()
+        let bar = try #require(view.askBar)
+        #expect(bar.state == .asking && bar.superview === view && view.askButton.isHidden)
+        // Return takes the row that is lit, the arrows move it.
+        _ = bar.control(bar.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        _ = bar.control(bar.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(bar.state == .writing)
+        try await until(view, .written)
+        #expect(writer.asked[0].wish == "Simpler" && view.isTrying && view.document.notes?[0].text == "Eins neu 1.")
+        // Try Again starts from the old words and says what was not wanted.
+        bar.onAnswer?(.again)
+        try await until(view, .written)
+        #expect(writer.asked[1].words == "zwei drei" && writer.asked[1].wish == "Simpler" && writer.asked[1].refused?.map(\.text) == ["neu 1"])
+        #expect(view.document.notes?[0].text == "Eins neu 2.")
+        // A further wish goes on from the answer.
+        bar.field.stringValue = "kürzer"
+        bar.choose()
+        try await until(view, .written)
+        #expect(writer.asked[2].words == "neu 2" && writer.asked[2].wish == "kürzer" && view.document.notes?[0].text == "Eins neu 3.")
+        bar.escape()
+        #expect(view.askBar == nil && view.document.notes == before && page.text.substring(with: view.selectedRange()) == "zwei drei")
+        ask()
+        view.askBar?.onWish?(MeetingRewrite.list)
+        try await until(view, .written)
+        view.askBar?.choose()
+        #expect(view.askBar == nil && !view.isTrying && view.document.notes!.count > before!.count)
+        try await Task.sleep(for: .milliseconds(20))
+        view.undoManager!.undo()
+        #expect(view.document.notes == before)
+    }
+
+    @Test("What failed is said in the bar; stopping and going on elsewhere leave a clean page") func ends() async throws {
+        let page = page(), writer = Writer(), view = page.view, before = view.document.notes
+        view.onRewrite = { try await writer.write($0, $1, $2) }
+        writer.fails = true
+        view.setSelectedRange(page.text.range(of: "Shop"))
+        view.askForChange()
+        view.askBar?.onWish?("Adresse")
+        try await until(view, .failed("Nobody said that in the meeting."))
+        #expect(view.document.notes == before)
+        view.askBar?.escape()
+        #expect(view.askBar == nil)
+        // Stopped while it writes.
+        view.onRewrite = { _, _, _ in try await Task.sleep(for: .seconds(5)); return [] }
+        view.setSelectedRange(page.text.range(of: "Shop"))
+        view.askForChange()
+        view.askBar?.onWish?("x")
+        view.askBar?.escape()
+        #expect(view.askBar?.state == .asking)
+        // Typing elsewhere ends it.
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.insertText("A", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(view.askBar == nil && view.document.notes == before)
+        // At the very end of the page it still has room.
+        view.setFrameSize(NSSize(width: view.frame.width, height: 420))
+        view.setSelectedRange(page.text.range(of: "Fotos"))
+        view.askForChange()
+        #expect(view.bounds.contains(try #require(view.askBar).frame))
+    }
+
+    @Test("Nothing is saved that nobody has kept") func saving() async throws {
+        var saved: [MeetingDocument] = [], document = meeting()
+        document.notes = [.init(id: "s", kind: .summary, text: "Eins zwei drei.")]
+        let page = MeetingPageController(document, sound: []) { saved.append($0) }
+        let window = NSWindow(contentViewController: page)
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 1100, height: 700))
+        window.layoutIfNeeded()
+        page.onAsk = { _, _, _, _ in #"{"text":"Neu"}"# }
+        page.page.setSelectedRange((page.page.string as NSString).range(of: "Eins zwei drei."))
+        page.page.askForChange()
+        page.page.askBar?.onWish?("Shorter")
+        try await until(page.page, .written)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(saved.isEmpty)
+        page.page.askBar?.onAnswer?(.keep)
+        page.flush()
+        #expect(saved.last?.notes?.map(\.text) == ["Neu"])
+    }
+
+    @Test("How it looks", .enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func pictures() async throws {
+        var document = meeting()
+        document.title = "Eröffnung des Cafés"
+        document.notes = [.init(kind: .summary, text: "Das Café öffnet am Samstag, den 18. Das Menü, das Türschild und der neue Kaffeepreis werden noch geregelt. Die Live-Musik ist auf nächste Woche verschoben."), .init(kind: .heading, text: "Aufgaben"), .init(kind: .todo(done: false), text: "Sofia: Das Menü bis Mittwoch schreiben", start: 38), .init(kind: .todo(done: false), text: "Emre: Das Türschild morgen bestellen", start: 46), .init(kind: .heading, text: "Entscheidungen"), .init(kind: .bullet, text: "Ein Kaffee kostet künftig 3,50 Euro.", start: 80)]
+        for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let page = MeetingPageController(document, sound: []) { _ in }
+            let window = NSWindow(contentViewController: page)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: look)
+            window.setContentSize(NSSize(width: 860, height: 640))
+            window.layoutIfNeeded()
+            page.page.onRewrite = { notes, _, _ in try await Task.sleep(for: .milliseconds(150)); return MeetingRewrite.apply("Das Café öffnet am Samstag, den 18. Die Live-Musik kommt später.", to: notes) }
+            func picture(_ step: String) throws {
+                window.layoutIfNeeded()
                 page.view.displayIfNeeded()
                 let image = try #require(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds))
                 page.view.cacheDisplay(in: page.view.bounds, to: image)
-                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: name + ".png"))
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!).appending(path: "ask-\(name)-\(step).png"))
             }
-            page.view.window?.appearance = nil
-        }
-        page.view.setSelectedRange(NSRange(location: 0, length: 3))
-        #expect(page.view.askButton.isHidden)
-        var taken = 0, closed = 0, fails = true
-        let change = ChangeController(hint: "Wie?", wishes: ["Shorter"], write: { wish in if fails { throw MeetingSummary.Failure.unusable }; return wish + "!" }, take: { taken += 1 }, close: { closed += 1 })
-        _ = change.view
-        change.ask("  ")
-        #expect(change.state == .asking)
-        change.ask("kurz")
-        #expect(change.state == .working)
-        while change.state == .working { await Task.yield() }
-        guard case .failed = change.state else { Issue.record("no failure"); return }
-        fails = false
-        change.ask("kurz")
-        while change.state == .working { await Task.yield() }
-        #expect(change.state == .answered("kurz!") && taken == 0 && closed == 0)
-        if let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty {
-            for (name, view) in [("change-answer", change.view), ("change-ask", ChangeController(hint: "How should it be different?", wishes: ["Shorter", "Simpler", "As a list"], write: { _ in nil }, take: {}, close: {}).view), ("change-button", page.view.askButton)] {
-                let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.appearance = NSAppearance(named: .aqua)
-                view.removeFromSuperview()
-                window.contentView = view
-                window.layoutIfNeeded()
-                let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: image)
-                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: name + ".png"))
-            }
+            page.page.setSelectedRange((page.page.string as NSString).range(of: document.notes![0].text))
+            try picture("0")
+            page.page.askForChange()
+            try picture("1")
+            page.page.askBar?.onWish?("Shorter")
+            try picture("2")
+            try await until(page.page, .written)
+            try picture("3")
         }
     }
 }

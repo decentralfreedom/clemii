@@ -55,11 +55,14 @@ which of them were tried for real is listed under Checks.
    Markdown becomes blocks; a time comes along only within the same meeting.
 4c. Command-F finds; the other keys stand in the list of keyboard shortcuts.
 5. Undo leads back to the start, including who said what.
-6. Selected notes show a "Change" button. It asks how they should be different:
-   shorter, simpler, as a list, or in somebody's own words, and shows the answer first.
-   Replace takes it in one step of undo; Escape changes nothing. The model on this Mac
-   writes it. What nobody said in the meeting is refused, not made up. Tasks stay tasks,
-   and times stay. If the passage was changed in the meantime, nothing is replaced.
+6. Selected notes show a "Change" button under them; Command-J does the same, also for
+   the line the caret is in. A bar opens right there: describe the change, or take
+   Shorter, Simpler, Professional, Fix Mistakes or As a List with the arrows and Return.
+   While clemii writes, light passes over the words. The answer then stands in the page,
+   tinted: Return keeps it, Try Again writes another one, Escape brings the old words
+   back, and a further wish goes on from the answer. Clicking or typing elsewhere keeps
+   it. Nothing is saved before it is kept, and Undo takes it back in one step. The model
+   on this Mac writes it. What nobody said is refused, not made up. Tasks stay tasks.
 7. All notes share one line height and one left edge. Their times stand in the right margin.
 
 ### MEETING-03 - Say who is who
@@ -226,3 +229,8 @@ meetings prints what the model on this Mac makes of them.
 
 Tried for real: recording by hand and a Google Meet in Safari, alone. Not yet:
 a call with others, Teams, Zoom, other browsers, AirPods.
+
+## Speed
+
+Every change of page, the dashboard with its subpages and a two-hour meeting included,
+holds the window up for well under a second; most take about 50 ms (`SpeedTests`).

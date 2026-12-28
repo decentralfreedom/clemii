@@ -261,7 +261,7 @@ final class MeetingViewController: NSViewController {
         let page = MeetingPageController(document, sound: sound) { [meetings] in meetings.save($0) }
         self.page = page
         page.onFiles = { [meetings] in meetings.add($0) }
-        page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2) }
+        page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2, freedom: $3) }
         page.onSummarise = { [meetings, id] in meetings.summarise(id) }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false

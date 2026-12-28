@@ -27,12 +27,12 @@ public final class MeetingPageController: NSViewController {
 
     public var onSummarise: (() -> Void)?
     /// The model on this Mac, for a passage that should be different.
-    public var onAsk: MeetingSummary.Ask? { didSet { if isViewLoaded { connect() } } }
+    public var onAsk: MeetingRewrite.Ask? { didSet { if isViewLoaded { connect() } } }
     private func connect() {
         guard let onAsk else { return page.onRewrite = nil }
-        page.onRewrite = { [weak self] passage, wish in
+        page.onRewrite = { [weak self] passage, wish, refused in
             guard let self else { throw CancellationError() }
-            return try await MeetingRewrite.write(passage, wish: wish, of: document, ask: onAsk)
+            return try await MeetingRewrite.write(passage, wish: wish, instead: refused, of: document, ask: onAsk)
         }
     }
     /// Transcripts dropped on the page.
@@ -264,7 +264,8 @@ public final class MeetingPageController: NSViewController {
     }
 
     private func changedAtPause() {
-        guard changed else { return }
+        // What nobody has kept yet is not saved.
+        guard changed, !page.isTrying else { return }
         showVoices()
         showPeople()
         flush()
@@ -272,6 +273,7 @@ public final class MeetingPageController: NSViewController {
 
     /// Saves what was typed since the last pause, on both sides at once.
     public func flush() {
+        page.endChange(keep: false)
         guard changed else { return }
         changed = false
         meta = document
