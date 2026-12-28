@@ -1,17 +1,18 @@
 import AppKit
 
-/// An open meeting: in the middle its page with the voices, the summary and what the person adds,
+/// An open meeting: in the middle its page with the summary and what the person adds,
 /// at the right what was said. There is one document; each side changes its own part of it.
 public final class MeetingPageController: NSViewController {
-    /// What stands on a page that has no summary yet.
-    public enum Summary: Equatable { case none, offered, working, failed(String) }
+    /// What a page says about its summary. It is never asked for: it comes by itself.
+    public enum Summary: Equatable { case none, working, failed(String) }
 
     private var meta: MeetingDocument
     private let sound: [URL], save: @MainActor (MeetingDocument) -> Void
     public private(set) var page: MeetingTextView!
     public private(set) var transcript: MeetingTextView!
-    private let scroll = NSScrollView(), side = NSView(), sideScroll = NSScrollView(), cover = MeetingCover(), player = MeetingPlayer()
-    private lazy var button = PlayPill(target: self, action: #selector(togglePlay))
+    private let scroll = NSScrollView(), side = NSView(), sideScroll = NSScrollView(), player = MeetingPlayer()
+    private lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
+    private var voices: VoiceLine { bar.voices }
     private let offer = NSStackView(), offerButton = NSButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
     private var pageEnd: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
     private var link: CADisplayLink?
@@ -19,9 +20,11 @@ public final class MeetingPageController: NSViewController {
     private var now = 0.0
 
     public var onSummarise: (() -> Void)?
+    /// Transcripts dropped on the page.
+    public var onFiles: (([URL]) -> Void)?
     /// The person's choice; a narrow window lets the transcript stand over the page.
     public private(set) var isTranscriptShown = true
-    private static let sideWidth: CGFloat = 344, narrow: CGFloat = 760
+    private static let sideWidth: CGFloat = 340, narrow: CGFloat = 760, edge: CGFloat = 12
 
     /// `save` is called at a pause and once more when the page closes.
     public init(_ document: MeetingDocument, sound: [URL], save: @escaping @MainActor (MeetingDocument) -> Void) {
@@ -44,7 +47,7 @@ public final class MeetingPageController: NSViewController {
 
     static func subtitle(_ document: MeetingDocument) -> String {
         let date = MeetingStore.date(document.created).map { $0.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()) }
-        return [date, length(document.seconds)].compactMap(\.self).joined(separator: "  ·  ")
+        return [date, document.hasTimes ? length(document.seconds) : nil].compactMap(\.self).joined(separator: "  ·  ")
     }
     static func length(_ seconds: Double) -> String {
         let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
@@ -57,8 +60,9 @@ public final class MeetingPageController: NSViewController {
         for (view, scroll) in [(page!, scroll), (transcript!, sideScroll)] {
             view.autoresizingMask = [.width]
             view.onChange = { [weak self] _ in self?.changedAtPause() }
-            view.onEdit = { [weak self] in self?.changed = true; self?.placeOffer() }
+            view.onEdit = { [weak self] in self?.changed = true; self?.placeBar(); self?.placeOffer() }
             view.onPlay = { [weak self] time in self?.seek(time); self?.play() }
+            view.onFiles = { [weak self] in self?.onFiles?($0) }
             view.onRename = { [weak self] in self?.rename($0, to: $1) }
             scroll.documentView = view
             scroll.hasVerticalScroller = true
@@ -69,20 +73,19 @@ public final class MeetingPageController: NSViewController {
         transcript.onVisit = { [weak self] time in if self?.player.isPlaying == false { self?.seek(time, mark: false) } }
         transcript.onPeople = { [weak self] _ in self?.showPeople() }
 
-        // The picture belongs to the page and scrolls with it.
-        page.headroom = meta.turns.isEmpty ? 0 : 196
-        cover.isHidden = meta.turns.isEmpty
-        cover.seconds = meta.seconds
-        cover.onSeek = { [weak self] in self?.seek($0) }
-        button.isHidden = true
-        page.addSubview(cover)
-        page.addSubview(button)
+        // Under the title, and only if there is something to listen to.
+        bar.isHidden = sound.isEmpty || meta.turns.isEmpty
+        page.playerRoom = bar.isHidden ? 0 : PlayerBar.height + 14
+        bar.button.isEnabled = false
+        voices.seconds = max(1, meta.seconds)
+        voices.onSeek = { [weak self] in self?.seek($0) }
+        page.addSubview(bar)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(placeBar), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
         offerButton.bezelStyle = .rounded
         offerButton.controlSize = .large
-        offerButton.title = "Summarise"
-        offerButton.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-        offerButton.imagePosition = .imageLeading
+        offerButton.title = "Try Again"
         offerButton.target = self
         offerButton.action = #selector(summarise)
         offerButton.setAccessibilityIdentifier("clemii.meeting.summarise")
@@ -90,31 +93,19 @@ public final class MeetingPageController: NSViewController {
         offerText.textColor = .secondaryLabelColor
         spinner.style = .spinning
         spinner.controlSize = .small
-        offer.setViews([spinner, offerButton, offerText], in: .leading)
+        offer.setViews([spinner, offerText, offerButton], in: .leading)
         offer.spacing = 10
         offer.isHidden = true
         page.addSubview(offer)
 
-        let title = NSTextField(labelWithString: "Transcript"), hint = NSTextField(labelWithString: "Click words to correct them, or a name to change it.")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        hint.font = .systemFont(ofSize: 12)
-        hint.textColor = .secondaryLabelColor
-        hint.lineBreakMode = .byTruncatingTail
-        func small(_ symbol: String, _ name: String, _ action: Selector) -> NSButton {
-            let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: self, action: action)
-            button.isBordered = false
-            button.contentTintColor = .secondaryLabelColor
-            button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-            button.toolTip = name
-            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
-            return button
-        }
-        let bar = NSStackView(views: [title, NSView(), small("doc.on.doc", "Copy transcript", #selector(copyTranscript)), small("xmark", "Close transcript", #selector(toggleTranscript))])
-        bar.spacing = 4
-        let line = NSBox()
-        line.boxType = .separator
+        let title = NSTextField(labelWithString: "Transcript")
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.textColor = .secondaryLabelColor
+        sideScroll.drawsBackground = false
         side.wantsLayer = true
-        for view in [bar, hint, sideScroll, line] {
+        side.layer?.cornerRadius = 14
+        side.layer?.cornerCurve = .continuous
+        for view in [title, sideScroll] {
             view.translatesAutoresizingMaskIntoConstraints = false
             side.addSubview(view)
         }
@@ -126,21 +117,19 @@ public final class MeetingPageController: NSViewController {
             root.addSubview(view)
         }
         pageEnd = scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor)
-        sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.sideWidth)
+        sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.sideWidth - Self.edge)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
-            side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
-            line.leadingAnchor.constraint(equalTo: side.leadingAnchor), line.topAnchor.constraint(equalTo: side.topAnchor), line.bottomAnchor.constraint(equalTo: side.bottomAnchor), line.widthAnchor.constraint(equalToConstant: 1),
-            bar.topAnchor.constraint(equalTo: side.topAnchor, constant: 14), bar.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18), bar.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -10),
-            hint.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 4), hint.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18), hint.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -14),
-            sideScroll.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 8), sideScroll.bottomAnchor.constraint(equalTo: side.bottomAnchor), sideScroll.leadingAnchor.constraint(equalTo: line.trailingAnchor), sideScroll.trailingAnchor.constraint(equalTo: side.trailingAnchor),
+            side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.edge), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
+            title.topAnchor.constraint(equalTo: side.topAnchor, constant: 14), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
+            sideScroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10), sideScroll.bottomAnchor.constraint(equalTo: side.bottomAnchor, constant: -8), sideScroll.leadingAnchor.constraint(equalTo: side.leadingAnchor), sideScroll.trailingAnchor.constraint(equalTo: side.trailingAnchor, constant: -4),
         ])
         view = root
         isTranscriptShown = !meta.turns.isEmpty
         side.isHidden = !isTranscriptShown
         showPeople()
         showVoices()
-        showButton()
+        showBar()
     }
 
     /// Tells its controller when it has a new size, also when only the view was resized.
@@ -158,22 +147,20 @@ public final class MeetingPageController: NSViewController {
             async let levels = MeetingLevels.read(sound)
             guard let self else { return }
             await player.load(sound)
-            button.isHidden = !player.isReady
-            if player.isReady { cover.seconds = max(meta.seconds, player.seconds) }
-            showButton()
-            let heard = await levels
-            cover.levels = heard
-            transcript.levels = heard
+            bar.button.isEnabled = player.isReady
+            if player.isReady { voices.seconds = max(meta.seconds, player.seconds) }
+            showBar()
+            voices.levels = await levels
         }
     }
 
     private func arrange() {
         let width = view.bounds.width, isBeside = isTranscriptShown && width >= Self.narrow
-        let end = isBeside ? -Self.sideWidth : 0
+        let end = isBeside ? -Self.sideWidth - Self.edge : 0
         pageEnd.constant = end
         // The scroll views inside get their size only now.
         for part in [scroll, side] { part.layoutSubtreeIfNeeded() }
-        side.layer?.backgroundColor = view.effectiveAppearance.performed { NSColor.textBackgroundColor.cgColor }
+        side.layer?.backgroundColor = view.effectiveAppearance.performed { MeetingColors.back.cgColor }
         // Over the page it needs to stand out from it.
         side.shadow = isBeside ? nil : NSShadow()
         side.layer?.shadowOpacity = isBeside ? 0 : 0.18
@@ -184,10 +171,9 @@ public final class MeetingPageController: NSViewController {
         let side = max(62, (scroll.contentSize.width - 720) / 2)
         page.setSide(side)
         fit(transcript, sideScroll)
-        transcript.setSide(14)
-        cover.side = side
-        cover.frame = NSRect(x: 0, y: 0, width: page.bounds.width, height: page.headroom)
-        placeButton()
+        transcript.setSide(18)
+        bar.side = side
+        placeBar()
         placeOffer()
     }
 
@@ -196,8 +182,12 @@ public final class MeetingPageController: NSViewController {
         if text.frame.width != scroll.contentSize.width { text.setFrameSize(NSSize(width: scroll.contentSize.width, height: text.frame.height)) }
     }
 
-    private func placeButton() {
-        button.frame = NSRect(origin: NSPoint(x: cover.side, y: page.headroom - 20), size: button.intrinsicContentSize)
+    /// Under the people; once something was started it stays in sight while the page moves.
+    @objc private func placeBar() {
+        guard !bar.isHidden else { return }
+        let place = page.playerTop, top = scroll.contentView.bounds.minY
+        bar.isPinned = voices.isStarted && top > place
+        bar.frame = NSRect(x: 0, y: bar.isPinned ? top : place, width: page.bounds.width, height: PlayerBar.height)
     }
 
     public override func viewWillDisappear() {
@@ -238,6 +228,7 @@ public final class MeetingPageController: NSViewController {
     private func showPeople() {
         let said = transcript.document
         page.show(people: said.people, order: said.order)
+        placeBar()
         placeOffer()
     }
 
@@ -250,7 +241,10 @@ public final class MeetingPageController: NSViewController {
         placeOffer()
     }
 
-    /// Adds what clemii wrote below what is there already, and gives a meeting without a name of its own one.
+    /// Whether there is a summary that a new one would replace.
+    public var hasSummary: Bool { page?.document.notes?.contains { MeetingSummary.wrote($0.id) } == true }
+
+    /// Adds what clemii wrote below what the person wrote, and gives a meeting without a name of its own one.
     public func add(_ notes: [MeetingDocument.Note], title: String?) {
         summary = .none
         page.add(notes, title: title)
@@ -262,23 +256,20 @@ public final class MeetingPageController: NSViewController {
 
     private func placeOffer() {
         guard page != nil else { return }
-        let isEmpty = page.string.dropFirst(page.derived.paragraphs.first?.range.length ?? 0).allSatisfy(\.isWhitespace)
         let text: String? = switch summary {
         case .none: nil
-        case .offered: ""
         case .working: "Writing the summary"
         case .failed(let why): why
         }
-        offer.isHidden = text == nil || summary == .offered && !isEmpty
+        offer.isHidden = text == nil
         guard !offer.isHidden else { return }
         offerText.stringValue = text ?? ""
-        offerText.isHidden = text?.isEmpty != false
         let isWorking = summary == .working
         spinner.isHidden = !isWorking
         isWorking ? spinner.startAnimation(nil) : spinner.stopAnimation(nil)
         offerButton.isHidden = isWorking
         let size = offer.fittingSize
-        offer.frame = NSRect(x: page.textContainerOrigin.x, y: page.textEnd + 14, width: min(size.width, page.bounds.width - 2 * page.textContainerOrigin.x), height: size.height)
+        offer.frame = NSRect(x: page.textContainerOrigin.x, y: max(page.textEnd + 18, page.headBottom + 22), width: min(size.width, page.bounds.width - 2 * page.textContainerOrigin.x), height: size.height)
     }
 
     // MARK: The transcript
@@ -290,11 +281,6 @@ public final class MeetingPageController: NSViewController {
         view.layoutSubtreeIfNeeded()
     }
 
-    @objc private func copyTranscript() {
-        var said = document
-        said.notes = nil
-        copy(said.plainText)
-    }
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -302,16 +288,16 @@ public final class MeetingPageController: NSViewController {
 
     private func showVoices() {
         let said = transcript.derived.document, order = said.order
-        var pieces: [MeetingCover.Piece] = []
+        var pieces: [VoiceLine.Piece] = []
         for turn in said.turns {
             guard let first = turn.words.first, let last = turn.words.last else { continue }
             let number = turn.person.flatMap { order[$0] } ?? 0
             // A breath is no gap: what one person says in a row is one piece.
-            if let before = pieces.last, before.person == number, first.start - before.end < max(1.5, cover.seconds / 300) {
+            if let before = pieces.last, before.person == number, first.start - before.end < max(1.5, voices.seconds / 300) {
                 pieces[pieces.count - 1] = .init(start: before.start, end: max(before.end, last.end), person: number)
             } else { pieces.append(.init(start: first.start, end: last.end, person: number)) }
         }
-        cover.pieces = pieces
+        voices.pieces = pieces
     }
 
     // MARK: Playing
@@ -322,7 +308,7 @@ public final class MeetingPageController: NSViewController {
         guard player.isReady else { return }
         if now >= player.seconds - 0.2 { seek(0) }
         player.play()
-        showButton()
+        showBar()
         // Runs with the screen, and only while something is heard.
         link?.invalidate()
         link = view.displayLink(target: self, selector: #selector(tick))
@@ -333,13 +319,13 @@ public final class MeetingPageController: NSViewController {
         player.pause()
         link?.invalidate()
         link = nil
-        showButton()
+        showBar()
     }
 
     @objc private func tick() { show(player.time) }
 
     func seek(_ seconds: Double, mark: Bool = true) {
-        let seconds = min(max(0, seconds), cover.seconds)
+        let seconds = min(max(0, seconds), voices.seconds)
         player.seek(seconds)
         show(seconds, mark: mark)
     }
@@ -347,17 +333,14 @@ public final class MeetingPageController: NSViewController {
     private func show(_ seconds: Double, mark: Bool = true) {
         let second = Int(seconds) != Int(now)
         now = seconds
-        cover.now = seconds
-        if second { showButton() }
+        voices.now = seconds
+        if second { showBar() }
         transcript.mark(mark ? seconds : nil, follow: isTranscriptShown)
     }
 
-    private func showButton() {
-        let playing = player.isPlaying, isAtStart = !playing && now <= 0
-        button.image = NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
-        button.title = isAtStart ? "  Play recording" : "  \(MeetingDocument.clock(now)) / \(MeetingDocument.clock(cover.seconds))"
-        button.setAccessibilityLabel(playing ? "Pause" : "Play recording")
-        placeButton()
+    private func showBar() {
+        bar.show(now: now, seconds: voices.seconds, isPlaying: player.isPlaying)
+        placeBar()
     }
 
     // MARK: Taking it along
@@ -365,14 +348,23 @@ public final class MeetingPageController: NSViewController {
     /// Offers the ways to take the meeting along, below `sender`.
     public func share(from sender: NSView) {
         let menu = NSMenu()
-        for (title, action) in [("Copy Text", #selector(copyText)), ("Save as Markdown…", #selector(saveMarkdown)), ("Save as Text with Times…", #selector(saveText))] {
+        for (title, action) in [("Copy Page", #selector(copyPage)), ("Copy Transcript", #selector(copyTranscript)), ("", nil), ("Save as Markdown…", #selector(saveMarkdown)), ("Save as Text with Times…", #selector(saveText))] as [(String, Selector?)] {
+            guard let action else { menu.addItem(.separator()); continue }
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 6 : -6), in: sender)
     }
 
-    @objc private func copyText() {
-        copy(document.plainText)
+    /// The notes; a page without any has only its transcript.
+    @objc private func copyPage() {
+        var written = document
+        if written.notes?.isEmpty == false { written.blocks = [] }
+        copy("\(written.title)\n\n\(written.plainText)")
+    }
+    @objc private func copyTranscript() {
+        var said = document
+        said.notes = nil
+        copy(said.plainText)
     }
     @objc private func saveMarkdown() { let document = document; write(document.markdown, named: "\(document.title).md") }
     @objc private func saveText() { let document = document; write(document.timedText, named: "\(document.title).txt") }

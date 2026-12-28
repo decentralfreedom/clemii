@@ -96,7 +96,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     private func detail(_ entry: MeetingStore.Entry) -> String {
         if writing.contains(entry.id) { return "Writing it down" }
         if entry.isUnwritten { return "Not written down yet" }
-        return "\(Self.day(entry.created)), \(entry.created.formatted(date: .omitted, time: .shortened))  ·  \(MeetingPageController.length(entry.seconds))"
+        return "\(Self.day(entry.created)), \(entry.created.formatted(date: .omitted, time: .shortened))\(entry.seconds > 0 ? "  ·  \(MeetingPageController.length(entry.seconds))" : "")"
     }
 
     public func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
@@ -113,7 +113,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             cell.addSubview(label)
             return label
         }
-        let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 13, .semibold, .labelColor), below = label(detail(entry), 12, .regular, .secondaryLabelColor)
+        let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 13, .medium, .labelColor), below = label(detail(entry), 11.5, .regular, .secondaryLabelColor)
         cell.textField = title
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), title.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10), title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 10),
@@ -132,17 +132,13 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     }
 }
 
-/// The open meeting stands on the deep green, whether the window is in front or not.
+/// The open meeting stands on a quiet ground, whether the window is in front or not.
 private final class MeetingRow: NSTableRowView {
-    override var isSelected: Bool { didSet { colour(); needsDisplay = true } }
-    override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); colour() }
+    override var isSelected: Bool { didSet { needsDisplay = true } }
+    // Otherwise the texts turn white on it.
+    override var isEmphasized: Bool { get { false } set {} }
     override func drawSelection(in dirty: NSRect) {
-        MeetingColors.accent.setFill()
+        NSColor.labelColor.withAlphaComponent(0.09).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
-    }
-    private func colour() {
-        for case let cell as NSTableCellView in subviews {
-            for case let label as NSTextField in cell.subviews { label.textColor = isSelected ? (label === cell.textField ? .white : .white.withAlphaComponent(0.8)) : label === cell.textField ? .labelColor : .secondaryLabelColor }
-        }
     }
 }

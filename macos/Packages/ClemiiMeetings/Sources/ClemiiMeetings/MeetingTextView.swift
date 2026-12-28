@@ -101,11 +101,18 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard form == .transcript else { return }
         layout.look.people = meta.people
         layout.look.order = derived.document.order
-        layout.look.starts = Dictionary(derived.paragraphs.compactMap { line in line.start.map { (line.tag.id, $0) } }) { first, _ in first }
-        layout.look.ends = Dictionary(derived.document.turns.compactMap { turn in turn.words.last.map { (turn.id, $0.end) } }) { first, _ in first }
+        // A transcript without times has none to show.
+        layout.look.starts = !meta.hasTimes ? [:] : Dictionary(derived.paragraphs.compactMap { line in line.start.map { (line.tag.id, $0) } }) { first, _ in first }
+        var before: String?, continued: Set<String> = []
+        for block in derived.document.blocks {
+            guard case .turn(let turn) = block else { before = nil; continue }
+            if let person = turn.person, person == before { continued.insert(turn.id) }
+            before = turn.person
+        }
+        layout.look.continued = continued
     }
 
-    /// Who there is and how loud it was, which only the other side or the sound knows.
+    /// Who there is, which only the other side knows.
     func show(people: [String: String], order: [String: Int]) {
         guard layout.look.people != people || layout.look.order != order else { return }
         meta.people = people
@@ -113,9 +120,17 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         fitTitle()
         needsDisplay = true
     }
-    var levels: [Float] {
-        get { layout.look.levels }
-        set { layout.look.levels = newValue; needsDisplay = true }
+    /// Files dropped on the page are transcripts, not text to insert.
+    var onFiles: (([URL]) -> Void)?
+    private func files(_ drag: NSDraggingInfo) -> [URL] { onFiles == nil ? [] : TranscriptImport.files(drag) }
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? super.draggingEntered(sender) : .copy }
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? super.draggingUpdated(sender) : .copy }
+    public override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { files(sender).isEmpty ? super.prepareForDragOperation(sender) : true }
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = files(sender)
+        guard !files.isEmpty else { return super.performDragOperation(sender) }
+        onFiles?(files)
+        return true
     }
 
     // MARK: Room
@@ -123,12 +138,15 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private let first = FirstLine()
     public override var needsDisplay: Bool { didSet { if needsDisplay, form == .transcript { first.needsDisplay = true } } }
 
-    /// Above the text, for the voices.
-    var headroom: CGFloat = 0
-    public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? headroom + 46 : 52) }
+    /// Under the people, for listening again.
+    var playerRoom: CGFloat = 0
+    /// Where the notes begin, also while there are none.
+    var headBottom: CGFloat { textContainerOrigin.y + layout.headEnd + (playerRoom > 0 ? 14 + playerRoom : 0) }
+    var playerTop: CGFloat { textContainerOrigin.y + layout.headEnd + 14 }
+    public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? 26 : 44) }
 
     func setSide(_ side: CGFloat) {
-        let inset = NSSize(width: side, height: form == .page ? (headroom + 46 + 160) / 2 : 56)
+        let inset = NSSize(width: side, height: form == .page ? (26 + 160) / 2 : 50)
         if textContainerInset != inset { textContainerInset = inset }
         if form == .transcript { first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: textContainerOrigin.y); first.needsDisplay = true }
         fitTitle()
@@ -137,7 +155,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     /// As many rows of people as there are need their place under the title.
     private func fitTitle() {
         guard form == .page, let storage = textStorage, storage.length > 0, let width = textContainer?.size.width, width > 0 else { return }
-        let rows = MeetingLayoutManager.places(layout.look, width: width).last.map { $0.rect.maxY } ?? 0, room = 50 + (rows > 0 ? rows + 12 : 0)
+        let rows = MeetingLayoutManager.places(layout.look, width: width).last.map { $0.rect.maxY } ?? 0, room = 50 + (rows > 0 ? rows + 12 : 0) + playerRoom
         guard model.underTitle != room else { return }
         model.underTitle = room
         let first = paragraph(at: 0)
@@ -531,10 +549,16 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     // MARK: What clemii writes
 
-    /// Adds notes below what is there, as one step that can be undone.
+    /// Adds notes below what is there, as one step that can be undone. What clemii wrote before
+    /// makes room for it; what the person wrote stays.
     func add(_ notes: [MeetingDocument.Note], title: String? = nil) {
         guard form == .page, !notes.isEmpty else { return }
         breakUndoCoalescing()
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+        if notes.contains(where: { MeetingSummary.wrote($0.id) }) {
+            for start in starts.reversed() where tag(at: start).map({ MeetingSummary.wrote($0.id) }) == true { delete(start) }
+        }
         if let title, let first = Optional(content(of: paragraph(at: 0))) { change(first, to: NSAttributedString(string: title, attributes: model.attributes(BlockTag(id: "title", kind: .title)))) }
         var writer = model
         var document = meta

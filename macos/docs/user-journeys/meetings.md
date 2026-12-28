@@ -15,13 +15,13 @@ which of them were tried for real is listed under Checks.
 ### MEETING-01 - Find a meeting
 
 1. Meetings takes the place of the sidebar: the way back to clemii, Record,
-   search and all meetings, newest first. The newest opens by itself. Back leads
+   Add Transcript, search and all meetings, newest first. The newest opens by itself. Back leads
    to the page that was open before.
 2. A row shows the title, when it was and how long. One click opens it beside the
    list; what was typed in the one before is saved.
 3. The context menu shows the folder in Finder or moves it to the Trash.
 4. A meeting without text says "Writing it down" or "Not written down yet".
-5. Without meetings the page says that they will appear here and stay on this Mac.
+5. Without meetings the page offers Record, Add Transcript and an example.
 
 ### MEETING-02 - Correct what was written
 
@@ -47,15 +47,19 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-04 - Listen again
 
-1. The picture of the sound on top shows who spoke when. A click or drag goes there.
+1. One line under the people: play or pause, the voices in the colour of who spoke,
+   the time. A click or drag goes there. Nothing changes its size or place when it
+   plays. Once started it stays at the top while the page is read further down.
 2. A click on a time plays from there; the word being heard has an orange mark.
-3. Without sound there is no Play button.
+3. Without sound there is no such line.
 4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
    stay as they were recorded.
 
 ### MEETING-05 - Take it along
 
-1. The share button copies the text or saves it as Markdown or with times.
+1. The share button copies the page or the transcript, or saves it as Markdown or
+   with times. Finder, a new summary and the Trash stand behind the button with the
+   three dots, away from Share.
 2. Each meeting is one folder with `meeting.json`, a Markdown copy and its sound.
 
 ### MEETING-06 - Record
@@ -132,7 +136,9 @@ which of them were tried for real is listed under Checks.
 ### MEETING-10 - Get the summary
 
 1. After the text clemii writes the notes by itself: a few sentences, who does
-   what, what was decided, what was talked about. Older meetings have a button.
+   what, what was decided, what was talked about. The transcript can be read
+   meanwhile; the page says "Writing the summary". A meeting that has none gets it
+   when it is opened. Only after a failure there is a button, Try Again.
 2. It is written on this Mac, by the Qwen model that is already there. A meeting
    is never sent to ChatGPT, even if dictation uses it. Without a model the page
    says where to get one; the text is there all the same.
@@ -140,8 +146,21 @@ which of them were tried for real is listed under Checks.
    left out. The time behind it plays that moment. A task nobody clearly took on
    has no name. Things can be missing: it is a draft to correct.
 4. What a person wrote stays; the summary is added below and one undo removes it.
+   Summarise Again replaces only what clemii wrote, with changes made to it.
+   Sentences name no people; tasks do.
    The title changes only if it is still the one clemii gave.
 5. Dictation goes first. It interrupts the summary, which then starts that part again.
+
+### MEETING-11 - Add a transcript from somewhere else
+
+1. Add Transcript, or a file dropped on the window: Teams, Zoom and Meet exports,
+   subtitles, Word, RTF, text, Markdown and clemii's own files, up to 10 MB. The
+   page opens at once and gets its summary like a recording.
+2. Names and times are taken where the file has them. Without times the page shows
+   none, and there is nothing to play. A line with a colon alone makes nobody.
+3. The file stays as it is. Adding it twice makes two meetings.
+4. A file that cannot be read says so and leaves nothing behind.
+5. An example meeting can be added from the empty page or the options.
 
 ## Trust invariants
 

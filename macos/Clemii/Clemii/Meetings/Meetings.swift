@@ -329,7 +329,7 @@ final class Meetings {
         guard var document = try? await open(id)?.document else { return }
         // Opened while it was read: then through the page after all.
         if let page = openPage, page.id == id { return page.add(notes, title: title) }
-        document.notes = (document.notes ?? []) + notes
+        document.notes = MeetingSummary.renew(document.notes, with: notes)
         if Self.isUnnamed(document.title), !title.isEmpty { document.title = title }
         save(document)
         await saving?.value
@@ -337,6 +337,48 @@ final class Meetings {
 
     /// Still called what clemii called it, such as "Zoom meeting".
     static func isUnnamed(_ title: String) -> Bool { title == "Meeting" || title.hasSuffix(" meeting") && title.split(separator: " ").count <= 3 }
+
+    // MARK: From somewhere else
+
+    /// Takes in transcripts and opens the last one. Each gets its summary like a recording.
+    func add(_ files: [URL]) {
+        Task {
+            var failed: (name: String, why: String)?, last: String?
+            for file in files {
+                do {
+                    let document = try await Task.detached { try TranscriptImport.read(file) }.value
+                    take(document)
+                    last = document.id
+                } catch { failed = (file.lastPathComponent, error.localizedDescription) }
+            }
+            if let last { onShow(last) }
+            guard let failed else { return }
+            let alert = NSAlert()
+            (alert.messageText, alert.informativeText) = ("“\(failed.name)” was not added", failed.why)
+            if let window = NSApp.keyWindow { alert.beginSheetModal(for: window) { _ in } } else { onMessage(failed.why) }
+        }
+    }
+
+    func addExample() {
+        let example = TranscriptImport.example
+        take(example)
+        onShow(example.id)
+    }
+
+    private func take(_ document: MeetingDocument) {
+        save(document)
+        if document.notes?.isEmpty != false { summarise(document.id) }
+    }
+
+    func chooseFiles(for window: NSWindow?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = TranscriptImport.types
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Transcripts from Teams, Zoom, Meet, or any text file"
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] in if $0 == .OK { self?.add(panel.urls) } }
+        if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
+    }
 
     // MARK: Pages
 

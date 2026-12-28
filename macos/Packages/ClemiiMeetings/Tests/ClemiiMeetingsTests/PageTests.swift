@@ -64,11 +64,22 @@ struct StoreTests {
 struct PageTests {
     @Test("Each spot of the line shows who spoke most there; silence stays empty")
     func columns() {
-        let pieces: [MeetingCover.Piece] = [.init(start: 0, end: 10, person: 0), .init(start: 4, end: 4.2, person: 1), .init(start: 20, end: 30, person: 1)]
-        let spots = MeetingCover.spots(pieces, seconds: 30, count: 30)
+        let pieces: [VoiceLine.Piece] = [.init(start: 0, end: 10, person: 0), .init(start: 4, end: 4.2, person: 1), .init(start: 20, end: 30, person: 1)]
+        let spots = VoiceLine.spots(pieces, seconds: 30, count: 30)
         #expect(spots[0..<10].allSatisfy { $0 == 0 } && spots[11..<20].allSatisfy { $0 == nil } && spots[20...].allSatisfy { $0 == 1 })
-        #expect(MeetingCover.spots(pieces, seconds: 0, count: 30).isEmpty)
-        #expect(MeetingCover.spots(pieces, seconds: 30, count: 0).isEmpty)
+        #expect(VoiceLine.spots(pieces, seconds: 0, count: 30).isEmpty)
+        #expect(VoiceLine.spots(pieces, seconds: 30, count: 0).isEmpty)
+    }
+
+    @Test("What clemii is doing stands under the people, not over them")
+    func offer() throws {
+        let page = MeetingPageController(meeting("m"), sound: []) { _ in }
+        page.loadViewIfNeeded()
+        page.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 700)
+        page.view.layoutSubtreeIfNeeded()
+        page.show(.working)
+        let offer = try #require(page.page.subviews.first { $0 is NSStackView })
+        #expect(!offer.isHidden && offer.frame.minY > page.page.headBottom)
     }
 
     @Test("Closing the page saves what was just typed, once")

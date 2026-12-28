@@ -8,9 +8,9 @@ import AppKit
 final class MeetingLayoutManager: NSLayoutManager {
     enum Mark { case name(person: String), time(Double), checkbox }
     struct Look {
-        var people: [String: String] = [:], order: [String: Int] = [:], starts: [String: Double] = [:], ends: [String: Double] = [:], subtitle = ""
-        /// How loud it was, ten times a second, from 0 to 1.
-        var levels: [Float] = []
+        var people: [String: String] = [:], order: [String: Int] = [:], starts: [String: Double] = [:], subtitle = ""
+        /// Turns whose person spoke before already: the name stands there once.
+        var continued: Set<String> = []
         /// People as they are listed under the title.
         var listed: [String] { people.keys.filter { order[$0] != nil }.sorted { order[$0]! < order[$1]! } }
     }
@@ -43,11 +43,11 @@ final class MeetingLayoutManager: NSLayoutManager {
         }
         switch tag.kind {
         case .turn:
-            let top = base - 45
+            let top = base - 41
             var x = line.minX + gutter
-            if let person = tag.person, let name = state.people[person] {
+            if !state.continued.contains(tag.id), let person = tag.person, let name = state.people[person] {
                 add(.name(person: person), name.count > 24 ? name.prefix(23) + "…" : name, Self.nameAttributes, x: x, y: top)
-                x = out[0].1.maxX + 4
+                x = out[0].1.maxX
             }
             if let start = state.starts[tag.id] { add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: x, y: top) }
         case .title:
@@ -59,20 +59,20 @@ final class MeetingLayoutManager: NSLayoutManager {
         if form == .page, let start = tag.start {
             let range = paragraphGlyphs(index), last = max(range.location, NSMaxRange(range) - 1)
             let used = lineFragmentUsedRect(forGlyphAt: last, effectiveRange: nil), whole = lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
-            add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: used.maxX + 6, y: whole.minY + location(forGlyphAt: last).y - 16)
+            add(.time(start), MeetingDocument.clock(start), Self.timeAttributes, x: used.maxX + 10, y: whole.minY + location(forGlyphAt: last).y - 16)
         }
         return out
     }
 
-    private static func pad(_ mark: Mark) -> CGFloat { if case .name = mark { 0.5 * (18 + 8) } else { 7 } }
+    private static func pad(_ mark: Mark) -> CGFloat { if case .name = mark { 5 } else { 0 } }
 
     /// The people under the title, in as many rows as the page needs.
     static func places(_ look: Look, width: CGFloat) -> [(person: String, rect: NSRect)] {
         var x: CGFloat = 0, y: CGFloat = 0
         return look.listed.map { person in
-            let wide = min(width, ceil(((look.people[person] ?? "") as NSString).size(withAttributes: nameAttributes).width) + 26)
+            let wide = min(width, ceil(((look.people[person] ?? "") as NSString).size(withAttributes: nameAttributes).width) + 18)
             if x > 0, x + wide > width { (x, y) = (0, y + 28) }
-            defer { x += wide + 8 }
+            defer { x += wide + 12 }
             return (person, NSRect(x: x, y: y, width: wide, height: 22))
         }
     }
@@ -83,6 +83,9 @@ final class MeetingLayoutManager: NSLayoutManager {
         string.getParagraphStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: index, length: 0))
         return glyphRange(forCharacterRange: NSRange(location: index, length: max(0, end - index)), actualCharacterRange: nil)
     }
+
+    /// Below the title, the date and the people.
+    var headEnd: CGFloat { titleBottom(0) + 38 + (Self.places(state, width: textContainers.first?.size.width ?? 600).last?.rect.maxY ?? -4) }
 
     private func titleBottom(_ index: Int) -> CGFloat {
         let glyphs = paragraphGlyphs(index), last = max(glyphs.location, NSMaxRange(glyphs) - 1)
@@ -111,7 +114,6 @@ final class MeetingLayoutManager: NSLayoutManager {
 
     private func draw(paragraph: NSRange, at origin: NSPoint) {
         guard let tag = tag(at: paragraph.location) else { return }
-        if tag.kind == .summary { drawGround(paragraph, at: origin) }
         if tag.kind == .turn { drawVoice(paragraph, tag, at: origin) }
         if form == .page, tag.kind != .title { drawNames(paragraph, at: origin) }
         for (mark, rect, text) in marks(at: paragraph.location) {
@@ -119,18 +121,15 @@ final class MeetingLayoutManager: NSLayoutManager {
             switch mark {
             case .checkbox: Self.drawCheckbox(done: tag.kind == .todo(done: true), in: rect)
             case .name(let person):
-                let color = MeetingColors.person(state.order[person] ?? 0)
-                color.withAlphaComponent(0.2).setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
-                color.setFill()
-                NSBezierPath(ovalIn: NSRect(x: rect.minX + 7, y: rect.midY - 4, width: 8, height: 8)).fill()
-                text?.draw(with: NSRect(x: rect.minX + 20, y: rect.minY + 3, width: rect.width - 24, height: 17), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-            case .time:
+                // In the transcript the line beside the turn has the colour already.
                 if form == .page {
-                    NSColor.labelColor.withAlphaComponent(0.06).setFill()
-                    NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+                    MeetingColors.person(state.order[person] ?? 0).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: rect.minX, y: rect.midY - 4, width: 8, height: 8)).fill()
                 }
-                text?.draw(at: NSPoint(x: rect.minX + 7, y: rect.minY + 3.5))
+                let left: CGFloat = form == .page ? 14 : 0
+                text?.draw(with: NSRect(x: rect.minX + left, y: rect.minY + 3, width: rect.width - left, height: 17), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            case .time:
+                text?.draw(at: NSPoint(x: rect.minX, y: rect.minY + 3.5))
             }
         }
         let glyphs = glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
@@ -145,28 +144,13 @@ final class MeetingLayoutManager: NSLayoutManager {
         }
     }
 
-    /// The sum of the meeting stands on a ground of its own.
-    private func drawGround(_ paragraph: NSRange, at origin: NSPoint) {
-        guard let container = textContainers.first else { return }
-        let glyphs = paragraphGlyphs(paragraph.location), last = max(glyphs.location, NSMaxRange(glyphs) - 1)
-        let first = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y
-        let end = lineFragmentRect(forGlyphAt: last, effectiveRange: nil).minY + location(forGlyphAt: last).y
-        MeetingColors.ground.setFill()
-        NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y + first - 34, width: container.size.width, height: end - first + 54), xRadius: 14, yRadius: 14).fill()
-    }
-
-    /// The voice beside a turn: how loud it was from its first to its last word.
+    /// A line beside a turn in the colour of its person.
     private func drawVoice(_ paragraph: NSRange, _ tag: BlockTag, at origin: NSPoint) {
-        guard let start = state.starts[tag.id], let end = state.ends[tag.id], !state.levels.isEmpty else { return }
         let glyphs = paragraphGlyphs(paragraph.location), last = max(glyphs.location, NSMaxRange(glyphs) - 1)
-        let top = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y - 43
-        let bottom = lineFragmentRect(forGlyphAt: last, effectiveRange: nil).minY + location(forGlyphAt: last).y + 4, count = Int((bottom - top) / 6)
-        MeetingColors.person(tag.person.flatMap { state.order[$0] } ?? 0).withAlphaComponent(0.5).setFill()
-        for index in 0..<max(1, count) {
-            let level = MeetingLevels.peak(state.levels, from: start + (end - start) * Double(index) / Double(max(1, count)), to: start + (end - start) * Double(index + 1) / Double(max(1, count)))
-            let width = 6 + 30 * CGFloat(level)
-            NSBezierPath(roundedRect: NSRect(x: origin.x + 22 - width / 2, y: origin.y + top + CGFloat(index) * 6, width: width, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
-        }
+        let top = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y - 37
+        let bottom = lineFragmentRect(forGlyphAt: last, effectiveRange: nil).minY + location(forGlyphAt: last).y + 4
+        (tag.person.flatMap { state.order[$0] }.map(MeetingColors.person) ?? .tertiaryLabelColor).withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y + top, width: 3, height: bottom - top), xRadius: 1.5, yRadius: 1.5).fill()
     }
 
     /// A name in the notes has the colour of its person, so one sees who does what.
@@ -177,7 +161,7 @@ final class MeetingLayoutManager: NSLayoutManager {
             // "Me" is also a word; as a name it stands at the beginning.
             for place in MeetingDocument.places(of: state.people[person] ?? "", in: text) where person != MeetingWriter.me || place.location == 0 {
                 let range = NSRange(location: paragraph.location + place.location, length: place.length), glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                MeetingColors.person(state.order[person] ?? 0).withAlphaComponent(0.2).setFill()
+                MeetingColors.person(state.order[person] ?? 0).withAlphaComponent(0.16).setFill()
                 enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, whole, _ in
                     let part = NSIntersectionRange(glyphs, whole)
                     guard part.length > 0 else { return }

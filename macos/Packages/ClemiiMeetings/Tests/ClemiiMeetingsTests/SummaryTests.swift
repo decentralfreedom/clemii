@@ -21,7 +21,7 @@ import Testing
             return Self.answer(topics: [(4, "Freitag ist fertig."), (99, "Erfunden.")])
         }
         #expect(title == "Neue Seite")
-        #expect(notes.map(\.text) == ["Kurz.", "Aufgaben", "Seite bauen", "Speaker 1: alle anrufen.", "Entscheidungen", "Die Seite kommt am Freitag.", "Besprochen", "Freitag ist fertig."])
+        #expect(notes.map(\.text) == ["Kurz.", "Aufgaben", "Seite bauen", "Speaker 1: Alle anrufen", "Entscheidungen", "Die Seite kommt am Freitag.", "Besprochen", "Freitag ist fertig."])
         #expect(notes.map(\.start) == [nil, nil, 20, 30, nil, 0, nil, 40])
     }
 
@@ -46,6 +46,16 @@ import Testing
         #expect(duty(2, "ich buche ihn für Dienstag")?.line == 1)
         #expect(duty(1, "ich buche ihn")?.person == "Speaker 1" && duty(3, "Kannst du mir die Texte schicken?")?.person == "")
         #expect(duty(1, "Ich schreibe morgen die Texte") == nil && duty(1, "") == nil)
+    }
+
+    @Test("One way to write, no names in the prose, and nothing twice on one page") func tidy() async throws {
+        let (notes, _) = try await MeetingSummary.write(talk(6)) { _, _, schema in
+            schema.contains("todos") ? Self.promises([(1, "Speaker 1", "schicken der Bilder, date: morgen.")])
+                : Self.answer(topics: [(1, "Speaker 1 braucht das Budget."), (2, "bilder werden morgen geschickt, schicken"), (3, "der Vertrag ist offen")], summary: "alles läuft")
+        }
+        #expect(notes.map(\.text) == ["Alles läuft.", "Aufgaben", "Speaker 1: Schicken der Bilder morgen", "Entscheidungen", "Die Seite kommt am Freitag.", "Besprochen", "Der Vertrag ist offen."])
+        let own = MeetingDocument.Note(kind: .text, text: "Meins")
+        #expect(MeetingSummary.renew([own] + notes, with: notes) == [own] + notes)
     }
 
     @Test("An answer that is none is an error, not an empty page") func unusable() async {

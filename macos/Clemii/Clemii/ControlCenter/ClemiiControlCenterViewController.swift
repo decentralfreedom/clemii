@@ -83,7 +83,7 @@ final class ClemiiControlCenterViewController: NSViewController {
     private let detailHost = NSView()
     private let titleLabel = NSTextField(labelWithString: "Dashboard")
     private let backButton = NSButton()
-    private let contentHost = NSView(), headerItems = NSStackView()
+    private let contentHost = NSView(), headerItems = NSStackView(), headerGround = NSVisualEffectView(), headerLine = NSBox(), paper = NSBox()
     private let navigationScroll = NSScrollView(), shortcutsButton = NSButton()
     /// Meetings have the whole window: their list takes the place of the sidebar.
     private lazy var meetingsSidebar = MeetingsSidebarController(meetings: meetings, onBack: { [weak self] in self.map { $0.navigate(to: $0.outside) } }, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
@@ -159,6 +159,9 @@ final class ClemiiControlCenterViewController: NSViewController {
         if case .meeting(let id) = destination { isMeetings = true; meetingsSidebar.selected = id; titleLabel.stringValue = "" }
         else if isMeetings { meetingsSidebar.selected = nil } else { outside = destination }
         showMeetingsSidebar(isMeetings)
+        // A meeting is one sheet of paper up to the top of the window.
+        for part in [headerGround, headerLine] { part.isHidden = isMeetings }
+        paper.isHidden = !isMeetings
         let selectedIdentity = destination.parent?.identity ?? destination.identity
         for (identity, row) in navigationRows { row.isSelected = identity == selectedIdentity }
         if !isMeetings, let parent = destination.parent {
@@ -292,10 +295,17 @@ final class ClemiiControlCenterViewController: NSViewController {
     }
 
     private func buildDetail() {
-        let header = NSVisualEffectView()
-        header.material = .headerView
-        header.blendingMode = .withinWindow
-        header.state = .active
+        (paper.boxType, paper.titlePosition, paper.borderWidth, paper.fillColor) = (.custom, .noTitle, 0, .textBackgroundColor)
+        paper.frame = detailHost.bounds
+        paper.autoresizingMask = [.width, .height]
+        paper.isHidden = true
+        detailHost.addSubview(paper)
+        let header = NSView()
+        headerGround.material = .headerView
+        headerGround.blendingMode = .withinWindow
+        headerGround.state = .active
+        headerGround.autoresizingMask = [.width, .height]
+        header.addSubview(headerGround)
         header.translatesAutoresizingMaskIntoConstraints = false
         detailHost.addSubview(header)
 
@@ -323,11 +333,11 @@ final class ClemiiControlCenterViewController: NSViewController {
         backButton.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(backButton)
 
-        headerItems.spacing = 6
+        headerItems.spacing = 4
         headerItems.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(headerItems)
 
-        let separator = NSBox()
+        let separator = headerLine
         separator.boxType = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(separator)

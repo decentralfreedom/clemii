@@ -50,8 +50,8 @@ struct MeetingText {
 
     private var recorded: [String: [MeetingDocument.Word]] = [:]
 
-    /// Where the text begins: beside the voice in the transcript, at the edge of the page.
-    var gutter: CGFloat { form == .page ? 0 : 58 }
+    /// Where the text begins: beside the line of the voice in the transcript, at the edge of the page.
+    var gutter: CGFloat { form == .page ? 0 : 16 }
 
     /// A paragraph of a derived document: its place in the text and when it was said.
     struct Paragraph { let range: NSRange, tag: BlockTag, start: Double? }
@@ -64,7 +64,7 @@ struct MeetingText {
 
     func attributes(_ tag: BlockTag, origin: String? = nil) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [.block: tag, .foregroundColor: NSColor.labelColor]
-        let style = NSMutableParagraphStyle(), size: CGFloat = form == .page ? 16 : 14
+        let style = NSMutableParagraphStyle(), size: CGFloat = form == .page ? 15 : 13.5
         style.firstLineHeadIndent = gutter
         style.headIndent = gutter
         style.lineHeightMultiple = form == .page ? 1.25 : 1.2
@@ -74,28 +74,26 @@ struct MeetingText {
         func indent(_ width: CGFloat) { (style.firstLineHeadIndent, style.headIndent) = (gutter + width, gutter + width) }
         switch tag.kind {
         case .title:
-            font = .systemFont(ofSize: 34, weight: .bold)
+            font = .systemFont(ofSize: 30, weight: .bold)
             style.lineHeightMultiple = 1
             // The date and the people are drawn into this space.
             style.paragraphSpacingBefore = 0
             style.paragraphSpacing = underTitle
         case .heading:
-            font = .systemFont(ofSize: size + (form == .page ? 6 : 0), weight: .bold)
+            font = .systemFont(ofSize: size + (form == .page ? 3 : 0), weight: .semibold)
             style.lineHeightMultiple = 1.1
-            style.paragraphSpacingBefore = 26
+            style.paragraphSpacingBefore = 30
             style.paragraphSpacing = 6
         case .summary:
-            font = .systemFont(ofSize: size + 2)
-            indent(20)
-            style.tailIndent = -20
+            // What to read if one reads only one thing: larger, and nothing around it.
+            font = .systemFont(ofSize: size + 4)
             style.lineHeightMultiple = 1.3
-            // Room for the ground it stands on.
-            style.paragraphSpacingBefore = 20
-            style.paragraphSpacing = 24
+            style.paragraphSpacingBefore = 6
+            style.paragraphSpacing = 6
         case .bullet, .todo:
             indent(28)
             if tag.kind == .todo(done: true) { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
-        case .turn: style.paragraphSpacingBefore = 40
+        case .turn: style.paragraphSpacingBefore = 36
         case .text: break
         }
         // Room for the time at the end of the last line.

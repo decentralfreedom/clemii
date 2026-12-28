@@ -53,7 +53,7 @@ extension MeetingDocument {
     public var timedText: String {
         lines(turn: { turn, name, _ in
             guard let start = turn.words.first?.start else { return "" }
-            return "[\(Self.clock(start))] \(name.map { "\($0): " } ?? "")\(turn.text)"
+            return "\(hasTimes ? "[\(Self.clock(start))] " : "")\(name.map { "\($0): " } ?? "")\(turn.text)"
         }, note: Self.plain)
     }
 
@@ -68,8 +68,8 @@ extension MeetingDocument {
     public var markdown: String {
         "# \(Self.escape(title))\n\n" + lines(turn: { turn, name, changed in
             guard let start = turn.words.first?.start else { return "" }
-            let time = Self.clock(start)
-            return (name.map { changed ? "**\(Self.escape($0))** \(time)\n\n" : "" } ?? "\(time)\n\n") + Self.escape(turn.text)
+            let time = hasTimes ? Self.clock(start) : ""
+            return (name.map { changed ? "**\(Self.escape($0))**\(hasTimes ? " \(time)" : "")\n\n" : "" } ?? (hasTimes ? "\(time)\n\n" : "")) + Self.escape(turn.text)
         }, note: { note in
             let text = Self.escape(note.text)
             switch note.kind {

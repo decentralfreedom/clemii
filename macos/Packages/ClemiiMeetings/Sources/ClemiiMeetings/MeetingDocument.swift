@@ -77,6 +77,9 @@ public struct MeetingDocument: Equatable, Sendable, Identifiable {
 
     public static func newID() -> String { String(UUID().uuidString.prefix(8)).lowercased() }
 
+    /// An imported transcript can be without times: then nothing says when, and nothing can be played.
+    public var hasTimes: Bool { seconds > 0 }
+
     public var turns: [Turn] {
         blocks.compactMap { if case .turn(let turn) = $0 { turn } else { nil } }
     }

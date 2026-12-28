@@ -87,6 +87,45 @@ import Testing
         try await picture(MeetingsViewController(meetings: Meetings(store: MeetingStore(root: root.appending(path: "none"))), onOpen: { _ in }), "empty")
     }
 
+    /// A transcript from a file becomes a page with a summary by the model on this Mac.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(5)))
+    func takesInATranscript() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let meetings = Meetings(store: MeetingStore(root: root.appending(path: "Meetings"))), file = root.appending(path: "Café.txt")
+        try TranscriptImport.example.timedText.write(to: file, atomically: true, encoding: .utf8)
+        var shown: String?
+        meetings.onShow = { shown = $0 }
+        meetings.add([file])
+        while shown == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let id = try #require(shown), center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)
+        center.navigate(to: .meeting(id: id))
+        try await picture(center, "import-working", NSSize(width: 1280, height: 860), ProcessInfo.processInfo.environment["CLEMII_PICTURES"] ?? "")
+        while meetings.summaries[id] == .working { try await Task.sleep(for: .milliseconds(100)) }
+        center.flush()
+        let written = try #require(try await meetings.open(id)).document
+        tell(written)
+        #expect(written.title == "Café" && written.turns.count == TranscriptImport.example.turns.count && written.people.count == 3)
+        #expect(written.notes?.first?.kind == .summary)
+        #expect(written.notes?.contains { $0.kind == .todo(done: false) } == true)
+        try await picture(center, "import", NSSize(width: 1280, height: 860), ProcessInfo.processInfo.environment["CLEMII_PICTURES"] ?? "")
+        // One from before there were summaries gets its own as soon as somebody looks at it.
+        let old = TranscriptImport.example
+        meetings.save(old)
+        center.navigate(to: .meeting(id: old.id))
+        while try await meetings.open(old.id)?.document.notes == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(try await meetings.open(old.id)?.document.notes?.first?.kind == .summary)
+        center.navigate(to: .meeting(id: id))
+
+        // Once more takes the place of the first one.
+        let before = try #require(written.notes).count { $0.kind == .summary }
+        meetings.summarise(id)
+        while meetings.summaries[id] == .working { try await Task.sleep(for: .milliseconds(100)) }
+        center.flush()
+        #expect(try await meetings.open(id)?.document.notes?.count { $0.kind == .summary } == before)
+    }
+
     private func tell(_ document: MeetingDocument) {
         print("[meeting] # \(document.title)")
         for note in document.notes ?? [] { print("[meeting] \(note.kind) \(note.text) \(note.start.map(MeetingDocument.clock) ?? "")") }
