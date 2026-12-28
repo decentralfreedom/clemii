@@ -113,6 +113,7 @@ final class MeetingsSidebarController: NSViewController {
 final class MeetingsViewController: NSViewController {
     private let meetings: Meetings, onOpen: (String) -> Void
     private let empty = NSStackView(), record = HandButton()
+    private var setup: MeetingSetupViewController?, isSetUp = false
     private var subscription: AnyCancellable?
 
     init(meetings: Meetings, onOpen: @escaping (String) -> Void) {
@@ -165,8 +166,26 @@ final class MeetingsViewController: NSViewController {
             let newest = await meetings.list().first
             // Left in the meantime: then it is not for this page to say what is shown.
             guard parent != nil || view.window != nil else { return }
-            if let newest { onOpen(newest.id) } else { empty.isHidden = false }
+            if let newest { return onOpen(newest.id) }
+            if !isSetUp, setup == nil { if await meetings.setup() == .ready { isSetUp = true } else { showSetup() } }
+            empty.isHidden = !isSetUp
         }
+    }
+    private func showSetup() {
+        guard setup == nil else { return }
+        let new = MeetingSetupViewController(meetings: meetings) { [weak self] in
+            guard let self else { return }
+            isSetUp = true
+            setup?.view.removeFromSuperview()
+            setup?.removeFromParent()
+            setup = nil
+            empty.isHidden = false
+        }
+        setup = new
+        addChild(new)
+        new.view.frame = view.bounds
+        new.view.autoresizingMask = [.width, .height]
+        view.addSubview(new.view)
     }
     @objc private func toggle() { meetings.toggle() }
     @objc private func choose() { meetings.chooseFiles(for: view.window) }
@@ -217,7 +236,9 @@ final class MeetingViewController: NSViewController {
         subscription = meetings.changed.sink { [weak self] in self?.refresh() }
         // Chosen, or the model has arrived: the summary that waited for it is written.
         choice = MeetingNotes.changes.merge(with: LLMRuntime.shared.stateChange, ChatGPTAccount.shared.changes).receive(on: RunLoop.main).sink { [weak self] in
-            guard let self, case .undecided = meetings.summaries[id], !MeetingNotes.engines.isEmpty else { return }
+            guard let self else { return }
+            page?.show(meetings.summaries[id] ?? .none)
+            guard case .undecided = meetings.summaries[id], !MeetingNotes.engines.isEmpty else { return }
             meetings.summarise(id)
         }
         refresh()
@@ -270,9 +291,12 @@ final class MeetingViewController: NSViewController {
         page.onAsk = { [meetings] in try await meetings.ask($0, $1, $2, freedom: $3) }
         page.room = { MeetingNotes.engines.last?.room ?? MeetingSummary.partLength }
         page.onSummarise = { [weak self, meetings, id] in
-            guard let self, MeetingNotes.engines.isEmpty else { return meetings.summarise(id) }
-            MeetingNotesSheetController.show(over: self)
+            // It is written as soon as somebody is there to write it.
+            meetings.summarise(id)
+            if let self, MeetingNotes.engines.isEmpty { MeetingNotesSheetController.show(over: self) }
         }
+        page.writer = { MeetingNotes.engines.first?.provider.displayName }
+        page.onSettings = { [weak self] in if let self { MeetingNotesSheetController.show(over: self) } }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(page.view)

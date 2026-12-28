@@ -435,6 +435,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Meetings as on a new Mac. Nothing is downloaded: the bar fills in ten seconds.
+    private static func meetingsToSetUp() -> Meetings {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        meetings.missing = { 790 }
+        meetings.rehearsal = { [weak meetings] in
+            Task { @MainActor in
+                for step in 0...100 {
+                    meetings?.pretended = step < 100 ? .downloading(Double(step) / 100) : .ready
+                    meetings?.changed.send()
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+        }
+        return meetings
+    }
+
     private func showControlCenterPreviewIfRequested() -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
         let destination: ClemiiDestination
@@ -452,7 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .activity()
         } else if arguments.contains("--preview-history") {
             destination = .history()
-        } else if arguments.contains("--preview-meetings") {
+        } else if arguments.contains("--preview-meetings") || arguments.contains("--preview-meeting-setup") {
             destination = .meetings
         } else if arguments.contains("--preview-general") {
             destination = .general
@@ -466,8 +482,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .transcriptionEngine(.fluidAudio)
         } else if arguments.contains("--preview-transcription-whisper") {
             destination = .transcriptionEngine(.whisperKit)
-        } else if arguments.contains("--preview-meeting-notes") {
-            destination = .meetingNotes
         } else if arguments.contains("--preview-vocabulary") {
             destination = .vocabulary
         } else if arguments.contains("--preview-transcription") {
@@ -485,7 +499,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = ClemiiControlCenterViewController(
             coordinator: nil,
             previewMode: true,
-            updateCheckPreference: InMemoryUpdateCheckPreference()
+            updateCheckPreference: InMemoryUpdateCheckPreference(),
+            meetings: arguments.contains("--preview-meeting-setup") ? Self.meetingsToSetUp() : nil
         )
         let window = NSWindow(contentViewController: controller)
         window.title = "clemii Preview"

@@ -28,7 +28,7 @@ import Testing
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func pictures() async throws {
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            for (name, to, preview) in [("dashboard", ClemiiDestination.dashboard, true), ("vocabulary", .vocabulary, true), ("no-words", .vocabulary, false), ("transcription", .transcription, true), ("ai", .ai, true), ("meeting-notes", .meetingNotes, true)] {
+            for (name, to, preview) in [("dashboard", ClemiiDestination.dashboard, true), ("vocabulary", .vocabulary, true), ("no-words", .vocabulary, false), ("transcription", .transcription, true), ("ai", .ai, true)] {
                 let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: preview, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
                 let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
@@ -43,6 +43,95 @@ import Testing
                 center.view.cacheDisplay(in: center.view.bounds, to: image)
                 try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!).appending(path: "app-\(name)-\(look == .aqua ? "light" : "dark").png"))
             }
+        }
+    }
+
+    @Test func meetingsAreSetUpOnce() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        var megabytes = 790
+        meetings.missing = { megabytes }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            megabytes = 790
+            let controller = MeetingsViewController(meetings: meetings) { _ in }
+            let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 860, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: look)
+            window.contentViewController = controller
+            window.setContentSize(NSSize(width: 860, height: 760))
+            window.orderBack(nil)
+            defer { window.close() }
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            try await Task.sleep(for: .milliseconds(600))
+            let button = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meetings.setup" } as? NSButton)
+            #expect(button.title == "Set Up")
+            func picture(_ step: String) throws {
+                guard let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty else { return }
+                window.layoutIfNeeded()
+                let image = try #require(controller.view.bitmapImageRepForCachingDisplay(in: controller.view.bounds))
+                controller.view.cacheDisplay(in: controller.view.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "setup-\(step)-\(look == .aqua ? "light" : "dark").png"))
+            }
+            try picture("1")
+            meetings.pretended = .downloading(0.4)
+            meetings.changed.send()
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(button.isHidden)
+            try picture("2")
+            meetings.pretended = nil
+            megabytes = 0
+            meetings.changed.send()
+            try await Task.sleep(for: .milliseconds(600))
+            #expect(button.title == "Continue" && !button.isHidden)
+            try picture("3")
+            button.performClick(nil)
+            #expect(controller.children.isEmpty)
+            meetings.changed.send()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(controller.children.isEmpty)
+        }
+    }
+
+    @Test func summariesBelongToTheMeeting() async throws {
+        let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), meetings = Meetings(store: store)
+        let before = MeetingNotes.defaults, folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"]
+        MeetingNotes.defaults = UserDefaults(suiteName: "clemii.tests.line.\(UUID().uuidString)")!
+        defer { MeetingNotes.defaults = before }
+        var document = TranscriptImport.example
+        document.id = "m"
+        for (name, notes) in [("line-offer", []), ("line-who", [MeetingDocument.Note(id: "ai-1", kind: .summary, text: "Das Café öffnet am Samstag.")])] {
+            document.notes = notes
+            _ = try await store.save(document)
+            let controller = MeetingViewController(id: "m", meetings: meetings)
+            let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
+            window.setContentSize(NSSize(width: 1100, height: 820))
+            window.orderBack(nil)
+            defer { window.close() }
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            var line: NSButton?
+            for _ in 0..<40 where line == nil {
+                try await Task.sleep(for: .milliseconds(50))
+                line = all(controller.view).compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "clemii.meeting.summaries" && !$0.isHidden }
+            }
+            let button = try #require(line)
+            #expect(button.title.contains(notes.isEmpty ? "Summarise This Meeting" : "Summaries: "))
+            func picture(_ view: NSView, _ name: String) throws {
+                guard let folder, !folder.isEmpty else { return }
+                window.layoutIfNeeded()
+                let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+            }
+            try picture(controller.view, name)
+            let share = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.share" }), corner = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.transcript" })
+            #expect(corner.convert(corner.bounds, to: nil).minX - share.convert(share.bounds, to: nil).maxX > 15)
+            guard !notes.isEmpty else { continue }
+            button.performClick(nil)
+            let sheet = try #require(controller.presentedViewControllers?.first as? MeetingNotesSheetController)
+            try await Task.sleep(for: .milliseconds(500))
+            try picture(sheet.view, "line-sheet")
+            controller.dismiss(sheet)
         }
     }
 

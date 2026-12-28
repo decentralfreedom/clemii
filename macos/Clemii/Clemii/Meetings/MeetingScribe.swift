@@ -21,10 +21,14 @@ actor MeetingScribe {
         return [.ultra, .redux].first { ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: $0)) } ?? .ultra
     }
 
-    func isDownloaded() async -> Bool {
-        ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: await Self.parakeet()))
-            && FileManager.default.fileExists(atPath: AIModelStorage.fluidAudioRoot.appending(path: Repo.nemotron3Diarization.folderName)
+    func isDownloaded() async -> Bool { await missing() == 0 }
+
+    /// How many megabytes still have to come from the internet, roughly.
+    func missing() async -> Int {
+        let model = await Self.parakeet(), hasWords = ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: model))
+        let hasVoices = FileManager.default.fileExists(atPath: AIModelStorage.fluidAudioRoot.appending(path: Repo.nemotron3Diarization.folderName)
                 .appending(path: Self.voices.hubSubdirectory).appending(path: Self.voices.modelFileName).appending(path: "coremldata.bin").path)
+        return (hasWords ? 0 : model == .redux ? 210 : 600) + (hasVoices ? 0 : 190)
     }
 
     /// Loads both models, from the internet the first time. `progress` runs from 0 to 1 and is only

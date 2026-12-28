@@ -24,13 +24,6 @@ final class ClemiiAIPageViewController: ControlCenterPageViewController {
         identifier: "clemii.ai.assistant"
     )
 
-    private let notes = AIFeatureSwitchCard(
-        title: "Meeting Notes",
-        description: "Sums up every new meeting: what matters, who does what, what was decided.",
-        symbol: "text.alignleft",
-        colors: AIFeatureIcon.meetings,
-        identifier: "clemii.ai.meetingnotes"
-    )
     private let icon = NSImageView(), privacy = NSTextField(wrappingLabelWithString: "")
     private var header: AIPageHeader!
 
@@ -48,7 +41,7 @@ final class ClemiiAIPageViewController: ControlCenterPageViewController {
         header = aiPageHeader(title: "clemii AI", detail: "")
         addFullWidth(header)
         stack.setCustomSpacing(22, after: stack.arrangedSubviews.last!)
-        for card in [liveWrite, notes, assistant] {
+        for card in [liveWrite, assistant] {
             card.toggle.controlSize = .small
             addFullWidth(card)
         }
@@ -59,13 +52,6 @@ final class ClemiiAIPageViewController: ControlCenterPageViewController {
         }
         liveWrite.onAction = { [weak self] in
             if !LiveWriteStatus.downloadRecommendedEngine() { self?.onNavigate(.liveWrite(focusEnableAI: true)) }
-            self?.refresh()
-        }
-        notes.onOpen = { [weak self] in self?.onNavigate(.meetingNotes) }
-        notes.onAction = notes.onOpen
-        notes.onToggle = { [weak self] on in
-            MeetingNotes.isOn = on
-            if on, MeetingNotes.engines.isEmpty { self?.onNavigate(.meetingNotes) }
             self?.refresh()
         }
         assistant.onOpen = { [weak self] in self?.onNavigate(.assistant) }
@@ -98,14 +84,12 @@ final class ClemiiAIPageViewController: ControlCenterPageViewController {
 
     private func refresh() {
         // What is said about privacy has to be true for what was chosen.
-        let sent = [(Settings.shared.liveWriteEnabled && Settings.shared.llmProvider == .chatGPT, "Live Write"), (MeetingNotes.chosen == .chatGPT, "Meeting Notes"), (Settings.shared.assistantEnabled && CoworkerModelSettings.isCloud, "Assistant")].filter(\.0).map(\.1)
+        let sent = [(Settings.shared.liveWriteEnabled && Settings.shared.llmProvider == .chatGPT, "Live Write"), (MeetingNotes.chosen == .chatGPT, "Meetings"), (Settings.shared.assistantEnabled && CoworkerModelSettings.isCloud, "Assistant")].filter(\.0).map(\.1)
         header.detail = sent.isEmpty ? "Private AI that runs on this Mac. Turn on what you need." : "Turn on what you need."
         privacy.stringValue = sent.isEmpty
             ? "Personal by design. Your voice, writing and screen are processed on this Mac. Model downloads are the only thing that uses the internet."
             : "\(sent.formatted(.list(type: .and).locale(Locale(identifier: "en")))) \(sent.count == 1 ? "uses" : "use") your ChatGPT plan and \(sent.count == 1 ? "sends" : "send") text\(sent.contains("Assistant") ? ", and for Assistant pictures of the window you\u{2019}re in," : "") to OpenAI. Everything else is processed on this Mac."
         icon.image = NSImage(systemSymbolName: sent.isEmpty ? "lock.shield" : "cloud", accessibilityDescription: nil)
-        let writer = MeetingNotes.engines.first?.provider.displayName
-        notes.update(isOn: MeetingNotes.isOn, status: writer.map { MeetingNotes.isOn ? "Written by \($0)" : "Off. You can still ask for a summary." } ?? "Nobody can write them yet", tone: writer == nil ? .attention : MeetingNotes.isOn ? .ready : .neutral, action: writer == nil && MeetingNotes.isOn ? "Choose Who Writes" : nil)
         let writing = LiveWriteStatus.current()
         liveWrite.update(isOn: writing.isOn, status: writing.text, tone: writing.tone, action: writing.action, progress: writing.progress)
         let coworker = AssistantStatus.current()

@@ -147,7 +147,7 @@ nonisolated enum AppleForm {
 @MainActor
 final class MeetingNotesOptions: NSStackView {
     private let lengths = NSSegmentedControl(labels: ["Short", "Standard", "Detailed"], trackingMode: .selectOne, target: nil, action: nil)
-    private let told = NSTextField(wrappingLabelWithString: "")
+    private let told = NSTextField(wrappingLabelWithString: ""), byItself = NSSwitch()
 
     init() {
         super.init(frame: .zero)
@@ -170,9 +170,14 @@ final class MeetingNotesOptions: NSStackView {
         lengths.setAccessibilityIdentifier("clemii.meetings.notes.length")
         (told.font, told.textColor) = (.systemFont(ofSize: 12), .secondaryLabelColor)
         let engines = card(AIModelControlsView(scope: .meetings)), length = card(ControlCenterKeyValueRow(title: "Length", trailing: lengths, showsSeparator: false))
-        setViews([heading("Who writes"), engines, length, told], in: .top)
+        (byItself.controlSize, byItself.state, byItself.target, byItself.action) = (.small, MeetingNotes.isOn ? .on : .off, self, #selector(turn))
+        byItself.setAccessibilityLabel("Sum up every new meeting")
+        byItself.setAccessibilityIdentifier("clemii.meetings.notes.automatic")
+        let automatic = card(ControlCenterKeyValueRow(title: "Sum up every new meeting", trailing: byItself, showsSeparator: false))
+        setViews([automatic, heading("Who writes"), engines, length, told], in: .top)
+        setCustomSpacing(22, after: automatic)
         setCustomSpacing(22, after: engines)
-        for view in [engines, length, told] as [NSView] { view.widthAnchor.constraint(equalTo: widthAnchor).isActive = true }
+        for view in [automatic, engines, length, told] as [NSView] { view.widthAnchor.constraint(equalTo: widthAnchor).isActive = true }
         tell()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -184,22 +189,11 @@ final class MeetingNotesOptions: NSStackView {
         case .detailed: "Like Standard, with more of what was talked about."
         }
     }
+    @objc private func turn() { MeetingNotes.isOn = byItself.state == .on }
     @objc private func choose() { MeetingNotes.length = MeetingSummary.Length.allCases[lengths.selectedSegment]; tell() }
 }
 
-/// clemii AI > Meeting Notes.
-@MainActor
-final class MeetingNotesPageViewController: ControlCenterPageViewController {
-    static let detail = "clemii sums up your meetings and changes your notes the way you ask. Recordings always stay on this Mac."
-    override func loadView() {
-        super.loadView()
-        addFullWidth(aiPageHeader(title: "Meeting Notes", detail: Self.detail))
-        stack.setCustomSpacing(22, after: stack.arrangedSubviews.last!)
-        addFullWidth(MeetingNotesOptions())
-    }
-}
-
-/// The same over a meeting that waits for the choice.
+/// Who sums meetings up, and how: a small window over the meeting.
 @MainActor
 final class MeetingNotesSheetController: NSViewController {
     static func show(over controller: NSViewController) {
@@ -211,7 +205,7 @@ final class MeetingNotesSheetController: NSViewController {
         let done = NSButton(title: "Done", target: self, action: #selector(finish))
         done.bezelStyle = .rounded
         ClemiiShortcuts.bind(done, to: .confirmDialog)
-        let header = aiPageHeader(title: "Meeting Notes", detail: MeetingNotesPageViewController.detail), options = MeetingNotesOptions(), buttons = NSStackView(views: [NSView(), done])
+        let header = aiPageHeader(title: "Summaries", detail: "clemii sums up your meetings and changes your notes the way you ask. Recordings always stay on this Mac."), options = MeetingNotesOptions(), buttons = NSStackView(views: [NSView(), done])
         let content = NSStackView(views: [header, options, buttons])
         (content.orientation, content.alignment, content.spacing) = (.vertical, .leading, 20)
         content.translatesAutoresizingMaskIntoConstraints = false

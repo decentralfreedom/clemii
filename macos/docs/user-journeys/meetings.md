@@ -160,7 +160,12 @@ which of them were tried for real is listed under Checks.
    closed meanwhile.
 2. The person at this Mac is "Me", the others are "Speaker 1", "Speaker 2" in
    the order they first speak.
-3. The first time two models are downloaded, already during the recording. The
+3. With no meeting yet and the models missing, Meetings is set up like an iPhone: one
+   thing on each screen. "Set Up" fetches all that is missing: words and voices (25
+   European languages, about 790 MB) and, only if nothing here can sum up, Qwen 3.5 4B
+   (about 3 GB). A bar shows how far it is, then "You're All Set". Nothing has to be
+   chosen; leaving the page does not stop it. Whoever records before that
+   gets the models during the recording. The
    page shows how far that is. Without a network the recording waits, and
    "Write It Down" tries again.
 4. If clemii ends while writing, the next start goes on. After three failed
@@ -238,8 +243,11 @@ a call with others, Teams, Zoom, other browsers, AirPods.
 ### MEETING-12 Who writes the notes
 
 1. Nobody has to choose: Qwen writes if it is downloaded, otherwise Apple Intelligence.
-2. The choice stands under clemii AI > Meeting Notes, not in the meeting: Qwen 3.5 4B,
-   Apple Intelligence, Qwen 3.5 2B or the user's ChatGPT plan, and how long the notes are.
+2. The choice belongs to Meetings. One quiet line under the player says who sums up
+   ("Summaries: Qwen 3.5 4B"); a click opens a small window: whether every new meeting is
+   summed up, who writes (Qwen 3.5 4B, Apple Intelligence, Qwen 3.5 2B or the user's ChatGPT
+   plan) and how long the notes are. "Summary Settings…" on a right click opens it too.
+   A meeting without a summary offers "Summarise This Meeting" in the same place.
 3. With nothing there to write, the meeting says "Choose who writes your meeting notes."
    and "Choose…" opens the same list over it. Once a model is ready, the summary that
    waited is written by itself.

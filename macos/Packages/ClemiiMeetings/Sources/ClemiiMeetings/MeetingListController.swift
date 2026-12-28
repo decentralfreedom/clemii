@@ -157,7 +157,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             }).add(to: menu)
             menu.addItem(.separator())
             add("Summarise Again…", #selector(summariseClicked))
-            if onNotes != nil { add("Who Writes the Notes…", #selector(notesClicked)) }
+            if onNotes != nil { add("Summary Settings…", #selector(notesClicked)) }
             menu.addItem(.separator())
         }
         add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", #selector(deleteClicked))

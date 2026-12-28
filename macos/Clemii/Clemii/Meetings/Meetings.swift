@@ -142,16 +142,41 @@ final class Meetings {
             }
             // The first time the models come from the internet: use the time of the meeting.
             // They are not kept in memory for it.
-            if work == nil {
-                work = Task {
-                    if await !scribe.isDownloaded() {
-                        do { try await prepare() } catch { AppDelegate.log.error("Models not downloaded: \(error.localizedDescription, privacy: .public)") }
-                        await scribe.unload()
-                    }
-                    work = nil
-                    next()
+            getReady()
+        }
+    }
+
+    /// What a first look at Meetings says about the models.
+    enum Setup: Equatable { case missing(megabytes: Int, failed: Bool), downloading(Double), ready }
+    private var didFail = false
+    /// Stand in for the models in tests and previews.
+    var missing: (() async -> Int)?, pretended: Setup?, rehearsal: (() -> Void)?
+
+    func setup() async -> Setup {
+        if let pretended { return pretended }
+        if let download { return .downloading(download) }
+        let megabytes = if let missing { await missing() } else { await scribe.missing() }
+        return megabytes == 0 ? .ready : .missing(megabytes: megabytes, failed: didFail)
+    }
+
+    /// Downloads the models if they are not there; they are not kept in memory for it.
+    func getReady() {
+        if let rehearsal { return rehearsal() }
+        guard work == nil else { return }
+        didFail = false
+        work = Task {
+            if await !scribe.isDownloaded() {
+                do { try await prepare() } catch {
+                    didFail = true
+                    AppDelegate.log.error("Models not downloaded: \(error.localizedDescription, privacy: .public)")
                 }
+                await scribe.unload()
+                // Without the voices everything still works, but then it is not all there.
+                if await !scribe.isDownloaded() { didFail = true }
             }
+            work = nil
+            changed.send()
+            next()
         }
     }
 
