@@ -16,10 +16,12 @@ public enum MeetingWriter {
     public static func write(_ document: MeetingDocument, in folder: URL, hear: Hear, voices: Voices = { _ in [] }) async throws -> MeetingDocument {
         let microphone = folder.appending(path: MeetingRecorder.microphone), call = folder.appending(path: MeetingRecorder.call)
         let clean = folder.appending(path: cleaned)
-        let mayHoldCall = try EchoCleaner.clean(microphone: microphone, call: call, to: clean)
+        // Added from a file, there is only one track.
+        let hasMicrophone = FileManager.default.fileExists(atPath: microphone.path(percentEncoded: false))
+        let mayHoldCall = try hasMicrophone && EchoCleaner.clean(microphone: microphone, call: call, to: clean)
 
         let theirs = try await words(call, hear)
-        var mine = try await words(mayHoldCall ? clean : microphone, hear)
+        var mine = hasMicrophone ? try await words(mayHoldCall ? clean : microphone, hear) : []
         if mayHoldCall {
             mine = OwnVoice.words(mine, callWords: theirs, microphone: try power(microphone), cleaned: try power(clean), call: try power(call))
         }

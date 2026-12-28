@@ -132,7 +132,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let meetings = Meetings(store: MeetingStore(root: root))
         let side = MeetingsSidebarController(meetings: meetings, onBack: {}, onOpen: { _ in })
-        #expect(side.plusMenu().items.map(\.title) == ["Add Transcript…", "Record Now", "", "Add Example Meeting"])
+        #expect(side.plusMenu().items.map(\.title) == ["Add File…", "Record Now", "", "Add Example Meeting"])
         let page = MeetingPageController(TranscriptImport.example, sound: []) { _ in }
         page.loadViewIfNeeded()
         #expect(page.menu().items.map(\.title) == ["Share Meeting…", "", "Copy Notes", "Copy Transcript", "", "Save as Markdown…", "Save as Text…"])
@@ -187,6 +187,41 @@ import Testing
             print("[meeting] focus \(focus): \(notes.map(MeetingClipboard.line).joined(separator: " | "))")
             #expect(notes.first?.kind == .summary && notes[1].text == focus && notes[2].kind == (focus == "Parking spaces" ? .text : .bullet))
             if focus == "Numbers" { #expect(notes[2].text.contains(/\d|three|fifty|eighteen/)) }
+        }
+    }
+
+    /// A wish while a summary is being written goes first, and the summary is finished all the same.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(3)))
+    func answersWhileASummaryIsWritten() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))), document = TranscriptImport.example
+        let summary = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2) } }
+        try await Task.sleep(for: .seconds(5))
+        let began = Date()
+        let out = try await MeetingRewrite.write([.init(kind: .bullet, text: "The café opens on Saturday the 18th, and the menu is being written.")], wish: "Shorter", of: document) { try await meetings.ask($0, $1, $2) }
+        print("[meeting] while writing: \(Date().timeIntervalSince(began)) s: \(out[0].text)")
+        #expect(Date().timeIntervalSince(began) < 15)
+        #expect(try await summary.value.notes.first?.kind == .summary)
+        // Given up halfway, it ends at once and nothing stays behind.
+        let other = Task { try await MeetingSummary.write(document) { try await meetings.askQuietly($0, $1, $2) } }
+        try await Task.sleep(for: .seconds(1))
+        other.cancel()
+        await #expect(throws: (any Error).self) { try await other.value }
+        #expect(try await !meetings.ask("Answer with yes.", "Ready?", #"{"type":"object","additionalProperties":false,"properties":{"text":{"type":"string"}},"required":["text"]}"#).isEmpty)
+    }
+
+    /// The sample conversation, added as a file and written down by the real models.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SOUND"]?.isEmpty == false), .timeLimit(.minutes(4)))
+    func writesDownAFile() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        for path in ProcessInfo.processInfo.environment["CLEMII_SOUND"]!.split(separator: ":") {
+            var id: String?
+            meetings.onShow = { id = $0 }
+            meetings.add([URL(filePath: String(path))])
+            while id == nil || meetings.state(of: id!) != nil || meetings.summaries[id!] == .working { try await Task.sleep(for: .milliseconds(200)) }
+            let document = try #require(try await meetings.open(id!)?.document)
+            print("[meeting] \(document.title), \(document.seconds) s, \(document.people)\n[meeting] " + document.turns.map { "\(document.people[$0.person ?? ""] ?? "?"): \($0.text)" }.joined(separator: "\n[meeting] "))
+            print("[meeting] NOTES \((document.notes ?? []).map(MeetingClipboard.line).joined(separator: " | "))")
+            #expect(document.people.count == 3 && document.notes?.isEmpty == false)
         }
     }
 

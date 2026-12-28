@@ -95,7 +95,7 @@ final class MeetingsSidebarController: NSViewController {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
         }
-        add("Add Transcript…", "doc.badge.plus", #selector(choose))
+        add("Add File…", "doc.badge.plus", #selector(choose))
         add(meetings.isRecording ? "Stop Recording" : "Record Now", meetings.isRecording ? "stop.circle" : "record.circle", #selector(toggle))
         menu.addItem(.separator())
         add("Add Example Meeting", "sparkles", #selector(addExample))
@@ -127,7 +127,7 @@ final class MeetingsViewController: NSViewController {
         drop.autoresizingMask = [.width, .height]
         drop.onFiles = { [meetings] in meetings.add($0) }
         view.addSubview(drop)
-        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Add a transcript, or record one. It stays on this Mac.")
+        let title = NSTextField(labelWithString: "Your first meeting"), detail = NSTextField(labelWithString: "Record one, or add a recording or a transcript. It stays on this Mac.")
         title.font = .systemFont(ofSize: 22, weight: .semibold)
         detail.font = .systemFont(ofSize: 14)
         detail.textColor = .secondaryLabelColor
@@ -136,7 +136,7 @@ final class MeetingsViewController: NSViewController {
         record.imagePosition = .imageLeading
         record.target = self
         record.action = #selector(toggle)
-        let add = HandButton(title: "Add Transcript", target: self, action: #selector(choose)), example = HandButton(title: "Try an example", target: self, action: #selector(tryExample))
+        let add = HandButton(title: "Add File", target: self, action: #selector(choose)), example = HandButton(title: "Try an example", target: self, action: #selector(tryExample))
         ClemiiShortcuts.bind(add, to: .confirmDialog)
         add.bezelStyle = .rounded
         add.controlSize = .large

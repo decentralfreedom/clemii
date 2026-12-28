@@ -557,7 +557,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     /// Above what is selected, once the mouse is up; over the title there is nothing to say again.
     private func placeAsk() {
         let selected = selectedRange()
-        guard form == .page, isEditable, onRewrite != nil, selected.length > 1, window != nil, let kind = tag(at: selected.location)?.kind, kind != .title else { return askButton.isHidden = true }
+        guard canChange, window != nil else { return askButton.isHidden = true }
         if askButton.superview == nil { addSubview(askButton) }
         let glyphs = layout.glyphRange(forCharacterRange: selected, actualCharacterRange: nil)
         var first = NSRange()
@@ -567,10 +567,16 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         askButton.isHidden = false
     }
 
+    /// The title is no passage, and neither is a line break.
+    var canChange: Bool {
+        guard form == .page, isEditable, onRewrite != nil, selectedRange().length > 1, let kind = tag(at: selectedRange().location)?.kind else { return false }
+        return kind != .title && passage.notes.contains { !$0.text.allSatisfy(\.isWhitespace) }
+    }
+
     /// Within one block the words that are selected, over several the whole blocks.
     var passage: (range: NSRange, notes: [MeetingDocument.Note]) {
         let selected = selectedRange(), all = selectedBlocks
-        let isOne = paragraph(at: selected.location).length == all.length, range = isOne ? selected : all
+        let isOne = paragraph(at: selected.location).length == all.length, range = isOne ? NSIntersectionRange(selected, content(of: all)) : all
         var out: [MeetingDocument.Note] = [], at = all.location
         while at < NSMaxRange(all) {
             let whole = paragraph(at: at), part = NSIntersectionRange(content(of: whole), range)
@@ -584,7 +590,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     func askForChange() {
-        guard let onRewrite, selectedRange().length > 0 else { return }
+        guard canChange, let onRewrite else { return }
         let (range, notes) = passage, before = text.substring(with: range)
         var answer: [MeetingDocument.Note] = []
         let popover = NSPopover()
@@ -614,7 +620,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             change(range, to: NSAttributedString(string: new, attributes: textStorage!.attributes(at: range.location, effectiveRange: nil)))
             return setSelectedRange(NSRange(location: range.location, length: (new as NSString).length))
         }
-        if old.count == 1 { setSelectedRange(range); return paste(answer) }
+        if old.count == 1 { setSelectedRange(range); return paste(answer, isOwn: true) }
         let new = NSMutableAttributedString()
         for note in answer {
             let kind: BlockTag.Kind = switch note.kind { case .heading: .heading; case .text: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
@@ -626,7 +632,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     public override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
-        guard form == .page, onRewrite != nil, selectedRange().length > 1 else { return menu }
+        guard canChange else { return menu }
         let item = NSMenuItem(title: "Change…", action: #selector(changeFromMenu), keyEquivalent: "")
         (item.target, item.image) = (self, NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil))
         menu?.insertItem(item, at: 0)
@@ -656,7 +662,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     /// Puts blocks in: the first goes on with the line it comes into, the last takes the rest of it.
-    func paste(_ notes: [MeetingDocument.Note]) {
+    func paste(_ notes: [MeetingDocument.Note], isOwn: Bool = false) {
         let selected = selectedRange()
         guard let first = notes.first, let last = notes.last, let tag = tag(at: selected.location) else { return }
         let from = paragraph(at: selected.location), to = paragraph(at: NSMaxRange(selected))
@@ -665,7 +671,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         guard notes.count > 1 || (isOpen && tail.length == 0 && first.kind != .text) else { return insertText(first.text.replacing("\n", with: "\u{2028}"), replacementRange: selected) }
         func line(_ note: MeetingDocument.Note) -> NSMutableAttributedString {
             let kind: BlockTag.Kind = switch note.kind { case .heading: .heading; case .text: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
-            return NSMutableAttributedString(string: note.text.replacing("\n", with: "\u{2028}") + "\n", attributes: model.attributes(BlockTag(kind: kind, start: note.start)))
+            return NSMutableAttributedString(string: note.text.replacing("\n", with: "\u{2028}") + "\n", attributes: model.attributes(isOwn ? BlockTag(id: note.id, kind: kind, start: note.start) : BlockTag(kind: kind, start: note.start)))
         }
         let new = NSMutableAttributedString()
         for note in notes { new.append(line(note)) }

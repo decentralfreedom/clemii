@@ -24,6 +24,14 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     /// The wishes on the buttons, told more exactly.
     static let focuses = ["Open questions": "questions that were asked or came up and are still open at the end, and what was put off", "Numbers": "every price, amount, number and date that was said, each sentence with the number itself, such as \"A ticket costs 12 euros.\""]
 
+    private static let most = 10
+    /// A long wish, perhaps dictated, is too much for a heading.
+    static func short(_ wish: String) -> String {
+        guard wish.count > 48 else { return wish }
+        let cut = wish.prefix(48)
+        return cut[..<(cut.lastIndex(of: " ") ?? cut.endIndex)] + "…"
+    }
+
     /// What was said about it, a section of its own. Told to begin with it, the summary itself got facts wrong.
     private static func section(_ focus: String, _ document: MeetingDocument, _ language: NLLanguage, ask: Ask) async throws -> [MeetingDocument.Note] {
         let turns = document.turns, schema = #"{"type":"object","additionalProperties":false,"properties":{"points":\#(list(#""words":{"type":"string"},"text":{"type":"string"}"#, #""words","text""#, 8))},"required":["points"]}"#
@@ -40,9 +48,18 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
             let found = try decode(await ask(instructions, "Transcript:\n\(text(document, part))\n\nThe reader wants to know: \(focuses[focus] ?? focus)", schema), as: Focus.self)
             points += found.points.compactMap { $0.point(turns, part) }
         }
-        var seen: Set<String> = []
-        points = points.filter { seen.insert($0.text.lowercased()).inserted }
-        let german = language == .german, heading = german ? ["Open questions": "Offene Fragen", "Numbers": "Zahlen"][focus] ?? focus : focus
+        // The same thing told twice stands there once, and of a long meeting no part takes all the room.
+        var seen: [Set<String>] = []
+        points = points.filter { point in
+            let words = Set(point.text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 || $0.contains(where: \.isNumber) })
+            defer { seen.append(words) }
+            return !seen.contains { Double($0.intersection(words).count) / Double(max(1, min($0.count, words.count))) > 0.7 }
+        }
+        if points.count > most {
+            let parts = Self.parts(document, length: dutyLength), each = max(1, most / parts.count)
+            points = Array(parts.flatMap { part in points.filter { part.contains($0.line) }.prefix(each) }.prefix(most))
+        }
+        let german = language == .german, heading = german ? ["Open questions": "Offene Fragen", "Numbers": "Zahlen"][focus] ?? short(focus) : short(focus)
         let notes: [MeetingDocument.Note] = points.map { .init(kind: .bullet, text: $0.text, start: document.hasTimes ? turns[$0.line].words.first?.start : nil) }
         return ([.init(kind: .heading, text: heading)] + (notes.isEmpty ? [.init(kind: .text, text: german ? "Dazu wurde nichts gesagt." : "Nobody said anything about that.")] : notes)).map { var note = $0; note.id = mark + note.id; return note }
     }
@@ -272,7 +289,7 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     }
 
     /// What clemii wrote is told apart by its id, so that a new summary can take the place of the old one.
-    private static let mark = "ai-"
+    static let mark = "ai-"
     /// The notes of a page with a new summary: what a person wrote stays, on top.
     public static func renew(_ old: [MeetingDocument.Note]?, with new: [MeetingDocument.Note]) -> [MeetingDocument.Note] {
         let written = written(old ?? [])

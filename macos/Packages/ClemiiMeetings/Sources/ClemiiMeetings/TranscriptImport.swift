@@ -19,9 +19,9 @@ public enum TranscriptImport {
     public static var types: [UTType] { endings.compactMap { UTType(filenameExtension: $0) } }
     public static func reads(_ file: URL) -> Bool { endings.contains(file.pathExtension.lowercased()) }
 
-    /// The transcripts somebody drags in.
+    /// The transcripts and recordings somebody drags in.
     @MainActor public static func files(_ drag: NSDraggingInfo) -> [URL] {
-        ((drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []).filter(reads)
+        ((drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []).filter { reads($0) || SoundImport.reads($0) }
     }
 
     public static func read(_ file: URL) throws -> MeetingDocument {

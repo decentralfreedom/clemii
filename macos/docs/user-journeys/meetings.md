@@ -23,11 +23,11 @@ which of them were tried for real is listed under Checks.
    That or the Delete key deletes it. Command or Shift and a click select
    several, which are deleted together; selecting opens none. It lies in the Trash of the Mac
    until that is emptied.
-3a. Behind the plus: Add Transcript, Record Now, an example.
+3a. Behind the plus: Add File, Record Now, an example.
 3b. Going into Meetings the page before comes closer and dissolves while the new one
    rises into focus; going back is the reverse. With Reduce Motion it only fades.
 4. A meeting without text says "Writing it down" or "Not written down yet".
-5. Without meetings the page offers Record, Add Transcript and an example.
+5. Without meetings the page offers Record, Add File and an example.
 
 ### MEETING-02 - Correct what was written
 
@@ -55,6 +55,12 @@ which of them were tried for real is listed under Checks.
    Markdown becomes blocks; a time comes along only within the same meeting.
 4c. Command-F finds; the other keys stand in the list of keyboard shortcuts.
 5. Undo leads back to the start, including who said what.
+6. Selected notes show a "Change" button. It asks how they should be different:
+   shorter, simpler, as a list, or in somebody's own words, and shows the answer first.
+   Replace takes it in one step of undo; Escape changes nothing. The model on this Mac
+   writes it. What nobody said in the meeting is refused, not made up. Tasks stay tasks,
+   and times stay. If the passage was changed in the meantime, nothing is replaced.
+7. All notes share one line height and one left edge. Their times stand in the right margin.
 
 ### MEETING-03 - Say who is who
 
@@ -168,24 +174,21 @@ which of them were tried for real is listed under Checks.
 4. What a person wrote stays; the summary is added below and one undo removes it.
    Summarise Again replaces only what clemii wrote, with changes made to it.
    Sentences name no people; tasks do.
-5. Summarise Again asks what matters most: everything, open questions, numbers, or
-   somebody's own words. The summary stays as it is; what was said about the wish stands
-   below it as a section of its own, or a line that nobody said anything about it.
-6. Selected notes show a "Change" button. It asks how they should be different:
-   shorter, simpler, as a list, or in somebody's own words, and shows the answer first.
-   Replace takes it in one step of undo; Escape changes nothing. The model on this Mac
-   writes it. What nobody said in the meeting is refused, not made up. Tasks stay tasks,
-   and times stay. If the passage was changed in the meantime, nothing is replaced.
-7. All notes share one line height and one left edge. Their times stand in the right margin.
-4a. What was being said at a marked moment stands word for word, with name and time,
+5. What was being said at a marked moment stands word for word, with name and time,
    under "Marked by you", first after the summary. The lines
    from ten seconds before to ten seconds after it are given to the model as important.
    The title changes only if it is still the one clemii gave.
-5. Dictation goes first. It interrupts the summary, which then starts that part again.
+6. Dictation goes first. It interrupts the summary, which then starts that part again.
+7. Summarise Again asks what matters most: everything, open questions, numbers, or
+   somebody's own words. The summary stays as it is; what was said about the wish stands
+   below it as a section of its own, or a line that nobody said anything about it.
 
-### MEETING-11 - Add a transcript from somewhere else
+### MEETING-11 - Add a file from somewhere else
 
-1. Add Transcript, or a file dropped on the window: Teams, Zoom and Meet exports,
+0. A recording (m4a, mp3, wav, aiff, caf, aac, flac) or a video (mp4, mov, m4v) is written
+   down like a meeting recorded here, with who speaks, sound to listen to and a summary.
+   It stays on this Mac. A file without sound says so and leaves nothing behind.
+1. A transcript: Add File, or a file dropped on the window: Teams, Zoom and Meet exports,
    subtitles, Word, RTF, text, Markdown and clemii's own files, up to 10 MB. The
    page opens at once and gets its summary like a recording.
 2. Names and times are taken where the file has them. Without times the page shows

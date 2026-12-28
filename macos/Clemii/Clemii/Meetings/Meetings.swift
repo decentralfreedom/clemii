@@ -290,11 +290,11 @@ final class Meetings {
                 defer {
                     ProcessInfo.processInfo.endActivity(awake)
                     // Gigabytes nobody else asked for.
-                    if !wasLoaded, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
+                    if !wasLoaded, waiting == 0, LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
                 }
                 let (notes, title) = try await MeetingSummary.write(document, focus: focus) { [weak self] in
-                    // What somebody waits for goes first.
-                    try await Self.ask($0, $1, $2, model) { await self?.waited() }
+                    guard let self else { throw CancellationError() }
+                    return try await askQuietly($0, $1, $2)
                 }
                 await deliver(notes, title: title, to: id)
             } catch is NoModel {
@@ -309,9 +309,19 @@ final class Meetings {
     }
     private struct NoModel: LocalizedError { var errorDescription: String? { "This is written on this Mac. Download Qwen under clemii AI first." } }
 
+    private struct Busy: LocalizedError { var errorDescription: String? { "A recording is being written down. Try again when it is done." } }
+    /// The model was loaded only for an answer, and is let go when no other wish follows.
+    private var isBorrowed = false, giveBack: Task<Void, Never>?
+
     /// How many people wait for an answer right now, with the page open.
     private var waiting = 0
-    private func waited() async { while waiting > 0 { try? await Task.sleep(for: .milliseconds(200)) } }
+    private func waited() async throws { while waiting > 0 { try await Task.sleep(for: .milliseconds(200)) } }
+
+    /// For a summary: what somebody waits for goes first.
+    func askQuietly(_ instructions: String, _ text: String, _ schema: String) async throws -> String {
+        guard let model = LLMRuntime.shared.summaryModel else { throw NoModel() }
+        return try await Self.ask(instructions, text, schema, model) { try await waited() }
+    }
 
     /// An answer somebody waits for: a passage of the notes that should be different.
     func ask(_ instructions: String, _ text: String, _ schema: String) async throws -> String {
@@ -319,15 +329,26 @@ final class Meetings {
         guard let model = runtime.summaryModel else { throw NoModel() }
         waiting += 1
         defer { waiting -= 1 }
-        // A recording being written has the large model of its own; two at once are too much for a small Mac.
-        while work != nil { try Task.checkCancellation(); await work?.value; await Task.yield() }
+        // A recording being written has a large model of its own; two at once are too much for a small Mac.
+        guard writing == nil else { throw Busy() }
+        if runtime.qwenState(for: model) != .warm { isBorrowed = true }
+        giveBack?.cancel()
+        defer {
+            // A second wish often follows the first, so the model stays a little longer.
+            if isBorrowed { giveBack = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, !Task.isCancelled, waiting == 0, !summaries.values.contains(.working) else { return }
+                isBorrowed = false
+                if LLMRuntime.QwenModel(provider: Settings.shared.llmProvider) != model { runtime.unloadQwen() }
+            } }
+        }
         return try await Self.ask(instructions, text, schema, model) {}
     }
 
     /// Dictation goes first: it ends a running answer, which is then asked for again.
-    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, before: @Sendable () async -> Void) async throws -> String {
+    private static func ask(_ instructions: String, _ text: String, _ schema: String, _ model: LLMRuntime.QwenModel, before: @Sendable () async throws -> Void) async throws -> String {
         for _ in 0..<40 {
-            await before()
+            try await before()
             do { return try await LLMRuntime.shared.fillInForm(instructions: instructions, text: text, schema: schema, model: model) } catch is CancellationError {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .seconds(4))
@@ -359,12 +380,17 @@ final class Meetings {
 
     // MARK: From somewhere else
 
-    /// Takes in transcripts and opens the last one. Each gets its summary like a recording.
+    /// Takes in transcripts and recordings and opens the last one. Each gets its summary like a recording made here.
     func add(_ files: [URL]) {
         Task {
             var failed: (name: String, why: String)?, last: String?
             for file in files {
                 do {
+                    if SoundImport.reads(file) {
+                        last = try await SoundImport.add(file, to: store).id
+                        write(last!)
+                        continue
+                    }
                     let document = try await Task.detached { try TranscriptImport.read(file) }.value
                     take(document)
                     last = document.id
@@ -391,10 +417,10 @@ final class Meetings {
 
     func chooseFiles(for window: NSWindow?) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = TranscriptImport.types
+        panel.allowedContentTypes = TranscriptImport.types + SoundImport.types
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
-        panel.message = "Transcripts from Teams, Zoom, Meet, or any text file"
+        panel.message = "A recording, or a transcript from Teams, Zoom or Meet"
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] in if $0 == .OK { self?.add(panel.urls) } }
         if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
     }

@@ -15,7 +15,7 @@ public enum MeetingRewrite {
             let answer = try MeetingSummary.decode(await ask(instructions + (isOne ? "" : marks), "\(said)Passage:\n\(old)\n\nTask: \(task ?? wish)", schema), as: Answer.self)
             // Asked for something nobody said, the model makes it up, and says so here.
             guard (answer.missing ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NotSaid() }
-            let new = (answer.points?.map { "- " + $0 }.joined(separator: "\n") ?? answer.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let new = (answer.points?.map { "- " + (isOne ? $0 : String($0.trimmingPrefix(/(?:[-*>]\s+|#+\s+)?(?:\[[ x]\]\s*)?/))) }.joined(separator: "\n") ?? answer.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             // The same again is no answer.
             guard !new.isEmpty, new != old, !new.contains("\nTask: ") else { throw Unchanged() }
             return apply(new, to: passage)
@@ -89,9 +89,12 @@ public enum MeetingRewrite {
             let old = new.count == passage.count ? passage[index] : free.max { words($0).intersection(words(note)).count < words($1).intersection(words(note)).count }.flatMap { 2 * words($0).intersection(words(note)).count >= words(note).count ? $0 : nil }
             if let old {
                 // Told again, a task stays a task, and done stays done.
-                if new.count == passage.count, note.kind == .bullet, case .todo = old.kind { note.kind = old.kind }
+                if passage.count > 1, note.kind == .bullet, case .todo = old.kind { note.kind = old.kind }
                 (note.id, note.start) = (old.id, old.start)
                 free.removeAll { $0.id == old.id }
+            } else if passage.allSatisfy({ $0.id.hasPrefix(MeetingSummary.mark) }) {
+                // Still clemii's, so that a new summary takes its place.
+                note.id = MeetingSummary.mark + note.id
             }
             return note
         }

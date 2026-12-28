@@ -11,6 +11,7 @@ import AppKit
     private let answer = NSTextField(wrappingLabelWithString: ""), note = NSTextField(wrappingLabelWithString: ""), spinner = NSProgressIndicator()
     private let quick = NSStackView(), working = NSStackView(), ends = NSStackView(), stack = NSStackView()
     private var work: Task<Void, Never>?
+    private var replaceButton: NSButton?
     static let width: CGFloat = 330
 
     init(hint: String, wishes: [String], write: @escaping (String) async throws -> String?, take: @escaping () -> Void, close: @escaping () -> Void) {
@@ -48,6 +49,8 @@ import AppKit
         working.spacing = 7
         let replace = HandButton(title: "Replace", target: self, action: #selector(replace)), cancel = HandButton(title: "Cancel", target: self, action: #selector(cancel))
         replace.keyEquivalent = "\r"
+        cancel.keyEquivalent = "\u{1b}"
+        self.replaceButton = replace
         for button in [replace, cancel] { button.bezelStyle = .rounded }
         ends.setViews([cancel, replace], in: .trailing)
         ends.spacing = 8
@@ -67,7 +70,8 @@ import AppKit
         note.isHidden = true
         working.isHidden = state != .working
         quick.isHidden = state != .asking || wishes.isEmpty
-        ends.isHidden = true
+        ends.isHidden = state != .working
+        replaceButton?.isHidden = state == .working
         field.isEnabled = state != .working
         if state == .working { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         switch state {
@@ -82,6 +86,7 @@ import AppKit
     override func viewWillDisappear() { super.viewWillDisappear(); work?.cancel() }
 
     func control(_: NSControl, textView _: NSTextView, doCommandBy command: Selector) -> Bool {
+        if command == #selector(cancelOperation(_:)) { close(); return true }
         guard command == #selector(insertNewline(_:)) else { return false }
         // Return takes the answer, unless something else was asked for in the meantime.
         if case .answered = state, field.stringValue.isEmpty { replace() } else { ask(field.stringValue) }

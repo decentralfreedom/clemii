@@ -32,7 +32,7 @@ import Testing
         let answer = MeetingRewrite.apply("- Shop startet\n- [x] Fotos", to: notes)
         page.step { page.view.replace(range, was: page.text.substring(with: range), with: answer, of: notes) }
         #expect(page.view.document.notes?.suffix(2) == [.init(id: "a", kind: .bullet, text: "Shop startet", start: 4), .init(id: "b", kind: .todo(done: true), text: "Fotos", start: 9)])
-        #expect(MeetingRewrite.apply("- Fotos machen", to: notes) == [.init(id: "b", kind: .bullet, text: "Fotos machen", start: 9)])
+        #expect(MeetingRewrite.apply("- Fotos machen", to: notes) == [.init(id: "b", kind: .todo(done: true), text: "Fotos machen", start: 9)])
         page.view.setSelectedRange(page.text.range(of: "Eins zwei drei."))
         let one = page.view.passage
         page.step { page.view.replace(one.range, was: "Eins zwei drei.", with: MeetingRewrite.apply("- eins\n- zwei", to: one.notes), of: one.notes) }
@@ -65,6 +65,51 @@ import Testing
         #expect(lines.contains(400) && lines.contains(20) && !lines.contains(300) && lines == lines.sorted())
 #expect(MeetingRewrite.apply("- a\n- b", to: [.init(kind: .todo(done: true), text: "x"), .init(kind: .todo(done: false), text: "y")]).map(\.kind) == [.todo(done: true), .todo(done: false)])
     }
+    @Test("A whole line taken with its break leaves the next one alone; the title is never changed") func edges() {
+        let page = page(), before = page.view.document.notes
+        page.view.onRewrite = { notes, _ in notes }
+        page.view.setSelectedRange(page.text.paragraphRange(for: page.text.range(of: "Shop")))
+        let (range, notes) = page.view.passage
+        #expect(page.view.canChange && page.text.substring(with: range) == "Der Shop startet bald")
+        page.step { page.view.replace(range, was: "Der Shop startet bald", with: MeetingRewrite.apply("Bald", to: notes), of: notes) }
+        #expect(page.view.document.notes?.map(\.id) == ["s", "a", "b"] && page.view.document.notes?[1].text == "Bald")
+        page.view.undoManager!.undo()
+        #expect(page.view.document.notes == before)
+        page.view.selectAll(nil)
+        #expect(!page.view.canChange)
+        page.view.askForChange()
+        #expect(page.view.document.notes == before)
+        page.view.setSelectedRange(NSRange(location: NSMaxRange(page.text.range(of: "bald")), length: 1))
+        #expect(!page.view.canChange)
+    }
+
+    @Test("A list made of clemii's summary is still clemii's, and goes with it") func renewed() {
+        var document = meeting()
+        document.notes = [.init(id: "ai-s", kind: .summary, text: "Eins zwei. Drei vier."), .init(id: "mine", kind: .text, text: "Von mir")]
+        let page = Page(document, .page)
+        page.view.setSelectedRange(page.text.range(of: "Eins zwei. Drei vier."))
+        let (range, notes) = page.view.passage
+        page.view.replace(range, was: "Eins zwei. Drei vier.", with: MeetingRewrite.apply("- Eins zwei\n- Drei vier", to: notes), of: notes)
+        #expect(page.view.document.notes?.count == 3)
+        let new = MeetingSummary.renew(page.view.document.notes, with: [.init(id: "ai-new", kind: .summary, text: "Neu")])
+        #expect(new.map(\.id) == ["mine", "ai-new"])
+        #expect(MeetingSummary.short(String(repeating: "wort ", count: 40)).count < 50 && MeetingSummary.short("Preise") == "Preise")
+    }
+
+    @Test("Escape closes in every state and takes nothing") func escape() async throws {
+        for isWorking in [false, true] {
+            var taken = 0, closed = 0
+            let change = ChangeController(hint: "Wie?", wishes: [], write: { _ in try await Task.sleep(for: .seconds(5)); return "x" }, take: { taken += 1 }, close: { closed += 1 })
+            let window = NSWindow(contentViewController: change)
+            window.isReleasedWhenClosed = false
+            if isWorking {
+                change.ask("a")
+                let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+                #expect(window.performKeyEquivalent(with: key))
+            } else { #expect(change.control(change.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))) }
+            #expect(closed == 1 && taken == 0)
+        }
+    }
     private actor Sent { var text = ""; func keep(_ text: String) { self.text = text } }
 
     @Test("The button stands over a selection only, the answer is shown before it is taken") func controller() async throws {
@@ -74,6 +119,16 @@ import Testing
         page.view.onRewrite = { notes, _ in notes }
         page.view.setSelectedRange(page.text.range(of: "Shop"))
         #expect(!page.view.askButton.isHidden && page.view.bounds.contains(page.view.askButton.frame))
+        if let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty {
+            for (name, look) in [("change-light", NSAppearance.Name.aqua), ("change-dark", .darkAqua)] {
+                page.view.window?.appearance = NSAppearance(named: look)
+                page.view.displayIfNeeded()
+                let image = try #require(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds))
+                page.view.cacheDisplay(in: page.view.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: name + ".png"))
+            }
+            page.view.window?.appearance = nil
+        }
         page.view.setSelectedRange(NSRange(location: 0, length: 3))
         #expect(page.view.askButton.isHidden)
         var taken = 0, closed = 0, fails = true
