@@ -3,7 +3,7 @@ import { communityURL } from "./Header";
 import { blogPosts } from "../../shared/blog-posts.generated";
 import { editorialPolicyPath, howWeComparePath } from "@clemii/article/taxonomy";
 import { blogCopy } from "../../shared/blog";
-import { aboutPaths, toolPaths, type SiteLanguage } from "../../shared/site";
+import { aboutPaths, toolPaths, verifiedMessagesPaths, type SiteLanguage } from "../../shared/site";
 import { legalConfig } from "../../shared/legal";
 import { LanguageSwitcher } from "../i18n/LanguageControls";
 import { m } from "../paraglide/messages";
@@ -28,7 +28,7 @@ export function Footer() {
             <p className="font-semibold text-ink">{m.footer_product()}</p>
             <div className="mt-4 flex flex-col items-start gap-3 text-muted">
               <a className="transition hover:text-ink" href={aboutPaths[language]}>{m.footer_about()}</a>
-              <a className="transition hover:text-ink" href="/verified-messages">Verified Messages</a>
+              <a className="transition hover:text-ink" href={verifiedMessagesPaths[language]}>Verified Messages</a>
               <a className="transition hover:text-ink" href="/releases">{m.footer_releases()}</a>
               <a className="transition hover:text-ink" href={communityURL} target="_blank" rel="noopener noreferrer">{m.nav_community()}</a>
               {hasBlog && <a className="transition hover:text-ink" href={blogCopy[language].indexPath}>{m.footer_blog()}</a>}

@@ -60,7 +60,7 @@ export function howWeComparePath(lang: BlogLanguage) {
  * each one exists; link to /releases rather than a single release.
  */
 export const linkableSitePaths: readonly string[] = [
-  "/", "/de", "/verified-messages", "/releases", "/about", "/de/ueber-clemii",
+  "/", "/de", "/verified-messages", "/de/verified-messages", "/releases", "/about", "/de/ueber-clemii",
   "/mic-test", "/de/mikrofon-test", "/audio-to-text", "/de/audio-transkribieren",
   "/impressum", "/datenschutz", "/de/impressum", "/de/datenschutz",
 ];

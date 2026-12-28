@@ -82,7 +82,8 @@ async function syntheticMic(page: Page, signal: Signal) {
       tone.frequency.value = 220;
       const gate = context.createGain();
       gate.gain.value = signal.steady ? signal.tone : 0;
-      for (let at = 0; !signal.steady && at < 120; at += 0.5) {
+      // A third of the time is a pause: the noise floor is read there, also on a busy computer.
+      for (let at = 0; !signal.steady && at < 120; at += 0.6) {
         gate.gain.setValueAtTime(signal.tone, context.currentTime + at);
         gate.gain.setValueAtTime(0, context.currentTime + at + 0.4);
       }

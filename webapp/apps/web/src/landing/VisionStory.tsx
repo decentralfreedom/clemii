@@ -4,7 +4,9 @@ import { ClemiiAvatar, ClemiiMascotArtwork, ClemiiMascotGrip } from "./ClemiiMas
 import { ProvenanceStory } from "./ProvenanceStory";
 import { FreedomBloom } from "./FreedomBloom";
 import { Lines } from "../i18n/Lines";
+import { verifiedMessagesPaths } from "../../shared/site";
 import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
 
 const aristotleSource = "https://commons.wikimedia.org/wiki/File:Portrait_of_Aristotle,_set_on_a_restored_bust,_Colosseum.jpg";
 const geographerSource = "https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_The_Geographer_-_Google_Art_Project.jpg";
@@ -92,7 +94,7 @@ export function VisionStory() {
           <h2 id="intelligence-title"><Lines text={m.intelligence_title()} /></h2>
           <p><Lines text={m.intelligence_body()} /></p>
           <p className="privacy-detail"><Lines text={m.intelligence_privacy()} /></p>
-          <a href="/verified-messages" className="verified-link">{m.intelligence_link()} <span aria-hidden="true">↗</span></a>
+          <a href={verifiedMessagesPaths[getLocale()]} className="verified-link">{m.intelligence_link()} <span aria-hidden="true">↗</span></a>
         </div>
         <span className="bloom-annotation" aria-hidden="true">{m.intelligence_annotation()}</span>
       </div>
