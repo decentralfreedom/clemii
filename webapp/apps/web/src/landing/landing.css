@@ -78,6 +78,9 @@
 .landing-final h2 { font-size: clamp(48px, 6.5vw, 92px); line-height: 1.03; font-weight: 500; letter-spacing: -.055em; margin: 0 0 40px; color: #273463; }
 .release-link { display: block; width: fit-content; margin: 16px auto 0; font-size: 11px; color: var(--landing-muted); }
 .release-link:hover { text-decoration: underline; }
+.final-tools { margin: 44px auto 0; font-size: 13px; line-height: 1.7; color: var(--landing-muted); text-wrap: balance; }
+.final-tools a { color: #273463; text-decoration: underline; text-decoration-color: #27346340; text-underline-offset: 4px; transition: text-decoration-color .2s; }
+.final-tools a:hover { text-decoration-color: currentColor; }
 .clemii-landing > footer { background: #f1f3f5; }
 @keyframes header-arrive { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes introduction-arrive { from { opacity: .2; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }

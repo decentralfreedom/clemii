@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { Fragment } from "react";
 import { micTestPaths, sitePages, type SiteLanguage } from "../../shared/site";
 import { AppleIcon } from "../components/AppleIcon";
 import { DocumentMetadata } from "../components/DocumentMetadata";
 import { DownloadLink } from "../components/DownloadExperience";
 import { Footer } from "../layout/Footer";
+import { Rich } from "../i18n/Rich";
 import { Header } from "../layout/Header";
 import { m } from "../paraglide/messages";
 import { MicTester } from "./MicTester";
@@ -16,19 +16,6 @@ const guides: Record<SiteLanguage, { dictation: string; dictate: string }> = {
   en: { dictation: "/blog/dictation-not-working-on-mac", dictate: "/blog/how-to-dictate-on-mac" },
   de: { dictation: "/de/blog/diktierfunktion-mac#wenn-die-diktierfunktion-nicht-funktioniert", dictate: "/de/blog/diktierfunktion-mac" },
 };
-
-/**
- * A message with links written as [text](key). A key without a page (an article not published in
- * this build) leaves its text plain, so the page never links to a missing address.
- */
-function Rich({ text, links }: { text: string; links: Record<string, string | undefined> }) {
-  const parts = text.split(/(\[[^\]]+\]\([a-z]+\))/);
-  return <>{parts.map((part, index) => {
-    const link = /^\[([^\]]+)\]\(([a-z]+)\)$/.exec(part);
-    const href = link && links[link[2]!];
-    return link ? href ? <a key={index} href={href}>{link[1]}</a> : <Fragment key={index}>{link[1]}</Fragment> : <Fragment key={index}>{part}</Fragment>;
-  })}</>;
-}
 
 const List = ({ text }: { text: string }) => <ul>{text.split("\n").map((item) => <li key={item}>{item}</li>)}</ul>;
 

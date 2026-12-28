@@ -7,7 +7,7 @@
 // approved updates and sets that waited for those posts (jobs/round.ts, shared
 // with cms:publish-due under the same lock; what fails for good is alerted once
 // to CMS_ALERT_WEBHOOK_URL, alerts/webhook.ts), deploys the website when it is behind the CMS and tells search engines about
-// changed pages (src/site/deploy.ts), and whenever the newest backup is a day
+// changed pages, articles and the website's other pages alike (src/site/deploy.ts), and whenever the newest backup is a day
 // old it takes a new one, and likewise a Markdown export of every post
 // (backups/markdown-export.ts). Each step is
 // idempotent, so a restart or a second instance (during a rolling update) does
@@ -84,9 +84,11 @@ async function round() {
   let healthy = await publishingRound({ db, media }, { log, alert, adminUrl: config.admin?.publicUrl });
   if (config.site) {
     try {
-      const { live, notified, deployRequested } = await syncSite(db, config.site);
+      const { live, notified, deployRequested, sitemapProblem } = await syncSite(db, config.site);
       if (deployRequested) log("info", "Requested a website deploy", { liveRevision: live });
       if (notified.length) log("info", "Submitted changed pages to IndexNow", { urls: notified });
+      // Outside the health count: publishing and article reports went on without it.
+      if (sitemapProblem) log("error", "Reading the website's sitemap failed; its other pages were not reported", { error: sitemapProblem });
     } catch (error) {
       healthy = false;
       log("error", "Syncing the website failed", { error: String(error) });
