@@ -873,6 +873,8 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         let entries: [(String, String, String)] = [
             ("Parakeet Ultra and Redux", "Moondream, from NVIDIA Parakeet TDT v3 · CC-BY-4.0", "https://huggingface.co/moondream/parakeet-ultra"),
             ("FluidAudio", "FluidInference · Apache-2.0", "https://github.com/FluidInference/FluidAudio"),
+            ("Nemotron 3 Diarization", "NVIDIA, who speaks in a meeting · OpenMDW-1.1", "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml"),
+            ("LocalVQE", "LocalAI, echo in a meeting · Apache-2.0", "https://github.com/localai-org/LocalVQE"),
             ("Whisper", "OpenAI · MIT", "https://github.com/openai/whisper"),
             ("WhisperKit", "Argmax · MIT", "https://github.com/argmaxinc/argmax-oss-swift"),
         ]
