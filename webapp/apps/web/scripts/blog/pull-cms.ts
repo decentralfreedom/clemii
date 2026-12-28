@@ -37,18 +37,34 @@ const exportSchema = z.object({
   unlinked: z.array(blogPathSchema).default([]),
 });
 
-export async function pullFromCms(options: { url: string; token: string; dir: string; fetcher?: typeof fetch }) {
+/** Waits between tries, about 1.5 minutes together: longer than the CMS takes to restart. */
+const RETRY_WAITS = [1_000, 2_000, 5_000, 10_000, 15_000, 20_000, 40_000];
+
+export async function pullFromCms(options: { url: string; token: string; dir: string; fetcher?: typeof fetch; retryWaits?: number[] }) {
   const fetcher = options.fetcher ?? fetch;
-  const get = async (path: string) => {
-    const response = await fetcher(new URL(path, options.url), {
-      headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error(`The CMS answered ${response.status} for ${path}`);
-    return response;
+  // A merge that touches both redeploys the CMS while this build reads from it. Only a CMS that
+  // is not there is asked again; any answer of its own still fails the build at once.
+  const get = async (path: string, waits = options.retryWaits ?? RETRY_WAITS): Promise<Uint8Array<ArrayBuffer>> => {
+    let problem: string;
+    try {
+      const response = await fetcher(new URL(path, options.url), {
+        headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(30_000),
+      });
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      problem = `The CMS answered ${response.status} for ${path}`;
+      if (![502, 503, 504].includes(response.status)) waits = [];
+    } catch (error) {
+      problem = `The CMS could not be reached for ${path}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    const [wait, ...rest] = waits;
+    if (wait === undefined) throw new Error(problem);
+    console.warn(`${problem}. Trying again in ${wait / 1000} s.`);
+    await Bun.sleep(wait);
+    return get(path, rest);
   };
   if ((await readdir(options.dir).catch(() => [])).length) throw new Error(`${options.dir} must be empty`);
 
-  const site = exportSchema.parse(await (await get("/v1/site/export")).json());
+  const site = exportSchema.parse(JSON.parse(new TextDecoder().decode(await get("/v1/site/export"))));
   const write = async (path: string, data: string | Uint8Array) => {
     const target = join(options.dir, normalize(path));
     await mkdir(dirname(target), { recursive: true });
@@ -58,7 +74,7 @@ export async function pullFromCms(options: { url: string; token: string; dir: st
   for (const file of site.files) {
     await write(file.path, file.markdown);
     for (const image of file.media) {
-      const bytes = new Uint8Array(await (await get(`/v1/media/${image.sha256}`)).arrayBuffer());
+      const bytes = await get(`/v1/media/${image.sha256}`);
       if (createHash("sha256").update(bytes).digest("hex") !== image.sha256) throw new Error(`${image.path} does not match its hash`);
       await write(image.path, bytes);
       images += 1;

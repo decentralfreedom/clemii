@@ -71,3 +71,17 @@ test("fails closed: a refused token, a malformed export or a corrupted image sto
   await expect(pullFromCms({ url: server.url.toString(), token: "build-token", dir })).rejects.toThrow("does not match its hash");
   expect(await readdir(dir, { recursive: true })).not.toContain("revision.txt");
 });
+
+test("waits for a CMS that is restarting, and gives up on one that stays away or refuses", async () => {
+  served = { export: exported, image };
+  let calls = 0;
+  const away = (times: number, answer: () => Response): typeof fetch => Object.assign(
+    async (...request: Parameters<typeof fetch>) => (++calls <= times ? answer() : fetch(...request)), { preconnect: fetch.preconnect });
+  const pull = async (fetcher: typeof fetch) => { calls = 0; return pullFromCms({ url: server.url.toString(), token: "build-token", dir: await emptyDir(), fetcher, retryWaits: [1, 1, 1] }); };
+  expect((await pull(away(2, () => new Response("bad gateway", { status: 502 })))).images).toBe(1);
+  expect((await pull(away(3, () => { throw new Error("connection refused"); }))).images).toBe(1);
+  await expect(pull(away(99, () => new Response("bad gateway", { status: 502 })))).rejects.toThrow("502");
+  expect(calls).toBe(4);
+  await expect(pull(away(99, () => new Response("broken", { status: 500 })))).rejects.toThrow("500");
+  expect(calls).toBe(1);
+});
