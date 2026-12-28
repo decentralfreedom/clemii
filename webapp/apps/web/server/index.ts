@@ -13,6 +13,7 @@ import { latestRelease, releasePath } from "../shared/releases";
 import { notFoundDocumentKey, sitePages } from "../shared/site";
 import { blogRedirects } from "../shared/blog-redirects.generated";
 import { registerBlogRedirects } from "./http/blog-redirects";
+import { registerTrailingSlashRedirects } from "./http/trailing-slash";
 import {
   HTML_CACHE_CONTROL,
   cacheControlForStaticPath,
@@ -61,6 +62,8 @@ const withSource = (html: string, headers: Headers) => declinesTracking(headers)
 }));
 // Former article addresses first: they redirect (301) to where the article lives now.
 registerBlogRedirects(app, blogRedirects);
+// Before /releases/*, which answers 404 for the releases it does not know.
+registerTrailingSlashRedirects(app, Object.keys(sitePages));
 for (const [path, metadata] of Object.entries(sitePages)) {
   app.get(path, (context) => {
     const html = renderedPages[path];

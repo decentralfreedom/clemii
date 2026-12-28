@@ -32,6 +32,16 @@ WebKit:
 - SEARCH-004: Every page links the favicon as ICO (48 px), SVG and 96 px PNG
   plus a 180 px Apple touch icon; the home page names the site (WebSite) and
   its publisher with a 512 px logo (Organization), which articles reuse.
+- SEARCH-005: Each indexable tool page (`toolPaths` in `shared/site.ts`) has the
+  date of its last real change in the source, and the sitemap gives it as
+  `lastmod`. `server/tool-pages.test.ts` fails for a tool page without a date.
+- SEARCH-006: A page's address with a trailing slash (`/de/`) answers 301 to the
+  page in one step, keeping the query string. Only the catalogue's pages
+  redirect, each to its fixed path; unknown paths, files, the API and proof
+  links are unchanged (`server/http/trailing-slash.test.ts`).
+- SEARCH-007: Without JavaScript, the footer of every page links to the free
+  tools in the page's language, and the home page names both once in its content
+  (`tests/footer.spec.ts`).
 
 Update the catalogue and this contract when adding a public page. See
 `../search-discovery.md` for generation, deployment and ongoing search measurement.

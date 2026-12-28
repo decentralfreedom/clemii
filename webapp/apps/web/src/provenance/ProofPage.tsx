@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { aboutPaths, type SiteLanguage } from "../../shared/site";
+import { aboutPaths, verifiedMessagesPaths, type SiteLanguage } from "../../shared/site";
 import { AppleIcon } from "../components/AppleIcon";
 import { DownloadLink } from "../components/DownloadExperience";
 import { Lines } from "../i18n/Lines";
@@ -8,6 +8,7 @@ import { Header } from "../layout/Header";
 import brothers from "../media/mascot/brothers.webp";
 import brothersSmall from "../media/mascot/brothers-small.webp";
 import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
 import { AudioCapture } from "./components/AudioCapture";
 import { MessageComparison } from "./components/MessageComparison";
 import { OriginTimeline } from "./components/OriginTimeline";
@@ -95,7 +96,7 @@ function ValidProof({ proof, lang }: { proof: VerifiedProof; lang: SiteLanguage 
 
       <p className="proof-trust-note">
         <ProofIcon kind="info" />
-        <span>{m.proof_limits()} <a href="/verified-messages">{m.proof_limits_link()}<ProofIcon kind="arrow-right" /></a></span>
+        <span>{m.proof_limits()} <a href={verifiedMessagesPaths[getLocale()]}>{m.proof_limits_link()}<ProofIcon kind="arrow-right" /></a></span>
       </p>
 
       <div className="proof-evidence">
@@ -208,7 +209,7 @@ function UnavailableState({ tone, icon, title, detail, reason, next, companion =
           <p className="proof-only-valid">{m.proof_only_valid()}</p>
           <div className="proof-unavailable-actions">
             {retry && <button type="button" className="proof-retry" onClick={() => location.reload()}><ProofIcon kind="retry" />{m.proof_retry()}</button>}
-            <a className="proof-text-link" href="/verified-messages">{m.proof_learn_verification()}<ProofIcon kind="arrow-right" /></a>
+            <a className="proof-text-link" href={verifiedMessagesPaths[getLocale()]}>{m.proof_learn_verification()}<ProofIcon kind="arrow-right" /></a>
           </div>
         </div>
         {companion && <div className="proof-unavailable-companion" aria-hidden="true"><ClemiiMascot state="sad" /></div>}

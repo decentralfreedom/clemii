@@ -19,6 +19,7 @@ export type PageMetadata = {
   indexable: boolean;
   language: SiteLanguage;
   alternatePaths?: { en: string; de: string };
+  /** The day the page's content last changed: the sitemap's lastmod, which search engines act on. */
   modified?: string;
   /** Present for blog articles: drives og:type article and BlogPosting data. */
   article?: {
@@ -49,8 +50,20 @@ export const communityLinks = {
 /** The about page in each language; the German address is German, as the blog's are. */
 export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const satisfies Record<SiteLanguage, string>;
 
+/** Verified Messages in each language; the feature keeps its name, so the German address does too. */
+export const verifiedMessagesPaths = { en: "/verified-messages", de: "/de/verified-messages" } as const satisfies Record<SiteLanguage, string>;
+
 /** The microphone test in each language, an on-device tool page. */
 export const micTestPaths = { en: "/mic-test", de: "/de/mikrofon-test" } as const satisfies Record<SiteLanguage, string>;
+
+/** The free tools that run in the browser; the footer and the home page link to them. */
+export const toolPaths = { microphone: micTestPaths, audio: audioToTextPaths } as const;
+
+/**
+ * When each tool page last changed for its readers. Set it with every change to a page's text
+ * or function, never from the build: a date without a change teaches search engines to ignore it.
+ */
+const toolsModified = { microphone: "2026-12-25", audio: "2026-12-24" } as const satisfies Record<keyof typeof toolPaths, string>;
 
 export const sitePages: Record<string, PageMetadata> = {
   "/": {
@@ -65,10 +78,17 @@ export const sitePages: Record<string, PageMetadata> = {
     canonicalPath: "/de", indexable: true, language: "de",
     alternatePaths: { en: "/", de: "/de" },
   },
-  "/verified-messages": {
+  [verifiedMessagesPaths.en]: {
     title: "Verified Messages - Signed message history with clemii",
     description: "Record in clemii. Keep the recorded time and edits. Share a private encrypted link so readers can verify the signed message history in their browser.",
-    canonicalPath: "/verified-messages", indexable: true, language: "en",
+    canonicalPath: verifiedMessagesPaths.en, indexable: true, language: "en",
+    alternatePaths: verifiedMessagesPaths,
+  },
+  [verifiedMessagesPaths.de]: {
+    title: "Verified Messages - Signierter Verlauf deiner Nachricht",
+    description: "Sprich mit clemii. Zeitpunkt und Änderungen werden erfasst. Mit einem privaten, verschlüsselten Link prüfen andere den signierten Verlauf im Browser.",
+    canonicalPath: verifiedMessagesPaths.de, indexable: true, language: "de",
+    alternatePaths: verifiedMessagesPaths,
   },
   [aboutPaths.en]: {
     title: "About clemii - Free, open-source voice app for Mac",
@@ -86,25 +106,25 @@ export const sitePages: Record<string, PageMetadata> = {
     title: "Mic Test Online With Playback - Check Your Microphone",
     description: "Test your mic in the browser. See the live level and hear yourself. Record 10 s and play it back. A dictation check rates your mic. Nothing is uploaded.",
     canonicalPath: micTestPaths.en, indexable: true, language: "en",
-    alternatePaths: micTestPaths,
+    alternatePaths: micTestPaths, modified: toolsModified.microphone,
   },
   [micTestPaths.de]: {
     title: "Mikrofon-Test online - Mikrofon testen und selber hören",
     description: "Mikrofon testen im Browser. Pegel live sehen, dich selbst hören und 10 s aufnehmen. Der Diktat-Check sagt, ob dein Mikrofon passt. Nichts wird hochgeladen.",
     canonicalPath: micTestPaths.de, indexable: true, language: "de",
-    alternatePaths: micTestPaths,
+    alternatePaths: micTestPaths, modified: toolsModified.microphone,
   },
   [audioToTextPaths.en]: {
     title: "Transcribe Audio to Text Free, On Your Device - clemii",
     description: "Transcribe audio and video to text free, in your browser: MP3, M4A, voice memos, MP4. No upload, no account, no minute limit. Timestamps, TXT and SRT.",
     canonicalPath: audioToTextPaths.en, indexable: true, language: "en",
-    alternatePaths: audioToTextPaths,
+    alternatePaths: audioToTextPaths, modified: toolsModified.audio,
   },
   [audioToTextPaths.de]: {
     title: "Audio transkribieren, kostenlos auf deinem Gerät - clemii",
     description: "Audio und Video kostenlos in Text umwandeln, direkt im Browser: MP3, M4A, Sprachmemos, MP4. Kein Upload, kein Konto, kein Minutenlimit. Mit TXT und SRT.",
     canonicalPath: audioToTextPaths.de, indexable: true, language: "de",
-    alternatePaths: audioToTextPaths,
+    alternatePaths: audioToTextPaths, modified: toolsModified.audio,
   },
   "/releases": {
     title: "clemii release notes",

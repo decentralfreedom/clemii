@@ -126,6 +126,20 @@ export const siteChanges = pgTable("site_changes", {
 }, (table) => [primaryKey({ columns: [table.revision, table.path] })]);
 
 /**
+ * The website's other pages (home, tools, releases, authors) as search engines
+ * were last told about them, compared with the live sitemap (site/deploy.ts).
+ * Pages in site_changes are not kept here: their changes are reported by
+ * revision. No rows yet means nothing was reported so far.
+ */
+export const reportedPages = pgTable("reported_pages", {
+  path: text("path").primaryKey(),
+  /** The sitemap's date for the page when it was last reported, as written there; null when it had none. */
+  lastmod: text("lastmod"),
+  /** Since when the live sitemap has not listed the page; it counts as removed only after a while. */
+  missingSince: timestamp("missing_since", { withTimezone: true }),
+});
+
+/**
  * Admin sign-ins through GitHub. The cookie holds a random token; only its
  * SHA-256 hash is stored, as for API tokens. The GitHub user id is the
  * identity (logins can be renamed); the login is kept for revisions and the UI.

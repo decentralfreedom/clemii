@@ -48,6 +48,10 @@ With reduced motion and unavailable WebGL, the opening picture is unchanged (it 
 
 The sequence plays once when its window enters view, reaches the social post after five seconds, the proof after ten seconds, and stops after fifteen seconds. It pauses offscreen and when the document is hidden. Pause, resume and replay are explicit controls; selecting a stage or focusing interactive content pauses playback. No automatic loop or idle animation runs after completion. Reduced motion uses static stage controls instead of playback.
 
+### LANDING-VM-006 - Read the page in German
+
+`/de/verified-messages` tells the same story in German: every visible word, the text in the illustration, alt texts and control labels. The feature keeps its name, so the address does too. The claims are exactly as limited as in English: the signed history can be checked; it proves neither who somebody is nor that a text was written without AI. Both pages are prerendered and name each other as `hreflang` alternates, the German one has its own link preview (`bun run site:social`), and the language switcher moves between them. The header, footer, home page and proof page link to the page in the reader's language. The headings keep two lines from 320px up.
+
 ## Test mapping
 
 | Journey | Automated evidence |
@@ -57,3 +61,4 @@ The sequence plays once when its window enters view, reaches the social post aft
 | LANDING-VM-003 | tests/verified-story.spec.ts selects each stage, checks the inline signature and keyboard focus, checks the visible chronology and captures desktop/mobile/WebKit compositions. |
 | LANDING-VM-004 | tests/verified-story.spec.ts disables WebGL, requests reduced motion and exercises keyboard navigation and the static story. |
 | LANDING-VM-005 | tests/verified-story.spec.ts exercises the real timed sequence, offscreen pause, manual pause, resume and replay. |
+| LANDING-VM-006 | tests/verified-story.spec.ts reads both pages without JavaScript, follows the German story, looks for left-over English, checks headings and overflow at four widths and switches the language. |

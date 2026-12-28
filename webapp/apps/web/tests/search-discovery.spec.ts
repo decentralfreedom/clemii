@@ -100,3 +100,31 @@ test("SEARCH-004 names the site and shows its icon and logo wherever search engi
     name: "clemii", alternateName: ["clemii for Mac"], logo: { url: "https://clemii.com/logo.png", width: 512, height: 512 },
   });
 });
+
+test("SEARCH-005 the sitemap dates the tool pages", async ({ request }) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  for (const path of ["/mic-test", "/de/mikrofon-test", "/audio-to-text", "/de/audio-transkribieren"]) {
+    expect(sitemap).toMatch(new RegExp(`<loc>https://clemii\\.com${path}</loc>\\s*<lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod>`));
+  }
+});
+
+test("SEARCH-006 an address with a trailing slash leads to its page in one permanent step", async ({ page, request }) => {
+  for (const [path, location] of [
+    ["/de/", "/de"], ["/mic-test/?utm_source=x", "/mic-test?utm_source=x"], ["/de/audio-transkribieren/", "/de/audio-transkribieren"],
+    ["/releases/", "/releases"], ["/verified-messages/", "/verified-messages"],
+  ]) {
+    const response = await request.get(path!, { maxRedirects: 0 });
+    expect([path, response.status(), response.headers().location]).toEqual([path, 301, location]);
+    expect((await request.get(location!, { maxRedirects: 0 })).status()).toBe(200);
+  }
+  for (const path of ["/unknown-page/", "/v1/unknown/", "/favicon.svg/", "/releases/missing/"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect([path, response.status(), response.headers().location]).toEqual([path, 404, undefined]);
+  }
+  expect((await request.get("/p/unknown/", { maxRedirects: 0 })).status()).toBe(200);
+  const outside = await request.get(`${test.info().project.use.baseURL}//evil.example/`, { maxRedirects: 0 });
+  expect([outside.status(), outside.headers().location]).toEqual([404, undefined]);
+  await page.goto("/de/?utm_source=x");
+  await expect(page).toHaveURL(/\/de\?utm_source=x$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+});

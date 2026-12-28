@@ -5,8 +5,9 @@ import { Footer } from "../layout/Footer";
 import { LocalUniverse } from "./LocalUniverse";
 import { VisionStory } from "./VisionStory";
 import { DocumentMetadata } from "../components/DocumentMetadata";
-import { sitePages } from "../../shared/site";
+import { sitePages, toolPaths } from "../../shared/site";
 import { Lines } from "../i18n/Lines";
+import { Rich } from "../i18n/Rich";
 import { m } from "../paraglide/messages";
 import type { SiteLanguage } from "../../shared/site";
 import "./landing.css";
@@ -45,7 +46,7 @@ export function Landing({ lang = "en" }: { lang?: SiteLanguage }) {
       <VisionStory />
       <div className="story-afterword">
         <section className="landing-faq" aria-labelledby="faq-title"><h2 id="faq-title"><Lines text={m.faq_title()} /></h2><div>{questions.map(item => <details key={item.question()}><summary>{item.question()}<span aria-hidden="true">+</span></summary><p>{item.answer()}</p></details>)}</div></section>
-        <section className="landing-final"><span className="final-imprint" aria-hidden="true">clemii.</span><img className="final-mark" src="/clemii-mark.svg" alt="" /><h2><Lines text={m.final_title()} /></h2><MacDownload /><a className="release-link" href="/releases">{m.final_release_link()}</a></section>
+        <section className="landing-final"><span className="final-imprint" aria-hidden="true">clemii.</span><img className="final-mark" src="/clemii-mark.svg" alt="" /><h2><Lines text={m.final_title()} /></h2><MacDownload /><a className="release-link" href="/releases">{m.final_release_link()}</a><p className="final-tools"><Rich text={m.final_tools()} links={{ microphone: toolPaths.microphone[lang], audio: toolPaths.audio[lang] }} /></p></section>
       </div>
     </main>
     <Footer />
