@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import type { TranscriptDocument } from "@clemii/transcript";
-import { toPlainText } from "@clemii/transcript/export";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { meetingsPaths, sitePages, type SiteLanguage } from "../../shared/site";
 import { DocumentMetadata } from "../components/DocumentMetadata";
 import { Logo } from "../components/Logo";
@@ -14,15 +13,15 @@ import { FileInput, useCapture, Ways } from "../tools/audio-to-text/capture";
 import "../tools/audio-to-text/audio-to-text.css";
 import "../tools/audio-to-text/tape.css";
 import "./meetings.css";
+import { find, wordsOfSearch, type Found } from "./find";
 import { lengthOf, MeetingView } from "./MeetingView";
 import { meetings } from "./store";
 import { meetingAddress, useMeetings, useOpenWritten } from "./useMeetings";
 
-/** From this many meetings on it is quicker to search than to look. */
-const manyMeetings = 6;
-
 /** Safari alone removes what a site keeps when it is not used for a while; every browser on an iPhone is one. */
 const isSafariBrowser = () => /^Apple/.test(navigator.vendor);
+
+type Result = { document: TranscriptDocument; found: Found | undefined };
 
 /** Today a time is enough, before that the day. */
 function shortDate(created: string) {
@@ -62,8 +61,18 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
     return () => removeEventListener("beforeunload", ask);
   }, [isAtRisk]);
   const isSafari = useBrowserValue(isSafariBrowser, false);
-  const search = wanted.trim().toLocaleLowerCase();
-  const shown = search ? all?.filter((document) => `${document.title} ${toPlainText(document)}`.toLocaleLowerCase().includes(search)) : all;
+  const words = useMemo(() => wordsOfSearch(wanted), [wanted]);
+  const shown = useMemo(() => all?.flatMap((document): Result[] => {
+    if (!words.length) return [{ document, found: undefined }];
+    const found = find(words, document);
+    return found ? [{ document, found }] : [];
+  }), [all, words]);
+  /** The passage a result leads to. Typing alone moves nothing. */
+  const [target, setTarget] = useState<{ meeting: string; block: string }>();
+  const openResult = ({ document, found }: Result) => {
+    setTarget(found?.block ? { meeting: document.id, block: found.block } : undefined);
+    if (document.id !== chosen) history.push(meetingAddress(document.id));
+  };
 
   return <div className="att-page ton meet" data-view={isChosen ? "meeting" : "list"}>
     <DocumentMetadata {...sitePages[meetingsPaths[lang]]!} />
@@ -73,10 +82,15 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
         <button type="button" className="ton-button is-main" aria-label={m.live_record()} onClick={() => void listen()}><i className="ton-dot" />{m.ton_record()}</button>
         <label className="ton-button"><FileInput choose={choose} />{m.ton_file()}</label>
       </div>
-      {all.length >= manyMeetings && <input type="search" value={wanted} placeholder={m.meet_search()} aria-label={m.meet_search()} onChange={(event) => setWanted(event.target.value)} />}
-      <ul>{shown!.map((document) => <li key={document.id}>
-        <a href={meetingAddress(document.id)} aria-current={document === open ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); history.push(meetingAddress(document.id)); }}>
-          <strong>{document.title}</strong><span>{shortDate(document.created)} · {lengthOf(document.seconds)}</span>
+      <label className="meet-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+        <input type="search" value={wanted} placeholder={m.meet_search()} aria-label={m.meet_search()} autoComplete="off" spellCheck={false} onChange={(event) => setWanted(event.target.value)} onKeyDown={(event) => {
+          if (event.key === "Escape") { event.preventDefault(); setWanted(""); }
+          if (event.key === "Enter" && !event.nativeEvent.isComposing && words.length && shown![0]) { event.currentTarget.blur(); openResult(shown![0]); }
+        }} />
+      </label>
+      <ul>{shown!.map(({ document, found }) => <li key={document.id}>
+        <a href={meetingAddress(document.id)} aria-current={document === open ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); openResult({ document, found }); }}>
+          <strong>{document.title}</strong><span>{shortDate(document.created)} · {found?.block ? <>{found.before}<mark>{found.hit}</mark>{found.after}</> : lengthOf(document.seconds)}</span>
         </a>
         <button type="button" aria-label={m.meet_delete_label({ title: document.title })} onClick={() => setDeleting(document)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 4h4M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></svg></button>
       </li>)}</ul>
@@ -87,7 +101,7 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       {alert}
       {open ? <>
         <a className="meet-back" href={meetingsPaths[lang]} onClick={(event) => { event.preventDefault(); history.push(meetingsPaths[lang]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{m.meet_library()}</a>
-        <MeetingView key={open.id} document={open} kept={kept} onMore={() => void listen(open.id)} />
+        <MeetingView key={open.id} document={open} kept={kept} words={words} target={isChosen && target?.meeting === open.id ? target : undefined} onMore={() => void listen(open.id)} />
       </> : !all ? <h1 className="att-live">{m.meet_library()}</h1> : <div className="ton-start">
         <header className="meet-first"><Logo href={lang === "de" ? "/de" : "/"} /><h1>{m.meet_library()}</h1><p>{m.meet_empty()}</p></header>
         <Ways choose={choose} listen={listen} />

@@ -29,6 +29,12 @@ Safari deletes what a site keeps after seven days of browsing without using the 
 lasting storage after a recording, but nothing we found promises that this lifts the limit, so Safari
 gets a sentence about it. Not measured yet: a week in a real Safari.
 
+MEET-005: one field above the list finds a meeting by anything in it: title, names, date, every word
+that was said. Each word typed must be there, also inside longer words; capitals and accents do not
+matter (`src/meetings/find.ts`, the same rule as in clemii for Mac). The row shows the passage. The words are
+marked in the open meeting while one types, without moving it; a click or Return goes to the passage.
+Escape clears. What is searched for never leaves the browser and does not stand in the address.
+
 ## Later
 
 Notes between turns, meetings of the Mac app, accounts and sync.

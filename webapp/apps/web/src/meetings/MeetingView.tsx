@@ -12,6 +12,7 @@ import { Tape } from "../tools/audio-to-text/Tape";
 import { groupVoices, hearVoices, wordPeople } from "../tools/audio-to-text/voices";
 import { NameDialog, save, ShareMenu } from "./controls";
 import { Editable } from "./Editable";
+import { placesOf } from "./find";
 import { meetings, soundRate, toSamples, type Kept, type Sound } from "./store";
 
 const said = (words: Word[]) => words.map((word) => word.text).join(" ");
@@ -48,8 +49,18 @@ function mark(root: HTMLElement | null, turn: Turn | undefined, word: number) {
   CSS.highlights.set("meet-now", new Highlight(range));
 }
 
+/** Marks what was searched for, without touching the text. */
+function markFound(root: HTMLElement, words: string[]) {
+  if (!("highlights" in CSS)) return;
+  const ranges = !words.length ? [] : [...root.querySelectorAll("[contenteditable]")].flatMap((element) => {
+    const text = element.firstChild;
+    return text instanceof Text ? placesOf(words, text.data).map(({ from, to }) => { const range = new Range(); range.setStart(text, from); range.setEnd(text, to); return range; }) : [];
+  });
+  if (ranges.length) CSS.highlights.set("meet-found", new Highlight(...ranges)); else CSS.highlights.delete("meet-found");
+}
+
 /** One meeting: its title, who spoke, what was said, and the sound of it. */
-export function MeetingView({ document: meeting, kept, onMore }: { document: TranscriptDocument; kept: Kept; onMore: () => void }) {
+export function MeetingView({ document: meeting, kept, words, target, onMore }: { document: TranscriptDocument; kept: Kept; words: string[]; target: { block: string } | undefined; onMore: () => void }) {
   const { id } = meeting;
   const [sound, setSound] = useState<Sound | null>();
   const [playing, setPlaying] = useState(false);
@@ -81,6 +92,21 @@ export function MeetingView({ document: meeting, kept, onMore }: { document: Tra
   }, [id, meeting.seconds]);
   const url = useMemo(() => sound ? URL.createObjectURL(new Blob([encodeWav(toSamples(sound), soundRate)], { type: "audio/wav" })) : undefined, [sound]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => {
+    const element = root.current!;
+    markFound(element, words);
+    if (!words.length) return;
+    // A corrected text is a new one to the browser.
+    const watch = new MutationObserver((changes) => { if (changes.some(({ target: { parentElement, nodeName }, target }) => (nodeName === "#text" ? parentElement : target as Element)?.closest("[contenteditable]"))) markFound(element, words); });
+    watch.observe(element, { childList: true, characterData: true, subtree: true });
+    return () => { watch.disconnect(); if ("highlights" in CSS) CSS.highlights.delete("meet-found"); };
+  }, [words]);
+  useEffect(() => {
+    if (!target) return;
+    // After the page has come to its own place, on a phone from the list to the meeting.
+    const frame = requestAnimationFrame(() => root.current?.querySelector(`[data-turn="${CSS.escape(target.block)}"]`)?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   useEffect(() => () => { search.current?.abort(); if ("highlights" in CSS) CSS.highlights.delete("meet-now"); }, []);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(timer); }, [copied]);
 

@@ -14,14 +14,18 @@
 .meet-new label { position: relative; cursor: pointer; }
 .meet-new input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .meet-new label:has(:focus-visible) { outline: 3px solid var(--ton-ink); outline-offset: 2px; }
-.meet-list input[type="search"] { box-sizing: border-box; width: 100%; height: 40px; margin: 0 0 12px; padding: 0 14px; border: 1px solid var(--ton-line); border-radius: 12px; background: var(--ton-top); font: inherit; font-size: 16px; color: var(--ton-ink); }
+.meet-search { position: relative; display: block; margin: 0 0 12px; }
+.meet-search svg { position: absolute; top: 11px; left: 12px; width: 18px; fill: none; stroke: var(--ton-dim); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.meet-search input { box-sizing: border-box; width: 100%; height: 40px; margin: 0; padding: 0 12px 0 38px; border: 1px solid var(--ton-line); border-radius: 20px; background: var(--ton-top); font: inherit; font-size: 16px; color: var(--ton-ink); appearance: none; }
+.meet-search input:focus-visible { outline: 3px solid var(--ton-ink); outline-offset: 2px; }
+.meet-list mark { background: none; color: var(--ton-ink); font-weight: 600; }
 .meet-list ul { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .meet-list li { position: relative; }
 .meet-list li a { display: grid; gap: 2px; padding: 10px 44px 10px 12px; border-radius: 12px; color: var(--ton-ink); text-decoration: none; }
 .meet-list li a:hover { background: color-mix(in srgb, var(--ton-key) 60%, transparent); }
 .meet-list li a[aria-current] { background: var(--ton-top); }
 .meet-list strong { overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.meet-list li span { font-size: 13px; line-height: 18px; color: var(--ton-dim); }
+.meet-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--ton-dim); }
 .meet-list li > button { position: absolute; top: calc(50% - 20px); right: 2px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ton-dim); cursor: pointer; }
 .meet-list li > button:hover { color: var(--ton-ink); }
 .meet-list li > button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -66,6 +70,7 @@
 .meet-name { min-height: 28px; }
 .meet-time { min-height: 28px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ton-dim); cursor: pointer; }
 .meet-time:hover { color: var(--ton-ink); text-decoration: underline; text-underline-offset: 3px; }
+::highlight(meet-found) { background-color: rgb(255 204 0 / .42); }
 ::highlight(meet-now) { background-color: rgb(255 79 0 / .28); }
 .meet-extra { margin: 12px 0; font-size: 17px; line-height: 28px; }
 .meet-extra.is-heading { font-weight: 600; }

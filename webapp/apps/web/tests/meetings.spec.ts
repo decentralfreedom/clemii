@@ -118,3 +118,46 @@ test("MEET-004 is not for search engines, and speaks German", async ({ page }) =
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await fits(page)).toBe(true);
 });
+
+test("MEET-005 finds a meeting by what was said, marks it and goes there", async ({ page, isMobile }) => {
+  await speechService(page);
+  await page.setViewportSize({ width: isMobile ? 390 : 1100, height: 420 });
+  await page.goto(meetingsPaths.en);
+  await addMeeting(page);
+  await page.getByRole("button", { name: "Tell people apart" }).click();
+  await expect(names(page)).toHaveCount(3);
+  const last = page.getByRole("textbox", { name: "Text at 00:04" });
+  await last.fill("the Mietverträge are signed");
+  await page.keyboard.press("Enter");
+  if (isMobile) await page.getByRole("link", { name: "Your meetings" }).click();
+  else {
+    // The browser first brings the text that was just written into view, in its own time.
+    await page.waitForTimeout(300);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  }
+
+  const search = page.getByRole("searchbox", { name: "Search" }), row = page.getByRole("listitem");
+  const marked = () => page.evaluate(() => [...CSS.highlights.get("meet-found") ?? []].map(String));
+  // One meeting is enough for the field to be there.
+  await search.fill("vertrage SIGNED");
+  await expect(row).toContainText("the Mietverträge are signed");
+  await expect.poll(marked).toEqual(["verträge", "signed"]);
+  // Typing moves nothing; choosing the result does.
+  if (!isMobile) expect(await page.evaluate(() => scrollY)).toBe(0);
+  await row.getByRole("link").click();
+  await expect(last).toBeInViewport();
+  await expect(last).toHaveText("the Mietverträge are signed");
+  await last.fill("the verträge again");
+  await expect.poll(marked).toEqual(["verträge"]);
+  await page.keyboard.press("Enter");
+
+  if (isMobile) await page.getByRole("link", { name: "Your meetings" }).click();
+  await search.fill("nowhere");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(row).toHaveCount(1);
+  expect(await marked()).toEqual([]);
+  expect(page.url()).not.toMatch(/nowhere|SIGNED/);
+});
