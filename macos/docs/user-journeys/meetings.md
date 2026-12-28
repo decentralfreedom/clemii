@@ -49,8 +49,8 @@ then, look at them with `swift run MeetingsPreview <folder of meetings>`.
 
 ### MEETING-06 - Record
 
-Status: the recorder is built and tested with artificial sound; the buttons and
-the pill around it are not, and nothing in the app starts it yet.
+Status: the recorder and the pill are built, the recorder tested with artificial
+sound. Nothing in the app starts them yet.
 
 1. The meeting has its folder from the first moment, with two sound files: the
    microphone and what the Mac plays. They begin together and stay together.
@@ -59,6 +59,11 @@ the pill around it are not, and nothing in the app starts it yet.
 3. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
 4. The Mac does not fall asleep by itself while a meeting is recorded.
+5. A small pill at the edge of the screen shows a red dot, the time and Stop. It
+   can be dragged, remembers its place and never takes the keyboard. It shows no
+   names and no text. "No sound" and "Call ended" are the only things it adds.
+6. The question before it has Record and Not now, a reminder to tell the others,
+   and a menu to never be asked for this app again.
 
 ## Trust invariants
 
