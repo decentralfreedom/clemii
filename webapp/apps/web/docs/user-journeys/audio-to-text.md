@@ -73,7 +73,7 @@ audiobooks, not a general accuracy claim.
 | Text complete after Stop | 0.1 s | 0.1 s |
 
 The English speaker of the two waited 11.7 s at worst. The production server is
-slower than this Mac; its live capacity is not measured yet.
+slower than this Mac: `webapp/apps/speech/README.md` says how many can speak there at once.
 
 AUDIO-008: Tell people apart asks the server, only then, to listen once more for
 voices. The text then stands person by person, numbered in the order they first
