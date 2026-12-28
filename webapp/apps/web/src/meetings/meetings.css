@@ -34,11 +34,15 @@
 /* Quiet until it is meant; without a pointer to hover with it is always there. */
 @media (hover: hover) { .meet-list li:not(:hover, :focus-within) > button { opacity: 0; } }
 .meet-list footer { display: grid; gap: 4px; padding: 12px 0; }
-.meet-mac { display: grid; gap: 12px; text-align: center; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--ton-top) 55%, transparent); box-shadow: var(--rim); }
-.meet-mac h2 { margin: 0 2px -8px; font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.015em; color: var(--ton-ink); }
-.meet-mac p { margin: 0 2px; font-size: 14px; line-height: 20px; color: var(--ton-dim); text-wrap: balance; }
 .meet .meet-get { justify-content: center; gap: 8px; min-height: 44px; border-radius: 22px; background: var(--ton-ink); font-size: 15px; font-weight: 600; color: var(--ton-top); }
 .meet .meet-get:hover { opacity: .88; }
+/* As Apple shows an app on a website: its picture, its name, what it is good for, and "Get". */
+.meet .meet-app { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 64px; padding: 0 12px; border-radius: 20px; background: color-mix(in srgb, var(--ton-top) 62%, transparent); box-shadow: var(--rim); text-align: left; color: var(--ton-ink); }
+.meet .meet-app:hover { background: var(--ton-top); }
+.meet-app > :first-child { width: 36px; height: auto; }
+.meet .meet-app strong { display: block; font-size: 15px; line-height: 20px; }
+.meet .meet-app small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--ton-dim); }
+.meet-app b { padding: 0 14px; border-radius: 14px; background: var(--ton-ink); font-size: 14px; line-height: 28px; font-weight: 600; color: var(--ton-top); }
 .meet-get svg { width: 16px; height: 16px; }
 .meet-privacy { justify-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: none; font: inherit; font-size: 13px; color: var(--ton-dim); cursor: pointer; }
 .meet-privacy:hover { color: var(--ton-ink); }
@@ -51,8 +55,8 @@
 .meet-sheet-lock { justify-self: center; width: 44px; height: 44px; }
 .meet-sheet h2 { margin: 12px 0 28px; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -.025em; text-align: center; text-wrap: balance; }
 .meet-sheet ul { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
-/* A clean cut: above, what happens here; below, the better way, on a breath of the logo's colours. */
-.meet-sheet section { display: grid; padding: 24px 32px 12px; border-top: 1px solid var(--ton-line); background: linear-gradient(100deg, rgb(90 110 255 / .14), rgb(255 120 60 / .14)); text-align: center; }
+/* A clean cut: above, what happens here; below, the better way, on a tone of its own. */
+.meet-sheet section { display: grid; padding: 24px 32px 12px; border-top: 1px solid var(--ton-line); background: color-mix(in srgb, var(--ton-ink) 7%, transparent); text-align: center; }
 .meet-sheet h3 { margin: 0 0 4px; font-size: 19px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
 .meet-sheet section p { margin-bottom: 20px; text-wrap: balance; }
 .meet-sheet li { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 16px; }
@@ -129,9 +133,6 @@
 }
 .meet .ton-gap { flex: 1; }
 .meet .ton-menu { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); }
-
-/* In a low window the recordings need the room; the button is enough. */
-@media (max-height: 640px) { .meet-mac { padding: 0; background: none; box-shadow: none; } .meet-mac :is(h2, p) { display: none; } }
 
 /* Glass: what lies under it shines through, with a bright rim on top as on the Mac. A little of the
    logo's colour behind the page gives it something to bend. */

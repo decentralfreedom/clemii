@@ -127,10 +127,9 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       </li>)}</ul>
       {shown!.length === 0 && <p className="meet-none">{m.meet_search_none()}</p>}
       <footer>
-        <div className="meet-mac">
-          <h2>{m.meet_mac_title()}</h2><p>{m.meet_mac_why()}</p>
-          <GetClemii />
-        </div>
+        <DownloadLink variant="custom" className="meet-app" mobileLabel={m.meet_app()}>
+          <img src="/clemii-mark.svg" alt="" /><span><strong>{m.meet_app()}</strong><small>{m.meet_app_why()}</small></span><b>{m.meet_app_get()}</b>
+        </DownloadLink>
         <button type="button" className="meet-privacy" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setPrivacy(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5M5.5 10.5h13v9h-13z" /></svg>{m.meet_privacy()}</button>
       </footer>
     </nav>}
