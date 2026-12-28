@@ -91,6 +91,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     private func show(_ document: MeetingDocument) {
         meta = document
+        layout.pointed = nil
         normalizing = true
         textStorage!.setAttributedString(model.load(document))
         normalizing = false
@@ -171,6 +172,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     public override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: form == .page ? 14 : 44) }
 
     func setSide(_ side: CGFloat) {
+        layout.side = side
         let inset = NSSize(width: side, height: form == .page ? (14 + 160) / 2 : 50)
         if textContainerInset != inset { textContainerInset = inset }
         if form == .transcript { first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: textContainerOrigin.y); first.needsDisplay = true }
@@ -200,7 +202,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     public override func didChangeText() {
         endLastBlock()
-        if form == .page { needsDisplay = true }
+        if form == .page { layout.pointed = nil; needsDisplay = true }
         normalize()
         super.didChangeText()
         clearPlayed()
@@ -873,13 +875,18 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         let glyph = layout.glyphIndex(for: NSPoint(x: model.gutter + 30, y: inside.y), in: textContainer!)
         let start = paragraph(at: layout.characterIndexForGlyph(at: glyph)).location
         // Small marks, comfortable targets.
-        return layout.marks(at: start).first { $0.rect.insetBy(dx: -3, dy: -4).contains(inside) }
+        return layout.marks(at: start).first { mark in
+            // A time on the page is there only while it can be seen, and never where one clicks to write on.
+            if form == .page, case .time = mark.mark { return layout.pointed?.paragraph == start && mark.rect.insetBy(dx: 0, dy: -4).contains(inside) }
+            return mark.rect.insetBy(dx: -3, dy: -4).contains(inside)
+        }
             .map { ($0.mark, $0.rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), start) }
     }
 
     public override func mouseDown(with event: NSEvent) {
         // Going on elsewhere keeps what stands there; Undo does the rest.
         onPress?()
+        let wasAsking = trial != nil
         endChange(keep: isTrying)
         let point = convert(event.locationInWindow, from: nil)
         let hit = mark(at: point)
@@ -890,7 +897,7 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
                 return writeBelow()
             }
             super.mouseDown(with: event)
-            if event.clickCount == 1 { clicked(hit?.mark) }
+            if event.clickCount == 1, !wasAsking || form == .transcript { clicked(hit?.mark) }
             return
         }
         press(mark, rect, index)

@@ -251,6 +251,33 @@ struct PageTests {
         #expect(again.document == saved.last)
     }
 
+    @Test("Without a recording key words open the transcript where it was said, and nothing is remembered of that")
+    func leads() throws {
+        var document = meeting("m", turns: 400)
+        document.notes = [.init(kind: .todo(done: false), text: "Firma bis Mittwoch zusagen", start: 1_800)]
+        let defaults = UserDefaults(suiteName: "leads")!
+        defaults.removePersistentDomain(forName: "leads")
+        defaults.set(false, forKey: MeetingPageController.shown)
+        for width in [1_200.0, 700] {
+            let page = MeetingPageController(document, sound: []) { _ in }
+            page.defaults = defaults
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = page
+            window.setContentSize(NSSize(width: width, height: 760))
+            window.contentView!.layoutSubtreeIfNeeded()
+            #expect(!page.isTranscriptShown)
+            page.page.onPlay?(1_800)
+            #expect(page.isTranscriptShown)
+            let view = try #require(page.transcript), played = try #require(view.played), layout = view.layoutManager!
+            let word = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: played, actualCharacterRange: nil), in: view.textContainer!).offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+            #expect(view.visibleRect.contains(word) && word.minY > 5_000)
+            #expect(defaults.bool(forKey: MeetingPageController.shown) == false)
+            page.turnTranscript(slides: false)
+            #expect(!page.isTranscriptShown && defaults.bool(forKey: MeetingPageController.shown) == false)
+        }
+    }
+
     @Test("Names and times in the margin can be reached and pressed with VoiceOver")
     func margin() {
         let page = MeetingPageController(meeting("m"), sound: []) { _ in }

@@ -38,12 +38,16 @@ struct MeetingNotesTests {
         account.grantConsent(.assistant)
         MeetingNotes.chosen = .chatGPT
         #expect(MeetingNotes.chosen == nil)
-        await #expect(throws: ChatGPTError.cancelled) { _ = try await MeetingNotes.askChatGPT("", "", "") }
         account.grantConsent(.meetings)
         #expect(MeetingNotes.chosen == .chatGPT)
         MeetingNotes.withdrawChatGPT()
         #expect(MeetingNotes.chosen == nil && defaults.string(forKey: "meetings.notes.engine") == nil)
         #expect(ChatGPTAccount.Purpose.meetings.consentText.contains("what others said") && ChatGPTAccount.Purpose.meetings.consentText.contains("Recordings are not sent"))
+        // Last, because another suite may use the same settings as soon as this one waits.
+        defaults.removePersistentDomain(forName: name)
+        account.grantConsent(.liveWrite)
+        account.grantConsent(.assistant)
+        await #expect(throws: ChatGPTError.cancelled) { _ = try await MeetingNotes.askChatGPT("", "", "") }
     }
 
     @Test("Every form clemii asks for has its like for Apple's model") func forms() throws {

@@ -23,6 +23,8 @@ final class MeetingLayoutManager: NSLayoutManager {
 
     @MainActor var look: Look { get { state } set { state = newValue } }
     private nonisolated(unsafe) var state = Look()
+    /// What is free beside the column.
+    nonisolated(unsafe) var side: CGFloat = 62
     /// The line under the pointer shows its time; the words under it are lit.
     @MainActor var pointed: (paragraph: Int, isOnKey: Bool)? { get { under } set { under = newValue } }
     private nonisolated(unsafe) var under: (paragraph: Int, isOnKey: Bool)?
@@ -62,10 +64,11 @@ final class MeetingLayoutManager: NSLayoutManager {
         default: break
         }
         if form == .page, let start = tag.start {
-            // Right behind the last word, where the eye is already.
+            // Behind the last word, where the eye is already, and far enough to click at the end of the line.
             let glyphs = paragraphGlyphs(index), last = max(glyphs.location, NSMaxRange(glyphs) - 1), text = NSAttributedString(string: MeetingDocument.clock(start), attributes: Self.timeAttributes)
             let low = lineFragmentRect(forGlyphAt: last, effectiveRange: nil).minY + location(forGlyphAt: last).y
-            out.append((.time(start), NSRect(x: glyphs.length == 0 ? line.minX + gutter + 24 : boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: textContainers[0]).maxX + 8, y: low - 16, width: ceil(text.size().width) + 13, height: 22), text))
+            let end = glyphs.length == 0 ? line.minX + gutter + 4 : boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: textContainers[0]).maxX, width = ceil(text.size().width) + 13
+            out.append((.time(start), NSRect(x: min(end + 20, textContainers[0].size.width + side - width - 2), y: low - 16, width: width, height: 22), text))
             for rect in keyRects(index, tag) { out.append((.key(start), rect, nil)) }
         }
         return out

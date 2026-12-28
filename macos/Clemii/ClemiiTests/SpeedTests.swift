@@ -78,7 +78,7 @@ import Testing
             var d = TranscriptImport.example
             d.id = "m\(n)"; d.title = "Meeting \(n)"
             if n == 0 { d.blocks = (0..<700).map { Self.turn($0) } }
-            d.notes = [.init(kind: .summary, text: "Eine Zusammenfassung mit etwas Text darin.")] + (0..<12).map { .init(kind: .bullet, text: "Punkt \($0) mit etwas Text", start: Double($0)) }
+            d.notes = [.init(kind: .summary, text: "Eine Zusammenfassung mit etwas Text darin.")] + (0..<12).map { .init(kind: .todo(done: false), text: "Den Anbieter \($0) anrufen", start: Double($0)) }
             _ = try await store.save(d); ids.append(d.id)
         }
         let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: meetings)

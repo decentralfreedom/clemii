@@ -50,10 +50,12 @@ public final class MeetingPageController: NSViewController {
 
     /// Beside the page the choice holds for every meeting. Over the page, in a narrow window, it would
     /// hide the notes of the next one, so there it is asked for each time.
-    public var isTranscriptShown: Bool { !meta.turns.isEmpty && (isBeside ? defaults.object(forKey: Self.shown) as? Bool ?? true : isOver) }
+    public var isTranscriptShown: Bool { !meta.turns.isEmpty && (isBeside ? isLed || defaults.object(forKey: Self.shown) as? Bool ?? true : isOver) }
+    /// Opened by a click on key words, until it is closed: no answer to whether one wants to see it always.
+    private var isLed = false, seeks = false
     private var isBeside: Bool { view.bounds.width >= Self.narrow }
     private var isOver = false
-    private static let shown = "meetings.showsTranscript"
+    static let shown = "meetings.showsTranscript"
     var defaults = UserDefaults.standard
     /// From 0, away, to 1, there. In between it slides.
     private var openness: CGFloat = 0, slide: CADisplayLink?, slideFrom: (openness: CGFloat, time: CFTimeInterval) = (0, 0)
@@ -99,7 +101,7 @@ public final class MeetingPageController: NSViewController {
             view.onPlay = { [weak self] time in
                 guard let self else { return }
                 // Without a recording the words are there to read.
-                if !player.isReady, openness == 0 { toggleTranscript() }
+                if !player.isReady, !isTranscriptShown, !meta.turns.isEmpty { showTranscriptForNow() }
                 seek(time)
                 play()
             }
@@ -367,7 +369,18 @@ public final class MeetingPageController: NSViewController {
 
     func turnTranscript(slides: Bool) {
         let now = openness
-        if isBeside { defaults.set(!isTranscriptShown, forKey: Self.shown) } else { isOver.toggle() }
+        if isBeside { let shows = !isTranscriptShown; isLed = false; defaults.set(shows, forKey: Self.shown) } else { isOver.toggle() }
+        turn(from: now, slides: slides)
+    }
+
+    private func showTranscriptForNow() {
+        let now = openness
+        if isBeside { isLed = true } else { isOver = true }
+        seeks = true
+        turn(from: now, slides: view.window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
+    private func turn(from now: CGFloat, slides: Bool) {
         slide?.invalidate()
         slide = nil
         guard slides else { return settle() }
@@ -391,6 +404,9 @@ public final class MeetingPageController: NSViewController {
         slide = nil
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
+        // It had no size to scroll in before.
+        if seeks, let played = transcript.played { transcript.scrollRangeToVisible(played) }
+        seeks = false
     }
 
     private func copy(_ text: String) {
@@ -447,7 +463,7 @@ public final class MeetingPageController: NSViewController {
         now = seconds
         voices.now = seconds
         if second { showBar() }
-        transcript.mark(mark ? seconds : nil, follow: openness > 0)
+        transcript.mark(mark ? seconds : nil, follow: isTranscriptShown)
     }
 
     private func showBar() {
