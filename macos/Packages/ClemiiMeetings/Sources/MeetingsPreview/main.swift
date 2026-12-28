@@ -7,6 +7,7 @@ let arguments = CommandLine.arguments.dropFirst()
 let pictures = arguments.firstIndex(of: "--pictures").map { URL(filePath: arguments[$0 + 1]) }
 let store = MeetingStore(root: URL(filePath: arguments.first(where: { !$0.hasPrefix("--") }) ?? "."))
 let app = NSApplication.shared
+if arguments.contains("--light") { app.appearance = NSAppearance(named: .aqua) }
 app.setActivationPolicy(pictures == nil ? .regular : .prohibited)
 
 @MainActor func sound(_ folder: URL) -> [URL] {
@@ -62,15 +63,18 @@ Task { @MainActor in
             exit(0)
         }
         var pages: [NSWindow] = []
-        let list = MeetingListController(open: { entry in
+        let open: (MeetingStore.Entry) -> Void = { entry in
             _ = Task { @MainActor in
                 let page = MeetingPageController(try await store.open(entry.id), sound: sound(entry.folder)) { document in _ = Task { try await store.save(document) } }
                 pages.append(window(page, dark: false))
                 pages.last!.center()
                 pages.last!.makeKeyAndOrderFront(nil)
             }
-        }, delete: { entries in _ = Task { for entry in entries { try await store.delete(entry.id) } } })
+        }
+        let list = MeetingListController(open: open, delete: { entries in _ = Task { for entry in entries { try await store.delete(entry.id) } } })
         list.show(entries)
+        // `--open` begins with the first meeting.
+        if arguments.contains("--open"), let entry = entries.first { open(entry) }
         let first = window(list, dark: false)
         first.center()
         first.makeKeyAndOrderFront(nil)

@@ -20,7 +20,7 @@ public final class MeetingPageController: NSViewController {
     private(set) lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
     private var voices: VoiceLine { bar.voices }
     private let offer = NSStackView(), offerButton = HandButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
-    private var pageEnd: NSLayoutConstraint!, toolsStart: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
+    private var pageEnd: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
     private var link: CADisplayLink?
     private var changed = false
     private var now = 0.0
@@ -43,11 +43,11 @@ public final class MeetingPageController: NSViewController {
     /// Transcripts dropped on the page.
     public var onFiles: (([URL]) -> Void)?
 
-    private lazy var share = QuietButton("square.and.arrow.up", "Share", size: 14, isGlass: true, target: self, action: #selector(showShare))
-    private lazy var sparkle = QuietButton("sparkles", "Summary", size: 14, isGlass: true, target: self, action: #selector(showSparkle))
-    /// All that belongs to the page stands together over its title: share, summary, pause, what goes on.
+    private lazy var share = QuietButton("square.and.arrow.up", "Share", size: 14, target: self, action: #selector(showShare))
+    private lazy var sparkle = QuietButton("sparkles", "Summary", size: 14, target: self, action: #selector(showSparkle))
+    /// All that belongs to the page stands together at its left edge: share, summary, pause, what goes on.
     private let tools = NSStackView()
-    private lazy var toggle = QuietButton("sidebar.right", "Hide transcript", size: 14, isGlass: true, target: self, action: #selector(toggleTranscript))
+    private lazy var toggle = QuietButton("sidebar.right", "Transcript", size: 14, target: self, action: #selector(toggleTranscript))
     /// Out of sight while it plays, the player leaves a button in the free strip on top, beside the others.
     private(set) lazy var mini = QuietButton("pause.fill", "Pause", target: self, action: #selector(togglePlay))
     private let news = NSStackView(), newsText = NSTextField(labelWithString: "Updating the summary"), newsSpinner = NSProgressIndicator()
@@ -174,23 +174,23 @@ public final class MeetingPageController: NSViewController {
         share.setAccessibilityIdentifier("clemii.meeting.share")
         sparkle.setAccessibilityIdentifier("clemii.meeting.summary")
         sparkle.isHidden = meta.turns.isEmpty
-        tools.setViews([share, sparkle, mini, news], in: .leading)
+        tools.setViews([GlassGroup([share, sparkle]), mini, news], in: .leading)
         tools.spacing = 8
         tools.setCustomSpacing(10, after: mini)
-        let strip = WindowStrip()
-        for view in [scroll, strip, tools, side, toggle] {
+        let strip = WindowStrip(), corner = GlassGroup([toggle])
+        for view in [scroll, strip, tools, side, corner] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         mini.isHidden = true
-        toolsStart = tools.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        corner.isHidden = meta.turns.isEmpty
         pageEnd = scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: 0)
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: root.topAnchor), strip.leadingAnchor.constraint(equalTo: root.leadingAnchor), strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: Self.head),
             // Opens and closes from one spot, so the pointer need not follow.
-            toggle.topAnchor.constraint(equalTo: root.topAnchor, constant: 11), toggle.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
-            tools.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), toolsStart,
+            corner.topAnchor.constraint(equalTo: root.topAnchor, constant: 11), corner.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
+            tools.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), tools.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14),
             scroll.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.head), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
             side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
             title.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
@@ -234,8 +234,8 @@ public final class MeetingPageController: NSViewController {
         side.alphaValue = min(1, openness * 2)
         sideStart.constant = -Self.sideWidth * openness
         pageEnd.constant = isBeside ? sideStart.constant : 0
-        let name = isTranscriptShown ? "Hide transcript" : "Show transcript"
-        if toggle.toolTip != name { toggle.toolTip = name; toggle.setAccessibilityLabel(name) }
+        let isShown = isTranscriptShown
+        toggle.show(isOn: isShown, isShown ? "rectangle.trailingthird.inset.filled" : "sidebar.right", isShown ? "Hide transcript" : "Show transcript")
         // The scroll views inside get their size only now.
         for part in [scroll, side] { part.layoutSubtreeIfNeeded() }
         side.layer?.backgroundColor = view.effectiveAppearance.performed { MeetingColors.back.cgColor }
@@ -248,8 +248,6 @@ public final class MeetingPageController: NSViewController {
         // A line of text that is comfortable to read, in the middle of whatever width there is.
         let side = max(62, (scroll.contentSize.width - 720) / 2)
         page.setSide(side)
-        // Share belongs to the page and begins where its text begins; the right side is the transcript's.
-        toolsStart.constant = side
         fit(transcript, sideScroll)
         transcript.setSide(18)
         bar.side = side
@@ -350,9 +348,12 @@ public final class MeetingPageController: NSViewController {
     @objc private func showSparkle() { sparkle.show(summaryMenu()) }
     func summaryMenu() -> NSMenu {
         let menu = NSMenu()
-        func add(_ title: String, _ action: Selector) { menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self }
-        if summary != .working { add(hasSummary ? "Summarise Again…" : "Summarise", hasSummary ? #selector(summariseAgain) : #selector(summarise)) }
-        if onSettings != nil { add("Summary Settings…", #selector(showSettings)) }
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
+        }
+        if summary != .working { add(hasSummary ? "Summarise Again…" : "Summarise", hasSummary ? "arrow.clockwise" : "sparkles", hasSummary ? #selector(summariseAgain) : #selector(summarise)) }
+        if onSettings != nil { add("Summary Settings…", "slider.horizontal.3", #selector(showSettings)) }
         return menu
     }
     @objc private func showSettings() { onSettings?() }
