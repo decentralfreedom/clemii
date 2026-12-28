@@ -47,7 +47,24 @@ then, look at them with `swift run MeetingsPreview <folder of meetings>`.
 1. The share button copies the text or saves it as Markdown or with times.
 2. Each meeting is one folder with `meeting.json`, a Markdown copy and its sound.
 
+### MEETING-06 - Record
+
+Status: the recorder is built and tested with artificial sound; the buttons and
+the pill around it are not, and nothing in the app starts it yet.
+
+1. The meeting has its folder from the first moment, with two sound files: the
+   microphone and what the Mac plays. They begin together and stay together.
+2. Other headphones or a lost device do not end it. The time in between is
+   silence, so what follows keeps its time.
+3. If clemii or the Mac fails, the sound up to that moment can be opened. The
+   next start completes the meeting.
+4. The Mac does not fall asleep by itself while a meeting is recorded.
+
 ## Trust invariants
+
+- Nothing is recorded without a click, and a recording that cannot start leaves
+  no empty meeting behind.
+- The call sounds as before: its sound is only listened to, never changed.
 
 - The page uses no network and logs neither words, names nor titles.
 - Saving replaces a file as a whole or not at all.
@@ -59,4 +76,5 @@ then, look at them with `swift run MeetingsPreview <folder of meetings>`.
 ## Checks
 
 `swift test` in `macos/Packages/ClemiiMeetings`, which includes random editing
-with undo and a two-hour meeting.
+with undo and a two-hour meeting. For a real crash, set `CLEMII_CRASH_TEST` to an
+empty folder, run `swift test --filter killed`, kill it and run it again.
