@@ -65,6 +65,17 @@ sound. Nothing in the app starts them yet.
 6. The question before it has Record and Not now, a reminder to tell the others,
    and a menu to never be asked for this app again.
 
+### MEETING-07 - Only my own words under my name
+
+Status: built and tested on recordings; nothing in the app starts it yet.
+
+1. With loudspeakers the microphone hears the call too. After the meeting that
+   sound is taken out, into a file of its own. The recording stays as it was.
+2. Words the call left behind are dropped, a short "yes" of the person stays.
+3. A meeting in which the call made no sound is left alone.
+4. A line that only hisses before the call, or first words that arrive late,
+   do not spoil the rest of the meeting.
+
 ## Trust invariants
 
 - Nothing is recorded without a click, and a recording that cannot start leaves
