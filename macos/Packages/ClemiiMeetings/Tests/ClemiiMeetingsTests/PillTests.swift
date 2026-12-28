@@ -47,6 +47,35 @@ struct PillTests {
         #expect(abs(last - 197.5) < 1.5)
     }
 
+    @Test("The line round the edge runs on by itself although the seconds come late")
+    func turns() {
+        var turn = PillView.Turn()
+        func hear(_ seconds: Int, _ isPaused: Bool, _ now: Double) -> Bool { turn.hear(seconds, isPaused: isPaused, at: now) }
+        #expect(hear(0, false, 100))
+        // Looked at every 0.5 to 0.9 seconds: nothing sets the motion again.
+        for now in stride(from: 100.5, to: 400, by: 0.7) { #expect(!hear(Int(now - 100), false, now)) }
+        #expect(turn.seconds(at: 400.25) == 300.25)
+        // A pause holds it where it is, and it goes on from there.
+        #expect(hear(300, true, 400.25))
+        #expect(turn.seconds(at: 900) == 300.25)
+        #expect(hear(300, false, 900))
+        #expect(turn.seconds(at: 901) == 301.25)
+        #expect(hear(400, false, 901))
+        #expect(turn.seconds(at: 901) == 400)
+    }
+
+    @Test("The line never jumps, not at a full minute either")
+    func noJump() {
+        var last = PillView.Turn.part(0)
+        for step in 1...3_000 {
+            let part = PillView.Turn.part(Double(step) / 10)
+            if part.upperBound > 0.01 || last.lowerBound < 0.99 {
+                #expect(abs(part.lowerBound - last.lowerBound) < 0.002 && abs(part.upperBound - last.upperBound) < 0.002)
+            }
+            last = part
+        }
+    }
+
     @Test("It opens away from the edge it stands at", arguments: [1_392.0, 0, 200, 1_100])
     func opens(x: Double) {
         let pill = NSRect(x: x, y: 500, width: 40, height: 74), place = MeetingPill.place(of: pill, in: area)

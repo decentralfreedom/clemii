@@ -67,8 +67,9 @@ which of them were tried for real is listed under Checks.
    next start completes the meeting.
 5. The Mac does not fall asleep by itself while a meeting is recorded.
 6. A small pill of clear glass at the right edge of the screen shows the meeting
-   symbol, a red dot, the time and Stop. Nothing in it blinks; a red line goes
-   round its edge once a minute. It can be dragged anywhere,
+   symbol, a red dot, the time and Stop. Nothing in it blinks; a red line
+   grows evenly round its edge for a minute and runs out in the next, without
+   steps or jumps, and stands still in a pause. It can be dragged anywhere,
    remembers its place and never takes the keyboard. "Paused", "No sound" and
    "Call ended" are the only things it adds. It shows no names and no words, since
    the screen may be shared.

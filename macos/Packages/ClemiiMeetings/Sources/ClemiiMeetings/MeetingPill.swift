@@ -104,6 +104,7 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
         let place = defaults.array(forKey: Self.place) as? [Double], size = PillView.size(state, isOpen: isOpen)
         let view = PillView(state: state, isOpen: isOpen, isLeft: (place?.first ?? 0) < 0, live: live, open: { [weak self] in self?.open($0) }, answer: answer)
         let frame = Self.frame(size, in: area, place: place).insetBy(dx: -PillView.margin, dy: -PillView.margin)
+        let before = panel.frame.size
         moving = true
         defer { moving = false }
         // The glass changes its shape inside the window, so the window has room for both shapes until
@@ -119,7 +120,8 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
         // The view changes in place: a new one each second would swallow a click on Stop.
         if let host {
             // First the new window at rest, or the glass would glide in from its other side.
-            host.layoutSubtreeIfNeeded()
+            // Only then: in the middle of a change it would stop the glass where it is.
+            if panel.frame.size != before { host.layoutSubtreeIfNeeded() }
             host.rootView = view
         } else {
             let host = Host(rootView: view)
@@ -252,7 +254,7 @@ struct PillView: View {
         .frame(width: size.width, height: size.height, alignment: side)
         .clipShape(shape)
         .modifier(LiquidGlass(shape: shape, veil: (scheme == .dark ? Color.black : .white).opacity(face == .closed ? 0.12 : 0.3), isDark: scheme == .dark))
-        .overlay { if let seconds = state.seconds { Lap(part: Double(seconds % 60) / 60).stroke(isPaused ? Color.orange : Self.red, style: StrokeStyle(lineWidth: 1.5, lineCap: .round)).allowsHitTesting(false).accessibilityHidden(true) } }
+        .overlay { if let seconds = state.seconds { Lap(seconds: seconds, isPaused: isPaused).allowsHitTesting(false).accessibilityHidden(true) } }
         .contentShape(shape)
         // Dragged by everything but its buttons, without a first click to wake it.
         .gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
@@ -426,19 +428,109 @@ struct PillView: View {
     /// The orange-red of the played word, a little deeper so white text on it is easy to read.
     static let red = Color(red: 0.84, green: 0.22, blue: 0.13)
 
-    /// The edge as the hand of a clock: once round in a minute, a step each second.
-    private struct Lap: Shape {
-        let part: Double
-        /// From the middle of the upper edge, to the right.
-        func path(in rect: CGRect) -> Path {
-            let radius = min(28, rect.width / 2, rect.height / 2) - 0.75, box = rect.insetBy(dx: 0.75, dy: 0.75)
-            var out = Path()
-            out.move(to: CGPoint(x: box.midX, y: box.minY))
-            for (corner, next) in [((box.maxX, box.minY), (box.maxX, box.midY)), ((box.maxX, box.maxY), (box.midX, box.maxY)), ((box.minX, box.maxY), (box.minX, box.midY)), ((box.minX, box.minY), (box.midX, box.minY))] {
-                out.addArc(tangent1End: CGPoint(x: corner.0, y: corner.1), tangent2End: CGPoint(x: next.0, y: next.1), radius: radius)
-                out.addLine(to: CGPoint(x: next.0, y: next.1))
+    /// The line round the edge: it grows for a minute, then runs out for a minute, so it never jumps.
+    /// The system moves it, not the app: smooth, and without work for clemii in a long call.
+    private struct Lap: NSViewRepresentable {
+        let seconds: Int, isPaused: Bool
+        func makeNSView(context: Context) -> Line { Line() }
+        func updateNSView(_ line: Line, context: Context) {
+            line.show(seconds, isPaused: isPaused, colour: isPaused ? .systemOrange : NSColor(PillView.red))
+        }
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: Line, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
+
+        final class Line: NSView {
+            private let line = CAShapeLayer()
+            private var turn = Turn()
+
+            init() {
+                super.init(frame: .zero)
+                wantsLayer = true
+                line.fillColor = nil
+                line.lineWidth = 1.5
+                line.lineCap = .round
+                layer?.addSublayer(line)
             }
-            return out.trimmedPath(from: 0, to: part)
+            @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+            override func hitTest(_: NSPoint) -> NSView? { nil }
+
+            func show(_ seconds: Int, isPaused: Bool, colour: NSColor) {
+                still { line.strokeColor = colour.cgColor }
+                if turn.hear(seconds, isPaused: isPaused, at: CACurrentMediaTime()) { run() }
+            }
+
+            /// The time goes on in the system from here; only a pause or a real gap sets it again.
+            private func run() {
+                let now = CACurrentMediaTime(), at = turn.seconds(at: now), part = Turn.part(at)
+                still { (line.strokeStart, line.strokeEnd) = (part.lowerBound, part.upperBound) }
+                line.removeAllAnimations()
+                guard !turn.isPaused else { return }
+                for (key, values) in [("strokeStart", [0, 0, 1]), ("strokeEnd", [0, 1, 1])] {
+                    let motion = CAKeyframeAnimation(keyPath: key)
+                    motion.values = values
+                    motion.keyTimes = [0, 0.5, 1]
+                    motion.duration = 120
+                    motion.repeatCount = .infinity
+                    motion.isRemovedOnCompletion = false
+                    motion.beginTime = line.convertTime(now, from: nil) - at.truncatingRemainder(dividingBy: 120)
+                    // It moves less than a pixel in a picture; more pictures would only cost power.
+                    motion.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
+                    line.add(motion, forKey: key)
+                }
+            }
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                if window != nil { run() }
+            }
+            override func viewDidChangeBackingProperties() {
+                super.viewDidChangeBackingProperties()
+                still { line.contentsScale = window?.backingScaleFactor ?? 2 }
+            }
+            override func layout() {
+                super.layout()
+                still { line.frame = bounds; line.path = Self.path(in: bounds) }
+            }
+            private func still(_ change: () -> Void) {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                change()
+                CATransaction.commit()
+            }
+
+            /// From the middle of the upper edge, to the right.
+            private static func path(in rect: CGRect) -> CGPath {
+                let out = CGMutablePath(), box = rect.insetBy(dx: 0.75, dy: 0.75)
+                guard box.width > 0, box.height > 0 else { return out }
+                let radius = min(28, rect.width / 2, rect.height / 2) - 0.75
+                out.move(to: CGPoint(x: box.midX, y: box.maxY))
+                for (corner, next) in [((box.maxX, box.maxY), (box.maxX, box.midY)), ((box.maxX, box.minY), (box.midX, box.minY)), ((box.minX, box.minY), (box.minX, box.midY)), ((box.minX, box.maxY), (box.midX, box.maxY))] {
+                    out.addArc(tangent1End: CGPoint(x: corner.0, y: corner.1), tangent2End: CGPoint(x: next.0, y: next.1), radius: radius)
+                    out.addLine(to: CGPoint(x: next.0, y: next.1))
+                }
+                return out
+            }
+        }
+    }
+
+    /// The recorded time between the whole seconds the recorder tells, which come late and unevenly.
+    struct Turn {
+        private(set) var isPaused = false
+        private var base = 0.0, since: Double?
+
+        func seconds(at now: Double) -> Double { base + (isPaused ? 0 : now - (since ?? now)) }
+
+        /// True if the motion has to be set again: at the start, for a pause, or after a real gap.
+        mutating func hear(_ seconds: Int, isPaused: Bool, at now: Double) -> Bool {
+            let own = self.seconds(at: now), isOff = since == nil || abs(Double(seconds) - own) > 2
+            guard isOff || isPaused != self.isPaused else { return false }
+            (base, since, self.isPaused) = (isOff ? Double(seconds) : own, now, isPaused)
+            return true
+        }
+
+        /// The part of the edge that is drawn: growing in one minute, running out in the next.
+        static func part(_ seconds: Double) -> ClosedRange<Double> {
+            let at = seconds.truncatingRemainder(dividingBy: 120) / 60
+            return at < 1 ? 0...at : (at - 1)...1
         }
     }
 
