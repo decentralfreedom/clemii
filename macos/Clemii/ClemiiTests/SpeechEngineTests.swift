@@ -154,6 +154,16 @@ struct SpeechEngineTests {
         #expect(FluidAudioTranscriber.languageHint(for: "ja") == nil)
     }
 
+    @Test("A short recording needs a voice in it before Whisper hears it")
+    func shortRecordingsNeedAVoice() {
+        func sound(_ level: (Int) -> Float) -> [Float] { (0..<12_000).map { level($0) * ($0 % 40 < 20 ? 1 : -1) } }
+        #expect(WhisperKitTranscriber.holdsVoice(sound { (4_000..<8_000).contains($0) ? 0.1 : 0.002 }))
+        #expect(!WhisperKitTranscriber.holdsVoice(sound { _ in 0 }))
+        #expect(!WhisperKitTranscriber.holdsVoice(sound { _ in 0.05 }), "a steady hum")
+        #expect(!WhisperKitTranscriber.holdsVoice(sound { (4_000..<8_000).contains($0) ? 0.003 : 0 }), "a rustle")
+        #expect(!WhisperKitTranscriber.holdsVoice([]))
+    }
+
     @Test("Each engine gets its own transcriber")
     func factoryRoutesByEngine() {
         #expect(TranscriberFactory.make(for: "parakeet-ultra") is FluidAudioTranscriber)

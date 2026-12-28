@@ -131,6 +131,15 @@ final class WhisperKitTranscriber: Transcriber, @unchecked Sendable {
     // turbo with the user's words as `promptTokens` returned empty text for most clips
     // (WER 19.7% to 88.4%), with a list or a sentence and with a full token budget.
     // WhisperKit users get the learned spellings and Live Write.
+    /// A voice rises well above the quietest moment of its recording; silence and hiss do not.
+    static func holdsVoice(_ samples: [Float]) -> Bool {
+        let levels = stride(from: 0, to: samples.count - 319, by: 320).map { start in
+            (samples[start..<start + 320].reduce(0) { $0 + $1 * $1 } / 320).squareRoot()
+        }
+        guard let loudest = levels.max(), let quietest = levels.min() else { return false }
+        return loudest > 0.005 && loudest > 3 * quietest
+    }
+
     func transcribe(samples: [Float], language: String, fallbackCount: Int) async throws -> String? {
         let kit = queue.sync { pipe }
         guard let kit else { throw TranscriberError.modelNotLoaded }
@@ -162,6 +171,12 @@ final class WhisperKitTranscriber: Transcriber, @unchecked Sendable {
         options.temperatureFallbackCount = max(0, fallbackCount)
         options.sampleLength = 128
         options.chunkingStrategy = .vad
+        // WhisperKit skips the last second of a recording against invented words. Of a quick "Yes"
+        // nothing would be left, so there the sound itself has to show that somebody spoke.
+        if samples.count <= 16_000 {
+            guard Self.holdsVoice(samples) else { return nil }
+            options.windowClipTime = 0
+        }
 
         let t0 = CFAbsoluteTimeGetCurrent()
         let results = try await kit.transcribe(audioArray: samples, decodeOptions: options)
@@ -170,7 +185,9 @@ final class WhisperKitTranscriber: Transcriber, @unchecked Sendable {
         let rtf = audioSec > 0 ? elapsed / audioSec : 0
         Self.log.info("kit.transcribe: \(elapsed, format: .fixed(precision: 2))s for \(audioSec, format: .fixed(precision: 2))s audio (RTF=\(rtf, format: .fixed(precision: 2)))")
 
+        // What Whisper writes for a pause.
         let text = results.map { $0.text }.joined(separator: " ")
+            .replacingOccurrences(of: "[BLANK_AUDIO]", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }

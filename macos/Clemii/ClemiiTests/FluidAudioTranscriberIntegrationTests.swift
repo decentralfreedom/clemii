@@ -113,7 +113,15 @@ struct FluidAudioTranscriberIntegrationTests {
                 try await whisper.transcribe(samples: samples, language: clip.language, fallbackCount: 1)
             }
             let wer = Self.wordErrorRate(reference: clip.reference, hypothesis: text ?? "")
+            #expect(text != nil, "\(clip.file) came back empty")
             print("[whisper] base \(clip.file) \(String(format: "%.0f", seconds * 1000))ms WER \(String(format: "%.2f", wer)) \"\(text ?? "<nil>")\"")
+        }
+        // A shortcut pressed by accident must not write anything.
+        var random = SystemRandomNumberGenerator()
+        for (seconds, loudness) in [(0.5, 0), (0.9, 0), (0.5, 0.001), (0.9, 0.001), (0.9, 0.005), (0.9, 0.05), (1.5, 0.001)] as [(Double, Float)] {
+            let hiss = (0..<Int(seconds * 16_000)).map { _ in loudness == 0 ? 0 : Float.random(in: -loudness...loudness, using: &random) }
+            let text = try await whisper.transcribe(samples: hiss, language: "en", fallbackCount: 1)
+            #expect(text == nil, "\(seconds) s of silence at \(loudness)")
         }
         await whisper.unload()
     }
