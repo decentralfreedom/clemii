@@ -1,14 +1,18 @@
 import AppKit
 
 /// All meetings, newest first, for the side of the window. One click opens one, and it stays marked.
-public final class MeetingListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
-    private let table = NSTableView(), scroll = NSScrollView(), search = NSSearchField(), nothing = NSTextField(labelWithString: "")
+public final class MeetingListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuDelegate {
+    private let table = MeetingTable(), scroll = NSScrollView(), search = NSSearchField(), nothing = NSTextField(labelWithString: "")
     private var all: [MeetingStore.Entry] = [], rows: [MeetingStore.Entry] = [], writing: Set<String> = []
-    private let open: (MeetingStore.Entry) -> Void, delete: (MeetingStore.Entry) -> Void
+    private let open: (MeetingStore.Entry) -> Void, delete: ([MeetingStore.Entry]) -> Void
+    /// Reads a meeting, to send, copy or save it from here.
+    public var onRead: (@MainActor (MeetingStore.Entry) async -> MeetingDocument?)?
+    /// Asks for a new summary of a meeting.
+    public var onSummarise: ((MeetingStore.Entry) -> Void)?
     /// The one that is open.
     public var selected: String? { didSet { if selected != oldValue { mark() } } }
 
-    public init(open: @escaping (MeetingStore.Entry) -> Void, delete: @escaping (MeetingStore.Entry) -> Void) {
+    public init(open: @escaping (MeetingStore.Entry) -> Void, delete: @escaping ([MeetingStore.Entry]) -> Void) {
         self.open = open
         self.delete = delete
         super.init(nibName: nil, bundle: nil)
@@ -33,9 +37,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         table.target = self
         table.action = #selector(openClicked)
         table.setAccessibilityLabel("Meetings")
+        // Command or Shift and a click select several, as in Finder.
+        table.allowsMultipleSelection = true
         let menu = NSMenu()
-        let remove = menu.addItem(withTitle: "Delete", action: #selector(deleteClicked), keyEquivalent: "")
-        (remove.target, remove.image) = (self, NSImage(systemSymbolName: "trash", accessibilityDescription: nil))
+        menu.delegate = self
         table.menu = menu
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -67,6 +72,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
 
     /// By title, person or day, as people remember a meeting.
     private func filter() {
+        let chosen = table.numberOfSelectedRows > 1 ? Set(table.selectedRowIndexes.compactMap { entry($0)?.id }) : []
         let words = search.stringValue.lowercased().split(separator: " ")
         rows = all.filter { entry in
             let text = ([entry.title, Self.day(entry.created)] + entry.people).joined(separator: " ").lowercased()
@@ -75,7 +81,9 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         nothing.stringValue = all.isEmpty ? "No meetings yet" : "Nothing found"
         nothing.isHidden = !rows.isEmpty
         table.reloadData()
-        mark()
+        // Several that are selected stay so while the list is read again.
+        let still = IndexSet(rows.indices.filter { chosen.contains(rows[$0].id) })
+        if still.count > 1 { table.selectRowIndexes(still, byExtendingSelection: false) } else { mark() }
     }
     public func controlTextDidChange(_: Notification) { filter() }
 
@@ -123,21 +131,81 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     }
 
     private func entry(_ row: Int) -> MeetingStore.Entry? { rows.indices.contains(row) ? rows[row] : nil }
-    @objc private func openClicked() { if let entry = entry(table.clickedRow) { open(entry) } else { mark() } }
-    @objc private func deleteClicked() { if let entry = entry(table.clickedRow) { delete(entry) } }
+    @objc private func openClicked() {
+        // Selecting several opens none of them.
+        guard table.numberOfSelectedRows < 2, NSApp.currentEvent?.modifierFlags.isDisjoint(with: [.command, .shift]) != false else { return }
+        if let entry = entry(table.clickedRow) { open(entry) } else { mark() }
+    }
+
+    /// A right click means the row under it, or all that are selected if it is one of them.
+    func meant(_ row: Int) -> [MeetingStore.Entry] {
+        (table.selectedRowIndexes.contains(row) ? table.selectedRowIndexes : IndexSet(rows.indices.filter { $0 == row })).compactMap(entry)
+    }
+    public func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, for: meant(table.asked)) }
+    func fill(_ menu: NSMenu, for entries: [MeetingStore.Entry]) {
+        menu.removeAllItems()
+        guard !entries.isEmpty else { return }
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            (item.target, item.image, item.representedObject) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil), entries)
+        }
+        if entries.count == 1, !entries[0].isUnwritten {
+            let entry = entries[0]
+            MeetingShare(document: { [weak self] in await self?.onRead?(entry) }, place: { [weak self] in
+                guard let self, let row = rows.firstIndex(where: { $0.id == entry.id }) else { return nil }
+                return (table, table.rect(ofRow: row))
+            }).add(to: menu)
+            menu.addItem(.separator())
+            add("Summarise Again", "sparkles", #selector(summariseClicked))
+            menu.addItem(.separator())
+        }
+        add(entries.count == 1 ? "Delete" : "Delete \(entries.count) Meetings", "trash", #selector(deleteClicked))
+    }
+    @objc private func deleteClicked(_ item: NSMenuItem) { if let entries = item.representedObject as? [MeetingStore.Entry] { delete(entries) } }
+    @objc private func summariseClicked(_ item: NSMenuItem) { if let entry = (item.representedObject as? [MeetingStore.Entry])?.first { onSummarise?(entry) } }
+    func select(_ rows: IndexSet) { table.selectRowIndexes(rows, byExtendingSelection: false) }
     /// Return opens, as a click does; Delete deletes.
     public override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36, let entry = entry(table.selectedRow) { open(entry) } else if event.keyCode == 51 || event.keyCode == 117, let entry = entry(table.selectedRow) { delete(entry) } else { super.keyDown(with: event) }
+        let chosen = table.selectedRowIndexes.compactMap(entry)
+        switch event.keyCode {
+        case 36 where chosen.count == 1: open(chosen[0])
+        case 51 where !chosen.isEmpty, 117 where !chosen.isEmpty: delete(chosen)
+        default: super.keyDown(with: event)
+        }
+    }
+}
+
+/// macOS draws a square frame round the row of a right click. Here the row gets the round ground
+/// of a selection as long as the menu is open.
+final class MeetingTable: NSTableView {
+    /// The row under the right click.
+    private(set) var asked = -1
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        asked = row(at: convert(event.locationInWindow, from: nil))
+        guard asked >= 0 else { return nil }
+        // Of several that are selected all are meant, and they show it already.
+        if !selectedRowIndexes.contains(asked) { (rowView(atRow: asked, makeIfNecessary: false) as? MeetingRow)?.isAsked = true }
+        return menu
+    }
+    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
+        super.didCloseMenu(menu, with: event)
+        enumerateAvailableRowViews { row, _ in (row as? MeetingRow)?.isAsked = false }
     }
 }
 
 /// The open meeting stands on a quiet ground, whether the window is in front or not.
 private final class MeetingRow: NSTableRowView {
+    var isAsked = false { didSet { needsDisplay = true } }
+    override func drawBackground(in dirty: NSRect) { if isAsked, !isSelected { ground(0.06) } }
     override var isSelected: Bool { didSet { needsDisplay = true } }
     // Otherwise the texts turn white on it.
     override var isEmphasized: Bool { get { false } set {} }
     override func drawSelection(in dirty: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.09).setFill()
+        ground(0.09)
+    }
+    private func ground(_ strength: CGFloat) {
+        NSColor.labelColor.withAlphaComponent(strength).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
     }
 }

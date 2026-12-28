@@ -19,7 +19,7 @@ private final class DropView: NSView {
 @MainActor
 final class MeetingsSidebarController: NSViewController {
     private let meetings: Meetings, onBack: () -> Void, onOpen: (String) -> Void
-    private lazy var list = MeetingListController(open: { [onOpen] in onOpen($0.id) }, delete: { [weak self] in self?.delete($0.id) })
+    private lazy var list = MeetingListController(open: { [onOpen] in onOpen($0.id) }, delete: { [weak self] in self?.delete($0.map(\.id)) })
     private lazy var back = QuietButton("chevron.backward", "Back to clemii", target: self, action: #selector(goBack))
     private lazy var plus = QuietButton("plus", "Add a transcript or record", size: 15, target: self, action: #selector(showPlus))
     /// Only while something is recorded.
@@ -49,6 +49,12 @@ final class MeetingsSidebarController: NSViewController {
         stop.setAccessibilityIdentifier("meetings.stop")
         let root = DropView()
         root.onFiles = { [meetings] in meetings.add($0) }
+        list.onRead = { [meetings] entry in
+            // What was typed a moment ago belongs to it.
+            meetings.openPage?.flush()
+            return try? await meetings.open(entry.id)?.document
+        }
+        list.onSummarise = { [meetings] in meetings.summarise($0.id) }
         addChild(list)
         for view in [back, title, plus, stop, list.view] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -77,9 +83,9 @@ final class MeetingsSidebarController: NSViewController {
         }
     }
 
-    func delete(_ id: String) {
-        meetings.delete(id)
-        if id == selected { onGone() }
+    func delete(_ ids: [String]) {
+        ids.forEach(meetings.delete)
+        if let selected, ids.contains(selected) { onGone() }
     }
     /// One plus for everything new. A transcript that is there comes first; a call asks by itself.
     @objc private func showPlus() { plus.show(plusMenu()) }
@@ -131,7 +137,7 @@ final class MeetingsViewController: NSViewController {
         record.target = self
         record.action = #selector(toggle)
         let add = HandButton(title: "Add Transcript", target: self, action: #selector(choose)), example = HandButton(title: "Try an example", target: self, action: #selector(tryExample))
-        add.keyEquivalent = "\r"
+        ClemiiShortcuts.bind(add, to: .confirmDialog)
         add.bezelStyle = .rounded
         add.controlSize = .large
         example.isBordered = false
@@ -170,7 +176,7 @@ final class MeetingsViewController: NSViewController {
 @MainActor
 final class MeetingViewController: NSViewController {
     let id: String
-    private let meetings: Meetings, onDelete: (String) -> Void
+    private let meetings: Meetings
     /// Written before the page was there.
     private var waitingNotes: (notes: [MeetingDocument.Note], title: String)?
     private var page: MeetingPageController?
@@ -179,10 +185,9 @@ final class MeetingViewController: NSViewController {
     private let waiting = NSStackView()
     private var subscription: AnyCancellable?
 
-    init(id: String, meetings: Meetings, onDelete: @escaping (String) -> Void = { _ in }) {
+    init(id: String, meetings: Meetings) {
         self.id = id
         self.meetings = meetings
-        self.onDelete = onDelete
         super.init(nibName: nil, bundle: nil)
         meetings.openPage = self
     }
@@ -256,7 +261,6 @@ final class MeetingViewController: NSViewController {
         let page = MeetingPageController(document, sound: sound) { [meetings] in meetings.save($0) }
         self.page = page
         page.onFiles = { [meetings] in meetings.add($0) }
-        page.onDelete = { [onDelete, id] in onDelete(id) }
         page.onSummarise = { [meetings, id] in meetings.summarise(id) }
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false

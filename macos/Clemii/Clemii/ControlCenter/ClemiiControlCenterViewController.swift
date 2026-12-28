@@ -470,7 +470,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         case .meetings:
             return MeetingsViewController(meetings: meetings, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
         case .meeting(let id):
-            return MeetingViewController(id: id, meetings: meetings, onDelete: { [weak self] in self?.meetingsSidebar.delete($0) })
+            return MeetingViewController(id: id, meetings: meetings)
         case .general:
             return GeneralSettingsPageViewController(
                 coordinator: coordinator,

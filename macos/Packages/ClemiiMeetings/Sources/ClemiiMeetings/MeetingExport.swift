@@ -73,11 +73,11 @@ extension MeetingDocument {
         }, note: { note in
             let text = Self.escape(note.text)
             switch note.kind {
-            case .heading: return "## \(text)"
-            case .text: return text
-            case .summary: return "> \(text)"
-            case .bullet: return "- \(text)"
-            case .todo(let done): return "- [\(done ? "x" : " ")] \(text)"
+            case .heading: return "## \(text.replacing("\n", with: " "))"
+            case .text: return text.replacing("\n", with: "  \n")
+            case .summary: return "> \(text.replacing("\n", with: "\n> "))"
+            case .bullet: return "- \(text.replacing("\n", with: "  \n  "))"
+            case .todo(let done): return "- [\(done ? "x" : " ")] \(text.replacing("\n", with: "  \n  "))"
             }
         })
     }

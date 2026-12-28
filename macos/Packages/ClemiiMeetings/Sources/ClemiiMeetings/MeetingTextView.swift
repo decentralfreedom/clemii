@@ -52,6 +52,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         allowsUndo = true
         usesFindBar = true
         isIncrementalSearchingEnabled = true
+        usesFindBar = true
+        isIncrementalSearchingEnabled = true
         drawsBackground = false
         // The text is what was said: nothing rewrites it unasked.
         isAutomaticSpellingCorrectionEnabled = false
@@ -175,13 +177,15 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     var textEnd: CGFloat {
         guard let container = textContainer else { return 0 }
         layout.ensureLayout(for: container)
-        return textContainerOrigin.y + layout.usedRect(for: container).maxY
+        return textContainerOrigin.y + (layout.extraLineFragmentRect.height > 0 ? layout.extraLineFragmentRect.minY : layout.usedRect(for: container).maxY)
     }
 
     public override func didChangeText() {
+        endLastBlock()
         normalize()
         super.didChangeText()
         clearPlayed()
+        updateSlash()
         onEdit?()
         // A new line needs its time at once; the rest can wait for a pause.
         refresh?.cancel()
@@ -253,6 +257,42 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         normalizing = false
     }
 
+    /// Text dropped behind everything has no break yet.
+    private func endLastBlock() {
+        guard text.length > 0, text.character(at: text.length - 1) != 10, let storage = textStorage else { return }
+        let end = NSRange(location: text.length, length: 0)
+        guard super.shouldChangeText(inRanges: [end as NSValue], replacementStrings: ["\n"]) else { return }
+        storage.replaceCharacters(in: end, with: NSAttributedString(string: "\n", attributes: storage.attributes(at: text.length - 1, effectiveRange: nil)))
+    }
+
+    /// Whatever key it is, the last block keeps its break.
+    public override func shouldChangeText(inRanges ranges: [NSValue], replacementStrings: [String]?) -> Bool {
+        for (value, new) in zip(ranges, replacementStrings ?? []) {
+            let range = value.rangeValue
+            guard range.length > 0, NSMaxRange(range) == text.length, new.isEmpty else { continue }
+            guard range.location > 0, text.character(at: range.location - 1) == 10 else { return false }
+        }
+        return super.shouldChangeText(inRanges: ranges, replacementStrings: replacementStrings)
+    }
+
+    /// The caret never stands behind the last break, and no selection takes it: that block stays one.
+    public override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        let last = max(0, text.length - 1)
+        super.setSelectedRanges(ranges.map { value in
+            let range = value.rangeValue, from = min(range.location, last)
+            return NSRange(location: from, length: max(0, min(NSMaxRange(range), last) - from)) as NSValue
+        }, affinity: affinity, stillSelecting: stillSelecting)
+        updateSlash()
+        if form == .page { needsDisplay = true }
+    }
+
+    /// Three clicks take the words of a block, not its break: typing must not swallow the next one.
+    public override func selectionRange(forProposedRange range: NSRange, granularity: NSSelectionGranularity) -> NSRange {
+        let whole = super.selectionRange(forProposedRange: range, granularity: granularity)
+        guard granularity == .selectByParagraph, whole.length > 0, NSMaxRange(whole) <= text.length, text.character(at: NSMaxRange(whole) - 1) == 10 else { return whole }
+        return NSRange(location: whole.location, length: whole.length - 1)
+    }
+
     private var text: NSString { string as NSString }
     private func paragraph(at index: Int) -> NSRange { text.paragraphRange(for: NSRange(location: min(index, text.length), length: 0)) }
     private func tag(at index: Int) -> BlockTag? {
@@ -288,24 +328,13 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         didChangeText()
     }
 
-    /// The line after the last break has no character that could carry its tag: it is a note.
-    private var onOpenLastLine: Bool {
-        let caret = selectedRange()
-        return caret.length == 0 && caret.location == text.length && (text.length == 0 || text.character(at: text.length - 1) == 10)
-    }
-
     public override var typingAttributes: [NSAttributedString.Key: Any] {
         get {
             guard storage != nil else { return super.typingAttributes }
-            guard onOpenLastLine else {
-                // What is typed belongs to its paragraph and to the turn it stands in.
-                let present = super.typingAttributes
-                guard text.length > 0, let tag = tag(at: paragraph(at: selectedRange().location).location) else { return present }
-                return model.attributes(tag, origin: present[.origin] as? String)
-            }
-            let kind = tag(at: text.length - 1)?.kind
-            let list = kind == .bullet || kind == .todo(done: false) || kind == .todo(done: true)
-            return model.attributes(BlockTag(kind: list ? (kind == .bullet ? .bullet : .todo(done: false)) : .text))
+            // What is typed belongs to its paragraph and to the turn it stands in.
+            let present = super.typingAttributes
+            guard text.length > 0, let tag = tag(at: paragraph(at: selectedRange().location).location) else { return present }
+            return model.attributes(tag, origin: present[.origin] as? String)
         }
         set { super.typingAttributes = newValue }
     }
@@ -313,24 +342,96 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     // MARK: Keys
 
     public override func insertNewline(_ sender: Any?) {
+        if let slash { return slash.choice.map(choose) ?? closeSlash() }
         let caret = selectedRange()
-        guard caret.length == 0, let tag = tag(at: caret.location) ?? tag(at: max(0, caret.location - 1)), !onOpenLastLine else { return super.insertNewline(sender) }
-        let whole = paragraph(at: caret.location), line = content(of: whole)
-        let atEnd = caret.location == NSMaxRange(line)
+        guard caret.length == 0, let tag = tag(at: caret.location) else { return super.insertNewline(sender) }
+        let whole = paragraph(at: caret.location), line = content(of: whole), isTask = tag.kind == .todo(done: false) || tag.kind == .todo(done: true)
+        // Return on an empty point ends the list.
+        if line.length == 0, tag.kind == .bullet || isTask { return become(.text, whole) }
+        // At the beginning a new line comes above, and the block stays what it was, tick and time included.
+        if caret.location == whole.location, line.length > 0, tag.kind != .title, tag.kind != .turn {
+            let kind: BlockTag.Kind = tag.kind == .bullet ? .bullet : isTask ? .todo(done: false) : .text
+            change(NSRange(location: caret.location, length: 0), to: NSAttributedString(string: "\n", attributes: model.attributes(BlockTag(kind: kind))), caret: caret.location + 1)
+            return
+        }
         switch tag.kind {
-        case .bullet, .todo:
-            // Return on an empty point ends the list.
-            if line.length == 0 { return become(.text, whole) }
+        case .turn, .title, .heading, .summary:
+            guard caret.location == NSMaxRange(line) else { return super.insertNewline(sender) }
+            // After what was said comes a note, not more of what was said.
+            change(NSRange(location: NSMaxRange(whole), length: 0), to: NSAttributedString(string: "\n", attributes: model.attributes(BlockTag(kind: .text))), caret: NSMaxRange(whole))
+        case .bullet, .todo, .text:
             super.insertNewline(sender)
             if tag.kind == .todo(done: true) { retag(paragraph(at: selectedRange().location)) { $0.with(kind: .todo(done: false)) } }
-        case .turn, .title, .heading, .summary:
-            guard atEnd else { return tag.kind == .title ? () : super.insertNewline(sender) }
-            // After what was said comes a note, not more of what was said.
-            if whole.length > line.length {
-                change(NSRange(location: NSMaxRange(whole), length: 0), to: NSAttributedString(string: "\n", attributes: model.attributes(BlockTag(kind: .text))), caret: NSMaxRange(whole))
-            } else { super.insertNewline(sender) }
-        case .text: super.insertNewline(sender)
         }
+    }
+
+    /// Shift and Return: a new line in the same block.
+    public override func insertLineBreak(_ sender: Any?) {
+        guard let kind = tag(at: selectedRange().location)?.kind, kind != .turn, kind != .title else { return }
+        insertText("\u{2028}", replacementRange: selectedRange())
+    }
+    public override func insertNewlineIgnoringFieldEditor(_ sender: Any?) { insertLineBreak(sender) }
+
+    public override func insertTab(_ sender: Any?) { if let choice = slash?.choice { choose(choice) } }
+    public override func insertBacktab(_ sender: Any?) {}
+    public override func moveUp(_ sender: Any?) { if let slash { slash.step(-1) } else { super.moveUp(sender) } }
+    public override func moveDown(_ sender: Any?) { if let slash { slash.step(1) } else { super.moveDown(sender) } }
+    /// Escape would offer words to complete.
+    public override func cancelOperation(_ sender: Any?) { closeSlash() }
+
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard form == .page, window?.firstResponder === self, let kind = tag(at: selectedRange().location)?.kind else { return super.performKeyEquivalent(with: event) }
+        let keys = event.modifierFlags.intersection([.command, .option, .control, .shift]), blocks = selectedBlocks
+        if keys == .command, event.charactersIgnoringModifiers == "d" { duplicate(blocks); return true }
+        switch (keys, event.keyCode) {
+        // As in Notes.
+        case ([.command, .control], 126): shift(up: true)
+        case ([.command, .control], 125): shift(up: false)
+        case ([.command], 36) where kind == .todo(done: false) || kind == .todo(done: true): toggle(at: paragraph(at: selectedRange().location).location)
+        case ([.command, .option], 29): become(.text, blocks)
+        case ([.command, .option], 18): become(.heading, blocks)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    /// The blocks the selection touches, whole.
+    private var selectedBlocks: NSRange { text.paragraphRange(for: selectedRange()) }
+    /// Of a grip inside a selection, all that is selected is meant.
+    private func blocks(at block: Int) -> NSRange {
+        let all = selectedBlocks, one = paragraph(at: block)
+        return all.length > one.length && NSLocationInRange(one.location, all) ? all : one
+    }
+
+    func shift(up: Bool) {
+        let blocks = selectedBlocks, selected = selectedRange()
+        guard tag(at: blocks.location)?.kind != .title else { return }
+        if up {
+            guard blocks.location > 0 else { return }
+            let above = paragraph(at: blocks.location - 1)
+            guard tag(at: above.location)?.kind != .title else { return }
+            move(blocks.location, before: above.location, length: blocks.length)
+            setSelectedRange(NSRange(location: selected.location - above.length, length: selected.length))
+        } else {
+            guard NSMaxRange(blocks) < text.length else { return }
+            let below = paragraph(at: NSMaxRange(blocks))
+            move(blocks.location, before: NSMaxRange(below), length: blocks.length)
+            setSelectedRange(NSRange(location: selected.location + below.length, length: selected.length))
+        }
+        scrollRangeToVisible(selectedRange())
+    }
+
+    func duplicate(_ blocks: NSRange) {
+        guard tag(at: blocks.location)?.kind != .title else { return }
+        let copy = NSMutableAttributedString(), caret = selectedRange()
+        var at = blocks.location
+        while at < NSMaxRange(blocks) {
+            let one = paragraph(at: at)
+            if let tag = tag(at: at) { copy.append(NSAttributedString(string: text.substring(with: one), attributes: model.attributes(tag.with(id: MeetingDocument.newID())))) }
+            at = NSMaxRange(one)
+        }
+        breakUndoCoalescing()
+        change(NSRange(location: NSMaxRange(blocks), length: 0), to: copy, caret: caret.location + blocks.length)
     }
 
     public override func deleteBackward(_ sender: Any?) {
@@ -359,62 +460,145 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     public override func insertText(_ string: Any, replacementRange: NSRange) {
         let typed = string as? String ?? (string as? NSAttributedString)?.string
         super.insertText(string, replacementRange: replacementRange)
-        guard let typed, typed.count == 1, !hasMarkedText() else { return }
-        let caret = selectedRange().location, whole = paragraph(at: max(0, caret - 1))
-        guard tag(at: whole.location)?.kind == .text else { return }
+        guard let typed, typed.count == 1, !hasMarkedText(), slash == nil else { return }
+        let caret = selectedRange().location, whole = paragraph(at: caret)
+        guard let kind = tag(at: whole.location)?.kind, kind != .title, kind != .turn else { return }
         let start = text.substring(with: NSRange(location: whole.location, length: caret - whole.location))
-        // The short forms people know from Markdown.
-        let kinds: [String: BlockTag.Kind] = ["# ": .heading, "- ": .bullet, "* ": .bullet, "[] ": .todo(done: false), "[ ] ": .todo(done: false), "> ": .summary]
-        if let kind = kinds[start] { return turnLine(whole, into: kind, removing: start.utf16.count) }
-        if start == "/", content(of: whole).length == 1 { DispatchQueue.main.async { [weak self] in self?.askForKind(whole) } }
+        // The short forms people know from Markdown, in any block.
+        let kinds: [String: BlockTag.Kind] = ["# ": .heading, "## ": .heading, "### ": .heading, "- ": .bullet, "* ": .bullet, "+ ": .bullet, "[] ": .todo(done: false), "[ ] ": .todo(done: false), "[x] ": .todo(done: true), "> ": .summary]
+        if let new = kinds[start] { return turnLine(whole, into: new, removing: NSRange(location: 0, length: start.utf16.count)) }
+        if typed == "/", start == "/" || start.dropLast().last?.isWhitespace == true { openSlash(at: caret - 1) }
     }
 
-    /// Removes the short form and changes the line in one step of undo.
-    private func turnLine(_ whole: NSRange, into kind: BlockTag.Kind, removing count: Int) {
+    /// Takes the short form away and changes the line in one step of undo.
+    private func turnLine(_ whole: NSRange, into kind: BlockTag.Kind, removing short: NSRange) {
         guard let tag = tag(at: whole.location) else { return }
         breakUndoCoalescing()
         let rest = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: whole))
-        rest.deleteCharacters(in: NSRange(location: 0, length: count))
-        if rest.length == 0 {
-            // The last line of the page: it needs a character to be something.
-            rest.append(NSAttributedString(string: "\n"))
-        }
+        rest.deleteCharacters(in: short)
         rest.addAttributes(model.attributes(tag.with(kind: kind)), range: NSRange(location: 0, length: rest.length))
-        change(whole, to: rest, caret: whole.location)
+        change(whole, to: rest, caret: whole.location + short.location)
     }
 
     // MARK: The choice after "/"
 
-    static let choices: [(title: String, symbol: String, kind: BlockTag.Kind)] = [
-        ("Text", "text.alignleft", .text), ("Heading", "textformat.size", .heading),
-        ("List", "list.bullet", .bullet), ("Task", "checkmark.square", .todo(done: false)), ("Highlight", "text.badge.star", .summary),
-    ]
+    private(set) var slash: SlashMenu?
 
-    private func askForKind(_ whole: NSRange) {
-        guard window != nil else { return }
-        let menu = NSMenu()
-        for (index, choice) in Self.choices.enumerated() {
-            let item = NSMenuItem(title: choice.title, action: #selector(chooseKind(_:)), keyEquivalent: "")
-            item.image = NSImage(systemSymbolName: choice.symbol, accessibilityDescription: nil)
-            item.target = self
-            item.tag = index
-            menu.addItem(item)
-        }
-        let line = firstRect(forCharacterRange: NSRange(location: whole.location, length: 1), actualRange: nil)
-        let point = convert(window!.convertPoint(fromScreen: NSPoint(x: line.minX, y: line.minY)), from: nil)
-        menu.popUp(positioning: nil, at: NSPoint(x: point.x, y: point.y + 6), in: self)
+    private func openSlash(at index: Int, isFromPlus: Bool = false) {
+        let end = NSMaxRange(content(of: paragraph(at: index)))
+        slash = SlashMenu(slash: index, tail: max(0, end - index - 1), isFromPlus: isFromPlus)
+        slash?.onChoose = { [weak self] in self?.choose($0) }
+        updateSlash()
     }
 
-    @objc private func chooseKind(_ sender: NSMenuItem) {
-        let whole = paragraph(at: max(0, selectedRange().location - 1))
-        guard text.substring(with: content(of: whole)) == "/" else { return }
-        turnLine(whole, into: Self.choices[sender.tag].kind, removing: 1)
+    /// What stands after the "/", as long as the caret is in it.
+    private func query(_ slash: SlashMenu) -> NSRange? {
+        guard slash.slash < text.length, text.character(at: slash.slash) == 47 else { return nil }
+        let line = content(of: paragraph(at: slash.slash)), from = slash.slash + 1, to = NSMaxRange(line) - slash.tail, caret = selectedRange()
+        guard to >= from, caret.location >= from, NSMaxRange(caret) <= to else { return nil }
+        return NSRange(location: from, length: to - from)
+    }
+
+    private func updateSlash() {
+        guard let slash else { return }
+        guard let range = query(slash) else { return closeSlash() }
+        let typed = text.substring(with: range), found = SlashMenu.found(typed)
+        // "either / or" is no question, and neither is a sentence.
+        if typed.first?.isWhitespace == true || (found.isEmpty && typed.contains(where: \.isWhitespace)) { return closeSlash() }
+        slash.show(typed, below: firstRect(forCharacterRange: NSRange(location: slash.slash, length: 1), actualRange: nil), of: window)
+        slash.connect()
+    }
+
+    private func closeSlash() {
+        guard let slash else { return }
+        self.slash = nil
+        slash.close()
+        // The plus had put the "/" there, so without a choice an empty line stays.
+        guard slash.isFromPlus, slash.slash < text.length, text.substring(with: content(of: paragraph(at: slash.slash))) == "/" else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, slash.slash < text.length else { return }
+            let line = content(of: paragraph(at: slash.slash))
+            if text.substring(with: line) == "/" { change(line, to: NSAttributedString(string: "")) }
+        }
+    }
+
+    func choose(_ choice: SlashMenu.Choice) {
+        guard let slash, let range = query(slash) else { return closeSlash() }
+        self.slash = nil
+        slash.close()
+        let whole = paragraph(at: slash.slash)
+        turnLine(whole, into: choice.kind, removing: NSRange(location: slash.slash - whole.location, length: range.length + 1))
+        window?.makeFirstResponder(self)
+    }
+
+    public override func resignFirstResponder() -> Bool {
+        closeSlash()
+        if form == .page { needsDisplay = true }
+        return super.resignFirstResponder()
     }
 
     // MARK: Plain text in
 
     public override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
-    public override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+    public override func paste(_ sender: Any?) {
+        guard form == .page, isEditable else { return pasteAsPlainText(sender) }
+        paste(MeetingClipboard.read(.general, into: meta.id))
+    }
+
+    /// Puts blocks in: the first goes on with the line it comes into, the last takes the rest of it.
+    func paste(_ notes: [MeetingDocument.Note]) {
+        let selected = selectedRange()
+        guard let first = notes.first, let last = notes.last, let tag = tag(at: selected.location) else { return }
+        let from = paragraph(at: selected.location), to = paragraph(at: NSMaxRange(selected))
+        let head = NSRange(location: from.location, length: selected.location - from.location), tail = NSRange(location: NSMaxRange(selected), length: NSMaxRange(content(of: to)) - NSMaxRange(selected))
+        let isOpen = head.length == 0 && tag.kind != .title
+        guard notes.count > 1 || (isOpen && tail.length == 0 && first.kind != .text) else { return insertText(first.text.replacing("\n", with: "\u{2028}"), replacementRange: selected) }
+        func line(_ note: MeetingDocument.Note) -> NSMutableAttributedString {
+            let kind: BlockTag.Kind = switch note.kind { case .heading: .heading; case .text: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
+            return NSMutableAttributedString(string: note.text.replacing("\n", with: "\u{2028}") + "\n", attributes: model.attributes(BlockTag(kind: kind, start: note.start)))
+        }
+        let new = NSMutableAttributedString()
+        for note in notes { new.append(line(note)) }
+        breakUndoCoalescing()
+        defer { breakUndoCoalescing() }
+        if isOpen, tail.length > 0, selected.length == 0 {
+            // Before a block that stays as it is.
+            change(NSRange(location: from.location, length: 0), to: new, caret: from.location + new.length - 1)
+            return
+        }
+        let end = new.length - 1
+        if tail.length > 0 { new.insert(NSAttributedString(string: text.substring(with: tail), attributes: new.attributes(at: max(0, end - (last.text.isEmpty ? 0 : 1)), effectiveRange: nil)), at: end) }
+        if !isOpen {
+            new.addAttributes(model.attributes(tag), range: NSRange(location: 0, length: (first.text as NSString).length + 1))
+            new.insert(textStorage!.attributedSubstring(from: head), at: 0)
+        }
+        change(NSUnionRange(from, to), to: new, caret: from.location + (isOpen ? 0 : head.length) + end)
+    }
+
+    public override func copy(_ sender: Any?) {
+        guard form == .page, selectedRange().length > 0 else { return super.copy(sender) }
+        MeetingClipboard.write(selectedNotes, of: meta.id, to: .general)
+    }
+    public override func cut(_ sender: Any?) {
+        guard form == .page, selectedRange().length > 0 else { return super.cut(sender) }
+        copy(sender)
+        insertText("", replacementRange: selectedRange())
+    }
+
+    /// What is selected, block by block; of the first and the last only the selected part.
+    var selectedNotes: [MeetingDocument.Note] {
+        let selected = selectedRange()
+        var out: [MeetingDocument.Note] = [], at = paragraph(at: selected.location).location
+        while at < NSMaxRange(selected) {
+            let whole = paragraph(at: at), part = NSIntersectionRange(content(of: whole), selected)
+            if let tag = tag(at: at) {
+                let kind: MeetingDocument.Note.Kind = switch tag.kind { case .title, .heading: .heading; case .text, .turn: .text; case .bullet: .bullet; case .todo(let done): .todo(done: done); case .summary: .summary }
+                out.append(.init(kind: kind, text: text.substring(with: part).replacing("\u{2028}", with: "\n"), start: tag.start))
+            }
+            at = NSMaxRange(whole)
+        }
+        return out
+    }
 
     // MARK: The margin
 
@@ -431,11 +615,24 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     public override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard let (mark, rect, index) = mark(at: point) else {
+            // Below everything a new line begins, as on paper.
+            if form == .page, isEditable, event.clickCount == 1, text.length > 0, point.y > textEnd + 6 {
+                window?.makeFirstResponder(self)
+                return writeBelow()
+            }
             super.mouseDown(with: event)
             if event.clickCount == 1, selectedRange().length == 0, let word = word(at: selectedRange().location) { onVisit?(word.start) }
             return
         }
         press(mark, rect, index)
+    }
+
+    func writeBelow() {
+        let last = paragraph(at: text.length - 1)
+        if content(of: last).length > 0 || last.location == 0 {
+            change(NSRange(location: text.length, length: 0), to: NSAttributedString(string: "\n", attributes: model.attributes(BlockTag(kind: .text))))
+        }
+        setSelectedRange(NSRange(location: text.length - 1, length: 0))
     }
 
     private func press(_ mark: MeetingLayoutManager.Mark, _ rect: NSRect, _ index: Int) {
@@ -609,8 +806,10 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         (document.title, document.notes) = ("", notes)
         // It begins with the break after its empty title, which now ends the line before.
         let text = NSMutableAttributedString(attributedString: writer.load(document))
-        if self.text.length > 0, let last = textStorage?.attributes(at: self.text.length - 1, effectiveRange: nil) { text.setAttributes(last, range: NSRange(location: 0, length: 1)) }
-        change(NSRange(location: self.text.length, length: 0), to: text)
+        text.deleteCharacters(in: NSRange(location: 0, length: 1))
+        // An empty line at the end was only a place to write.
+        let last = paragraph(at: self.text.length - 1), isEmpty = last.location > 0 && content(of: last).length == 0
+        change(isEmpty ? last : NSRange(location: self.text.length, length: 0), to: text)
         breakUndoCoalescing()
     }
 
@@ -640,34 +839,51 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     private func addBelow() {
         guard handle.block < text.length else { return }
         window?.makeFirstResponder(self)
-        let whole = paragraph(at: handle.block), line = content(of: whole), isLast = whole.length == line.length
-        let new = NSMutableAttributedString(string: "/", attributes: model.attributes(BlockTag(kind: .text)))
-        if isLast { new.insert(NSAttributedString(string: "\n", attributes: textStorage!.attributes(at: whole.location, effectiveRange: nil)), at: 0) }
-        else { new.append(NSAttributedString(string: "\n", attributes: new.attributes(at: 0, effectiveRange: nil))) }
-        let at = NSMaxRange(whole) + (isLast ? 1 : 0)
-        change(NSRange(location: NSMaxRange(whole), length: 0), to: new, caret: at + 1)
-        askForKind(paragraph(at: at))
-        // Nothing chosen: an empty line to write on, not a stroke.
-        let now = paragraph(at: at)
-        if text.substring(with: content(of: now)) == "/" { change(content(of: now), to: NSAttributedString(string: ""), caret: at) }
+        let whole = paragraph(at: handle.block), at = NSMaxRange(whole)
+        change(NSRange(location: at, length: 0), to: NSAttributedString(string: "/\n", attributes: model.attributes(BlockTag(kind: .text))), caret: at + 1)
+        handle.isHidden = true
+        openSlash(at: at, isFromPlus: true)
     }
 
-    /// Dragging moves the block; a click without moving offers what else can be done with it.
+    /// Dragging moves the block, or all that are selected; a click without moving offers what else
+    /// can be done. The block itself is under the pointer, near an edge the page goes on by itself,
+    /// and Escape puts everything back.
     private func grip(_ event: NSEvent) {
         guard handle.block < text.length, let window else { return }
-        let block = handle.block, from = event.locationInWindow
-        held = block
-        defer { held = nil; drop = nil }
-        var target: Int?
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+        let blocks = blocks(at: handle.block), from = event.locationInWindow, start = convert(from, from: nil)
+        held = blocks.location
+        let ghost = NSImageView()
+        NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 1.0 / 60)
+        defer { NSEvent.stopPeriodicEvents(); ghost.removeFromSuperview(); held = nil; drop = nil }
+        var target: Int?, last = event
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .periodic, .keyDown]) {
             if next.type == .leftMouseUp { break }
-            guard target != nil || abs(next.locationInWindow.y - from.y) > 4 else { continue }
+            if next.type == .keyDown { if next.keyCode == 53 { return } else { continue } }
+            if next.type == .leftMouseDragged { last = next }
+            guard target != nil || abs(last.locationInWindow.y - from.y) > 4 else { continue }
+            if target == nil, let picture = picture(of: blocks) {
+                (ghost.image, ghost.frame, ghost.alphaValue) = (picture.image, picture.rect, 0.45)
+                addSubview(ghost)
+            }
             NSCursor.closedHand.set()
-            autoscroll(with: next)
-            let place = nearest(convert(next.locationInWindow, from: nil).y)
+            autoscroll(with: last)
+            let point = convert(last.locationInWindow, from: nil), place = nearest(point.y)
+            if let size = ghost.image?.size { ghost.frame.origin = NSPoint(x: textContainerOrigin.x + (point.x - start.x), y: point.y - min(size.height, 28) / 2) }
             (target, drop) = (place.index, place.y)
         }
-        if let target { move(block, before: target) } else { offer(block, event) }
+        if let target { move(blocks.location, before: target, length: blocks.length) } else { offer(blocks, event) }
+    }
+
+    private func picture(of blocks: NSRange) -> (image: NSImage, rect: NSRect)? {
+        let glyphs = layout.glyphRange(forCharacterRange: blocks, actualCharacterRange: nil)
+        var rect = layout.boundingRect(forGlyphRange: glyphs, in: textContainer!).offsetBy(dx: 0, dy: textContainerOrigin.y)
+        (rect.origin.x, rect.size.width) = (textContainerOrigin.x, textContainer?.size.width ?? 0)
+        rect.size.height = min(rect.height, 300)
+        guard rect.width > 0, rect.height > 0, let image = bitmapImageRepForCachingDisplay(in: rect) else { return nil }
+        cacheDisplay(in: rect, to: image)
+        let out = NSImage(size: rect.size)
+        out.addRepresentation(image)
+        return (out, rect)
     }
 
     /// The line where a dragged block would land.
@@ -689,68 +905,77 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         return out.min { abs($0.1 - y) < abs($1.1 - y) } ?? (text.length, y)
     }
 
-    /// Moves a block in one step of undo.
-    func move(_ block: Int, before target: Int) {
-        let one = paragraph(at: block)
+    /// Moves blocks in one step of undo.
+    func move(_ block: Int, before target: Int, length: Int? = nil) {
+        let one = NSRange(location: block, length: length ?? paragraph(at: block).length)
         guard target < one.location || target > NSMaxRange(one), tag(at: block)?.kind != .title else { return }
         let whole = NSUnionRange(one, NSRange(location: min(target, one.location), length: abs(target - one.location)))
-        func lines(_ range: NSRange) -> [NSAttributedString] {
-            var out: [NSAttributedString] = [], at = range.location
-            while at < NSMaxRange(range) {
-                let line = paragraph(at: at), piece = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: line))
-                if content(of: line).length == line.length { piece.append(NSAttributedString(string: "\n", attributes: piece.attributes(at: 0, effectiveRange: nil))) }
-                out.append(piece)
-                at = NSMaxRange(line)
-            }
-            return out
+        let moved = textStorage!.attributedSubstring(from: one), new = NSMutableAttributedString()
+        if target < one.location {
+            new.append(moved)
+            new.append(textStorage!.attributedSubstring(from: NSRange(location: target, length: one.location - target)))
+        } else {
+            new.append(textStorage!.attributedSubstring(from: NSRange(location: NSMaxRange(one), length: target - NSMaxRange(one))))
+            new.append(moved)
         }
-        let moved = lines(one), rest = target < one.location ? lines(NSRange(location: target, length: one.location - target)) : lines(NSRange(location: NSMaxRange(one), length: target - NSMaxRange(one)))
-        let new = NSMutableAttributedString()
-        for line in target < one.location ? moved + rest : rest + moved { new.append(line) }
-        // The last line of the page has no break.
-        if NSMaxRange(whole) == text.length, text.character(at: text.length - 1) != 10 { new.deleteCharacters(in: NSRange(location: new.length - 1, length: 1)) }
         breakUndoCoalescing()
         change(whole, to: new)
         breakUndoCoalescing()
         handle.isHidden = true
     }
 
-    private func offer(_ block: Int, _ event: NSEvent) {
-        let menu = NSMenu(), whole = paragraph(at: block)
+    private func offer(_ blocks: NSRange, _ event: NSEvent) {
+        let menu = NSMenu()
         menu.addItem(.sectionHeader(title: "Turn Into"))
-        for (index, choice) in Self.choices.enumerated() {
+        for (index, choice) in SlashMenu.choices.enumerated() {
             let item = NSMenuItem(title: choice.title, action: #selector(turnBlock(_:)), keyEquivalent: "")
             item.image = NSImage(systemSymbolName: choice.symbol, accessibilityDescription: nil)
-            (item.target, item.tag, item.representedObject) = (self, index, block)
-            item.state = tag(at: whole.location)?.kind == choice.kind ? .on : .off
+            (item.target, item.tag, item.representedObject) = (self, index, blocks as NSValue)
+            item.state = tag(at: blocks.location)?.kind == choice.kind ? .on : .off
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let delete = NSMenuItem(title: "Delete", action: #selector(deleteBlock(_:)), keyEquivalent: "")
-        (delete.target, delete.representedObject, delete.image) = (self, block, NSImage(systemSymbolName: "trash", accessibilityDescription: nil))
-        menu.addItem(delete)
+        for (title, symbol, action, key) in [("Duplicate", "plus.square.on.square", #selector(duplicateBlock(_:)), "d"), ("Delete", "trash", #selector(deleteBlock(_:)), "")] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            (item.target, item.representedObject, item.image) = (self, blocks as NSValue, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
+            menu.addItem(item)
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: handle.frame.minX, y: handle.frame.maxY + 4), in: self)
     }
-    @objc private func turnBlock(_ sender: NSMenuItem) {
-        guard let block = sender.representedObject as? Int, block < text.length else { return }
-        breakUndoCoalescing()
-        become(Self.choices[sender.tag].kind, paragraph(at: block))
+    private func blocks(_ item: NSMenuItem) -> NSRange? {
+        guard let range = (item.representedObject as? NSValue)?.rangeValue, NSMaxRange(range) <= text.length else { return nil }
+        return range
     }
-    @objc private func deleteBlock(_ sender: NSMenuItem) { if let block = sender.representedObject as? Int { delete(block) } }
-
-    func delete(_ block: Int) {
-        guard block < text.length, tag(at: block)?.kind != .title else { return }
-        var range = paragraph(at: block)
-        // The last line takes the break before it along.
-        if content(of: range).length == range.length, range.location > 0 { range = NSRange(location: range.location - 1, length: range.length + 1) }
+    @objc private func turnBlock(_ sender: NSMenuItem) {
+        guard let blocks = blocks(sender) else { return }
         breakUndoCoalescing()
-        change(range, to: NSAttributedString(string: ""))
+        become(SlashMenu.choices[sender.tag].kind, blocks)
+    }
+    @objc private func duplicateBlock(_ sender: NSMenuItem) { if let blocks = blocks(sender) { duplicate(blocks) } }
+    @objc private func deleteBlock(_ sender: NSMenuItem) { if let blocks = blocks(sender) { delete(blocks.location, length: blocks.length) } }
+
+    func delete(_ block: Int, length: Int? = nil) {
+        guard block < text.length, tag(at: block)?.kind != .title else { return }
+        breakUndoCoalescing()
+        change(NSRange(location: block, length: length ?? paragraph(at: block).length), to: NSAttributedString(string: ""))
         breakUndoCoalescing()
         handle.isHidden = true
     }
 
+    /// An empty block with the caret says what can be written there.
+    private func drawHint() {
+        guard form == .page, isEditable, window?.firstResponder === self, selectedRange().length == 0, text.length > 0, slash == nil else { return }
+        let whole = paragraph(at: selectedRange().location)
+        guard content(of: whole).length == 0, let tag = tag(at: whole.location) else { return }
+        let hint = switch tag.kind { case .title: "Title"; case .heading: "Heading"; case .bullet: "List"; case .todo: "Task"; case .summary: "Highlight"; case .text: "Write, or press / to choose"; case .turn: "" }
+        let glyph = layout.glyphIndexForCharacter(at: whole.location), line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil), at = layout.location(forGlyphAt: glyph)
+        let looks = model.attributes(tag), font = looks[.font] as? NSFont ?? .systemFont(ofSize: 15)
+        (hint as NSString).draw(at: NSPoint(x: textContainerOrigin.x + line.minX + at.x, y: textContainerOrigin.y + line.minY + at.y - font.ascender), withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
+    }
+
     public override func draw(_ dirty: NSRect) {
         super.draw(dirty)
+        drawHint()
         if let drop {
             MeetingColors.accent.setFill()
             NSBezierPath(roundedRect: NSRect(x: textContainerOrigin.x, y: drop - 1.5, width: textContainer?.size.width ?? 0, height: 3), xRadius: 1.5, yRadius: 1.5).fill()

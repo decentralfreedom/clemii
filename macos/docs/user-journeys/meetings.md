@@ -19,7 +19,9 @@ which of them were tried for real is listed under Checks.
    to the page that was open before.
 2. A row shows the title, when it was and how long. One click opens it beside the
    list; what was typed in the one before is saved.
-3. The context menu or the Delete key deletes it. It lies in the Trash of the Mac
+3. A right click offers what Share offers on the page, a new summary and Delete.
+   That or the Delete key deletes it. Command or Shift and a click select
+   several, which are deleted together; selecting opens none. It lies in the Trash of the Mac
    until that is emptied.
 3a. Behind the plus: Add Transcript, Record Now, an example.
 3b. Going into Meetings the page before comes closer and dissolves while the new one
@@ -40,9 +42,18 @@ which of them were tried for real is listed under Checks.
    deleted with the text; VoiceOver reaches each as a button.
 3. Return inside a turn makes two turns of the same person, each with its own
    time. Backspace joins them. Joining two people keeps every word.
-4. Return at the end of a turn starts a note below it. `/` on an empty line
-   offers Text, Heading, List, Task and Highlight; `# `, `- `, `[] ` and `> ` do
-   the same. "+" and a grip beside a block add, move, turn or delete it.
+4. Return at the end of a turn starts a note below it. `/` at the beginning or after
+   a space offers Text, Heading, List, Task and Highlight and filters while one types;
+   Return takes one, Escape or going on writing leaves the text as it is. `# `, `- `,
+   `[] ` and `> ` do the same in any block. "+" and a grip beside a block add, move,
+   turn, double or delete it, or all that are selected. Escape ends dragging.
+4a. The last line is a block like any other. Return on an empty point ends the list,
+   Return at the beginning puts an empty line above and leaves tick, time and words
+   alone, Shift and Return breaks the line inside the block. A click below everything
+   starts one new line.
+4b. Copied blocks are pasted as blocks, and as Markdown or HTML elsewhere. Pasted
+   Markdown becomes blocks; a time comes along only within the same meeting.
+4c. Command-F finds; the other keys stand in the list of keyboard shortcuts.
 5. Undo leads back to the start, including who said what.
 
 ### MEETING-03 - Say who is who
@@ -56,7 +67,7 @@ which of them were tried for real is listed under Checks.
 
 1. One line under the people: play or pause, the voices in the colour of who spoke,
    the time. A click or drag goes there. Nothing changes its size or place when it
-   plays. Out of sight, a pause button stays in the strip on top.
+   plays. Out of sight, a pause button stands beside Share.
 2. A click on a time plays from there; the word being heard has an orange mark.
 3. Without sound there is no such line.
 4. Every recording plays about equally loud (-19 LUFS, ITU-R BS.1770). The files
@@ -64,8 +75,11 @@ which of them were tried for real is listed under Checks.
 
 ### MEETING-05 - Take it along
 
-1. The button with the three dots copies the page or the transcript, or saves it as Markdown or
-   with times. A new summary and Delete stand there too, Delete last and apart.
+1. Share sends the page where macOS can send it (Mail, Messages, Notes, AirDrop),
+   copies the notes or the transcript, or saves it as Markdown or with times. A right click
+   on the meeting in the list offers the same. Nothing
+   leaves the Mac before somebody chooses where to. A new summary is asked for with a
+   right click on the meeting in the list.
 2. Each meeting is one folder with `meeting.json`, a Markdown copy and its sound.
 
 ### MEETING-06 - Record

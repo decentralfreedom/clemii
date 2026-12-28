@@ -289,4 +289,48 @@ struct PageTests {
         #expect(type < .milliseconds(60))
         #expect(play < .milliseconds(30))
     }
+
+    @Test("Several meetings are deleted together, one right click elsewhere means only that one") func several() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let entries = (1...3).map { MeetingStore.Entry(id: "\($0)", title: "M\($0)", created: .now, seconds: 60, people: [], folder: root, isUnwritten: false) }
+        var gone: [String] = []
+        let list = MeetingListController(open: { _ in }, delete: { gone = $0.map(\.id) })
+        list.onSummarise = { _ in }
+        list.show(entries)
+        list.selected = "3"
+        list.select([0, 1])
+        list.show(entries, writing: ["3"])
+        #expect(list.meant(1).map(\.id) == ["1", "2"] && list.meant(2).map(\.id) == ["3"] && list.meant(-1).isEmpty)
+        let menu = NSMenu()
+        list.fill(menu, for: list.meant(2))
+        #expect(menu.items.map(\.title) == ["Send to…", "Copy Notes", "Copy Transcript", "Save as Markdown…", "Save as Text…", "", "Summarise Again", "", "Delete"])
+        list.fill(menu, for: list.meant(0))
+        #expect(menu.items.map(\.title) == ["Delete 2 Meetings"])
+        menu.performActionForItem(at: 0)
+        #expect(gone == ["1", "2"])
+    }
+
+    @Test("A right click marks its row as round as a selection, and opens nothing") func asked() throws {
+        let entries = (1...3).map { MeetingStore.Entry(id: "\($0)", title: "Meeting \($0)", created: .now, seconds: 60, people: [], folder: URL(filePath: "/tmp"), isUnwritten: false) }
+        var opened = 0
+        let list = MeetingListController(open: { _ in opened += 1 }, delete: { _ in })
+        list.show(entries)
+        list.selected = "1"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 240), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = list.view
+        window.layoutIfNeeded()
+        func find(_ view: NSView) -> MeetingTable? { view as? MeetingTable ?? view.subviews.lazy.compactMap(find).first }
+        let table = try #require(find(list.view)), row = table.rect(ofRow: 1)
+        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: table.convert(NSPoint(x: row.midX, y: row.midY), to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try #require(table.menu(for: event))
+        list.menuNeedsUpdate(menu)
+        #expect(menu.items.map(\.title) .last == "Delete" && table.asked == 1 && table.selectedRow == 0 && opened == 0)
+        if let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty {
+            let image = try #require(list.view.bitmapImageRepForCachingDisplay(in: list.view.bounds))
+            list.view.cacheDisplay(in: list.view.bounds, to: image)
+            try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "asked.png"))
+        }
+    }
 }

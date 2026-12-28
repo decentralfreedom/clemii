@@ -69,7 +69,7 @@ Task { @MainActor in
                 pages.last!.center()
                 pages.last!.makeKeyAndOrderFront(nil)
             }
-        }, delete: { entry in _ = Task { try await store.delete(entry.id) } })
+        }, delete: { entries in _ = Task { for entry in entries { try await store.delete(entry.id) } } })
         list.show(entries)
         let first = window(list, dark: false)
         first.center()

@@ -20,7 +20,7 @@ public final class MeetingPageController: NSViewController {
     private(set) lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
     private var voices: VoiceLine { bar.voices }
     private let offer = NSStackView(), offerButton = HandButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
-    private var pageEnd: NSLayoutConstraint!, moreEnd: NSLayoutConstraint!, miniStart: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
+    private var pageEnd: NSLayoutConstraint!, toolsEnd: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
     private var link: CADisplayLink?
     private var changed = false
     private var now = 0.0
@@ -28,12 +28,12 @@ public final class MeetingPageController: NSViewController {
     public var onSummarise: (() -> Void)?
     /// Transcripts dropped on the page.
     public var onFiles: (([URL]) -> Void)?
-    /// What the app adds to the menu of the page.
-    public var onDelete: (() -> Void)?
 
-    private lazy var more = QuietButton("ellipsis", "Copy, save and more", size: 15, target: self, action: #selector(showMore))
+    private lazy var share = QuietButton("square.and.arrow.up", "Share", size: 14, target: self, action: #selector(showShare))
+    /// All that belongs to the page stands together at the right: what goes on, pause, share.
+    private let tools = NSStackView()
     private lazy var toggle = QuietButton("sidebar.right", "Hide transcript", size: 14, target: self, action: #selector(toggleTranscript))
-    /// Out of sight while it plays, the player leaves a button in the free strip on top.
+    /// Out of sight while it plays, the player leaves a button in the free strip on top, beside the others.
     private(set) lazy var mini = QuietButton("pause.fill", "Pause", target: self, action: #selector(togglePlay))
     private let news = NSStackView(), newsText = NSTextField(labelWithString: "Updating the summary"), newsSpinner = NSProgressIndicator()
 
@@ -147,24 +147,24 @@ public final class MeetingPageController: NSViewController {
         news.isHidden = true
         toggle.isHidden = meta.turns.isEmpty
         toggle.setAccessibilityIdentifier("clemii.meeting.transcript")
-        more.setAccessibilityIdentifier("clemii.meeting.more")
+        share.setAccessibilityIdentifier("clemii.meeting.share")
+        tools.setViews([news, mini, share], in: .trailing)
+        tools.spacing = 4
+        tools.setCustomSpacing(10, after: news)
         let strip = WindowStrip()
-        for view in [scroll, strip, mini, news, more, side, toggle] {
+        for view in [scroll, strip, tools, side, toggle] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         mini.isHidden = true
-        miniStart = mini.leadingAnchor.constraint(equalTo: root.leadingAnchor)
-        moreEnd = more.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        toolsEnd = tools.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         pageEnd = scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: 0)
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: root.topAnchor), strip.leadingAnchor.constraint(equalTo: root.leadingAnchor), strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: Self.head),
             // Opens and closes from one spot, so the pointer need not follow.
             toggle.topAnchor.constraint(equalTo: root.topAnchor, constant: 11), toggle.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
-            more.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), moreEnd,
-            mini.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), miniStart,
-            news.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), news.trailingAnchor.constraint(equalTo: more.leadingAnchor, constant: -8),
+            tools.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), toolsEnd,
             scroll.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.head), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
             side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
             title.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
@@ -208,7 +208,7 @@ public final class MeetingPageController: NSViewController {
         sideStart.constant = -Self.sideWidth * openness
         pageEnd.constant = isBeside ? sideStart.constant : 0
         // Beside the page's edge, and beside the other button once the transcript is gone.
-        moreEnd.constant = meta.turns.isEmpty ? -14 : min(-48, pageEnd.constant - 12)
+        toolsEnd.constant = meta.turns.isEmpty ? -14 : min(-48, pageEnd.constant - 12)
         let name = isTranscriptShown ? "Hide transcript" : "Show transcript"
         if toggle.toolTip != name { toggle.toolTip = name; toggle.setAccessibilityLabel(name) }
         // The scroll views inside get their size only now.
@@ -226,7 +226,6 @@ public final class MeetingPageController: NSViewController {
         fit(transcript, sideScroll)
         transcript.setSide(18)
         bar.side = side
-        miniStart.constant = side - 7
         placeBar()
         placeOffer()
     }
@@ -436,51 +435,13 @@ public final class MeetingPageController: NSViewController {
 
     // MARK: Taking it along
 
-    /// Everything that is not needed all the time, in the order of how often it is.
-    @objc private func showMore() { more.show(menu()) }
+    @objc private func showShare() { share.show(menu()) }
+    private lazy var sharing = MeetingShare(document: { [weak self] in self?.document }, place: { [weak self] in self.map { ($0.share, $0.share.bounds) } })
 
     func menu() -> NSMenu {
         let menu = NSMenu()
-        func add(_ title: String, _ symbol: String, _ action: Selector) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            (item.target, item.image) = (self, NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
-        }
-        add("Copy Page", "doc.on.doc", #selector(copyPage))
-        if !meta.turns.isEmpty { add("Copy Transcript", "text.quote", #selector(copyTranscript)) }
-        add("Save as Markdown…", "square.and.arrow.down", #selector(saveMarkdown))
-        add(meta.hasTimes ? "Save as Text with Times…" : "Save as Text…", "doc.plaintext", #selector(saveText))
-        menu.addItem(.separator())
-        if onSummarise != nil, summary != .working, MeetingSummary.isWorthwhile(document) { add(hasSummary ? "Summarise Again" : "Summarise", "sparkles", #selector(summarise)) }
-        if onDelete != nil {
-            menu.addItem(.separator())
-            add("Delete", "trash", #selector(deleteMeeting))
-        }
+        sharing.add(to: menu)
         return menu
-    }
-    @objc private func deleteMeeting() { onDelete?() }
-
-    /// The notes; a page without any has only its transcript.
-    @objc private func copyPage() {
-        var written = document
-        if written.notes?.isEmpty == false { written.blocks = [] }
-        copy("\(written.title)\n\n\(written.plainText)")
-    }
-    @objc private func copyTranscript() {
-        var said = document
-        said.notes = nil
-        copy(said.plainText)
-    }
-    @objc private func saveMarkdown() { let document = document; write(document.markdown, named: "\(document.title).md") }
-    @objc private func saveText() { let document = document; write(document.timedText, named: "\(document.title).txt") }
-
-    private func write(_ text: String, named name: String) {
-        guard let window = view.window else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-")
-        panel.beginSheetModal(for: window) { answer in
-            guard answer == .OK, let file = panel.url else { return }
-            do { try Data(text.utf8).write(to: file, options: .atomic) } catch { NSAlert(error: error).beginSheetModal(for: window) }
-        }
     }
 }
 

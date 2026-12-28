@@ -108,8 +108,8 @@ struct MeetingText {
         recorded = [:]
         let text = NSMutableAttributedString()
         func add(_ line: String, _ tag: BlockTag, origin: String? = nil) {
-            // A line break inside a block would start a new one.
-            let line = line.replacing(/[\n\r\u{2028}\u{2029}]+/, with: " ")
+            // A line break inside a block must not start a new one.
+            let line = line.replacing(/\r\n|[\n\r\u{2028}\u{2029}]/, with: tag.kind == .turn || tag.kind == .title ? " " : "\u{2028}")
             text.append(NSAttributedString(string: line + "\n", attributes: attributes(tag, origin: origin)))
         }
         if form == .page { add(document.title, BlockTag(id: "title", kind: .title)) }
@@ -129,8 +129,7 @@ struct MeetingText {
                 add(note.text, BlockTag(id: note.id, kind: kind, start: note.start))
             }
         }
-        // The last line has no break of its own.
-        if text.length > 0 { text.deleteCharacters(in: NSRange(location: text.length - 1, length: 1)) }
+        // Every block has its own break, the last one too: so an empty one is as good as any other.
         return text
     }
 
@@ -183,9 +182,9 @@ struct MeetingText {
         var blocks: [MeetingDocument.Block] = []
         for line in lines {
             paragraphs.append(Paragraph(range: line.range, tag: line.tag, start: line.words.first?.start))
-            let plain = line.content.trimmingCharacters(in: .whitespaces)
+            let plain = line.content.replacing("\u{2028}", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             switch line.tag.kind {
-            case .title: document.title = plain
+            case .title: document.title = plain.replacing("\n", with: " ")
             case .turn:
                 blocks.append(.turn(.init(id: line.tag.id, person: line.tag.person, words: line.words)))
                 var from = line.range.location
