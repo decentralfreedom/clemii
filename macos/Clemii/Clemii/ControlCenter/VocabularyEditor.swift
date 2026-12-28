@@ -24,7 +24,6 @@ private struct VocabularyPage: View {
     @State var terms: [VocabularyTerm]
     /// The word somebody is teaching right now, in a sheet.
     @State private var teacher: WordTeacher?
-    @State private var isTeaching = false
 
     var body: some View {
         Form {
@@ -62,13 +61,10 @@ private struct VocabularyPage: View {
         .formStyle(.grouped)
         .frame(maxWidth: ControlCenterStyle.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .sheet(isPresented: $isTeaching, onDismiss: { teacher?.stop(); teacher = nil }) {
-            if let teacher {
-                WordTeacherView(teacher: teacher, close: closeTeacher, addAnother: addAnother)
-                    .id(ObjectIdentifier(teacher))
-                    .frame(width: 600, height: 540)
-                    .onDisappear { teacher.stop() }
-            }
+        // The sheet is made from the word itself: one that opens before its content is there is
+        // empty, has no way out and blocks the window.
+        .sheet(item: $teacher, onDismiss: { terms = Settings.shared.vocabulary }) { teacher in
+            WordTeacherSheet(teacher: teacher, coordinator: coordinator) { self.teacher = nil }
         }
     }
 
@@ -95,21 +91,7 @@ private struct VocabularyPage: View {
     private func open(_ term: VocabularyTerm?, step: WordTeacher.Step = .word) {
         let teacher = WordTeacher(coordinator: coordinator, term: term, step: step)
         self.teacher = teacher
-        isTeaching = true
         if step == .listen { teacher.startOver() }
-    }
-
-    private func closeTeacher() {
-        // The word stays on the sheet until it is gone.
-        teacher?.stop()
-        terms = Settings.shared.vocabulary
-        isTeaching = false
-    }
-
-    private func addAnother() {
-        teacher?.stop()
-        terms = Settings.shared.vocabulary
-        teacher = WordTeacher(coordinator: coordinator)
     }
 
     private func delete(_ term: VocabularyTerm) {
@@ -119,6 +101,13 @@ private struct VocabularyPage: View {
 }
 
 private struct VocabularyRow: View {
+    /// Names both models: nobody remembers having changed one.
+    static func practice(_ term: VocabularyTerm, _ modelID: String?) -> String {
+        func name(_ id: String?) -> String? { id.map { ModelInfo.info(for: $0)?.displayName ?? ModelInfo.deriveDisplayName(from: $0) } }
+        guard let now = name(modelID), let before = name(term.spellings.compactMap(\.modelID).last) else { return "Say it again to keep it reliable." }
+        return "Learned with \(before), and you now use \(now). Say it again to keep it reliable."
+    }
+
     let term: VocabularyTerm
     let modelID: String?
     let teach: () -> Void
@@ -130,7 +119,7 @@ private struct VocabularyRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(term.term).font(.body.weight(.semibold))
                 if term.needsPractice(with: modelID) {
-                    Label("Learned with another speech model. Say it again to keep it reliable.", systemImage: "exclamationmark.circle")
+                    Label(Self.practice(term, modelID), systemImage: "exclamationmark.circle")
                         .font(.callout)
                         .foregroundStyle(.orange)
                 } else {
@@ -251,6 +240,22 @@ private struct RecognitionBoostCard: View {
 }
 
 // MARK: - Teaching a word
+
+extension WordTeacher: Identifiable {}
+
+/// One sheet for one word after the other.
+private struct WordTeacherSheet: View {
+    @State var teacher: WordTeacher
+    let coordinator: DictationCoordinator?
+    let close: () -> Void
+
+    var body: some View {
+        WordTeacherView(teacher: teacher, close: { teacher.stop(); close() }, addAnother: { teacher.stop(); teacher = WordTeacher(coordinator: coordinator) })
+            .id(ObjectIdentifier(teacher))
+            .frame(width: 600, height: 540)
+            .onDisappear { [teacher] in teacher.stop() }
+    }
+}
 
 private struct WordTeacherView: View {
     @ObservedObject var teacher: WordTeacher
