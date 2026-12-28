@@ -28,18 +28,19 @@ public enum MeetingWriter {
         if !theirs.isEmpty { do { people = try await voices(call) } catch { try Task.checkCancellation() } }
 
         var document = document, names = [me: "Me", others: "Others"], numbers: [String: String] = [:]
-        document.blocks = (turns(mine, [.init(start: 0, end: .infinity, person: me)], between: theirs)
-            + turns(theirs, people.isEmpty ? [.init(start: 0, end: .infinity, person: others)] : people, between: mine))
+        let turns = (Self.turns(mine, [.init(start: 0, end: .infinity, person: me)], between: theirs)
+            + Self.turns(theirs, people.isEmpty ? [.init(start: 0, end: .infinity, person: others)] : people, between: mine))
             .sorted { $0.words[0].start < $1.words[0].start }
-            .map { turn in
+            .map { turn -> MeetingDocument.Turn in
                 var turn = turn
                 // Counted in the order they first speak, so no number is missing on the page.
                 if let person = turn.person, names[person] == nil {
                     let number = numbers[person] ?? "\(numbers.count + 1)"
                     (numbers[person], turn.person) = (number, number)
                 }
-                return .turn(turn)
+                return turn
             }
+        document.blocks = MeetingMarks.place(MeetingMarks.read(folder), in: turns)
         for number in numbers.values { names[number] = "Speaker \(number)" }
         let speaking = Set(document.turns.compactMap(\.person))
         document.people = names.filter { speaking.contains($0.key) }

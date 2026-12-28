@@ -98,8 +98,8 @@ import Testing
 
     /// The upright pill over a coloured ground, as over a call.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]?.isEmpty == false)) func drawsThePill() async throws {
-        let states: [MeetingPill.State] = [.recording(seconds: 754), .recording(seconds: 4_210), .noSound(seconds: 31), .ended(seconds: 1_830), .question(app: "Zoom")]
-        let view = HStack(alignment: .top, spacing: 24) { ForEach(states.indices, id: \.self) { PillView(state: states[$0]) { _ in } } }
+        let states: [MeetingPill.State] = [.recording(seconds: 754), .recording(seconds: 4_210), .noSound(seconds: 31), .ended(seconds: 1_830), .paused(seconds: 95), .saved(note: nil), .saved(note: "The call was silent."), .question(app: "Zoom")]
+        let view = HStack(alignment: .top, spacing: 24) { ForEach(states.indices, id: \.self) { PillView(state: states[$0]) { _ in } }; PillView(state: .recording(seconds: 754), isOpen: true) { _ in } }
             .padding(24).background(Color(red: 0.45, green: 0.55, blue: 0.6))
         let host = NSHostingController(rootView: view)
         try await picture(host, "pill", host.view.fittingSize, ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!)

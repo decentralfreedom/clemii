@@ -87,7 +87,19 @@ final class Meetings {
         case .record: let app = call; withdraw(); record(app)
         case .notNow: withdraw()
         case .never: if let call { neverAsked = Array(Set(neverAsked + [call.name])).sorted() }; withdraw()
+        case .pause, .resume:
+            guard let session else { return }
+            Task {
+                if answer == .pause { await session.recorder.pause() } else { await session.recorder.resume() }
+                await look()
+            }
+        case .mark:
+            guard let session else { return }
+            Task {
+                do { try await session.mark(); pill.confirmMark() } catch { onMessage("The mark could not be saved") }
+            }
         case .stop: stop()
+        case .show: hideSaved(); if let saved { onShow(saved) }
         }
     }
 
@@ -118,7 +130,8 @@ final class Meetings {
             clock = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.look()
-                    try? await Task.sleep(for: .seconds(1))
+                    // The sound is only looked at while somebody looks at it.
+                    try? await Task.sleep(for: .milliseconds(self?.pill.isOpen == true ? 100 : 500))
                 }
             }
             // The first time the models come from the internet: use the time of the meeting.
@@ -146,11 +159,13 @@ final class Meetings {
         }
         seconds = Int(status.seconds)
         pill.state = Self.state(status, inCall: call != nil, callIsOver: callIsOver)
+        if pill.isOpen { pill.hear(await session.recorder.levels, isCall: call != nil) }
     }
 
     /// Missing sound is said while something can still be done about it.
     static func state(_ status: MeetingRecorder.Status, inCall: Bool, callIsOver: Bool) -> MeetingPill.State {
         let seconds = Int(status.seconds)
+        if status.isPaused { return .paused(seconds: seconds) }
         if callIsOver { return .ended(seconds: seconds) }
         // Somebody waiting alone in a call hears nothing for a while.
         let silent = seconds >= 10 && !status.microphoneHeard || seconds >= 30 && inCall && !status.callHeard
@@ -166,13 +181,36 @@ final class Meetings {
         pill.state = nil
         let status = await session.recorder.status, wasCall = call != nil
         (call, callIsOver) = (nil, false)
-        do { _ = try await session.stop() } catch { AppDelegate.log.error("Meeting not completed: \(error.localizedDescription, privacy: .public)") }
+        var note = wasCall && !status.callHeard ? "The call was silent." : nil
+        do { _ = try await session.stop() } catch {
+            note = "It may be incomplete."
+            AppDelegate.log.error("Meeting not completed: \(error.localizedDescription, privacy: .public)")
+        }
         changed.send()
-        if wasCall, !status.callHeard { onMessage("The call was silent. Allow clemii under System Audio Recording.") }
         guard show else { return }
         write(session.id)
-        onShow(session.id)
+        // Nothing comes to the front by itself: a call may still be going on.
+        if NSApp.isActive { onShow(session.id) } else { showSaved(session.id, note) }
         rest()
+    }
+
+    /// The meeting the pill offers to open for a few seconds.
+    private var saved: String?, leaving: Task<Void, Never>?
+
+    private func showSaved(_ id: String, _ note: String?) {
+        saved = id
+        pill.state = .saved(note: note)
+        leaving?.cancel()
+        leaving = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(note == nil ? 6 : 12))
+            if !Task.isCancelled { self?.hideSaved() }
+        }
+    }
+
+    private func hideSaved() {
+        leaving?.cancel()
+        // By now it may ask about the next call.
+        if case .saved = pill.state { pill.state = nil }
     }
 
     // MARK: Writing

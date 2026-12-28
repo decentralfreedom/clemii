@@ -140,6 +140,33 @@ struct RecorderTests {
         #expect(try samples(MeetingRecorder.call).count == 16_000)
     }
 
+    @Test("A pause lets go of the devices and is left out of both files")
+    func pause() async throws {
+        let recorder = try recorder()
+        try await recorder.begin()
+        await hear(recorder, 1)
+        #expect(await recorder.levels.count == 10)
+        await recorder.pause()
+        #expect(desk.device.closed)
+        for _ in 0..<50 { desk.time += 0.2; await recorder.step() }
+        #expect(desk.opened.count == 1)
+        let status = await recorder.status
+        #expect(status.isPaused && !status.isInterrupted)
+        // Other headphones since, and they come a moment late.
+        desk.rate = 24_000
+        desk.works = false
+        await recorder.resume()
+        #expect(await recorder.status.isInterrupted)
+        desk.works = true
+        for _ in 0..<6 { desk.time += 0.2; await recorder.step() }
+        await hear(recorder, 1, call: 0.75)
+        await recorder.pause()
+        #expect(abs(await recorder.stop() - 2) < 0.02)
+        let theirs = try samples(MeetingRecorder.call)
+        #expect(try samples(MeetingRecorder.microphone).count == theirs.count)
+        #expect(abs(level(theirs, at: 0.5) - 0.5) < 0.01 && abs(level(theirs, at: 1.5) - 0.75) < 0.01)
+    }
+
     @Test("Without permission macOS gives silence; the recorder says so")
     func silent() async throws {
         let recorder = try recorder()

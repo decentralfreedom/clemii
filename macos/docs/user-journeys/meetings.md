@@ -66,13 +66,23 @@ which of them were tried for real is listed under Checks.
 4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
 5. The Mac does not fall asleep by itself while a meeting is recorded.
-6. A narrow upright pill at the right edge of the screen shows the meeting symbol,
-   a red dot, the time and Stop. It can be dragged anywhere, remembers its place
-   and never takes the keyboard. It shows no names and no text. "No sound" and
-   "Call ended" are the only things it adds.
-7. Stop opens the meeting. Quitting clemii completes the recording first, and an
-   update waits for its end.
-8. A call can take the built-in microphone for itself; macOS then hands everybody
+6. A small glass pill at the right edge of the screen shows the meeting symbol, a
+   red dot and the time. Nothing in it blinks or moves. It can be dragged anywhere,
+   remembers its place and never takes the keyboard. "Paused", "No sound" and
+   "Call ended" are the only things it adds. It shows no names and no words, since
+   the screen may be shared.
+7. A click opens it, never anything else. It then shows whether "You" or "Others"
+   speak, the sound, Mark moment, Pause and Stop. Without a call it says
+   "Speaking". It opens away from the edge it stands at.
+8. Pause lets go of the microphone and the call. The time until Go on is left out,
+   so sound, times and text agree.
+9. Mark moment is kept at once, also through a crash. In the text it is a heading,
+   "Marked at 12:34", above what was being said; it can be renamed or deleted.
+10. After Stop nothing comes to the front. The pill says "Saved" with Open for a
+   few seconds, and that the call was silent if it was. Only if clemii is the
+   active app does the meeting open by itself. Quitting clemii completes the
+   recording first, and an update waits for its end.
+11. A call can take the built-in microphone for itself; macOS then hands everybody
    else a far quieter one. The person is lifted back to a usual loudness before
    the file is written, without making pauses louder.
 
@@ -136,4 +146,5 @@ empty folder, run `swift test --filter killed`, kill it and run it again.
 voices the whole way to its page with the real models. `CLEMII_PICTURES` set to a
 folder draws the pages, light and dark.
 
-Not tried yet: a real call in any of the programs.
+Tried for real: recording by hand and a Google Meet in Safari, alone. Not yet:
+a call with others, Teams, Zoom, other browsers, AirPods.

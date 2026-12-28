@@ -32,6 +32,8 @@ public actor MeetingRecorder {
         public var isInterrupted = false
         /// Nothing more can be written, most likely because the disk is full. What was recorded is kept.
         public var isFull = false
+        /// Stopped for a while by the person: no device is open, and the time in between is left out.
+        public var isPaused = false
     }
 
     public private(set) var status = Status()
@@ -41,7 +43,10 @@ public actor MeetingRecorder {
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private var input: (any MeetingInput)?, converter: AVAudioConverter?
-    private var origin: Double?, placed = false
+    private var origin: Double?, placed = false, joins = false
+    /// How loud each tenth of a second was, for the last few seconds: the microphone and the call.
+    public private(set) var levels: [SIMD2<Float>] = []
+    private var tenth = SIMD2<Float>.zero, tenthCount = 0
     private var lastSound = 0.0, lastTry = 0.0, lastFlush = 0.0
     private var loop: Task<Void, Never>?, activity: (any NSObjectProtocol)?
 
@@ -69,6 +74,22 @@ public actor MeetingRecorder {
         }
     }
 
+    /// Lets go of the microphone and the call. What comes later follows without a gap in both files.
+    public func pause() {
+        guard !status.isPaused, !status.isFull else { return }
+        if input != nil { take(); end() }
+        (status.isPaused, status.isInterrupted) = (true, false)
+        (levels, tenth, tenthCount) = ([], .zero, 0)
+        for file in files { try? file.flush() }
+    }
+
+    public func resume() {
+        guard status.isPaused else { return }
+        (status.isPaused, joins) = (false, true)
+        // Without a device it is tried again every second, as after a lost one.
+        do { try begin() } catch { status.isInterrupted = true }
+    }
+
     /// Writes what is still on its way, closes both files and gives the length in seconds.
     @discardableResult
     public func stop() -> Double {
@@ -92,7 +113,7 @@ public actor MeetingRecorder {
     }
 
     func step() {
-        guard !status.isFull else { return }
+        guard !status.isFull, !status.isPaused else { return }
         let time = now()
         if let input {
             take()
@@ -117,13 +138,27 @@ public actor MeetingRecorder {
         if !placed {
             // After a change of devices the sound goes where it belongs in time.
             placed = true
-            if origin == nil { origin = start }
+            if origin == nil || joins { origin = start - Double(files[0].frames) / TrackFile.rate }
+            joins = false
             silence(until: Int((start - origin!) * TrackFile.rate))
         }
         if !status.microphoneHeard { status.microphoneHeard = frames.contains { $0.x != 0 } }
         if !status.callHeard { status.callHeard = frames.contains { $0.y != 0 } }
         if input.isQuiet { voice.lift(&frames, rate: input.rate) }
+        measure(frames, rate: input.rate)
         convert(frames)
+    }
+
+    private func measure(_ frames: [SIMD2<Float>], rate: Double) {
+        for frame in frames {
+            tenth += frame * frame
+            tenthCount += 1
+            if tenthCount >= Int(rate / 10) {
+                levels.append((tenth / Float(tenthCount)).squareRoot())
+                (tenth, tenthCount) = (.zero, 0)
+            }
+        }
+        if levels.count > 60 { levels.removeFirst(levels.count - 60) }
     }
 
     private func end() {

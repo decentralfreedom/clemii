@@ -41,6 +41,12 @@ public actor MeetingSession {
         (self.document, self.store, self.folder, self.lock, self.recorder) = (document, store, folder, lock, recorder)
     }
 
+    /// Remembers this moment, at once in a file: it survives a crash like the sound does.
+    public func mark() async throws {
+        let marks = MeetingMarks.read(folder) + [await recorder.status.seconds]
+        try JSONEncoder().encode(marks).write(to: folder.appending(path: MeetingMarks.file), options: .atomic)
+    }
+
     public func stop() async throws -> MeetingDocument {
         document.seconds = await recorder.stop()
         try await store.save(document)
