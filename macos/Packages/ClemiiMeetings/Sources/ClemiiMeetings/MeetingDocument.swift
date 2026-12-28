@@ -21,6 +21,8 @@ public struct MeetingDocument: Equatable, Sendable, Identifiable {
     public struct Joined: Codable, Equatable, Sendable {
         /// Who it was before, what it was called, whom it belongs to now, and what it had said.
         public var person: String, name: String, into: String, turns: [String]
+        /// The notes in which its name was replaced.
+        public var notes: [String]? = nil
     }
     /// The transcript, with the marks and notes set in it.
     public var blocks: [Block]

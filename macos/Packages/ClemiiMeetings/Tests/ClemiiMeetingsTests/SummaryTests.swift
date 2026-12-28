@@ -58,13 +58,31 @@ import Testing
         #expect(MeetingSummary.renew([own] + notes, with: notes) == [own] + notes)
     }
 
-    @Test("A summary from before they were marked is replaced too, the person's own highlight is not") func older() {
+    @Test("What a person wrote stays, even if it looks like clemii's own headings and lists") func ownStays() {
         typealias Note = MeetingDocument.Note
-        let mine = [Note(kind: .summary, text: "Mein Highlight"), Note(kind: .text, text: "Meins")]
-        let old = [Note(kind: .summary, text: "Alt."), Note(kind: .heading, text: "Aufgaben"), Note(kind: .todo(done: true), text: "Alt"), Note(kind: .heading, text: "Besprochen"), Note(kind: .bullet, text: "Alt")]
-        let own = [Note(kind: .heading, text: "Meine Liste"), Note(kind: .bullet, text: "Bleibt")]
-        #expect(MeetingSummary.written(mine + old + own) == Set(old.map(\.id)))
-        #expect(MeetingSummary.renew(mine + old + own, with: []) == mine + own)
+        let mine = [Note(kind: .summary, text: "Mein Highlight"), Note(kind: .heading, text: "To do"), Note(kind: .todo(done: true), text: "Meins")]
+        let old = [Note(id: "ai-1", kind: .summary, text: "Alt."), Note(id: "ai-2", kind: .heading, text: "To do"), Note(id: "ai-3", kind: .todo(done: true), text: "Alt")]
+        let new = [Note(id: "ai-9", kind: .summary, text: "Neu.")]
+        #expect(MeetingSummary.renew(mine + old, with: new) == mine + new)
+        // A line of their own between the summary and its list.
+        let between = Note(kind: .summary, text: "Dazwischen")
+        #expect(MeetingSummary.renew([old[0], between, old[1], old[2]], with: new) == [between] + new)
+    }
+
+    @Test("A wish adds a section: ticks and corrections stay, and only the same wish is replaced") func wishes() async throws {
+        typealias Note = MeetingDocument.Note
+        var document = talk(6)
+        let kept = [Note(id: "ai-1", kind: .summary, text: "Korrigiert."), Note(id: "ai-2", kind: .heading, text: "Aufgaben"), Note(id: "ai-3", kind: .todo(done: true), text: "Bilder schicken")]
+        document.notes = kept
+        for _ in 0..<2 {
+            let (notes, title) = try await MeetingSummary.write(document, focus: "Numbers") { _, _, schema in
+                #expect(schema.contains("points"), "only the wish is asked about")
+                return #"{"points":[]}"#
+            }
+            #expect(title.isEmpty && notes.first?.text == "Zahlen" && notes.allSatisfy { $0.id.hasPrefix("ai-") })
+            document.notes = MeetingSummary.renew(document.notes, with: notes)
+            #expect(document.notes?.prefix(3) == kept[...] && document.notes?.count == 5)
+        }
     }
 
     @Test("An answer that is none is an error, not an empty page") func unusable() async {

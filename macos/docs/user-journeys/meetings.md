@@ -78,7 +78,8 @@ which of them were tried for real is listed under Checks.
 1. A click on a name, above a turn or under the title, asks for the right one.
 2. The new name stands everywhere at once, in the notes too. Taking the name of somebody else in
    the meeting makes the two one person. The same box lists the other voices: a tick
-   says "same person", taking the tick away separates them again, also later.
+   says "same person", taking the tick away separates them again, also later: every turn
+   and the notes whose name had changed. A note that named both keeps the new name.
 
 ### MEETING-04 - Listen again
 
@@ -119,7 +120,9 @@ which of them were tried for real is listed under Checks.
    of System Settings.
 4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
-5. The Mac does not fall asleep by itself while a meeting is recorded.
+5. The Mac does not fall asleep by itself while a meeting is recorded. Closed or put to
+   sleep, the recording pauses and stays paused after waking, and clemii says so: nobody
+   expects it to listen when the Mac is opened hours later.
 6. A small pill of clear glass at the right edge of the screen shows the meeting
    symbol, a red dot, the time and Stop. Nothing in it blinks; a red line
    grows evenly round its edge for a minute and runs out in the next, without
@@ -194,7 +197,7 @@ which of them were tried for real is listed under Checks.
    left out. The time behind it plays that moment. A task nobody clearly took on
    has no name. Things can be missing: it is a draft to correct.
 4. What a person wrote stays; the summary is added below and one undo removes it.
-   Summarise Again replaces only what clemii wrote, with changes made to it.
+   Summarise Again for everything replaces only what clemii wrote, with changes made to it.
    Sentences name no people; tasks do.
 5. What was being said at a marked moment stands word for word, with name and time,
    under "Marked by you", first after the summary. The lines
@@ -202,8 +205,11 @@ which of them were tried for real is listed under Checks.
    The title changes only if it is still the one clemii gave.
 6. Dictation goes first. It interrupts the summary, which then starts that part again.
 7. Summarise Again asks what matters most: everything, open questions, numbers, or
-   somebody's own words. The summary stays as it is; what was said about the wish stands
-   below it as a section of its own, or a line that nobody said anything about it.
+   somebody's own words. With a wish the summary stays as it is, ticks and corrections too;
+   what was said about the wish is added as a section of its own, or a line that nobody said
+   anything about it. The same wish asked again replaces its section.
+8. Choosing a model on this Mac, or deleting the meeting, ends the sending to ChatGPT before
+   the next part. A model on this Mac then writes the summary.
 
 ### MEETING-11 - Add a file from somewhere else
 
@@ -221,6 +227,9 @@ which of them were tried for real is listed under Checks.
 
 ## Trust invariants
 
+- Quitting completes a recording first, from the menu bar too. While a file is still being
+  added clemii asks before it quits. An update waits for all of it.
+- A meeting put back from the Trash in Finder is in the list again.
 - Looking for calls asks macOS which programs use sound. Nothing is listened to
   before Record, and no program or time of a call is stored.
 

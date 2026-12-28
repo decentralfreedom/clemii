@@ -44,6 +44,32 @@ import Testing
         #expect(state(31, over: true) == .ended(seconds: 31))
     }
 
+    /// Only a name clemii gave makes room for a better one.
+    @Test func keepsATitleSomebodyGave() {
+        for title in ["Meeting", "Zoom meeting", "FaceTime meeting"] { #expect(Meetings.isUnnamed(title)) }
+        for title in ["Budget meeting", "Sales meeting", "Team Zoom meeting", "Montag"] { #expect(!Meetings.isUnnamed(title)) }
+    }
+
+    /// Quitting waits only for what is really on its way, and a meeting put back from the Trash is there again.
+    @Test func savesDeletesAndTakesBack() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = MeetingStore(root: root), meetings = Meetings(store: store), document = TranscriptImport.example
+        #expect(!meetings.hasUnsaved)
+        meetings.save(document)
+        #expect(meetings.hasUnsaved)
+        let entry = try #require(await meetings.list().first)
+        #expect(!meetings.hasUnsaved, "nothing is left to wait for")
+        // Out of the way and back, as Finder does it.
+        let kept = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.copyItem(at: entry.folder, to: kept)
+        meetings.delete(document.id)
+        while FileManager.default.fileExists(atPath: entry.folder.path(percentEncoded: false)) { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await meetings.list().isEmpty)
+        try FileManager.default.moveItem(at: kept, to: entry.folder)
+        #expect(await meetings.list().map(\.id) == [document.id])
+    }
+
     /// The whole way from a recording to its page, with the real models: `CLEMII_MEETING_E2E=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(10)))
     func writesAMeetingDown() async throws {

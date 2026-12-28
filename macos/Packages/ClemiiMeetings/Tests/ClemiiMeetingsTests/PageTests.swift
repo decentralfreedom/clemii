@@ -172,6 +172,53 @@ struct PageTests {
         #expect(saved == start)
     }
 
+    @Test("Taken apart again: the notes, a turn split in between, and a voice that had come before")
+    func apart() throws {
+        var saved: MeetingDocument?
+        var start = meeting("m", turns: 4)
+        start.people = ["a": "Jana", "b": "Emre"]
+        start.notes = [.init(id: "n1", kind: .todo(done: false), text: "Emre: Bilder"), .init(id: "n2", kind: .todo(done: false), text: "Jana: Texte"), .init(id: "n3", kind: .text, text: "Jana fragt Emre")]
+        let page = MeetingPageController(start, sound: []) { saved = $0 }
+        page.loadViewIfNeeded()
+        page.page.onRename?("b", "Jana")
+        let turn = try #require(start.turns.first { $0.person == "b" }), view = page.transcript!
+        let string = view.string as NSString, first = NSMaxRange(string.range(of: turn.text))
+        let place = string.range(of: turn.text, range: NSRange(location: first, length: string.length - first))
+        view.setSelectedRange(NSRange(location: place.location + (turn.words[0].text as NSString).length + 1, length: 0))
+        view.insertNewline(nil)
+        page.flush()
+        #expect(saved?.notes?.map(\.text) == ["Jana: Bilder", "Jana: Texte", "Jana fragt Jana"])
+        page.page.onSeparate?(try #require(saved?.joined.first))
+        page.flush()
+        #expect(saved?.notes?.prefix(2).map(\.text) == ["Emre: Bilder", "Jana: Texte"])
+        #expect(saved?.turns.filter { $0.person == "b" }.count == start.turns.filter { $0.person == "b" }.count + 1)
+        #expect(saved?.joined.isEmpty == true)
+
+        // Three voices, one after the other.
+        var three = meeting("k", turns: 6)
+        three.people = ["a": "A", "b": "B", "c": "C"]
+        for index in three.blocks.indices { if case .turn(var turn) = three.blocks[index] { turn.person = ["a", "b", "c"][index % 3]; three.blocks[index] = .turn(turn) } }
+        let other = MeetingPageController(three, sound: []) { saved = $0 }
+        other.loadViewIfNeeded()
+        other.page.onRename?("a", "B")
+        other.page.onRename?("b", "C")
+        for person in ["b", "a"] { other.page.onSeparate?(try #require(other.document.joined.first { $0.person == person })) }
+        other.flush()
+        #expect(saved == three)
+    }
+
+    @Test("Undo in one meeting does not reach into the one before")
+    func undoStays() throws {
+        let (page, window) = shown(meeting("m"))
+        defer { window.close() }
+        page.page.setSelectedRange(NSRange(location: 0, length: 0))
+        page.page.insertText("Neu ", replacementRange: page.page.selectedRange())
+        let undo = try #require(window.undoManager)
+        #expect(undo.canUndo)
+        page.viewWillDisappear()
+        #expect(!undo.canUndo)
+    }
+
     @Test("Files can be dropped on both sides")
     func drops() {
         let (page, window) = shown(meeting("m"))
@@ -335,6 +382,18 @@ struct PageTests {
         #expect(menu.items.map(\.title) == ["Delete 2 Meetings"])
         menu.performActionForItem(at: 0)
         #expect(gone == ["1", "2"])
+    }
+
+    @Test("One that is selected stays so while the list is read again: Delete never means the open one") func selectionStays() throws {
+        let entries = (1...3).map { MeetingStore.Entry(id: "\($0)", title: "M\($0)", created: .now, seconds: 60, people: [], folder: URL(filePath: "/tmp"), isUnwritten: false) }
+        var gone: [String] = []
+        let list = MeetingListController(open: { _ in }, delete: { gone = $0.map(\.id) })
+        list.show(entries)
+        list.selected = "1"
+        list.select([1])
+        list.show(entries, writing: ["3"])
+        list.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51)))
+        #expect(gone == ["2"])
     }
 
     @Test("A right click marks its row as round as a selection, and opens nothing") func asked() throws {

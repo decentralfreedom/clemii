@@ -125,14 +125,14 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
     }
 
     private func filter() {
-        let chosen = table.numberOfSelectedRows > 1 ? Set(table.selectedRowIndexes.compactMap { entry($0)?.id }) : []
+        let chosen = Set(table.selectedRowIndexes.compactMap { entry($0)?.id })
         rows = found.map { found in all.filter { found[$0.id] != nil } } ?? all
         nothing.stringValue = all.isEmpty ? "No meetings yet" : "Nothing found"
         nothing.isHidden = !rows.isEmpty
         table.reloadData()
-        // Several that are selected stay so while the list is read again.
+        // What is selected stays so while the list is read again, or Delete would mean another meeting.
         let still = IndexSet(rows.indices.filter { chosen.contains(rows[$0].id) })
-        if still.count > 1 { table.selectRowIndexes(still, byExtendingSelection: false) } else { mark() }
+        if !still.isEmpty { table.selectRowIndexes(still, byExtendingSelection: false) } else { mark() }
     }
 
     private func mark() {

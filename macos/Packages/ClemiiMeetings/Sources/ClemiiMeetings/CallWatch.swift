@@ -17,6 +17,9 @@ public struct CallApp: Hashable, Sendable {
         ("org.mozilla.firefox", "Firefox"), ("com.vivaldi.Vivaldi", "Vivaldi"), ("com.operasoftware.Opera", "Opera"),
     ].map { CallApp(id: $0.0, name: $0.1) }
 
+    /// The names people know them by.
+    public static var names: Set<String> { Set(known.map(\.name)) }
+
     /// The program a process belongs to: calls run in helpers such as `com.google.Chrome.helper`.
     static func of(_ bundleID: String) -> CallApp? {
         let id = bundleID.lowercased()

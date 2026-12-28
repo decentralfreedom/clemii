@@ -30,13 +30,18 @@ final class Meetings {
     private var writing: String?
     private var queue: [String] = [], work: Task<Void, Never>?
     /// Meetings in the Trash: a page still open must not bring them back.
-    private var gone: Set<String> = []
+    private var gone: Set<String> = [], deleting: Set<String> = []
     private(set) var summaries: [String: MeetingPageController.Summary] = [:]
     /// The page that is open: what is written for its meeting goes through it.
     weak var openPage: MeetingViewController?
     /// What is searched for in the list, and the passage a chosen result leads to. The page that is
     /// open shows it, or the one that is still being opened.
     var sought: (words: [String], passage: (meeting: String, block: String)?) = ([], nil) { didSet { openPage?.find() } }
+    /// How many versions are on their way to the disk, and those that did not get there.
+    private var unsaved = 0, failed: [String: MeetingDocument] = [:]
+    /// Files being read right now.
+    private var adding = 0
+    var isAdding: Bool { adding > 0 }
     private var saving: Task<Void, Never>?, summing: Task<Void, Never>?, idle: [() -> Void] = []
 
     private lazy var pill = MeetingPill { [weak self] in self?.answered($0) }
@@ -47,11 +52,35 @@ final class Meetings {
     /// For the start of the app: completes what was cut off, and looks out for calls.
     func start() {
         if asksForCalls { watcher.start() }
+        let system = NSWorkspace.shared.notificationCenter
+        sleeping = [
+            system.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.fallsAsleep() } },
+            system.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wokeUp() } },
+        ]
         Task {
             _ = await MeetingSession.recover(in: store)
             for id in await store.pending() where id != session?.id { write(id) }
             changed.send()
         }
+    }
+
+    private var sleeping: [any NSObjectProtocol] = [], pausedBySleep = false
+
+    /// Whoever closes the Mac does not expect it to listen when it is opened again, perhaps hours later.
+    func fallsAsleep() {
+        guard let session else { return }
+        Task {
+            guard await !session.recorder.status.isPaused else { return }
+            pausedBySleep = true
+            await session.recorder.pause()
+            await look()
+        }
+    }
+
+    func wokeUp() {
+        guard pausedBySleep, isRecording else { return }
+        pausedBySleep = false
+        onMessage("Recording paused while your Mac slept")
     }
 
     // MARK: Asking
@@ -214,8 +243,9 @@ final class Meetings {
         clock?.cancel()
         pill.state = nil
         let status = await session.recorder.status, wasCall = call != nil
-        (call, callIsOver) = (nil, false)
-        var note = wasCall && !status.callHeard ? "The call was silent." : nil
+        (call, callIsOver, pausedBySleep) = (nil, false, false)
+        // Without the permission macOS gives silence, not an error. Outside a known call it may be right.
+        var note = status.callHeard ? nil : wasCall ? "The call was silent." : "Only your microphone was heard."
         do { _ = try await session.stop() } catch {
             note = "It may be incomplete."
             AppDelegate.log.error("Meeting not completed: \(error.localizedDescription, privacy: .public)")
@@ -224,7 +254,7 @@ final class Meetings {
         guard show else { return }
         write(session.id)
         // Nothing comes to the front by itself: a call may still be going on.
-        if NSApp.isActive { onShow(session.id) } else { showSaved(session.id, note) }
+        if NSApp.isActive { onShow(session.id); if let note { onMessage(note) } } else { showSaved(session.id, note) }
         rest()
     }
 
@@ -320,6 +350,8 @@ final class Meetings {
                 defer { ProcessInfo.processInfo.endActivity(awake) }
                 let (notes, title) = try await write(document, focus: focus, with: engines)
                 await deliver(notes, title: title, to: id)
+            } catch is CancellationError where gone.contains(id) {
+                // Deleted meanwhile: nothing to say.
             } catch let error as MeetingNotes.Undecided {
                 state = .undecided(error.localizedDescription)
             } catch let error as ChatGPTError {
@@ -347,14 +379,24 @@ final class Meetings {
             do {
                 return try await MeetingSummary.write(document, focus: focus, length: MeetingNotes.length, room: engine.room) { [weak self] in
                     guard let self else { throw CancellationError() }
-                    return try await askQuietly($0, $1, $2, engine)
+                    return try await askQuietly($0, $1, $2, engine) { [weak self] in try self?.mayGoOn(document.id, engine) }
                 }
+            } catch is Switched where index + 1 < engines.count {
+                continue
             } catch where index + 1 < engines.count && !(error is CancellationError) {
                 AppDelegate.log.error("Summary goes on with the next engine: \(error.localizedDescription, privacy: .public)")
                 onMessage(Self.stepsIn)
             }
         }
         throw MeetingNotes.Undecided()
+    }
+
+    /// Somebody chose a model on this Mac while ChatGPT was reading.
+    private struct Switched: Error {}
+    /// Asked before every part: nothing more is sent once the choice is taken back or the meeting is deleted.
+    private func mayGoOn(_ id: String, _ engine: MeetingNotes.Engine) throws {
+        if gone.contains(id) { throw CancellationError() }
+        if engine == .chatGPT, MeetingNotes.chosen != .chatGPT { throw Switched() }
     }
 
     private struct Busy: LocalizedError { var errorDescription: String? { "A recording is being written down. Try again when it is done." } }
@@ -366,13 +408,13 @@ final class Meetings {
     private func waited() async throws { while waiting > 0 { try await Task.sleep(for: .milliseconds(200)) } }
 
     /// For a summary: what somebody waits for goes first.
-    func askQuietly(_ instructions: String, _ text: String, _ schema: String, _ engine: MeetingNotes.Engine) async throws -> String {
+    func askQuietly(_ instructions: String, _ text: String, _ schema: String, _ engine: MeetingNotes.Engine, may: @MainActor @Sendable () throws -> Void = {}) async throws -> String {
         var instructions = instructions
         // Apple's model slips into the language of its instructions.
         if engine == .apple, let language = NLLanguageRecognizer.dominantLanguage(for: text), let name = Locale(identifier: "en").localizedString(forLanguageCode: language.rawValue) {
             instructions += "\nThe meeting was held in \(name): every title, sentence and task you write is in \(name)."
         }
-        return try await Self.ask(instructions, text, schema, engine) { try await waited() }
+        return try await Self.ask(instructions, text, schema, engine) { try await waited(); try await may() }
     }
 
     /// An answer somebody waits for: a passage of the notes that should be different.
@@ -430,7 +472,7 @@ final class Meetings {
 
     /// The meeting as it is now, with what was typed a moment ago.
     private func current(_ id: String) async throws -> MeetingDocument? {
-        if let page = openPage, page.id == id { page.flush() }
+        if let page = openPage, page.id == id { page.flushUnlessTrying() }
         return try await open(id)?.document
     }
 
@@ -447,13 +489,15 @@ final class Meetings {
     }
 
     /// Still called what clemii called it, such as "Zoom meeting".
-    static func isUnnamed(_ title: String) -> Bool { title == "Meeting" || title.hasSuffix(" meeting") && title.split(separator: " ").count <= 3 }
+    static func isUnnamed(_ title: String) -> Bool { title == "Meeting" || title.hasSuffix(" meeting") && CallApp.names.contains(String(title.dropLast(" meeting".count))) }
 
     // MARK: From somewhere else
 
     /// Takes in transcripts and recordings and opens the last one. Each gets its summary like a recording made here.
     func add(_ files: [URL]) {
+        adding += 1
         Task {
+            defer { adding -= 1; rest() }
             var failed: (name: String, why: String)?, last: String?
             for file in files {
                 do {
@@ -502,9 +546,18 @@ final class Meetings {
     func save(_ document: MeetingDocument) {
         guard !gone.contains(document.id) else { return }
         let before = saving
+        unsaved += 1
         saving = Task {
             await before?.value
-            do { try await store.save(document) } catch { onMessage("The meeting could not be saved") }
+            do {
+                try await store.save(document)
+                failed[document.id] = nil
+            } catch {
+                // Kept, and tried again with the next change or at the end.
+                if !gone.contains(document.id) { failed[document.id] = document }
+                onMessage("The meeting could not be saved")
+            }
+            unsaved -= 1
             changed.send()
         }
     }
@@ -512,6 +565,7 @@ final class Meetings {
     func open(_ id: String) async throws -> (document: MeetingDocument, entry: MeetingStore.Entry)? {
         await saving?.value
         guard let entry = await store.list().first(where: { $0.id == id }) else { return nil }
+        if let kept = failed[id] { return (kept, entry) }
         return (try await store.open(id), entry)
     }
 
@@ -521,7 +575,10 @@ final class Meetings {
         guard session?.id != id else { return }
         queue.removeAll { $0 == id }
         gone.insert(id)
+        deleting.insert(id)
+        failed[id] = nil
         Task {
+            defer { deleting.remove(id) }
             await saving?.value
             do { try await store.delete(id) } catch { gone.remove(id); onMessage("The meeting could not be deleted") }
             changed.send()
@@ -531,13 +588,16 @@ final class Meetings {
     /// The one being recorded is not in the list: there is nothing to read yet.
     func list() async -> [MeetingStore.Entry] {
         await saving?.value
-        return await store.list().filter { $0.id != session?.id && !gone.contains($0.id) }
+        let all = await store.list()
+        // Put back from the Trash in Finder: there again.
+        gone.subtract(all.map(\.id).filter { !deleting.contains($0) })
+        return all.filter { $0.id != session?.id && !gone.contains($0.id) }
     }
 
     // MARK: The end of the app
 
     /// An update must not end a recording or a text being written.
-    var isIdle: Bool { !isRecording && !starting && writing == nil && queue.isEmpty }
+    var isIdle: Bool { !isRecording && !starting && !isAdding && writing == nil && queue.isEmpty }
     func whenIdle(_ action: @escaping () -> Void) { if isIdle { action() } else { idle.append(action) } }
     private func rest() {
         guard isIdle else { return }
@@ -546,10 +606,12 @@ final class Meetings {
         for action in waiting { action() }
     }
 
-    var hasUnsaved: Bool { isRecording || saving != nil || writing != nil }
+    var hasUnsaved: Bool { isRecording || unsaved > 0 || !failed.isEmpty || writing != nil }
     /// Completes the recording and what was typed. Its text is written at the next start.
     func close() async {
         await finish(show: false)
+        await saving?.value
+        for document in failed.values { save(document) }
         await saving?.value
         // Quitting is no failed try.
         if let writing { await store.pauseWriting(writing) }

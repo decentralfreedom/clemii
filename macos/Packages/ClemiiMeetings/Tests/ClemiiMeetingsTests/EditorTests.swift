@@ -76,6 +76,17 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
         #expect(page.view.document == meeting())
     }
 
+    @Test("Forward delete never pulls what was said into a note") func forward() {
+        let page = Page()
+        page.caret(after: "Text schreiben")
+        page.view.deleteForward(nil)
+        #expect(page.view.document == meeting())
+        // Inside a line it deletes as ever.
+        page.caret(before: "schreiben")
+        page.view.deleteForward(nil)
+        #expect(page.kinds[2].hasSuffix("Text chreiben"))
+    }
+
     @Test("Joining two people's turns keeps every word and its time") func joining() {
         let page = Page()
         page.caret(before: "Der Text")

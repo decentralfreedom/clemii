@@ -109,7 +109,7 @@ public final class MeetingPageController: NSViewController {
                 seek(time)
                 play()
             }
-            view.onSeparate = { [weak self] in self?.transcript.separate($0) }
+            view.onSeparate = { [weak self] in self?.separate($0) }
             view.onFiles = { [weak self] in self?.onFiles?($0) }
             view.onRename = { [weak self] in self?.rename($0, to: $1) }
             scroll.documentView = view
@@ -276,6 +276,8 @@ public final class MeetingPageController: NSViewController {
         slide = nil
         pause()
         flush()
+        // The next meeting shares the window: Undo there must not reach into this one.
+        view.window?.undoManager?.removeAllActions()
     }
 
     private func changedAtPause() {
@@ -295,6 +297,9 @@ public final class MeetingPageController: NSViewController {
         save(meta)
     }
 
+    /// The same for somebody who only wants to read: an answer still being looked at stays.
+    public func flushUnlessTrying() { if page?.askBar == nil { flush() } }
+
     // MARK: People
 
     /// One step of undo for the transcript and the notes together.
@@ -303,9 +308,23 @@ public final class MeetingPageController: NSViewController {
         guard let old = transcript.document.people[person], !name.isEmpty, old != name else { return }
         let undo = view.window?.undoManager
         undo?.beginUndoGrouping()
+        let joined = transcript.document.joined.count
         transcript.rename(person, to: name)
-        page.replaceName(old, with: name, onlyFirst: person == MeetingWriter.me)
+        let changed = page.replaceName(old, with: name, onlyFirst: person == MeetingWriter.me)
+        if transcript.document.joined.count > joined { transcript.joinedLast(changed: changed) }
         undo?.setActionName("Rename")
+        undo?.endUndoGrouping()
+    }
+
+    /// Two voices again, in what was said and in the notes.
+    private func separate(_ one: MeetingDocument.Joined) {
+        let said = transcript.document
+        guard let one = said.joined.first(where: { $0.person == one.person && $0.into == one.into }), let now = said.people[one.into] else { return }
+        let undo = view.window?.undoManager
+        undo?.beginUndoGrouping()
+        transcript.separate(one)
+        if let notes = one.notes { page.replaceName(now, with: one.name, onlyFirst: false, only: Set(notes)) }
+        undo?.setActionName("Separate")
         undo?.endUndoGrouping()
     }
 

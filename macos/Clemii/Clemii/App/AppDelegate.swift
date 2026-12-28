@@ -65,11 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
         updateManager?.isPipelineIdle = { [weak coordinator] in (coordinator?.isPipelineIdle ?? true) && Meetings.shared.isIdle }
-        updateManager?.whenPipelineIdle = { [weak coordinator] action in
-            Meetings.shared.whenIdle {
-                if let coordinator { coordinator.whenPipelineIdle(action) } else { action() }
-            }
-        }
+        updateManager?.whenPipelineIdle = { [weak self] in self?.whenAllIsIdle($0) }
         AIModelLibrary.shared.coordinator = coordinator
         AIModelLibrary.shared.assistantIsWorking = { [weak self] in self?.assistantWindowController.isWorking == true }
         coordinator.onBeginAssistant = { [weak self] in
@@ -112,7 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
         menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
-        menuBar.onQuit = { NSApp.terminate(nil) }
+        // From the run loop: inside a block of the main queue the app could not finish its work first,
+        // and would stand still with a recording going on.
+        menuBar.onQuit = { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
         menuBar.install()
         self.menuBarController = menuBar
 
@@ -207,8 +205,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictationCoordinator?.hud.flash(message: "Assistant is off. Turn it on in clemii AI.")
     }
 
+    /// While one is waited for, the other may begin: both have to be idle in the same moment.
+    private func whenAllIsIdle(_ action: @escaping () -> Void) {
+        Meetings.shared.whenIdle { [weak self] in
+            guard let coordinator = self?.dictationCoordinator else { return action() }
+            coordinator.whenPipelineIdle { if Meetings.shared.isIdle { action() } else { self?.whenAllIsIdle(action) } }
+        }
+    }
+
     /// A recording is completed and typed words are saved before the app ends.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Meetings.shared.isAdding {
+            let alert = NSAlert()
+            (alert.messageText, alert.informativeText) = ("A recording is still being added", "If you quit now, it is not added. The file itself stays as it is.")
+            alert.addButton(withTitle: "Keep Adding")
+            alert.addButton(withTitle: "Quit")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
         settingsWindowController?.flush()
         guard Meetings.shared.hasUnsaved else { return .terminateNow }
         Task {

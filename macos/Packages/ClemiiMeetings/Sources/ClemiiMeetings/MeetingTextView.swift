@@ -304,7 +304,12 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             if at == 0, form == .page { tag = tag.kind == .title ? tag : BlockTag(id: "title", kind: .title) }
             else {
                 if tag.kind == .title { tag = BlockTag(kind: .text) }
-                if above == tag.id { tag = BlockTag(kind: tag.kind, person: tag.person) }
+                if above == tag.id {
+                    let whole = tag.id
+                    tag = BlockTag(kind: tag.kind, person: tag.person)
+                    // Half of a turn belongs to the same voice as the other half.
+                    for index in meta.joined.indices where meta.joined[index].turns.contains(whole) { meta.joined[index].turns.append(tag.id) }
+                }
             }
             above = tag.id
             let font = model.attributes(tag)[.font] as? NSFont
@@ -547,6 +552,15 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
             else { setSelectedRange(NSRange(location: caret.location - 1, length: 0)) }
         case .title, .text: super.deleteBackward(sender)
         }
+    }
+
+    public override func deleteForward(_ sender: Any?) {
+        let caret = selectedRange()
+        guard caret.length == 0, caret.location < text.length else { return super.deleteForward(sender) }
+        let whole = paragraph(at: caret.location)
+        // At the end of a line, before something that was said: it never becomes part of a note or of the title.
+        guard caret.location == NSMaxRange(whole) - 1, NSMaxRange(whole) < text.length, tag(at: NSMaxRange(whole))?.kind == .turn, tag(at: whole.location)?.kind != .turn else { return super.deleteForward(sender) }
+        if whole.location > 0, content(of: whole).length == 0 { super.deleteForward(sender) }
     }
 
     private func become(_ kind: BlockTag.Kind, _ range: NSRange) {
@@ -1098,13 +1112,17 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
 
     /// Makes a voice its own person again, with everything it had said.
     func separate(_ one: MeetingDocument.Joined) {
-        guard let index = meta.joined.firstIndex(of: one) else { return }
+        // By now it may know more turns than whoever asks.
+        guard let index = meta.joined.firstIndex(where: { $0.person == one.person && $0.into == one.into }) else { return }
+        let one = meta.joined[index]
         breakUndoCoalescing()
         undoManager?.beginUndoGrouping()
         derive()
         var people = meta.people, joined = meta.joined
         for line in derived.paragraphs where line.tag.person == one.into && one.turns.contains(line.tag.id) { retag(paragraph(at: line.range.location)) { $0.with(person: one.person) } }
         people[one.person] = one.name
+        // Voices that had come to this one before are part of it again.
+        for earlier in joined.indices where earlier < index && joined[earlier].into == one.into && !joined[earlier].turns.isEmpty && Set(joined[earlier].turns).isSubset(of: one.turns) { joined[earlier].into = one.person }
         joined.remove(at: index)
         setPeople(people, joined)
         undoManager?.setActionName("Separate")
@@ -1122,12 +1140,25 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
     }
 
     /// Writes a person's new name into the notes. "Me" is also a word: only at the beginning it is a name.
-    func replaceName(_ old: String, with new: String, onlyFirst: Bool) {
+    /// Gives the notes in which the name is new; with `only`, no other notes are touched.
+    @discardableResult
+    func replaceName(_ old: String, with new: String, onlyFirst: Bool, only: Set<String>? = nil) -> [String] {
         let first = NSMaxRange(paragraph(at: 0))
+        let had = Set(MeetingDocument.places(of: new, in: string).compactMap { tag(at: $0.location)?.id })
+        var changed: Set<String> = []
         for place in MeetingDocument.places(of: old, in: string).reversed() where place.location >= first {
-            guard !onlyFirst || paragraph(at: place.location).location == place.location else { continue }
+            guard !onlyFirst || paragraph(at: place.location).location == place.location, let id = tag(at: place.location)?.id, only?.contains(id) != false else { continue }
+            changed.insert(id)
             change(place, to: NSAttributedString(string: new, attributes: textStorage!.attributes(at: place.location, effectiveRange: nil)))
         }
+        return changed.subtracting(had).sorted()
+    }
+
+    /// Remembers with the voice that was joined last which notes got the other name.
+    func joinedLast(changed notes: [String]) {
+        guard !meta.joined.isEmpty, !notes.isEmpty else { return }
+        meta.joined[meta.joined.count - 1].notes = notes
+        derive()
     }
 
     // MARK: What clemii writes
@@ -1139,10 +1170,8 @@ public final class MeetingTextView: NSTextView, @preconcurrency NSTextStorageDel
         breakUndoCoalescing()
         undoManager?.beginUndoGrouping()
         defer { undoManager?.endUndoGrouping() }
-        if !MeetingSummary.written(notes).isEmpty {
-            let old = MeetingSummary.written(document.notes ?? [])
-            for start in starts.reversed() where tag(at: start).map({ old.contains($0.id) }) == true { delete(start) }
-        }
+        let old = MeetingSummary.replaced(by: notes, in: document.notes ?? [])
+        for start in starts.reversed() where tag(at: start).map({ old.contains($0.id) }) == true { delete(start) }
         if let title, let first = Optional(content(of: paragraph(at: 0))) { change(first, to: NSAttributedString(string: title, attributes: model.attributes(BlockTag(id: "title", kind: .title)))) }
         var writer = model
         var document = meta

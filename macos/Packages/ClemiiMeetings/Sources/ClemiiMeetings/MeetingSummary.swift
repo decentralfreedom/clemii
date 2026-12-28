@@ -74,6 +74,11 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     /// letters, as many as the model can take in at once.
     public static func write(_ document: MeetingDocument, focus: String? = nil, length: Length = .standard, room: Int = partLength, ask: Ask) async throws -> (notes: [MeetingDocument.Note], title: String) {
         let turns = document.turns, language = language(document), people = names(document)
+        let wish = String((focus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        // A wish adds its section. The summary stays, with every tick and correction made to it.
+        if !wish.isEmpty, document.notes?.contains(where: { $0.kind == .summary && $0.id.hasPrefix(mark) }) == true {
+            return (try await section(wish, document, language, room, ask: ask), "")
+        }
         // What somebody marked while it was said mattered to them: the model is told so, and the page
         // shows the very words. A small model telling them again got some of them wrong.
         let moments = document.hasTimes ? MeetingMarks.moments(document) : []
@@ -109,7 +114,6 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
         if length == .short { whole.topics = [] }
         guard !whole.summary.allSatisfy(\.isWhitespace) else { throw Failure.unusable }
         var notes = whole.notes(turns, language, hasTimes: document.hasTimes, marked: MeetingMarks.quotes(moments, in: turns, people: document.people))
-        let wish = String((focus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         if !wish.isEmpty { notes.insert(contentsOf: try await section(wish, document, language, room, ask: ask), at: 1) }
         return (notes, whole.title.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -307,29 +311,21 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     static let mark = "ai-"
     /// The notes of a page with a new summary: what a person wrote stays, on top.
     public static func renew(_ old: [MeetingDocument.Note]?, with new: [MeetingDocument.Note]) -> [MeetingDocument.Note] {
-        let written = written(old ?? [])
-        return (old ?? []).filter { !written.contains($0.id) } + new
+        let gone = replaced(by: new, in: old ?? [])
+        return (old ?? []).filter { !gone.contains($0.id) } + new
     }
 
-    private static let headings: Set<String> = ["Von dir markiert", "Marked by you", "Aufgaben", "To do", "Entscheidungen", "Decisions", "Besprochen", "What we talked about"]
+    /// The notes clemii wrote, and nothing else: a heading or list that only looks like clemii's is the person's.
+    static func written(_ notes: [MeetingDocument.Note]) -> Set<String> { Set(notes.map(\.id).filter { $0.hasPrefix(mark) }) }
 
-    /// The notes clemii wrote. Its first summaries had no mark: they are a highlight followed at once
-    /// by clemii's own headings and their lists. A highlight alone is the person's.
-    static func written(_ notes: [MeetingDocument.Note]) -> Set<String> {
-        var out = Set(notes.map(\.id).filter { $0.hasPrefix(mark) })
-        for (index, note) in notes.enumerated() where note.kind == .summary && !out.contains(note.id) {
-            var block = [note.id], isInList = false
-            for next in notes[(index + 1)...] {
-                switch next.kind {
-                case .heading where headings.contains(next.text): isInList = true
-                case .bullet where isInList, .todo where isInList: break
-                default: isInList = false
-                }
-                guard isInList else { break }
-                block.append(next.id)
-            }
-            if block.count > 1 { out.formUnion(block) }
-        }
-        return out
+    /// What makes room for something new: a summary takes the place of all that clemii wrote before,
+    /// a section about one wish only that of the same section.
+    static func replaced(by new: [MeetingDocument.Note], in old: [MeetingDocument.Note]) -> Set<String> {
+        guard let first = new.first, first.id.hasPrefix(mark) else { return [] }
+        let written = written(old)
+        guard first.kind == .heading else { return written }
+        guard let start = old.firstIndex(where: { written.contains($0.id) && $0.kind == .heading && $0.text == first.text }) else { return [] }
+        let section = old[(start + 1)...].prefix { $0.kind != .heading && $0.kind != .summary }
+        return Set([old[start].id] + section.map(\.id)).intersection(written)
     }
 }

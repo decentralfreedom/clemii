@@ -51,7 +51,7 @@ final class MeetingsSidebarController: NSViewController {
         root.onFiles = { [meetings] in meetings.add($0) }
         list.onRead = { [meetings] entry in
             // What was typed a moment ago belongs to it.
-            meetings.openPage?.flush()
+            meetings.openPage?.flushUnlessTrying()
             return try? await meetings.open(entry.id)?.document
         }
         list.onNotes = { [weak self] in if let self { MeetingNotesSheetController.show(over: self) } }
@@ -263,6 +263,7 @@ final class MeetingViewController: NSViewController {
 
     /// Saves what was typed a moment ago.
     func flush() { page?.flush() }
+    func flushUnlessTrying() { page?.flushUnlessTrying() }
 
     @objc private func write() { meetings.write(id) }
 
