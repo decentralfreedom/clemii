@@ -5,6 +5,8 @@ enum ClemiiDestination: Hashable {
     case timeSaved(range: ActivityRange = .sevenDays)
     case activity(range: ActivityRange = .sevenDays)
     case history(recordID: UUID? = nil)
+    case meetings
+    case meeting(id: String)
     case general
     case transcription
     case transcriptionEngine(SpeechEngine)
@@ -22,6 +24,8 @@ enum ClemiiDestination: Hashable {
         case .timeSaved: return "Time Saved"
         case .activity: return "Activity"
         case .history: return "History"
+        case .meetings: return "Meetings"
+        case .meeting: return "Meeting"
         case .general: return "General"
         case .transcription: return "Transcription"
         case .transcriptionEngine(let engine): return engine.familyName
@@ -40,6 +44,7 @@ enum ClemiiDestination: Hashable {
         switch self {
         case .liveWrite, .assistant: return .ai
         case .timeSaved: return .dashboard
+        case .meeting: return .meetings
         case .transcriptionEngine: return .transcription
         default: return nil
         }
@@ -51,6 +56,8 @@ enum ClemiiDestination: Hashable {
         case .timeSaved: return "time-saved"
         case .activity: return "activity"
         case .history: return "history"
+        case .meetings: return "meetings"
+        case .meeting: return "meeting"
         case .general: return "general"
         case .transcription: return "transcription"
         case .transcriptionEngine: return "transcription-engine"
@@ -171,6 +178,9 @@ final class ClemiiControlCenterViewController: NSViewController {
         onDestinationChanged?(destination)
     }
 
+    /// Hands over what was typed a moment ago, before the app ends.
+    func flush() { (currentController as? MeetingViewController)?.flush() }
+
     private func buildSidebar() {
         searchField.placeholderString = "Search clemii"
         searchField.font = .systemFont(ofSize: 12.5)
@@ -230,6 +240,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         addNavigation(.dashboard, symbol: "chart.bar.xaxis")
         addNavigation(.activity(), symbol: "square.grid.2x2")
         addNavigation(.history(), symbol: "clock.arrow.circlepath")
+        addNavigation(.meetings, symbol: "person.2.wave.2")
 
         addGroupHeader("Workflow")
         addNavigation(.transcription, symbol: "waveform")
@@ -361,6 +372,10 @@ final class ClemiiControlCenterViewController: NSViewController {
             )
         case .history:
             return HistoryViewController(previewMode: previewMode)
+        case .meetings:
+            return MeetingsViewController(meetings: .shared, onOpen: { [weak self] in self?.navigate(to: .meeting(id: $0)) })
+        case .meeting(let id):
+            return MeetingViewController(id: id, meetings: .shared)
         case .general:
             return GeneralSettingsPageViewController(
                 coordinator: coordinator,

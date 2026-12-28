@@ -222,7 +222,7 @@ struct RecorderTests {
         #expect(await MeetingSession.recover(in: store).isEmpty)
 
         let entry = try #require(await store.list().first)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: entry.folder.path).sorted() == ["Meeting.md", "call.caf", "meeting.json", "microphone.caf"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: entry.folder.path).sorted() == [".unwritten", "Meeting.md", "call.caf", "meeting.json", "microphone.caf"])
         // As a crash leaves it: length unknown, the mark still there, nobody holding it.
         var cut = document
         cut.seconds = 0

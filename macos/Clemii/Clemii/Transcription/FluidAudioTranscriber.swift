@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 
 #if canImport(FluidAudio)
+import ClemiiMeetings
 import FluidAudio
 
 /// FluidAudio-backed implementation of `Transcriber` for the Parakeet models.
@@ -169,6 +170,30 @@ final class FluidAudioTranscriber: Transcriber, @unchecked Sendable {
             return result.text.split(separator: " ").map { TimedWord(text: String($0), start: offset) }
         }
         return TimedWord.words(from: timings.map { ($0.token, $0.startTime, $0.confidence) }, offset: offset)
+    }
+
+    /// The words of a piece of a meeting with their start and end, in whatever language they are.
+    func timedWords(samples: [Float]) async throws -> [MeetingDocument.Word] {
+        guard let asr = queue.sync(execute: { manager }) else { throw TranscriberError.modelNotLoaded }
+        guard samples.count >= ASRConstants.minimumRequiredSamples(forSampleRate: Self.sampleRate) else { return [] }
+        var state = TdtDecoderState.make()
+        let tokens = try await asr.transcribe(samples, decoderState: &state).tokenTimings ?? []
+        let words = TimedWord.words(from: tokens.map { ($0.token, $0.startTime, $0.confidence) })
+        var next = 0
+        return words.indices.map { index in
+            let word = words[index]
+            // A word ends where its last sound does. Before a pause FluidAudio stretches the token
+            // over the whole silence, but the model never gives one more than four frames.
+            var end = word.start + ASRConstants.secondsPerEncoderFrame
+            while next < tokens.count, index + 1 == words.count || tokens[next].startTime < words[index + 1].start {
+                let token = tokens[next]
+                if token.token.contains(where: { $0.isLetter || $0.isNumber }) {
+                    end = max(end, min(token.endTime, token.startTime + 4 * ASRConstants.secondsPerEncoderFrame))
+                }
+                next += 1
+            }
+            return .init(text: word.text, start: word.start, end: end)
+        }
     }
 
     func unload() async {

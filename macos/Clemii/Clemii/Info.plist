@@ -34,6 +34,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>clemii records what the others say when you record a meeting. It stays on this Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>clemii listens to your microphone to transcribe what you say into text.</string>
 	<key>NSServices</key>

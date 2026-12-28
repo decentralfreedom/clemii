@@ -4,7 +4,7 @@ import AppKit
 public final class MeetingListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private enum Row { case day(String), meeting(MeetingStore.Entry) }
     private let table = NSTableView(), scroll = NSScrollView(), empty = NSStackView()
-    private var rows: [Row] = []
+    private var rows: [Row] = [], writing: Set<String> = []
     private let open: (MeetingStore.Entry) -> Void, delete: (MeetingStore.Entry) -> Void
 
     public init(open: @escaping (MeetingStore.Entry) -> Void, delete: @escaping (MeetingStore.Entry) -> Void) {
@@ -62,8 +62,10 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
         show([])
     }
 
-    public func show(_ meetings: [MeetingStore.Entry]) {
+    /// `writing` are the ones whose text is being written right now.
+    public func show(_ meetings: [MeetingStore.Entry], writing: Set<String> = []) {
         loadViewIfNeeded()
+        self.writing = writing
         var last = ""
         rows = meetings.flatMap { entry -> [Row] in
             let day = Self.day(entry.created)
@@ -107,7 +109,7 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             NSLayoutConstraint.activate([name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12), name.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -8)])
         case .meeting(let entry):
             let title = label(entry.title.isEmpty ? "Untitled" : entry.title, 16, .semibold, .labelColor)
-            let people = label(entry.people.isEmpty ? "One recording" : entry.people.joined(separator: ", "), 13, .regular, .secondaryLabelColor)
+            let people = label(state(entry), 13, .regular, .secondaryLabelColor)
             let time = label("\(entry.created.formatted(date: .omitted, time: .shortened))  ·  \(MeetingPageController.length(entry.seconds))", 13, .regular, .secondaryLabelColor)
             time.setContentCompressionResistancePriority(.required, for: .horizontal)
             NSLayoutConstraint.activate([
@@ -119,6 +121,12 @@ public final class MeetingListController: NSViewController, NSTableViewDataSourc
             ])
         }
         return cell
+    }
+
+    private func state(_ entry: MeetingStore.Entry) -> String {
+        if writing.contains(entry.id) { return "Writing it down" }
+        if entry.isUnwritten { return "Not written down yet" }
+        return entry.people.isEmpty ? "Nobody spoke" : entry.people.joined(separator: ", ")
     }
 
     private func entry(_ row: Int) -> MeetingStore.Entry? {

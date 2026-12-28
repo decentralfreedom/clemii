@@ -16,9 +16,9 @@ import Testing
 
     @Test func anAnswerEndsATurnButTalkingOverDoesNot() {
         let mine = [word("Shall", 0), word("we", 0.4), word("go", 0.8), word("Good", 5), word("then", 5.4)]
-        let turns = MeetingWriter.turns(mine, "me", between: [word("Yes", 2)])
+        let turns = MeetingWriter.turns(mine, [.init(start: 0, end: .infinity, person: "me")], between: [word("Yes", 2)])
         #expect(turns.map(\.text) == ["Shall we go", "Good then"])
-        #expect(MeetingWriter.turns(mine, "me", between: [word("mhm", 0.5)]).count == 1)
+        #expect(MeetingWriter.turns(mine, [.init(start: 0, end: .infinity, person: "me")], between: [word("mhm", 0.5)]).count == 1)
         #expect(turns.allSatisfy { $0.person == "me" })
     }
 
@@ -60,5 +60,44 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let document = try await MeetingWriter.write(.init(title: "T", created: "", seconds: 2, blocks: []), in: folder) { _ in Issue.record("silence was heard"); return [] }
         #expect(document.blocks.isEmpty && document.people.isEmpty)
+    }
+
+    @Test func peopleInTheCallAreNumberedAsTheySpeak() async throws {
+        let folder = try folder([Int16](repeating: 0, count: 160_000), (0..<160_000).map { Int16($0 % 3_000) })
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hear: MeetingWriter.Hear = { _ in [self.word("One.", 1), self.word("Two.", 4), self.word("Three.", 7)] }
+        let empty = MeetingDocument(title: "T", created: "", seconds: 10, blocks: [])
+        let document = try await MeetingWriter.write(empty, in: folder, hear: hear) { file in
+            #expect(file.lastPathComponent == "call.caf")
+            return [.init(start: 0, end: 3, person: "s5"), .init(start: 3, end: 6, person: "s0"), .init(start: 6, end: 9, person: "s5")]
+        }
+        #expect(document.turns.map { document.people[$0.person!] } == ["Speaker 1", "Speaker 2", "Speaker 1"])
+        // No voices, still a text.
+        let plain = try await MeetingWriter.write(empty, in: folder, hear: hear) { _ in throw CocoaError(.fileNoSuchFile) }
+        #expect(plain.turns.map(\.text) == ["One.", "Two.", "Three."] && plain.people == ["others": "Others"])
+    }
+
+    @Test func aMeetingStaysUnwrittenUntilItsTextIsSaved() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MeetingStore(root: root)
+        var document = MeetingDocument(title: "T", created: "2026-12-28T10:00:00Z", seconds: 1, blocks: [])
+        let folder = try await store.save(document)
+        #expect(await store.pending().isEmpty)
+        try Data().write(to: folder.appending(path: MeetingStore.unwritten))
+        #expect(await store.pending() == [document.id])
+        for _ in 0..<3 { #expect(try await store.beginWriting(document.id) != nil) }
+        #expect(await store.pending().isEmpty)  // not at every start for ever
+        await store.pauseWriting(document.id)
+        #expect(await store.pending() == [document.id])
+        document.blocks = [.turn(.init(id: "a", person: nil, words: [word("Hi", 0)]))]
+        try await store.finishWriting(document)
+        #expect(await store.pending().isEmpty)
+        #expect(try await store.open(document.id).turns.count == 1)
+        // Thrown away while being written: it does not come back.
+        try Data().write(to: folder.appending(path: MeetingStore.unwritten))
+        try FileManager.default.removeItem(at: folder)
+        try await store.finishWriting(document)
+        #expect(await store.list().isEmpty)
     }
 }

@@ -686,7 +686,14 @@ final class PermissionsSettingsPageViewController: ControlCenterPageViewControll
         rows.addArrangedSubview(ControlCenterKeyValueRow(
             title: "Accessibility",
             subtitle: "Read controls and edit text in other apps.",
-            trailing: accessibilityTrailing,
+            trailing: accessibilityTrailing
+        ))
+        let systemAudioButton = NSButton(title: "Open Settings", target: self, action: #selector(openSystemAudio(_:)))
+        systemAudioButton.bezelStyle = .rounded
+        rows.addArrangedSubview(ControlCenterKeyValueRow(
+            title: "System Audio Recording",
+            subtitle: "Only for meetings: records what the others say. macOS asks the first time.",
+            trailing: systemAudioButton,
             showsSeparator: false
         ))
         for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
@@ -735,6 +742,7 @@ final class PermissionsSettingsPageViewController: ControlCenterPageViewControll
             PermissionsChecker.openMicrophoneSettings()
         }
     }
+    @objc private func openSystemAudio(_ sender: Any?) { PermissionsChecker.openSystemAudioSettings() }
     @objc private func openAccessibility(_ sender: Any?) { PermissionsChecker.openAccessibilitySettings() }
 }
 

@@ -1,0 +1,279 @@
+import AppKit
+import ClemiiMeetings
+import Combine
+import OSLog
+
+/// Everything about meetings in one place: notices calls, asks, records, has the text written and
+/// says what is going on. Pages, pill and menu only show it.
+@MainActor
+final class Meetings {
+    static let shared = Meetings(store: MeetingStore(root: AIModelStorage.root.deletingLastPathComponent().appending(path: "Meetings", directoryHint: .isDirectory)))
+
+    enum Writing: Equatable { case downloading(Double), writing }
+    /// How much of the models has arrived, while they are downloaded.
+    private var download: Double?
+
+    let store: MeetingStore
+    /// Something a page shows has changed: the list, the recording or the writing.
+    let changed = PassthroughSubject<Void, Never>()
+    var onShow: (String) -> Void = { _ in }
+    var onMessage: (String) -> Void = { _ in }
+    var onMicrophoneMissing: () -> Void = {}
+
+    private var session: MeetingSession?, starting = false
+    /// The program whose call is asked about or recorded.
+    private var call: CallApp?, asking = false, callIsOver = false
+    private var clock: Task<Void, Never>?
+
+    private let scribe = MeetingScribe()
+    private var writing: String?
+    private var queue: [String] = [], work: Task<Void, Never>?
+    private var saving: Task<Void, Never>?, idle: [() -> Void] = []
+
+    private lazy var pill = MeetingPill { [weak self] in self?.answered($0) }
+    private lazy var watcher = CallWatcher(began: { [weak self] in self?.began($0) }, over: { [weak self] in self?.over($0) })
+
+    init(store: MeetingStore) { self.store = store }
+
+    /// For the start of the app: completes what was cut off, and looks out for calls.
+    func start() {
+        if asksForCalls { watcher.start() }
+        Task {
+            _ = await MeetingSession.recover(in: store)
+            for id in await store.pending() where id != session?.id { write(id) }
+            changed.send()
+        }
+    }
+
+    // MARK: Asking
+
+    private static let ask = "meetings.askForCalls", never = "meetings.neverAsk"
+    var asksForCalls: Bool {
+        get { UserDefaults.standard.object(forKey: Self.ask) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.ask)
+            if newValue { watcher.start() } else { watcher.stop(); if asking { withdraw() } }
+        }
+    }
+    /// Programs that are never asked about, by the name people know.
+    var neverAsked: [String] {
+        get { UserDefaults.standard.stringArray(forKey: Self.never) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.never) }
+    }
+
+    private func began(_ app: CallApp) {
+        if isRecording {
+            // Started by hand before the call, or the same call goes on.
+            if call == nil || call == app { call = app; callIsOver = false }
+            return
+        }
+        guard !starting, !asking, !neverAsked.contains(app.name) else { return }
+        (call, asking) = (app, true)
+        pill.state = .question(app: app.name)
+    }
+
+    private func over(_ app: CallApp) {
+        guard app == call else { return }
+        if asking { withdraw() } else if isRecording { callIsOver = true }
+    }
+
+    private func withdraw() {
+        (call, asking) = (nil, false)
+        pill.state = nil
+    }
+
+    private func answered(_ answer: MeetingPill.Answer) {
+        switch answer {
+        case .record: let app = call; withdraw(); record(app)
+        case .notNow: withdraw()
+        case .never: if let call { neverAsked = Array(Set(neverAsked + [call.name])).sorted() }; withdraw()
+        case .stop: stop()
+        }
+    }
+
+    // MARK: Recording
+
+    var isRecording: Bool { session != nil }
+    private(set) var seconds = 0
+
+    func toggle() { isRecording ? stop() : record() }
+
+    /// Records, by hand or for the call that was asked about.
+    func record(_ app: CallApp? = nil) {
+        guard !isRecording, !starting else { return }
+        if asking { withdraw() }
+        starting = true
+        Task {
+            defer { starting = false; changed.send() }
+            guard await PermissionsChecker.requestMicrophone() else { return onMicrophoneMissing() }
+            let app = app ?? watcher.running.first
+            do {
+                session = try await MeetingSession.start(title: app.map { "\($0.name) meeting" } ?? "Meeting", in: store)
+            } catch {
+                AppDelegate.log.error("Meeting did not start: \(error.localizedDescription, privacy: .public)")
+                return onMessage("The recording could not start")
+            }
+            (call, callIsOver, seconds) = (app, false, 0)
+            pill.state = .recording(seconds: 0)
+            clock = Task { [weak self] in
+                while !Task.isCancelled {
+                    await self?.look()
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            // The first time the models come from the internet: use the time of the meeting.
+            // They are not kept in memory for it.
+            if work == nil {
+                work = Task {
+                    if await !scribe.isDownloaded() {
+                        do { try await prepare() } catch { AppDelegate.log.error("Models not downloaded: \(error.localizedDescription, privacy: .public)") }
+                        await scribe.unload()
+                    }
+                    work = nil
+                    next()
+                }
+            }
+        }
+    }
+
+    private func look() async {
+        guard let session else { return }
+        let status = await session.recorder.status
+        guard self.session === session else { return }
+        if status.isFull {
+            onMessage("The disk is full. The meeting is saved up to here.")
+            return stop()
+        }
+        seconds = Int(status.seconds)
+        pill.state = Self.state(status, inCall: call != nil, callIsOver: callIsOver)
+    }
+
+    /// Missing sound is said while something can still be done about it.
+    static func state(_ status: MeetingRecorder.Status, inCall: Bool, callIsOver: Bool) -> MeetingPill.State {
+        let seconds = Int(status.seconds)
+        if callIsOver { return .ended(seconds: seconds) }
+        // Somebody waiting alone in a call hears nothing for a while.
+        let silent = seconds >= 10 && !status.microphoneHeard || seconds >= 30 && inCall && !status.callHeard
+        return status.isInterrupted || silent ? .noSound(seconds: seconds) : .recording(seconds: seconds)
+    }
+
+    func stop() { Task { await finish(show: true) } }
+
+    private func finish(show: Bool) async {
+        guard let session else { return }
+        self.session = nil
+        clock?.cancel()
+        pill.state = nil
+        let status = await session.recorder.status, wasCall = call != nil
+        (call, callIsOver) = (nil, false)
+        do { _ = try await session.stop() } catch { AppDelegate.log.error("Meeting not completed: \(error.localizedDescription, privacy: .public)") }
+        changed.send()
+        if wasCall, !status.callHeard { onMessage("The call was silent. Allow clemii under System Audio Recording.") }
+        guard show else { return }
+        write(session.id)
+        onShow(session.id)
+        rest()
+    }
+
+    // MARK: Writing
+
+    /// Puts a meeting in line to be written.
+    func write(_ id: String) {
+        guard writing != id, !queue.contains(id) else { return }
+        queue.append(id)
+        next()
+        changed.send()
+    }
+
+    /// The state of one meeting that is not written yet, or nothing if nobody works on it.
+    func state(of id: String) -> Writing? {
+        guard writing == id || queue.contains(id) else { return nil }
+        return download.map { .downloading($0) } ?? .writing
+    }
+
+    private func prepare() async throws {
+        defer { download = nil; changed.send() }
+        try await scribe.prepare { [weak self] in self?.download = $0; self?.changed.send() }
+    }
+
+    private func next() {
+        guard work == nil else { return }
+        guard !queue.isEmpty else {
+            // Large models go when the last meeting is done.
+            if !isRecording { work = Task { await scribe.unload(); work = nil; if !queue.isEmpty { next() } } }
+            return rest()
+        }
+        let id = queue.removeFirst()
+        writing = id
+        work = Task {
+            let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing down a meeting")
+            defer { ProcessInfo.processInfo.endActivity(awake) }
+            do {
+                // Before the try is counted: no network is not the recording's fault.
+                try await prepare()
+                if let (document, folder) = try await store.beginWriting(id) {
+                    try await store.finishWriting(try await scribe.write(document, in: folder))
+                }
+            } catch {
+                AppDelegate.log.error("Meeting not written: \(error.localizedDescription, privacy: .public)")
+            }
+            (writing, work) = (nil, nil)
+            changed.send()
+            next()
+        }
+    }
+
+    // MARK: Pages
+
+    /// One after the other, so an older version never replaces a newer one.
+    func save(_ document: MeetingDocument) {
+        let before = saving
+        saving = Task {
+            await before?.value
+            do { try await store.save(document) } catch { onMessage("The meeting could not be saved") }
+        }
+    }
+
+    func open(_ id: String) async throws -> (document: MeetingDocument, entry: MeetingStore.Entry)? {
+        await saving?.value
+        guard let entry = await store.list().first(where: { $0.id == id }) else { return nil }
+        return (try await store.open(id), entry)
+    }
+
+    func delete(_ id: String) {
+        guard session?.id != id else { return }
+        queue.removeAll { $0 == id }
+        Task {
+            await saving?.value
+            do { try await store.delete(id) } catch { onMessage("The meeting could not be moved to the Trash") }
+            changed.send()
+        }
+    }
+
+    /// The one being recorded is not in the list: there is nothing to read yet.
+    func list() async -> [MeetingStore.Entry] {
+        await saving?.value
+        return await store.list().filter { $0.id != session?.id }
+    }
+
+    // MARK: The end of the app
+
+    /// An update must not end a recording or a text being written.
+    var isIdle: Bool { !isRecording && !starting && writing == nil && queue.isEmpty }
+    func whenIdle(_ action: @escaping () -> Void) { if isIdle { action() } else { idle.append(action) } }
+    private func rest() {
+        guard isIdle else { return }
+        let waiting = idle
+        idle = []
+        for action in waiting { action() }
+    }
+
+    var hasUnsaved: Bool { isRecording || saving != nil || writing != nil }
+    /// Completes the recording and what was typed. Its text is written at the next start.
+    func close() async {
+        await finish(show: false)
+        await saving?.value
+        // Quitting is no failed try.
+        if let writing { await store.pauseWriting(writing) }
+    }
+}

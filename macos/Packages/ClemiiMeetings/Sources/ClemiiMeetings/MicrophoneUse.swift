@@ -20,7 +20,7 @@ struct MicrophoneUse: Equatable, Sendable {
                 return kind != kAudioDeviceTransportTypeAggregate && kind != kAudioDeviceTransportTypeAutoAggregate
                     && kind != kAudioDeviceTransportTypeVirtual && Sound.inputs($0) > 0
             }
-            return MicrophoneUse(pid: pid, bundleID: Sound.value(process, kAudioProcessPropertyBundleID, "" as CFString) as String, microphones: microphones)
+            return MicrophoneUse(pid: pid, bundleID: Sound.string(process, kAudioProcessPropertyBundleID), microphones: microphones)
         }
     }
 
@@ -49,6 +49,12 @@ enum Sound {
         var address = address(selector), size = UInt32(MemoryLayout<T>.size), value = other
         let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) }
         return status == noErr ? value : other
+    }
+
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
+        var address = address(selector), size = UInt32(MemoryLayout<CFString?>.size), text: Unmanaged<CFString>?
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &text) == noErr else { return "" }
+        return text?.takeRetainedValue() as String? ?? ""
     }
 
     static func list(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {

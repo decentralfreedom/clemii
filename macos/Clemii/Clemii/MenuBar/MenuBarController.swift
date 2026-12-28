@@ -27,6 +27,9 @@ final class MenuBarController: NSObject {
         onPersona: { [weak self] in
             self?.handlePersonaAction()
         },
+        onMeeting: { [weak self] in
+            self?.performAfterClosing { Meetings.shared.toggle() }
+        },
         onCheckForUpdates: { [weak self] in
             self?.performAfterClosing(self?.onCheckForUpdates)
         },
@@ -116,6 +119,11 @@ final class MenuBarController: NSObject {
                 .sink { [weak self] readiness, idle in self?.reflect(update: readiness, pipelineIsIdle: idle) }
                 .store(in: &subscriptions)
         }
+
+        Meetings.shared.changed
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.panelView.setMeeting(isRecording: Meetings.shared.isRecording) }
+            .store(in: &subscriptions)
 
         Settings.shared.didChange
             .receive(on: RunLoop.main)

@@ -1,0 +1,117 @@
+import AppKit
+import AVFoundation
+@testable import ClemiiMeetings
+import Foundation
+import Testing
+@testable import Clemii
+
+@Suite("Meetings in the app", .serialized) @MainActor struct MeetingsTests {
+    /// Missing sound is said early, but not to somebody waiting alone in a call.
+    @Test func saysWhenSoundIsMissing() {
+        func state(_ seconds: Double, microphone: Bool = true, call: Bool = true, interrupted: Bool = false, inCall: Bool = true, over: Bool = false) -> MeetingPill.State {
+            var status = MeetingRecorder.Status()
+            (status.seconds, status.microphoneHeard, status.callHeard, status.isInterrupted) = (seconds, microphone, call, interrupted)
+            return Meetings.state(status, inCall: inCall, callIsOver: over)
+        }
+        #expect(state(5, microphone: false) == .recording(seconds: 5))
+        #expect(state(12, microphone: false) == .noSound(seconds: 12))
+        #expect(state(12, call: false) == .recording(seconds: 12))
+        #expect(state(31, call: false) == .noSound(seconds: 31))
+        #expect(state(31, call: false, inCall: false) == .recording(seconds: 31))
+        #expect(state(31, interrupted: true) == .noSound(seconds: 31))
+        #expect(state(31, over: true) == .ended(seconds: 31))
+    }
+
+    /// The whole way from a recording to its page, with the real models: `CLEMII_MEETING_E2E=1`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_MEETING_E2E"] == "1"), .timeLimit(.minutes(10)))
+    func writesAMeetingDown() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MeetingStore(root: root), meetings = Meetings(store: store)
+        let lines = [
+            ("Samantha", "Good morning everyone. Let us talk about the new website and when it can go live."),
+            ("Me", "I finished the design yesterday. The pictures are still missing."),
+            ("Daniel", "I can send you the pictures tomorrow afternoon. There are quite a few of them."),
+            ("Samantha", "That sounds great. Then we can publish the page on Friday morning."),
+            ("Me", "Perfect. I will write the text for the first page."),
+            ("Daniel", "Please remember that the old address has to keep working as well."),
+        ]
+        var microphone: [Int16] = [], call: [Int16] = [], starts: [Double] = []
+        for (who, text) in lines {
+            let voice = try speak(text, who == "Me" ? "Karen" : who), gap = [Int16](repeating: 0, count: 12_800)
+            starts.append(Double(call.count) / 16_000)
+            let quiet = [Int16](repeating: 0, count: voice.count)
+            microphone += (who == "Me" ? voice : quiet) + gap
+            call += (who == "Me" ? quiet : voice) + gap
+        }
+        let document = MeetingDocument(title: "Zoom meeting", created: "2026-12-28T10:00:00Z", seconds: Double(call.count) / 16_000, blocks: [])
+        let folder = try await store.save(document)
+        for (name, samples) in [(MeetingRecorder.microphone, microphone), (MeetingRecorder.call, call)] {
+            let file = try TrackFile(folder.appending(path: name)); try file.write(samples); file.close()
+        }
+        try Data().write(to: folder.appending(path: MeetingStore.unwritten))
+        try await picture(MeetingViewController(id: document.id, meetings: meetings), "unwritten")
+
+        let began = Date()
+        meetings.write(document.id)
+        #expect(meetings.state(of: document.id) != nil && !meetings.isIdle)
+        while meetings.state(of: document.id) != nil { try await Task.sleep(for: .milliseconds(100)) }
+        print("[meeting] \(Int(document.seconds)) s of meeting took \(String(format: "%.1f", Date().timeIntervalSince(began))) s, models included")
+
+        let written = try #require(try await meetings.open(document.id))
+        for turn in written.document.turns { print("[meeting] \(String(format: "%5.1f", turn.words[0].start)) \(turn.person.flatMap { written.document.people[$0] } ?? "?"): \(turn.text)") }
+        #expect(!written.entry.isUnwritten)
+        // A word that lasts into the silence after it would play, and paint, over the others.
+        let words = written.document.turns.flatMap(\.words)
+        print("[meeting] longest words: \(words.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(4).map { "\($0.text) \(String(format: "%.2f-%.2f", $0.start, $0.end))" })")
+        #expect(words.allSatisfy { $0.end > $0.start && $0.end - $0.start < 1.5 })
+        #expect(written.document.turns.map { written.document.people[$0.person ?? ""] } == ["Speaker 1", "Me", "Speaker 2", "Speaker 1", "Me", "Speaker 2"])
+        let said = written.document.turns.map { $0.text.lowercased().filter { $0.isLetter || $0 == " " } }
+        #expect(said == lines.map { $0.1.lowercased().filter { $0.isLetter || $0 == " " } })
+        #expect(zip(written.document.turns, starts).allSatisfy { abs($0.words[0].start - $1) < 0.6 })
+
+        try await picture(MeetingViewController(id: document.id, meetings: meetings), "page")
+        try await picture(MeetingsViewController(meetings: meetings, onOpen: { _ in }), "list")
+        try await picture(MeetingsViewController(meetings: Meetings(store: MeetingStore(root: root.appending(path: "none"))), onOpen: { _ in }), "empty")
+    }
+
+    private func speak(_ text: String, _ voice: String) throws -> [Int16] {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let say = Process()
+        say.executableURL = URL(filePath: "/usr/bin/say")
+        say.arguments = ["-v", voice, "-o", file.path, "--data-format=LEI16@16000", text]
+        try say.run()
+        say.waitUntilExit()
+        let sound = try AVAudioFile(forReading: file, commonFormat: .pcmFormatInt16, interleaved: true)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: AVAudioFrameCount(sound.length)))
+        try sound.read(into: buffer)
+        return Array(UnsafeBufferPointer(start: buffer.int16ChannelData![0], count: Int(buffer.frameLength)))
+    }
+
+    /// Draws a page into `CLEMII_PICTURES`, light and dark, without showing a window.
+    private func picture(_ controller: NSViewController, _ name: String) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty else { return }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 808, height: 668), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: look)
+            window.contentViewController = controller
+            window.setContentSize(NSSize(width: 808, height: 668))
+            try await Task.sleep(for: .milliseconds(900))
+            let view = window.contentView!
+            view.layoutSubtreeIfNeeded()
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            window.appearance!.performAsCurrentDrawingAppearance {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+                NSColor.windowBackgroundColor.setFill()
+                view.bounds.fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            view.cacheDisplay(in: view.bounds, to: image)
+            try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "\(name)-\(look == .aqua ? "light" : "dark").png"))
+            window.contentViewController = nil
+        }
+    }
+}

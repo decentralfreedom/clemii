@@ -57,9 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
-        updateManager?.isPipelineIdle = { [weak coordinator] in coordinator?.isPipelineIdle ?? true }
+        updateManager?.isPipelineIdle = { [weak coordinator] in (coordinator?.isPipelineIdle ?? true) && Meetings.shared.isIdle }
         updateManager?.whenPipelineIdle = { [weak coordinator] action in
-            if let coordinator { coordinator.whenPipelineIdle(action) } else { action() }
+            Meetings.shared.whenIdle {
+                if let coordinator { coordinator.whenPipelineIdle(action) } else { action() }
+            }
         }
         AIModelLibrary.shared.coordinator = coordinator
         AIModelLibrary.shared.assistantIsWorking = { [weak self] in self?.assistantWindowController.isWorking == true }
@@ -91,6 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || !LLMRuntime.shared.isActiveProviderReady
             self?.showClemii(destination: .liveWrite(focusEnableAI: needsSetup))
         }
+        Meetings.shared.onShow = { [weak self] in self?.showClemii(destination: .meeting(id: $0)) }
+        Meetings.shared.onMessage = { [weak coordinator] in coordinator?.hud.flash(message: $0) }
+        Meetings.shared.onMicrophoneMissing = { [weak self] in self?.showClemii(destination: .permissions(focusFirstMissing: true)) }
+        Meetings.shared.start()
         startTrackingExternalApplications()
         DockPresence.shared.previousApplication = { [weak self] in self?.currentExternalApplication() }
         DockPresence.shared.start()
@@ -193,6 +199,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func assistantIsOff() {
         dictationCoordinator?.hud.flash(message: "Assistant is off. Turn it on in clemii AI.")
+    }
+
+    /// A recording is completed and typed words are saved before the app ends.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        settingsWindowController?.flush()
+        guard Meetings.shared.hasUnsaved else { return .terminateNow }
+        Task {
+            await Meetings.shared.close()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -428,6 +445,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .activity()
         } else if arguments.contains("--preview-history") {
             destination = .history()
+        } else if arguments.contains("--preview-meetings") {
+            destination = .meetings
         } else if arguments.contains("--preview-general") {
             destination = .general
         } else if arguments.contains("--preview-about") {

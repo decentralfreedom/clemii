@@ -5,9 +5,10 @@
 What was said becomes a page that can be read, corrected and taken along. It
 stays on this Mac, in files other programs can open.
 
-Status: the pages live in `Packages/ClemiiMeetings` and are not in the app yet.
-They get their place in the sidebar when clemii can record a meeting. Until
-then, look at them with `swift run MeetingsPreview <folder of meetings>`.
+Status: in the app, under Meetings in the sidebar. The parts live in
+`Packages/ClemiiMeetings`; `Clemii/Meetings` connects them. Calls in Zoom, Teams,
+Meet and the others are recognised by what macOS reports about their sound;
+which of them were tried for real is listed under Checks.
 
 ## Journey IDs
 
@@ -16,7 +17,8 @@ then, look at them with `swift run MeetingsPreview <folder of meetings>`.
 1. The page lists all meetings, newest first, under Today, Yesterday or the date.
 2. A row shows the title, who spoke, the time and the length. One click opens it.
 3. The context menu shows the folder in Finder or moves it to the Trash.
-4. Without meetings the page says that they will appear here and stay on this Mac.
+4. A meeting without text says "Writing it down" or "Not written down yet".
+5. Without meetings the page says that they will appear here and stay on this Mac.
 
 ### MEETING-02 - Correct what was written
 
@@ -49,9 +51,9 @@ then, look at them with `swift run MeetingsPreview <folder of meetings>`.
 
 ### MEETING-06 - Record
 
-Status: the recorder and the pill are built, the recorder tested with artificial
-sound. Nothing in the app starts them yet.
-
+0. **Record** on the Meetings page, **Record Meeting** in the menu bar, or the
+   question from MEETING-08 starts it. The first time macOS asks for the
+   microphone and for system audio.
 1. The meeting has its folder from the first moment, with two sound files: the
    microphone and what the Mac plays. They begin together and stay together.
 2. Other headphones or a lost device do not end it. The time in between is
@@ -62,15 +64,13 @@ sound. Nothing in the app starts them yet.
 4. If clemii or the Mac fails, the sound up to that moment can be opened. The
    next start completes the meeting.
 5. The Mac does not fall asleep by itself while a meeting is recorded.
-5. A small pill at the edge of the screen shows a red dot, the time and Stop. It
+6. A small pill at the edge of the screen shows a red dot, the time and Stop. It
    can be dragged, remembers its place and never takes the keyboard. It shows no
    names and no text. "No sound" and "Call ended" are the only things it adds.
-6. The question before it has Record and Not now, a reminder to tell the others,
-   and a menu to never be asked for this app again.
+7. Stop opens the meeting. Quitting clemii completes the recording first, and an
+   update waits for its end.
 
 ### MEETING-07 - Only my own words under my name
-
-Status: built and tested on recordings; nothing in the app starts it yet.
 
 1. With loudspeakers the microphone hears the call too. After the meeting that
    sound is taken out, into a file of its own. The recording stays as it was.
@@ -79,13 +79,41 @@ Status: built and tested on recordings; nothing in the app starts it yet.
 4. A line that only hisses before the call, or first words that arrive late,
    do not spoil the rest of the meeting.
 
+### MEETING-08 - Be asked when a call starts
+
+1. A program from a fixed list that both listens and plays for about five
+   seconds is in a call. A voice message only listens, a film only plays.
+2. A small panel asks "Record this meeting?" with Record and Not now, a reminder
+   to tell the others, and a menu to never be asked for this program again.
+3. Not now holds until that call is over. The question goes away with the call.
+4. When neither sound nor microphone was used for ten seconds, the pill says
+   "Call ended". The recording goes on until somebody stops it.
+5. The options on the Meetings page switch the question off, or on again for a
+   program.
+
+### MEETING-09 - Read it
+
+1. After Stop the page shows "Writing it down" and then the text. It can be
+   closed meanwhile.
+2. The person at this Mac is "Me", the others are "Speaker 1", "Speaker 2" in
+   the order they first speak.
+3. The first time two models are downloaded, already during the recording. The
+   page shows how far that is. Without a network the recording waits, and
+   "Write It Down" tries again.
+4. If clemii ends while writing, the next start goes on. After three failed
+   tries only a person starts another one.
+5. If the voices cannot be told apart, the text comes with "Others".
+
 ## Trust invariants
+
+- Looking for calls asks macOS which programs use sound. Nothing is listened to
+  before Record, and no program or time of a call is stored.
 
 - Nothing is recorded without a click, and a recording that cannot start leaves
   no empty meeting behind.
 - The call sounds as before: its sound is only listened to, never changed.
 
-- The page uses no network and logs neither words, names nor titles.
+- The page uses no network, apart from the first download of the models, and logs neither words, names nor titles.
 - Saving replaces a file as a whole or not at all.
 - A folder that cannot be read is left untouched, and a file of a newer version
   of clemii is refused instead of being cut down to what this one understands.
@@ -97,3 +125,9 @@ Status: built and tested on recordings; nothing in the app starts it yet.
 `swift test` in `macos/Packages/ClemiiMeetings`, which includes random editing
 with undo and a two-hour meeting. For a real crash, set `CLEMII_CRASH_TEST` to an
 empty folder, run `swift test --filter killed`, kill it and run it again.
+
+`ClemiiTests/MeetingsTests` with `CLEMII_MEETING_E2E=1` takes a call with three
+voices the whole way to its page with the real models. `CLEMII_PICTURES` set to a
+folder draws the pages, light and dark.
+
+Not tried yet: a real call in any of the programs.

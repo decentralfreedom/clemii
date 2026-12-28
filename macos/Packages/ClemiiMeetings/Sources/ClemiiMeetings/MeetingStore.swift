@@ -6,6 +6,8 @@ public actor MeetingStore {
     public struct Entry: Equatable, Sendable, Identifiable {
         public let id: String, title: String, created: Date, seconds: Double, people: [String]
         public let folder: URL
+        /// Its sound has not been turned into text yet.
+        public let isUnwritten: Bool
     }
 
     private let root: URL
@@ -25,7 +27,7 @@ public actor MeetingStore {
             folders[document.id] = folder
             var seen: Set<String> = []
             let people = document.turns.compactMap(\.person).filter { seen.insert($0).inserted }.compactMap { document.people[$0] }
-            return Entry(id: document.id, title: document.title, created: Self.date(document.created) ?? .distantPast, seconds: document.seconds, people: people, folder: folder)
+            return Entry(id: document.id, title: document.title, created: Self.date(document.created) ?? .distantPast, seconds: document.seconds, people: people, folder: folder, isUnwritten: FileManager.default.fileExists(atPath: folder.appending(path: Self.unwritten).path(percentEncoded: false)))
         }.sorted { $0.created > $1.created }
     }
 
@@ -51,6 +53,37 @@ public actor MeetingStore {
         try Data(document.markdown.utf8).write(to: folder.appending(path: "Meeting.md"), options: .atomic)
         folders[document.id] = folder
         return folder
+    }
+
+    /// The mark of a meeting whose text is still to come. It holds how often that was tried.
+    static let unwritten = ".unwritten"
+
+    /// Meetings whose text was never finished, oldest first. After three tries only a person starts
+    /// another one: a recording that ends clemii must not do so at every start.
+    public func pending() -> [String] {
+        list().filter { $0.isUnwritten && tries($0.folder) < 3 }.map(\.id).reversed()
+    }
+
+    private func tries(_ folder: URL) -> Int { (try? Data(contentsOf: folder.appending(path: Self.unwritten)))?.count ?? 0 }
+
+    /// The meeting and its folder, or nothing if it is written or gone.
+    public func beginWriting(_ id: String) throws -> (MeetingDocument, URL)? {
+        guard let entry = list().first(where: { $0.id == id }), entry.isUnwritten else { return nil }
+        try Data(repeating: 1, count: tries(entry.folder) + 1).write(to: entry.folder.appending(path: Self.unwritten))
+        return (try read(entry.folder), entry.folder)
+    }
+
+    /// Takes back a try that ended for a reason outside the recording, such as no network.
+    public func pauseWriting(_ id: String) {
+        guard let folder = folders[id], tries(folder) > 0 else { return }
+        try? Data(repeating: 1, count: tries(folder) - 1).write(to: folder.appending(path: Self.unwritten))
+    }
+
+    /// Saves the text, unless the meeting was thrown away in the meantime.
+    public func finishWriting(_ document: MeetingDocument) throws {
+        guard let entry = list().first(where: { $0.id == document.id }), entry.isUnwritten else { return }
+        try save(document)
+        try FileManager.default.removeItem(at: entry.folder.appending(path: Self.unwritten))
     }
 
     /// Never a folder that exists: two meetings can begin in the same minute.
