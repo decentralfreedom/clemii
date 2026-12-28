@@ -357,7 +357,7 @@ test("discloses the confirmed host and processing limits in both languages", asy
     const article = page.locator("article");
     await expect(article.getByText(/Hetzner Online GmbH, Industriestr\. 25, 91710 Gunzenhausen/)).toBeVisible();
     await expect(article.getByText(german ? /Serverstandort: Deutschland/ : /Server location: Germany/)).toBeVisible();
-    await expect(article.getByText(german ? /Stand: 26\. Dezember 2026/ : /Last updated: 26 December 2026/)).toBeVisible();
+    await expect(article.getByText(german ? /Stand: 28\. Dezember 2026/ : /Last updated: 28 December 2026/)).toBeVisible();
     await expect(article.getByText(german ? /verschlüsselte Inhalt von Verified Messages liegt in einem nicht öffentlichen R2-Bucket in der EU/ : /encrypted content of Verified Messages is stored in a non-public R2 bucket in the EU/)).toBeVisible();
     await expect(article.getByText(german ? "10. Cookies, lokale Speicherung und Besuchszählung" : "10. Cookies, local storage and visit counting")).toBeVisible();
     await expect(article.getByText(german ? /kein Analyse-Skript in deinem Browser/ : /no analytics script in your browser/)).toBeVisible();

@@ -63,7 +63,7 @@ export const toolPaths = { microphone: micTestPaths, audio: audioToTextPaths } a
  * When each tool page last changed for its readers. Set it with every change to a page's text
  * or function, never from the build: a date without a change teaches search engines to ignore it.
  */
-const toolsModified = { microphone: "2026-12-25", audio: "2026-12-24" } as const satisfies Record<keyof typeof toolPaths, string>;
+const toolsModified = { microphone: "2026-12-28", audio: "2026-12-24" } as const satisfies Record<keyof typeof toolPaths, string>;
 
 export const sitePages: Record<string, PageMetadata> = {
   "/": {
