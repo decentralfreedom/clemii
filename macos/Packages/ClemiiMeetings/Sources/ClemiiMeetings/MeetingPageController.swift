@@ -20,7 +20,7 @@ public final class MeetingPageController: NSViewController {
     private(set) lazy var bar = PlayerBar(target: self, action: #selector(togglePlay))
     private var voices: VoiceLine { bar.voices }
     private let offer = NSStackView(), offerButton = HandButton(), offerText = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
-    private var pageEnd: NSLayoutConstraint!, toolsEnd: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
+    private var pageEnd: NSLayoutConstraint!, toolsStart: NSLayoutConstraint!, sideStart: NSLayoutConstraint!
     private var link: CADisplayLink?
     private var changed = false
     private var now = 0.0
@@ -46,7 +46,7 @@ public final class MeetingPageController: NSViewController {
     public var onFiles: (([URL]) -> Void)?
 
     private lazy var share = QuietButton("square.and.arrow.up", "Share", size: 14, isGlass: true, target: self, action: #selector(showShare))
-    /// All that belongs to the page stands together at the right: what goes on, pause, share.
+    /// All that belongs to the page stands together over its title: share, pause, what goes on.
     private let tools = NSStackView()
     private lazy var toggle = QuietButton("sidebar.right", "Hide transcript", size: 14, isGlass: true, target: self, action: #selector(toggleTranscript))
     /// Out of sight while it plays, the player leaves a button in the free strip on top, beside the others.
@@ -178,23 +178,23 @@ public final class MeetingPageController: NSViewController {
         toggle.isHidden = meta.turns.isEmpty
         toggle.setAccessibilityIdentifier("clemii.meeting.transcript")
         share.setAccessibilityIdentifier("clemii.meeting.share")
-        tools.setViews([news, mini, share], in: .trailing)
+        tools.setViews([share, mini, news], in: .leading)
         tools.spacing = 4
-        tools.setCustomSpacing(10, after: news)
+        tools.setCustomSpacing(10, after: mini)
         let strip = WindowStrip()
         for view in [scroll, strip, tools, side, toggle] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         mini.isHidden = true
-        toolsEnd = tools.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        toolsStart = tools.leadingAnchor.constraint(equalTo: root.leadingAnchor)
         pageEnd = scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         sideStart = side.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: 0)
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: root.topAnchor), strip.leadingAnchor.constraint(equalTo: root.leadingAnchor), strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: Self.head),
             // Opens and closes from one spot, so the pointer need not follow.
             toggle.topAnchor.constraint(equalTo: root.topAnchor, constant: 11), toggle.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
-            tools.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), toolsEnd,
+            tools.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), toolsStart,
             scroll.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.head), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), pageEnd,
             side.topAnchor.constraint(equalTo: root.topAnchor), side.bottomAnchor.constraint(equalTo: root.bottomAnchor), sideStart, side.widthAnchor.constraint(equalToConstant: Self.sideWidth),
             title.centerYAnchor.constraint(equalTo: toggle.centerYAnchor), title.leadingAnchor.constraint(equalTo: side.leadingAnchor, constant: 18),
@@ -252,8 +252,8 @@ public final class MeetingPageController: NSViewController {
         // A line of text that is comfortable to read, in the middle of whatever width there is.
         let side = max(62, (scroll.contentSize.width - 720) / 2)
         page.setSide(side)
-        // Share belongs to the page and ends where its text ends; the corner belongs to the transcript.
-        toolsEnd.constant = pageEnd.constant - side
+        // Share belongs to the page and begins where its text begins; the right side is the transcript's.
+        toolsStart.constant = side
         fit(transcript, sideScroll)
         transcript.setSide(18)
         bar.side = side

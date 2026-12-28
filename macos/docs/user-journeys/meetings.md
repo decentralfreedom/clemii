@@ -77,7 +77,8 @@ which of them were tried for real is listed under Checks.
 
 1. One line under the people: play or pause, the voices in the colour of who spoke,
    the time. A click or drag goes there. Nothing changes its size or place when it
-   plays. Out of sight, a pause button stands beside Share.
+   plays. Out of sight, a pause button stands beside Share, over the title;
+   the right corner has only the button of the transcript.
 2. A click on a time plays from there; the word being heard has an orange mark.
    In tasks and decisions a few words are underlined: when, how much, or what it is
    about. A click on them plays the moment too. Nothing else is marked, and there is

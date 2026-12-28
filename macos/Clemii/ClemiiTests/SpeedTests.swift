@@ -125,7 +125,8 @@ import Testing
             }
             try picture(controller.view, name)
             let share = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.share" }), corner = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.transcript" })
-            #expect(corner.convert(corner.bounds, to: nil).minX - share.convert(share.bounds, to: nil).maxX > 15)
+            // One on each side, however wide the window is.
+            #expect(share.convert(share.bounds, to: nil).midX < 550 && corner.convert(corner.bounds, to: nil).midX > 1000)
             guard !notes.isEmpty else { continue }
             button.performClick(nil)
             let sheet = try #require(controller.presentedViewControllers?.first as? MeetingNotesSheetController)
