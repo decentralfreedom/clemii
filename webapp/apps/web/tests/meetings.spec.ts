@@ -41,11 +41,12 @@ test("MEET-001 keeps a meeting, its corrections and its names in the browser unt
   const privacy = page.getByRole("dialog", { name: "Where your audio goes" });
   await expect(privacy).toBeHidden();
   await page.getByRole("button", { name: "Privacy" }).click();
-  await expect(privacy).toContainText("We do not store it.");
-  await expect(privacy).toContainText("kept only in this browser");
+  await expect(privacy).toContainText("stores neither");
+  await expect(privacy).toContainText("Kept in this browser");
   await expect(page.getByText("Safari may delete them")).toHaveCount(browserName === "webkit" ? 1 : 0);
-  await page.keyboard.press("Escape");
+  await privacy.getByRole("button", { name: "Done" }).click();
   await expect(privacy).toBeHidden();
+  await expect(page.getByRole("button", { name: "Privacy" })).toBeFocused();
   if (isMobile) await page.goBack();
   // How somebody sounds is only looked at when the visitor asks for it.
   expect(asked.voices).toBe(0);
@@ -127,6 +128,7 @@ test("MEET-004 is not for search engines, and speaks German", async ({ page }) =
   const answer = await page.goto(recordingsPaths.de);
   expect(answer!.headers()["x-robots-tag"]).toContain("noindex");
   await expect(page.getByRole("heading", { name: "Deine Aufnahmen" })).toBeVisible();
+  await expect(page.locator(".mac-bar")).toContainText("alles auf deinem Mac");
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await fits(page)).toBe(true);
 });

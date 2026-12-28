@@ -657,7 +657,6 @@
   "meet_library": "Your recordings",
   "meet_recording": "Recording",
   "meet_empty": "Record one or add a file. The text appears here, ready to correct, search and save.",
-  "meet_where": "Text and sound are kept only in this browser, until you delete them.",
   "meet_search": "Search",
   "meet_search_none": "Nothing found.",
   "meet_title_label": "Title",
@@ -671,8 +670,16 @@
   "meet_sound_not_kept": "There is no room for the sound in this browser. The text is kept; save the recording before you close the page.",
   "meet_mac": "Get clemii for Mac",
   "meet_share": "Share",
-  "meet_where_safari": "Safari may delete them if you do not use clemii.com for seven days, so save what matters.",
   "meet_privacy": "Privacy",
   "meet_privacy_title": "Where your audio goes",
-  "meet_upload": "Upload"
+  "meet_upload": "Upload",
+  "meet_privacy_server": "Written down in Germany",
+  "meet_privacy_server_text": "Our server turns your audio into text and stores neither.",
+  "meet_privacy_browser": "Kept in this browser",
+  "meet_privacy_browser_text": "Text and sound stay here until you delete them.",
+  "meet_privacy_safari": "Save what matters",
+  "meet_privacy_safari_text": "Safari may delete them if you do not use clemii.com for seven days.",
+  "meet_privacy_done": "Done",
+  "meet_bar": "Meetings with summaries, all on your Mac.",
+  "meet_mac_why": "Records your calls and writes the summary. Everything on your computer."
 }

@@ -657,7 +657,6 @@
   "meet_library": "Deine Aufnahmen",
   "meet_recording": "Aufnahme",
   "meet_empty": "Nimm eins auf oder wähle eine Datei. Der Text steht dann hier, zum Korrigieren, Suchen und Sichern.",
-  "meet_where": "Text und Ton bleiben nur in diesem Browser, bis du sie löschst.",
   "meet_search": "Suchen",
   "meet_search_none": "Nichts gefunden.",
   "meet_title_label": "Titel",
@@ -671,8 +670,16 @@
   "meet_sound_not_kept": "Für den Ton ist in diesem Browser kein Platz. Der Text bleibt; sichere die Aufnahme, bevor du die Seite schließt.",
   "meet_mac": "clemii für Mac laden",
   "meet_share": "Teilen",
-  "meet_where_safari": "Safari kann sie löschen, wenn du clemii.com sieben Tage nicht nutzt. Sichere, was dir wichtig ist.",
   "meet_privacy": "Datenschutz",
   "meet_privacy_title": "Wohin dein Ton geht",
-  "meet_upload": "Hochladen"
+  "meet_upload": "Hochladen",
+  "meet_privacy_server": "Aufgeschrieben in Deutschland",
+  "meet_privacy_server_text": "Unser Server macht aus deinem Ton Text und speichert beides nicht.",
+  "meet_privacy_browser": "Gespeichert in diesem Browser",
+  "meet_privacy_browser_text": "Text und Ton bleiben hier, bis du sie löschst.",
+  "meet_privacy_safari": "Sichere, was dir wichtig ist",
+  "meet_privacy_safari_text": "Safari kann sie löschen, wenn du clemii.com sieben Tage nicht nutzt.",
+  "meet_privacy_done": "Fertig",
+  "meet_bar": "Meetings mit Zusammenfassung, alles auf deinem Mac.",
+  "meet_mac_why": "Nimmt deine Calls auf und schreibt die Zusammenfassung. Alles auf deinem Computer."
 }

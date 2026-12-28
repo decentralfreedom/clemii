@@ -10,7 +10,7 @@ both (`webapp/packages/transcript`). The Mac has the summary in the middle and t
 it; the web has no summaries, so the transcript is the page.
 
 MEET-001: text, corrections, names and sound are kept in the visitor's browser (IndexedDB, `src/meetings/store.ts`)
-until they delete them, and are there after a reload. "Privacy" under the list opens a small note: where the audio goes and that
+until they delete them, and are there after a reload. "Privacy" under the list opens a small window: where the audio goes and that
 text and sound are kept only there. Before the first recording the page says it without a click.
 The open meeting stands after the # of the address, so no server learns it. Text is changed where it
 stands; a corrected word keeps its time. An emptied turn is removed when it is left. Share copies the
@@ -25,7 +25,8 @@ MEET-003: when the browser refuses to keep a meeting, the page says so, keeps it
 asks before the page is closed. When only the sound finds no room, the text is kept.
 
 MEET-004: the pages are not indexed. The line about the Mac app stands on top as on
-`/audio-to-text`; closed, it is back after six hours. The download also stands under the list.
+`/audio-to-text`; closed, it is back after six hours. Here it speaks of
+meetings with a summary, so the page must not go live before the released Mac app has them. The download also stands under the list.
 
 Safari deletes what a site keeps after seven days of browsing without using the site. The page asks for
 lasting storage after a recording, but nothing we found promises that this lifts the limit, so Safari

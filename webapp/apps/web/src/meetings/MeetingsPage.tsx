@@ -45,12 +45,32 @@ function DeleteDialog({ document, onDelete, onClose }: { document: TranscriptDoc
   </dialog>;
 }
 
+/** Where the audio goes and where the recordings are, in two lines. */
+function PrivacyDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
+  const isSafari = useBrowserValue(isSafariBrowser, false);
+  useEffect(() => { dialog.current!.showModal(); }, []);
+  const points = [
+    { title: m.meet_privacy_server(), text: m.meet_privacy_server_text(), icon: "M4 13h16M6.5 5h11l2.5 8v6H4v-6zM16.5 16h.01M13 16h.01" },
+    { title: m.meet_privacy_browser(), text: m.meet_privacy_browser_text(), icon: "M3.5 5.5h17v13h-17zM3.5 9.5h17M6.5 7.5h.01M9 7.5h.01" },
+    ...isSafari ? [{ title: m.meet_privacy_safari(), text: m.meet_privacy_safari_text(), icon: "M12 4v10M8 10.5l4 4 4-4M4.5 15.5v4h15v-4" }] : [],
+  ];
+  return <dialog ref={dialog} className="meet-sheet" aria-labelledby={titleId} onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+    <div>
+      <svg className="meet-sheet-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5M5.5 10.5h13v9h-13z" /></svg>
+      <h2 id={titleId}>{m.meet_privacy_title()}</h2>
+      <ul>{points.map(({ title, text, icon }) => <li key={title}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><strong>{title}</strong><p>{text}</p></li>)}</ul>
+      <button type="button" className="ton-button is-main" onClick={() => dialog.current?.close()}>{m.meet_privacy_done()}</button>
+    </div>
+  </dialog>;
+}
+
 /** The visitor's meetings: `/recordings` in English, `/de/aufnahmen` in German. The open one stands after the #. */
 export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
   const all = useMeetings(), { history } = useRouter();
   const chosen = useRouterState({ select: (state) => state.location.hash });
   const { choose, listen, alert, room } = useCapture(useOpenWritten());
-  const privacyId = useId();
+  const [isPrivacyOpen, setPrivacy] = useState(false);
   const [wanted, setWanted] = useState("");
   const [deleting, setDeleting] = useState<TranscriptDocument>();
   // A wide window shows the newest one until another is chosen; a phone shows the list first.
@@ -64,7 +84,6 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
     addEventListener("beforeunload", ask);
     return () => removeEventListener("beforeunload", ask);
   }, [isAtRisk]);
-  const isSafari = useBrowserValue(isSafariBrowser, false);
   const words = useMemo(() => wordsOfSearch(wanted), [wanted]);
   const shown = useMemo(() => all?.flatMap((document): Result[] => {
     if (!words.length) return [{ document, found: undefined }];
@@ -80,11 +99,11 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
 
   return <div className="att-page ton meet" data-view={isChosen ? "meeting" : "list"}>
     <DocumentMetadata {...sitePages[recordingsPaths[lang]]!} />
-    <MacBar hasLanguageHint={false} />
+    <MacBar hasLanguageHint={false} text={m.meet_bar()} />
     {all && all.length > 0 && <nav className="meet-list" aria-label={m.meet_library()}>
       <header><Logo href={lang === "de" ? "/de" : "/"} /></header>
       <div className="meet-new">
-        <button type="button" className="ton-button is-main" aria-label={m.live_record()} onClick={() => void listen()}><i className="ton-dot" />{m.ton_record()}</button>
+        <button type="button" className="ton-button" aria-label={m.live_record()} onClick={() => void listen()}><i className="ton-dot" />{m.ton_record()}</button>
         <label className="ton-button"><FileInput choose={choose} /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4.5 15v5h15v-5" /></svg>{m.meet_upload()}</label>
       </div>
       <label className="meet-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
@@ -101,12 +120,11 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       </li>)}</ul>
       {shown!.length === 0 && <p className="meet-none">{m.meet_search_none()}</p>}
       <footer>
-        <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>
-        <button type="button" className="meet-privacy" popoverTarget={privacyId}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5M5.5 10.5h13v9h-13z" /></svg>{m.meet_privacy()}</button>
-        <div popover="auto" id={privacyId} className="meet-popup" role="dialog" aria-labelledby={`${privacyId}-title`}>
-          <h2 id={`${privacyId}-title`}>{m.meet_privacy_title()}</h2>
-          <p>{m.live_notice()}</p><p>{m.meet_where()}{isSafari && ` ${m.meet_where_safari()}`}</p>
+        <div className="meet-mac">
+          <p>{m.meet_mac_why()}</p>
+          <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>
         </div>
+        <button type="button" className="meet-privacy" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setPrivacy(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5M5.5 10.5h13v9h-13z" /></svg>{m.meet_privacy()}</button>
       </footer>
     </nav>}
     <main id="main">
@@ -119,6 +137,7 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
         <Ways choose={choose} listen={listen} />
       </div>}
     </main>
+    {isPrivacyOpen && <PrivacyDialog onClose={() => setPrivacy(false)} />}
     {deleting && <DeleteDialog document={deleting} onClose={() => setDeleting(undefined)} onDelete={() => {
       void meetings().remove(deleting.id);
       if (deleting.id === chosen) history.replace(recordingsPaths[lang]);
