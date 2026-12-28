@@ -469,7 +469,7 @@ const dialInk = (page: Page, shares: number[]) => page.locator(".mic-dial").eval
   return shares.map((share) => {
     const angle = (135 + share * 270) * Math.PI / 180;
     const [r, g, b, a] = context.getImageData(Math.round((172 + 148 * Math.cos(angle)) * scale), Math.round((172 + 148 * Math.sin(angle)) * scale), 1, 1).data;
-    return a! > 200 && r! < 60 && g! < 60 && b! < 60;
+    return a! > 200 && r! > 200 && g! > 200 && b! > 200;
   });
 }, shares);
 
@@ -689,7 +689,7 @@ test("MIC-014 a stereo microphone with one empty channel reads as loud as the ch
   await expect(page.locator(".mic-cell").nth(0).locator(".mic-value")).toHaveText(/^-2[2-4]\s*dBFS$/);
 });
 
-test("MIC-015 the live instrument is as wide as the header", async ({ page, browserName }) => {
+test("MIC-015 the live instrument reaches from edge to edge, and the voice ends at the needle", async ({ page, browserName }) => {
   fakeMic(browserName);
   await syntheticMic(page, { tone: 0.1, noise: 0.001 });
   await page.goto("/mic-test");
@@ -697,8 +697,44 @@ test("MIC-015 the live instrument is as wide as the header", async ({ page, brow
   await expect(page.locator(".mic-tool")).toHaveAttribute("data-phase", "live");
   for (const width of [1024, 1280, 1512, 1728]) {
     await page.setViewportSize({ width, height: 900 });
-    const [header, tool] = await page.evaluate(() => [".site-header nav", ".mic-tool"].map((name) => { const box = document.querySelector(name)!.getBoundingClientRect(); return [box.left, box.right]; }));
-    expect(Math.abs(tool![0]! - header![0]!)).toBeLessThanOrEqual(1);
-    expect(Math.abs(tool![1]! - header![1]!)).toBeLessThanOrEqual(1);
+    const { tool, voice, needle, inner } = await page.evaluate(() => {
+      const box = (name: string) => { const { left, right } = document.querySelector(name)!.getBoundingClientRect(); return { left, right, middle: (left + right) / 2 }; };
+      return { tool: box(".mic-tool"), voice: box(".mic-scope canvas"), needle: box(".mic-scope .ton-needle"), inner: document.documentElement.clientWidth };
+    });
+    expect(tool.left).toBe(0);
+    expect(Math.abs(tool.right - inner)).toBeLessThanOrEqual(1);
+    expect(Math.abs(voice.right - needle.middle)).toBeLessThanOrEqual(1);
   }
+});
+
+test("MIC-016 the page follows the system's dark appearance, its sheets too, and the note about the app stays closed", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/mic-test");
+  await expect(page.locator(".mic-scope")).toHaveCSS("background-color", "rgb(20, 21, 23)");
+  await page.getByRole("button", { name: "How the check works" }).click();
+  await expect(page.getByRole("dialog")).toHaveCSS("background-color", "rgb(30, 31, 34)");
+  await page.keyboard.press("Escape");
+  const note = page.getByText("Write with your voice in every app on your Mac.");
+  await expect(note).toBeVisible();
+  await page.locator(".mac-bar-close").click();
+  await expect(note).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(note).toBeHidden();
+});
+
+test("MIC-017 the header leads to the other tool and to the home page, on phones through its menu, and stays when the note is closed", async ({ page }) => {
+  await page.goto("/de/mikrofon-test");
+  await page.locator(".mac-bar-close").click();
+  const header = page.locator(".tool-header"), links = header.getByRole("navigation");
+  await expect(header.getByRole("link", { name: "clemii Startseite" })).toHaveAttribute("href", "/de");
+  const open = async () => {
+    const menu = header.getByRole("button", { name: "Navigation öffnen" });
+    if (await menu.isVisible()) { await expect(links).toBeHidden(); await menu.click(); }
+  };
+  await open();
+  await expect(links.getByRole("link", { name: "Mikrofon-Test" })).toHaveAttribute("aria-current", "page");
+  await expect(links.getByRole("link", { name: "Audio zu Text" })).toHaveAttribute("href", "/de/audio-transkribieren");
+  await links.getByRole("link", { name: "clemii für Mac" }).click();
+  await expect(page).toHaveURL(/\/de$/);
 });

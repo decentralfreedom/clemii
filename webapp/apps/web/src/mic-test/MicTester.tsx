@@ -63,7 +63,7 @@ function fileName(date = new Date()) {
   return `mic-test-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}.wav`;
 }
 
-/** The page's microphone test: one instrument panel with the Start button beside the meter it controls. */
+/** The page's microphone test: one instrument with the Start switch inside the meter it controls. */
 export function MicTester({ lang }: { lang: SiteLanguage }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [devices, setDevices] = useState<Device[]>([]);
@@ -259,6 +259,13 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
     const peaks: Array<{ at: number; db: number }> = [];
     const voiceLine = new VoiceLine(), glide = !reducedMotion();
     let shownHint: LevelHint | undefined;
+    // The line has one colour, the page's voice colour in either theme; the Peak readout says what
+    // is too loud. Read once, never per frame.
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    let voice = "";
+    const readColour = () => { voice = getComputedStyle(scope.current!).getPropertyValue("--ton-voice").trim(); };
+    readColour();
+    dark.addEventListener("change", readColour);
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
       const current = engine.current;
@@ -279,7 +286,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       noisePower.current?.push(power);
       peaks.push({ at: now, db: peak });
       voiceLine.advance(seconds, peak);
-      drawVoiceLine(scope.current, voiceLine, glide);
+      drawVoiceLine(scope.current, voiceLine, glide, voice, voice);
       while (peaks.length && peaks[0]!.at < now - peakWindowMs) peaks.shift();
       const recentPeak = Math.max(...peaks.map((entry) => entry.db));
       shown = Math.max(level, shown - fallDbPerSecond * seconds);
@@ -317,7 +324,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       if (next !== shownHint) { shownHint = next; setHint(next); }
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); dark.removeEventListener("change", readColour); };
   }, [live, restartReadiness]);
 
   // While the browser asks for the microphone the ring rests: Safari holds every frame back for some
@@ -480,11 +487,12 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
   const idleLine = phase.kind === "starting" ? settling ? m.mic_state_settling() : m.mic_state_starting() : m.mic_idle_promise({ seconds: readinessSpeechSeconds });
 
   return <section className="mic-tool" aria-label={m.mic_tool_label()} data-phase={phase.kind} data-activity={recording ? "recording" : playing ? "playing" : undefined}>
-    {/* The one object. At rest it is the switch; switched on it becomes Stop, and the meter it
-        controls draws in around it: the thing you press is the thing that listens. */}
-    {/* The voice line: the device's headline while it listens, across its whole width. */}
-    <div className="mic-scope" aria-hidden="true"><canvas ref={scope} /></div>
+    {/* The band: the voice runs up to the needle, which marks now; what comes is still dots. */}
+    <div className="mic-scope" aria-hidden="true"><canvas ref={scope} /><i className="ton-needle" /></div>
 
+    {/* The black panel. At rest it is the switch alone; switched on that becomes Stop, and the
+        meter it controls draws in around it: the thing you press is the thing that listens. */}
+    <div className="mic-panel">
     <div className="mic-object">
       <span className="mic-sr" id={ids.meterLabel}>{m.mic_meter_label()}</span>
       <div ref={meter} className="mic-meter" role="meter" aria-labelledby={ids.meterLabel} aria-valuemin={floorDb} aria-valuemax={0} aria-valuenow={floorDb} aria-valuetext={m.mic_meter_silent()}>
@@ -500,7 +508,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       <button type="button" className="mic-power" aria-disabled={phase.kind === "starting" || undefined} data-preparing={preparing || undefined} onClick={() => void start()}>
         {preparing
           ? <span className="mic-percent" aria-hidden="true"><span ref={percent}>0</span><small>%</small></span>
-          : <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <MicIcon />}</span>}
+          : <span className="mic-power-face" aria-hidden="true">{live ? <StopIcon /> : <i />}</span>}
         <span className="mic-power-label">{preparing ? m.mic_preparing() : live ? m.mic_stop() : phase.kind === "failed" ? m.mic_try_again() : m.mic_start()}</span>
       </button>
     </div>
@@ -524,10 +532,12 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
       {preparing ? <button type="button" className="mic-text-button" onClick={() => release()}>{m.mic_cancel()}</button>
         : !failure && <button type="button" className="mic-text-button" aria-haspopup="dialog" onClick={(event) => openDialog("readiness", event.currentTarget)}>{m.mic_ready_how()}</button>}
     </div>
+    {/* During the test the title gives way to the voice; its promise stays here. */}
+    <p className="mic-live-note" aria-hidden="true">{m.mic_private()}</p>
+    </div>
 
     <div className="mic-layer mic-live" inert={!live}>
-      {/* The console: a dark display window for the figures, and a row of keys under it. */}
-      <div className="mic-console">
+      {/* The console: four figures and, under them, four keys. */}
       <div className="mic-readouts">
         <Figure label={m.mic_level()} caption={m.mic_level_caption()}>
           <span ref={levelText} data-empty="">{m.mic_not_measured()}</span><small>dBFS</small>
@@ -552,7 +562,7 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         </Figure>
       </div>
 
-      {/* Tools: four quiet pills, each opening its sheet. The page itself never expands. */}
+      {/* Tools: four keys, each opening its sheet. The page itself never expands. */}
       <div className="mic-tools">
         <button type="button" className="mic-pill" aria-haspopup="dialog" onClick={(event) => openDialog("device", event.currentTarget)}>
           <MicIcon /><span className="mic-pill-text"><span className="mic-pill-label">{m.mic_device_label()}</span><span className="mic-pill-value">{deviceName}</span></span>
@@ -566,7 +576,6 @@ export function MicTester({ lang }: { lang: SiteLanguage }) {
         <button type="button" className="mic-pill" data-active={recording === "a" || recording === "b" || undefined} aria-haspopup="dialog" onClick={(event) => openDialog("compare", event.currentTarget)}>
           <CompareIcon /><span className="mic-pill-text"><span className="mic-pill-label">{m.mic_compare_title()}</span><span className="mic-pill-value">{samples.a || samples.b ? compareCaption(samples) : "A / B"}</span></span>
         </button>
-      </div>
       </div>
     </div>
 
