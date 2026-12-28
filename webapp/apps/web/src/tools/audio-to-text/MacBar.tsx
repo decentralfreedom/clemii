@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
 import { useState } from "react";
+import { siApple } from "simple-icons";
 import { DownloadLink } from "../../components/DownloadExperience";
 import { Logo } from "../../components/Logo";
 import { useBrowserValue } from "../../components/useBrowserValue";
@@ -23,7 +24,7 @@ export function MacBar({ hasLanguageHint = true, text = m.mac_bar() }: { hasLang
     {!closedBefore && !closed && <header className="mac-bar">
       <Logo href={getLocale() === "de" ? "/de" : "/"} />
       <p>{text}</p>
-      <DownloadLink variant="custom" className="mac-bar-download" mobileLabel={m.nav_download()}>{m.nav_download()}</DownloadLink>
+      <DownloadLink variant="custom" className="mac-bar-download" mobileLabel={m.nav_download()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.nav_download()}</DownloadLink>
       <button type="button" className="mac-bar-close" aria-label={m.language_hint_dismiss()} onClick={() => {
         try { localStorage.setItem(storageKey, String(Date.now())); } catch { /* no storage: closed for this visit */ }
         setClosed(true);

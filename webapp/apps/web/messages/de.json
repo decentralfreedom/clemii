@@ -680,6 +680,9 @@
   "meet_privacy_safari": "Sichere, was dir wichtig ist",
   "meet_privacy_safari_text": "Safari kann sie löschen, wenn du clemii.com sieben Tage nicht nutzt.",
   "meet_privacy_done": "Fertig",
-  "meet_bar": "Meetings mit Zusammenfassung, alles auf deinem Mac.",
-  "meet_mac_why": "Nimmt deine Calls auf und schreibt die Zusammenfassung. Alles auf deinem Computer."
+  "meet_bar": "Nimm deine Meetings lokal auf deinem Mac auf.",
+  "meet_mac_why": "Nimmt deine Calls auf und schreibt die Zusammenfassung. Alles auf deinem Computer.",
+  "meet_mac_title": "Ganz ohne Cloud",
+  "meet_privacy_mac": "Noch besser: alles auf deinem Mac",
+  "meet_privacy_mac_text": "clemii für Mac nimmt auf, schreibt mit und fasst zusammen, direkt auf deinem Computer. Ganz ohne Cloud."
 }

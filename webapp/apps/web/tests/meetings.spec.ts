@@ -44,6 +44,7 @@ test("MEET-001 keeps a meeting, its corrections and its names in the browser unt
   await expect(privacy).toContainText("stores neither");
   await expect(privacy).toContainText("Kept in this browser");
   await expect(page.getByText("Safari may delete them")).toHaveCount(browserName === "webkit" ? 1 : 0);
+  await expect(privacy.getByText("Get clemii for Mac")).toBeVisible();
   await privacy.getByRole("button", { name: "Done" }).click();
   await expect(privacy).toBeHidden();
   await expect(page.getByRole("button", { name: "Privacy" })).toBeFocused();
@@ -128,7 +129,7 @@ test("MEET-004 is not for search engines, and speaks German", async ({ page }) =
   const answer = await page.goto(recordingsPaths.de);
   expect(answer!.headers()["x-robots-tag"]).toContain("noindex");
   await expect(page.getByRole("heading", { name: "Deine Aufnahmen" })).toBeVisible();
-  await expect(page.locator(".mac-bar")).toContainText("alles auf deinem Mac");
+  await expect(page.locator(".mac-bar")).toContainText("Nimm deine Meetings lokal");
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await fits(page)).toBe(true);
 });

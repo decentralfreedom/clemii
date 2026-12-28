@@ -16,9 +16,9 @@
 .mac-bar .logo-mark { width: auto; height: 28px; }
 .mac-bar .logo-wordmark { font-family: inherit; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .mac-bar p { margin: 0; font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: -.015em; color: var(--ton-ink); }
-.mac-bar .mac-bar-download { position: relative; justify-self: end; min-height: 40px; padding: 0 16px; border-radius: 10px; background: var(--ton-ink); font-size: 15px; font-weight: 500; color: var(--ton-top); white-space: nowrap; }
+.mac-bar .mac-bar-download { position: relative; justify-self: end; gap: 7px; min-height: 40px; padding: 0 18px 0 15px; border-radius: 20px; background: var(--ton-ink); font-size: 15px; font-weight: 500; color: var(--ton-top); white-space: nowrap; }
 .mac-bar .mac-bar-download:hover { opacity: .86; }
-.mac-bar .mac-bar-download svg { display: none; }
+.mac-bar .mac-bar-download svg { width: 16px; height: 16px; margin-top: -2px; }
 /* A finger gets 44 pixels, the eye sees 40. */
 .mac-bar .mac-bar-download::after, .mac-bar-close::after { content: ""; position: absolute; inset: -2px 0; }
 .mac-bar-close { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ton-dim); cursor: pointer; }

@@ -34,8 +34,9 @@
 /* Quiet until it is meant; without a pointer to hover with it is always there. */
 @media (hover: hover) { .meet-list li:not(:hover, :focus-within) > button { opacity: 0; } }
 .meet-list footer { display: grid; gap: 4px; padding: 12px 0; }
-.meet-mac { display: grid; gap: 12px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--ton-top) 55%, transparent); box-shadow: var(--rim); }
-.meet-mac p { margin: 0 2px; font-size: 14px; line-height: 20px; color: var(--ton-ink); text-wrap: pretty; }
+.meet-mac { display: grid; gap: 12px; text-align: center; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--ton-top) 55%, transparent); box-shadow: var(--rim); }
+.meet-mac h2 { margin: 0 2px -8px; font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.015em; color: var(--ton-ink); }
+.meet-mac p { margin: 0 2px; font-size: 14px; line-height: 20px; color: var(--ton-dim); text-wrap: balance; }
 .meet .meet-get { justify-content: center; gap: 8px; min-height: 44px; border-radius: 22px; background: var(--ton-ink); font-size: 15px; font-weight: 600; color: var(--ton-top); }
 .meet .meet-get:hover { opacity: .88; }
 .meet-get svg { width: 16px; height: 16px; }
@@ -43,8 +44,9 @@
 .meet-privacy:hover { color: var(--ton-ink); }
 .meet-privacy svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .meet-sheet { box-sizing: border-box; width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: 28px; background: var(--ton-top); color: var(--ton-ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 10%, transparent), 0 32px 96px rgb(0 0 0 / .32); }
+.meet-sheet:focus { outline: none; }
 .meet-sheet::backdrop { background: rgb(0 0 0 / .32); }
-.meet-sheet > div { display: grid; padding: 36px 32px 28px; }
+.meet-sheet > div { display: grid; padding: 32px 32px 16px; }
 .meet-sheet svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .meet-sheet-lock { justify-self: center; width: 44px; height: 44px; }
 .meet-sheet h2 { margin: 12px 0 28px; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -.025em; text-align: center; text-wrap: balance; }
@@ -53,7 +55,8 @@
 .meet-sheet li svg { grid-row: 1 / 3; width: 28px; height: 28px; margin-top: 4px; }
 .meet-sheet strong { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; }
 .meet-sheet p { margin: 0; font-size: 15px; line-height: 21px; color: var(--ton-dim); text-wrap: pretty; }
-.meet .meet-sheet .ton-button { min-height: 48px; border-radius: 24px; font-size: 16px; }
+.meet .meet-sheet .meet-get { min-height: 48px; border-radius: 24px; font-size: 16px; }
+.meet-sheet .meet-privacy { margin-top: 8px; font-size: 15px; }
 /* The note about the Mac app stays on top and has the logo; without it the list has. */
 .meet .mac-bar { position: sticky; top: 0; grid-column: 1 / -1; }
 :root:not([data-mac-bar="closed"]) .meet:has(.mac-bar) :is(.meet-list header, .meet-first a) { display: none; }
@@ -123,15 +126,18 @@
 .meet .ton-gap { flex: 1; }
 .meet .ton-menu { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); }
 
+/* In a low window the recordings need the room; the button is enough. */
+@media (max-height: 640px) { .meet-mac { padding: 0; background: none; box-shadow: none; } .meet-mac :is(h2, p) { display: none; } }
+
 /* Glass: what lies under it shines through, with a bright rim on top as on the Mac. A little of the
    logo's colour behind the page gives it something to bend. */
 .meet { --glass: color-mix(in srgb, var(--ton-top) 58%, transparent); --blur: blur(28px) saturate(1.8); --rim: inset 0 1px 0 rgb(255 255 255 / .9), inset 0 0 0 1px rgb(255 255 255 / .35), 0 0 0 1px rgb(0 0 0 / .07); --lift: 0 8px 28px rgb(0 0 0 / .08);
   background: radial-gradient(640px 520px at 0 100%, rgb(255 120 60 / .16), transparent 70%), radial-gradient(720px 560px at 0 0, rgb(90 110 255 / .17), transparent 70%), var(--ton-top); background-attachment: fixed; }
 @media (prefers-color-scheme: dark) { .meet { --rim: inset 0 1px 0 rgb(255 255 255 / .18), inset 0 0 0 1px rgb(255 255 255 / .07), 0 0 0 1px rgb(0 0 0 / .3); --lift: 0 8px 28px rgb(0 0 0 / .28); } }
 .meet .mac-bar { border-bottom-color: color-mix(in srgb, var(--ton-line) 60%, transparent); background: var(--glass); backdrop-filter: var(--blur); }
-.meet .mac-bar .mac-bar-download { border-radius: 20px; }
 .meet-glass, .meet .ton-menu, .meet-sheet { background: var(--glass); box-shadow: var(--rim), var(--lift); backdrop-filter: var(--blur); }
-.meet .ton-menu, .meet-sheet { background: color-mix(in srgb, var(--ton-top) 82%, transparent); }
+/* Words stand on these, so hardly anything may show through, also where a browser does not blur. */
+.meet .ton-menu, .meet-sheet { background: color-mix(in srgb, var(--ton-top) 96%, transparent); }
 .meet-list .ton-button, .meet-search input { border-color: transparent; background: color-mix(in srgb, var(--ton-top) 62%, transparent); box-shadow: var(--rim); color: var(--ton-ink); }
 .meet-list .ton-button:hover { background: var(--ton-top); }
 @media (min-width: 761px) {

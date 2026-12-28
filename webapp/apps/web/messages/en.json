@@ -680,6 +680,9 @@
   "meet_privacy_safari": "Save what matters",
   "meet_privacy_safari_text": "Safari may delete them if you do not use clemii.com for seven days.",
   "meet_privacy_done": "Done",
-  "meet_bar": "Meetings with summaries, all on your Mac.",
-  "meet_mac_why": "Records your calls and writes the summary. Everything on your computer."
+  "meet_bar": "Record your meetings locally on your Mac.",
+  "meet_mac_why": "Records your calls and writes the summary. Everything on your computer.",
+  "meet_mac_title": "No cloud needed",
+  "meet_privacy_mac": "Even better: all on your Mac",
+  "meet_privacy_mac_text": "clemii for Mac records, writes and sums up right on your computer. No cloud needed."
 }

@@ -11,7 +11,7 @@ it; the web has no summaries, so the transcript is the page.
 
 MEET-001: text, corrections, names and sound are kept in the visitor's browser (IndexedDB, `src/meetings/store.ts`)
 until they delete them, and are there after a reload. "Privacy" under the list opens a small window: where the audio goes and that
-text and sound are kept only there. Before the first recording the page says it without a click.
+text and sound are kept only there, and the way to have it all on a Mac. Before the first recording the page says it without a click.
 The open meeting stands after the # of the address, so no server learns it. Text is changed where it
 stands; a corrected word keeps its time. An emptied turn is removed when it is left. Share copies the
 text or saves text, times, Markdown, subtitles or the recording; it never deletes. Delete stands in the
