@@ -711,6 +711,8 @@ test("MIC-016 the page follows the system's dark appearance, its sheets too, and
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/mic-test");
   await expect(page.locator(".mic-scope")).toHaveCSS("background-color", "rgb(20, 21, 23)");
+  // The guide's pictures are drawn in the theme's voice colour.
+  await expect(page.locator(".mic-picture.is-echo path").first()).toHaveCSS("stroke", "rgb(134, 169, 255)");
   await page.getByRole("button", { name: "How the check works" }).click();
   await expect(page.getByRole("dialog")).toHaveCSS("background-color", "rgb(30, 31, 34)");
   await page.keyboard.press("Escape");

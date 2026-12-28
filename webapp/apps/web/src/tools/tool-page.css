@@ -46,6 +46,8 @@
 .ton-needle { position: absolute; width: 4px; margin-left: -2px; background: var(--ton-now); pointer-events: none; }
 .ton-needle::before { content: ""; position: absolute; top: -4px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--ton-now); }
 @keyframes ton-rise { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.ton-bars { display: block; width: 100%; height: 64px; fill: none; stroke: var(--ton-voice); stroke-width: 2.6; stroke-linecap: round; }
+.ton-bars path { vector-effect: non-scaling-stroke; }
 .ton-questions h2, .ton-mac h2 { margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.08; font-weight: 500; letter-spacing: -.04em; color: var(--ton-ink); text-wrap: balance; }
 .ton-questions { padding: calc(var(--pad) * 2) 0 0; background: var(--ton-top); }
 .ton-questions h2 { padding: 0 var(--pad) var(--pad); }
