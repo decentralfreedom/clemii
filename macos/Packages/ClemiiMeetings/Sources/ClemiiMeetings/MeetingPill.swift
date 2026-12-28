@@ -14,6 +14,8 @@ public final class MeetingPill: NSObject, NSWindowDelegate {
         case ended(seconds: Int)
         /// No sound arrives at the moment. Said, because it cannot be repaired afterwards.
         case noSound(seconds: Int)
+        /// Recording is over, its text is being written.
+        case writing
     }
     public enum Answer: Equatable, Sendable { case record, notNow, never, stop }
 
@@ -106,7 +108,15 @@ struct PillView: View {
         case .recording(let seconds): running(seconds, nil).modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
         case .ended(let seconds): running(seconds, "Call ended").modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
         case .noSound(let seconds): running(seconds, "No sound").modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
+        case .writing: writing.modifier(Ground(shape: RoundedRectangle(cornerRadius: 18)))
         }
+    }
+
+    private var writing: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Writing it down").font(.system(size: 13, weight: .medium))
+        }.padding(.horizontal, 14).frame(height: 36).fixedSize()
     }
 
     private func question(_ app: String) -> some View {

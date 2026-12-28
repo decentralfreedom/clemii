@@ -1,0 +1,85 @@
+import Foundation
+
+/// From the two tracks of a finished recording to its text: takes the call out of the microphone,
+/// lets the speech model hear both sides, and puts them in order.
+public enum MeetingWriter {
+    /// The words in a piece of sound (16 kHz, at most 30 seconds), timed from its start.
+    public typealias Hear = @Sendable ([Float]) async throws -> [MeetingDocument.Word]
+
+    static let cleaned = "microphone-cleaned.caf"
+    static let me = "me", others = "others"
+
+    /// Gives back `document` with what was said in place of its blocks.
+    public static func write(_ document: MeetingDocument, in folder: URL, hear: Hear) async throws -> MeetingDocument {
+        let microphone = folder.appending(path: MeetingRecorder.microphone), call = folder.appending(path: MeetingRecorder.call)
+        let clean = folder.appending(path: cleaned)
+        let mayHoldCall = try EchoCleaner.clean(microphone: microphone, call: call, to: clean)
+
+        let theirs = try await words(call, hear)
+        var mine = try await words(mayHoldCall ? clean : microphone, hear)
+        if mayHoldCall {
+            mine = OwnVoice.words(mine, callWords: theirs, microphone: try power(microphone), cleaned: try power(clean), call: try power(call))
+        }
+        var document = document
+        document.people = [me: "Me", others: "Others"].filter { $0.key == me ? !mine.isEmpty : !theirs.isEmpty }
+        document.blocks = (turns(mine, me, between: theirs) + turns(theirs, others, between: mine))
+            .sorted { $0.words[0].start < $1.words[0].start }.map { .turn($0) }
+        return document
+    }
+
+    /// The sound to listen to again: the person without the echo, and the call.
+    public static func sound(in folder: URL) -> [URL] {
+        let clean = folder.appending(path: cleaned)
+        let mine = FileManager.default.fileExists(atPath: clean.path(percentEncoded: false)) ? clean : folder.appending(path: MeetingRecorder.microphone)
+        return [mine, folder.appending(path: MeetingRecorder.call)].filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
+    /// One side's words as paragraphs. An answer from the other side ends one as well.
+    static func turns(_ words: [MeetingDocument.Word], _ person: String, between others: [MeetingDocument.Word]) -> [MeetingDocument.Turn] {
+        var stretches: [[MeetingDocument.Word]] = [], next = 0
+        for word in words {
+            guard let last = stretches.last?.last else { stretches.append([word]); continue }
+            while next < others.count, others[next].start < last.end { next += 1 }
+            let answered = next < others.count && others[next].start < word.start && word.start - last.end > MeetingAssembly.pause
+            if answered { stretches.append([word]) } else { stretches[stretches.count - 1].append(word) }
+        }
+        return stretches.flatMap { MeetingAssembly.turns($0, voices: [.init(start: 0, end: .infinity, person: person)]) }
+    }
+
+    /// Hears a track in pieces of up to 29 seconds, each cut at its quietest moment near the end.
+    static func words(_ url: URL, _ hear: Hear) async throws -> [MeetingDocument.Word] {
+        let track = try TrackReader(url), longest = 29 * 16_000, step = 320
+        var rest: [Int16] = [], from = 0, out: [MeetingDocument.Word] = []
+        while true {
+            try Task.checkCancellation()
+            rest += try track.read(longest - rest.count)
+            guard !rest.isEmpty else { return out }
+            var size = rest.count
+            if size == longest {
+                let last = longest / step
+                size = step * (last - 400..<last).min { loudness(rest, $0, step) < loudness(rest, $1, step) }!
+            }
+            let piece = rest.prefix(size), start = Double(from) / TrackFile.rate
+            // Complete silence need not be heard, which is most of a track where one side listens.
+            if piece.contains(where: { abs(Int($0)) > 33 }) {
+                out += try await hear(piece.map { Float($0) / 32768 }).map { .init(text: $0.text, start: $0.start + start, end: $0.end + start) }
+            }
+            rest.removeFirst(size)
+            from += size
+        }
+    }
+
+    private static func loudness(_ samples: [Int16], _ at: Int, _ step: Int) -> Int {
+        samples[at * step..<(at + 1) * step].reduce(0) { $0 + Int($1) * Int($1) }
+    }
+
+    private static func power(_ url: URL) throws -> [Double] {
+        let track = try TrackReader(url)
+        var out: [Double] = []
+        while true {
+            let piece = try track.read(160_000)
+            guard !piece.isEmpty else { return out }
+            out += OwnVoice.power(piece)
+        }
+    }
+}
