@@ -3,7 +3,6 @@
 import { assignPeople, rename, retime, wordsOf, type TranscriptDocument, type Turn, type Word } from "@clemii/transcript";
 import { clockTime, toMarkdown, toPlainText, toSubtitles, toTimedText } from "@clemii/transcript/export";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DownloadLink } from "../components/DownloadExperience";
 import { encodeWav } from "../mic-test/mic-engine";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
@@ -217,7 +216,6 @@ export function MeetingView({ document: meeting, kept, words, target, onMore }: 
             tint={block.person === undefined ? undefined : colour(meeting, block.person)} onPlay={play} onName={setNaming} onText={onText} />;
         })}
       </section>
-      <aside className="meet-mac"><p>{m.mac_bar()}</p><DownloadLink variant="custom" className="ton-link" mobileLabel={m.meet_mac()}>{m.meet_mac()}</DownloadLink></aside>
     </div>
     {naming !== undefined && meeting.people[naming] !== undefined && <NameDialog key={naming} name={meeting.people[naming]} others={people.filter(([person]) => person !== naming).map(([, name]) => name)}
       onClose={() => setNaming(undefined)} onName={(name) => { change(rename(now.current, naming, name)); setNaming(undefined); }} />}

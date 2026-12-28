@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Clemens Kressmann
-import { meetingsPaths } from "../../../shared/site";
+import { recordingsPaths } from "../../../shared/site";
 import { useMeetings, useOpenWritten } from "../../meetings/useMeetings";
 import { m } from "../../paraglide/messages";
 import { getLocale } from "../../paraglide/runtime";
@@ -15,7 +15,7 @@ export function LiveTranscriber() {
     <div className="ton-start">
       <Meeting />
       {alert}
-      <Ways choose={choose} listen={listen}>{hasMeetings && <a className="ton-link" href={meetingsPaths[getLocale()]}>{m.meet_library()}</a>}</Ways>
+      <Ways choose={choose} listen={listen}>{hasMeetings && <a className="ton-link" href={recordingsPaths[getLocale()]}>{m.meet_library()}</a>}</Ways>
     </div>
     {room}
   </div>;

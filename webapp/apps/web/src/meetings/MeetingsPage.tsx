@@ -3,12 +3,15 @@
 import type { TranscriptDocument } from "@clemii/transcript";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { meetingsPaths, sitePages, type SiteLanguage } from "../../shared/site";
+import { recordingsPaths, sitePages, type SiteLanguage } from "../../shared/site";
+import { siApple } from "simple-icons";
 import { DocumentMetadata } from "../components/DocumentMetadata";
+import { DownloadLink } from "../components/DownloadExperience";
 import { Logo } from "../components/Logo";
 import { useBrowserValue } from "../components/useBrowserValue";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
+import { MacBar } from "../tools/audio-to-text/MacBar";
 import { FileInput, useCapture, Ways } from "../tools/audio-to-text/capture";
 import "../tools/audio-to-text/audio-to-text.css";
 import "../tools/audio-to-text/tape.css";
@@ -42,11 +45,12 @@ function DeleteDialog({ document, onDelete, onClose }: { document: TranscriptDoc
   </dialog>;
 }
 
-/** The visitor's meetings: `/meetings` in English, `/de/meetings` in German. The open one stands after the #. */
+/** The visitor's meetings: `/recordings` in English, `/de/aufnahmen` in German. The open one stands after the #. */
 export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
   const all = useMeetings(), { history } = useRouter();
   const chosen = useRouterState({ select: (state) => state.location.hash });
   const { choose, listen, alert, room } = useCapture(useOpenWritten());
+  const privacyId = useId();
   const [wanted, setWanted] = useState("");
   const [deleting, setDeleting] = useState<TranscriptDocument>();
   // A wide window shows the newest one until another is chosen; a phone shows the list first.
@@ -75,12 +79,13 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
   };
 
   return <div className="att-page ton meet" data-view={isChosen ? "meeting" : "list"}>
-    <DocumentMetadata {...sitePages[meetingsPaths[lang]]!} />
+    <DocumentMetadata {...sitePages[recordingsPaths[lang]]!} />
+    <MacBar hasLanguageHint={false} />
     {all && all.length > 0 && <nav className="meet-list" aria-label={m.meet_library()}>
       <header><Logo href={lang === "de" ? "/de" : "/"} /></header>
       <div className="meet-new">
         <button type="button" className="ton-button is-main" aria-label={m.live_record()} onClick={() => void listen()}><i className="ton-dot" />{m.ton_record()}</button>
-        <label className="ton-button"><FileInput choose={choose} />{m.ton_file()}</label>
+        <label className="ton-button"><FileInput choose={choose} /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4.5 15v5h15v-5" /></svg>{m.meet_upload()}</label>
       </div>
       <label className="meet-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
         <input type="search" value={wanted} placeholder={m.meet_search()} aria-label={m.meet_search()} autoComplete="off" spellCheck={false} onChange={(event) => setWanted(event.target.value)} onKeyDown={(event) => {
@@ -95,12 +100,19 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
         <button type="button" aria-label={m.meet_delete_label({ title: document.title })} onClick={() => setDeleting(document)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 4h4M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></svg></button>
       </li>)}</ul>
       {shown!.length === 0 && <p className="meet-none">{m.meet_search_none()}</p>}
-      <p className="meet-where">{m.live_notice()} {m.meet_where()}{isSafari && ` ${m.meet_where_safari()}`}</p>
+      <footer>
+        <DownloadLink variant="custom" className="meet-get" mobileLabel={m.meet_mac()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={siApple.path} fill="currentColor" /></svg>{m.meet_mac()}</DownloadLink>
+        <button type="button" className="meet-privacy" popoverTarget={privacyId}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5M5.5 10.5h13v9h-13z" /></svg>{m.meet_privacy()}</button>
+        <div popover="auto" id={privacyId} className="meet-note" role="dialog" aria-labelledby={`${privacyId}-title`}>
+          <h2 id={`${privacyId}-title`}>{m.meet_privacy_title()}</h2>
+          <p>{m.live_notice()}</p><p>{m.meet_where()}{isSafari && ` ${m.meet_where_safari()}`}</p>
+        </div>
+      </footer>
     </nav>}
     <main id="main">
       {alert}
       {open ? <>
-        <a className="meet-back" href={meetingsPaths[lang]} onClick={(event) => { event.preventDefault(); history.push(meetingsPaths[lang]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{m.meet_library()}</a>
+        <a className="meet-back" href={recordingsPaths[lang]} onClick={(event) => { event.preventDefault(); history.push(recordingsPaths[lang]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{m.meet_library()}</a>
         <MeetingView key={open.id} document={open} kept={kept} words={words} target={isChosen && target?.meeting === open.id ? target : undefined} onMore={() => void listen(open.id)} />
       </> : !all ? <h1 className="att-live">{m.meet_library()}</h1> : <div className="ton-start">
         <header className="meet-first"><Logo href={lang === "de" ? "/de" : "/"} /><h1>{m.meet_library()}</h1><p>{m.meet_empty()}</p></header>
@@ -109,14 +121,14 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
     </main>
     {deleting && <DeleteDialog document={deleting} onClose={() => setDeleting(undefined)} onDelete={() => {
       void meetings().remove(deleting.id);
-      if (deleting.id === chosen) history.replace(meetingsPaths[lang]);
+      if (deleting.id === chosen) history.replace(recordingsPaths[lang]);
       setDeleting(undefined);
     }} />}
     {room}
   </div>;
 }
 
-/** /de/meetings. */
+/** /de/aufnahmen. */
 export function GermanMeetingsPage() {
   return <MeetingsPage lang="de" />;
 }

@@ -3,7 +3,7 @@
 import type { TranscriptDocument } from "@clemii/transcript";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useSyncExternalStore } from "react";
-import { meetingsPaths } from "../../shared/site";
+import { recordingsPaths } from "../../shared/site";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import type { Written } from "../tools/audio-to-text/capture";
@@ -14,7 +14,7 @@ const subscribe = (listener: () => void) => meetings().subscribe(listener);
 export const useMeetings = (): TranscriptDocument[] | undefined => useSyncExternalStore(subscribe, () => meetings().all(), () => undefined);
 
 /** After the # an address stays in the browser: no server learns which meeting is open. */
-export const meetingAddress = (id: string) => `${meetingsPaths[getLocale()]}#${id}`;
+export const meetingAddress = (id: string) => `${recordingsPaths[getLocale()]}#${id}`;
 
 /** Keeps what was written down and opens it. */
 export function useOpenWritten() {

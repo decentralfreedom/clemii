@@ -16,7 +16,7 @@ indexable, and fits 320px without horizontal scrolling, in light and dark.
 
 AUDIO-002: the first screen has two ways in, File and Record, under three
 lines, one for each person in a meeting, where sound runs into an orange needle
-and leaves it as words. Above it stands one low line with the logo, a note about the Mac app, its download and an X. Closing it is remembered (`localStorage` `clemii.mac-bar`); the tool then has the whole screen, also on later visits, and the line never flashes up. Orange marks "now" and
+and leaves it as words. Above it stands one low line with the logo, a note about the Mac app, its download and an X. Closing it is remembered for six hours (`localStorage` `clemii.mac-bar`); until then the tool has the whole screen, also on a new visit, and the line never flashes up. Orange marks "now" and
 nothing else. Record asks for the microphone and records at once, without a
 percentage, in a dark full-screen room (a modal dialog; Escape does not end it).
 The sentence being said is large, earlier ones step back. Words are pale while
@@ -39,7 +39,7 @@ that fits the screen without scrolling.
 AUDIO-006: with the real service, the spoken test recording is written down
 correctly. Run it locally (`tests/audio-to-text.spec.ts` says how).
 
-AUDIO-007: the finished text opens among the visitor's meetings (`meetings.md`).
+AUDIO-007: the finished text opens among the visitor's recordings (`meetings.md`).
 
 The speech routes answer only this site's own pages and take at most 30 seconds of
 sound per request. A visitor can send 120 live pieces, 240 file pieces and 480 pieces

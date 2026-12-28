@@ -1,8 +1,8 @@
-# Meetings on the web
+# Recordings on the web
 
 A visitor comes back to what they recorded: read it, correct it, listen, take it along. No account.
 
-`/meetings` and `/de/meetings` open by themselves after a recording or a file on `/audio-to-text`
+`/recordings` and `/de/aufnahmen` open by themselves after a recording or a file on `/audio-to-text`
 (AUDIO-002, AUDIO-004). They look like Meetings in clemii for Mac on purpose: the list at the left,
 Share in the left corner of the page, title, date, people, the voice line in the people's colours,
 and the text in turns with a bar in the colour of whoever speaks. A meeting is the same document in
@@ -10,7 +10,8 @@ both (`webapp/packages/transcript`). The Mac has the summary in the middle and t
 it; the web has no summaries, so the transcript is the page.
 
 MEET-001: text, corrections, names and sound are kept in the visitor's browser (IndexedDB, `src/meetings/store.ts`)
-until they delete them, and are there after a reload. The page says that they are kept only there.
+until they delete them, and are there after a reload. "Privacy" under the list opens a small note: where the audio goes and that
+text and sound are kept only there. Before the first recording the page says it without a click.
 The open meeting stands after the # of the address, so no server learns it. Text is changed where it
 stands; a corrected word keeps its time. An emptied turn is removed when it is left. Share copies the
 text or saves text, times, Markdown, subtitles or the recording; it never deletes. Delete stands in the
@@ -23,7 +24,8 @@ keyboard. Two names for one person can be made one. Voices are told apart only w
 MEET-003: when the browser refuses to keep a meeting, the page says so, keeps it open and the browser
 asks before the page is closed. When only the sound finds no room, the text is kept.
 
-MEET-004: the pages are not indexed. They carry one line about the Mac app, under the text.
+MEET-004: the pages are not indexed. The line about the Mac app stands on top as on
+`/audio-to-text`; closed, it is back after six hours. The download also stands under the list.
 
 Safari deletes what a site keeps after seven days of browsing without using the site. The page asks for
 lasting storage after a recording, but nothing we found promises that this lifts the limit, so Safari

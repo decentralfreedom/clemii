@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Clemens Kressmann
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { meetingsPaths } from "../shared/site";
+import { recordingsPaths } from "../shared/site";
 import { speechFilePath, voicesPath } from "../shared/transcription";
 
 const fixture = "tests/fixtures/fleurs-en-000.mp3";
@@ -33,11 +33,20 @@ test("MEET-001 keeps a meeting, its corrections and its names in the browser unt
   const asked = await speechService(page);
   const sent: string[] = [];
   page.on("request", (request) => sent.push(request.url()));
-  await page.goto(meetingsPaths.en);
+  await page.goto(recordingsPaths.en);
   await expect(page.getByRole("button", { name: "Start recording" })).toHaveAccessibleDescription(/our server in Germany.*do not store it/);
   await addMeeting(page);
 
+  if (isMobile) await page.getByRole("link", { name: "Your recordings" }).click();
+  const privacy = page.getByRole("dialog", { name: "Where your audio goes" });
+  await expect(privacy).toBeHidden();
+  await page.getByRole("button", { name: "Privacy" }).click();
+  await expect(privacy).toContainText("We do not store it.");
+  await expect(privacy).toContainText("kept only in this browser");
   await expect(page.getByText("Safari may delete them")).toHaveCount(browserName === "webkit" ? 1 : 0);
+  await page.keyboard.press("Escape");
+  await expect(privacy).toBeHidden();
+  if (isMobile) await page.goBack();
   // How somebody sounds is only looked at when the visitor asks for it.
   expect(asked.voices).toBe(0);
   await page.getByRole("button", { name: "Tell people apart" }).click();
@@ -69,21 +78,21 @@ test("MEET-001 keeps a meeting, its corrections and its names in the browser unt
   expect(file.suggestedFilename()).toBe("Launch.txt");
   expect(await readFile((await file.path())!, "utf8")).toContain("[00:02] Jana: corrected word3");
 
-  if (isMobile) await page.getByRole("link", { name: "Your meetings" }).click();
+  if (isMobile) await page.getByRole("link", { name: "Your recordings" }).click();
   const row = page.getByRole("listitem").filter({ hasText: "Launch" });
   await row.hover();
   await row.getByRole("button", { name: "Delete Launch" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your meetings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your recordings" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your meetings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your recordings" })).toBeVisible();
   // No address the browser asked for says which meeting was open, and no text left it.
   expect(sent.filter((url) => /Launch|corrected|Jana|#/.test(url))).toEqual([]);
 });
 
 test("MEET-002 plays from any time, and works by keyboard", async ({ page }) => {
   await speechService(page);
-  await page.goto(meetingsPaths.en);
+  await page.goto(recordingsPaths.en);
   await addMeeting(page);
   const slider = page.getByRole("slider", { name: "Position in the recording" });
   await page.getByRole("button", { name: "Tell people apart" }).click();
@@ -105,16 +114,16 @@ test("MEET-002 plays from any time, and works by keyboard", async ({ page }) => 
 test("MEET-003 says so when the browser keeps nothing, and loses nothing until the page is closed", async ({ page }) => {
   await speechService(page);
   await page.addInitScript(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }; });
-  await page.goto(meetingsPaths.en);
+  await page.goto(recordingsPaths.en);
   await addMeeting(page);
-  await expect(page.getByRole("alert")).toContainText("does not keep this meeting");
+  await expect(page.getByRole("alert")).toContainText("does not keep this recording");
   await expect(page.getByRole("textbox", { name: "Text at 00:00" })).toContainText("word0");
 });
 
 test("MEET-004 is not for search engines, and speaks German", async ({ page }) => {
-  const answer = await page.goto(meetingsPaths.de);
+  const answer = await page.goto(recordingsPaths.de);
   expect(answer!.headers()["x-robots-tag"]).toContain("noindex");
-  await expect(page.getByRole("heading", { name: "Deine Meetings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Deine Aufnahmen" })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await fits(page)).toBe(true);
 });
@@ -122,14 +131,14 @@ test("MEET-004 is not for search engines, and speaks German", async ({ page }) =
 test("MEET-005 finds a meeting by what was said, marks it and goes there", async ({ page, isMobile }) => {
   await speechService(page);
   await page.setViewportSize({ width: isMobile ? 390 : 1100, height: 420 });
-  await page.goto(meetingsPaths.en);
+  await page.goto(recordingsPaths.en);
   await addMeeting(page);
   await page.getByRole("button", { name: "Tell people apart" }).click();
   await expect(names(page)).toHaveCount(3);
   const last = page.getByRole("textbox", { name: "Text at 00:04" });
   await last.fill("the Mietverträge are signed");
   await page.keyboard.press("Enter");
-  if (isMobile) await page.getByRole("link", { name: "Your meetings" }).click();
+  if (isMobile) await page.getByRole("link", { name: "Your recordings" }).click();
   else {
     // The browser first brings the text that was just written into view, in its own time.
     await page.waitForTimeout(300);
@@ -152,7 +161,7 @@ test("MEET-005 finds a meeting by what was said, marks it and goes there", async
   await expect.poll(marked).toEqual(["verträge"]);
   await page.keyboard.press("Enter");
 
-  if (isMobile) await page.getByRole("link", { name: "Your meetings" }).click();
+  if (isMobile) await page.getByRole("link", { name: "Your recordings" }).click();
   await search.fill("nowhere");
   await expect(page.getByText("Nothing found.")).toBeVisible();
   await search.press("Escape");

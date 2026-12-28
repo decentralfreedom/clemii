@@ -654,7 +654,7 @@
   "mic_say_quiet": "Move closer or raise the input level because you are too quiet.",
   "mic_say_noise": "Move closer and switch off fans because the room is too loud.",
   "mic_say_clip": "Lower the input level or move back a little because you are clipping.",
-  "meet_library": "Your meetings",
+  "meet_library": "Your recordings",
   "meet_recording": "Recording",
   "meet_empty": "Record one or add a file. The text appears here, ready to correct, search and save.",
   "meet_where": "Text and sound are kept only in this browser, until you delete them.",
@@ -667,9 +667,12 @@
   "meet_delete_label": "Delete {title}",
   "meet_delete_title": "Delete “{title}”?",
   "meet_delete_body": "Its text and sound are removed from this browser. This cannot be undone.",
-  "meet_not_kept": "This browser does not keep this meeting. Save it before you close the page.",
+  "meet_not_kept": "This browser does not keep this recording. Save it before you close the page.",
   "meet_sound_not_kept": "There is no room for the sound in this browser. The text is kept; save the recording before you close the page.",
   "meet_mac": "Get clemii for Mac",
   "meet_share": "Share",
-  "meet_where_safari": "Safari may delete them if you do not use clemii.com for seven days, so save what matters."
+  "meet_where_safari": "Safari may delete them if you do not use clemii.com for seven days, so save what matters.",
+  "meet_privacy": "Privacy",
+  "meet_privacy_title": "Where your audio goes",
+  "meet_upload": "Upload"
 }

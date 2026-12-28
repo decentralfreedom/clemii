@@ -654,7 +654,7 @@
   "mic_say_quiet": "Geh näher ans Mikrofon oder erhöhe den Eingangspegel für mehr Lautstärke.",
   "mic_say_noise": "Geh näher ans Mikrofon und schalte Lüfter gegen den Lärm im Raum aus.",
   "mic_say_clip": "Senk den Eingangspegel oder geh etwas zurück gegen das Übersteuern.",
-  "meet_library": "Deine Meetings",
+  "meet_library": "Deine Aufnahmen",
   "meet_recording": "Aufnahme",
   "meet_empty": "Nimm eins auf oder wähle eine Datei. Der Text steht dann hier, zum Korrigieren, Suchen und Sichern.",
   "meet_where": "Text und Ton bleiben nur in diesem Browser, bis du sie löschst.",
@@ -667,9 +667,12 @@
   "meet_delete_label": "{title} löschen",
   "meet_delete_title": "„{title}“ löschen?",
   "meet_delete_body": "Text und Ton werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen.",
-  "meet_not_kept": "Dieser Browser behält das Meeting nicht. Sichere es, bevor du die Seite schließt.",
+  "meet_not_kept": "Dieser Browser behält die Aufnahme nicht. Sichere sie, bevor du die Seite schließt.",
   "meet_sound_not_kept": "Für den Ton ist in diesem Browser kein Platz. Der Text bleibt; sichere die Aufnahme, bevor du die Seite schließt.",
   "meet_mac": "clemii für Mac laden",
   "meet_share": "Teilen",
-  "meet_where_safari": "Safari kann sie löschen, wenn du clemii.com sieben Tage nicht nutzt. Sichere, was dir wichtig ist."
+  "meet_where_safari": "Safari kann sie löschen, wenn du clemii.com sieben Tage nicht nutzt. Sichere, was dir wichtig ist.",
+  "meet_privacy": "Datenschutz",
+  "meet_privacy_title": "Wohin dein Ton geht",
+  "meet_upload": "Hochladen"
 }

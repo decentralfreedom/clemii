@@ -108,7 +108,7 @@ test("AUDIO-002 writes while the person still speaks, and settled words never ch
   expect((await readFile((await file.path())!)).subarray(0, 4).toString()).toBe("RIFF");
   // The next visit finds it again.
   await page.goto(audioToTextPaths.en);
-  await expect(page.getByRole("link", { name: "Your meetings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Your recordings" })).toBeVisible();
 });
 
 test("AUDIO-003 loses nothing while the service is busy, and catches up", async ({ page }) => {
@@ -173,7 +173,7 @@ test("AUDIO-005 names a blocked microphone and an unreadable file, and explains 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("the note about the Mac app closes for good and leaves the tool the whole screen", async ({ page }) => {
+test("the note about the Mac app closes for a few hours and leaves the tool the whole screen", async ({ page }) => {
   await page.goto(audioToTextPaths.en);
   const note = page.locator(".mac-bar");
   await expect(note.getByText("Download", { exact: true })).toBeVisible();
@@ -186,6 +186,11 @@ test("the note about the Mac app closes for good and leaves the tool the whole s
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(note).toBeHidden();
   expect(await deckTop()).toBe(0);
+  // Later that day it is back.
+  await page.evaluate(() => localStorage.setItem("clemii.mac-bar", String(Date.now() - 6 * 60 * 60 * 1000 - 1)));
+  await page.unroute("**/assets/*.js");
+  await page.reload();
+  await expect(note).toBeVisible();
 });
 
 test("the first screen is the deck alone, and a question opens in place", async ({ page }) => {

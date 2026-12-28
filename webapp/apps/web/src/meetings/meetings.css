@@ -6,12 +6,13 @@
 .meet .ton-button { min-height: 40px; padding: 0 16px; border-radius: 20px; font-size: 15px; white-space: nowrap; }
 .meet main { min-width: 0; }
 
-.meet-list { position: sticky; top: 0; box-sizing: border-box; display: flex; flex-direction: column; height: 100svh; padding: 0 12px; border-right: 1px solid var(--ton-line); background: var(--ton-bg); }
+.meet-list { position: sticky; top: var(--bar, 0px); box-sizing: border-box; display: flex; flex-direction: column; height: calc(100svh - var(--bar, 0px)); padding: 0 12px; border-right: 1px solid var(--ton-line); background: var(--ton-bg); }
 .meet-list header { display: flex; align-items: center; height: 72px; padding: 0 12px; }
 .meet .logo-mark { width: auto; height: 28px; }
 .meet .logo-wordmark { font-family: inherit; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .meet-new { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 0 16px; }
 .meet-new label { position: relative; cursor: pointer; }
+.meet-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .meet-new input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .meet-new label:has(:focus-visible) { outline: 3px solid var(--ton-ink); outline-offset: 2px; }
 .meet-search { position: relative; display: block; margin: 0 0 12px; }
@@ -32,10 +33,25 @@
 .meet-list li > button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 /* Quiet until it is meant; without a pointer to hover with it is always there. */
 @media (hover: hover) { .meet-list li:not(:hover, :focus-within) > button { opacity: 0; } }
-.meet-none, .meet-where { margin: 0; padding: 12px; font-size: 13px; line-height: 18px; color: var(--ton-dim); text-wrap: pretty; }
+.meet-list footer { display: grid; gap: 4px; padding: 12px 0; }
+.meet .meet-get { justify-content: center; gap: 8px; min-height: 44px; border-radius: 22px; background: var(--ton-key); font-size: 15px; font-weight: 500; color: var(--ton-ink); }
+.meet .meet-get:hover { background: color-mix(in srgb, var(--ton-key) 80%, var(--ton-ink) 8%); }
+.meet-get svg { width: 16px; height: 16px; }
+.meet-privacy { justify-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: none; font: inherit; font-size: 13px; color: var(--ton-dim); cursor: pointer; }
+.meet-privacy:hover { color: var(--ton-ink); }
+.meet-privacy svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.meet-note { position: fixed; inset: auto auto 68px 12px; box-sizing: border-box; width: min(320px, calc(100vw - 24px)); margin: 0; padding: 20px; border: 0; border-radius: 20px; background: var(--ton-top); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 12%, transparent), 0 16px 48px rgb(0 0 0 / .24); font-size: 15px; line-height: 22px; color: var(--ton-dim); }
+.meet-note h2 { margin: 0 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ton-ink); }
+.meet-note p { margin: 0; text-wrap: pretty; }
+.meet-note p + p { margin-top: 8px; }
+/* The note about the Mac app stays on top and has the logo; without it the list has. */
+.meet .mac-bar { position: sticky; top: 0; grid-column: 1 / -1; }
+:root:not([data-mac-bar="closed"]) .meet:has(.mac-bar) :is(.meet-list header, .meet-first a) { display: none; }
+:root:not([data-mac-bar="closed"]) .meet:has(.mac-bar) .meet-new { padding-top: 16px; }
+.meet-none { margin: 0; padding: 12px; font-size: 13px; line-height: 18px; color: var(--ton-dim); text-wrap: pretty; }
 
-.meet-page { display: flex; flex-direction: column; min-height: 100svh; }
-.meet-tools { position: sticky; z-index: 4; top: 0; display: flex; align-items: center; gap: 8px; height: 64px; box-sizing: border-box; padding: 0 16px; pointer-events: none; }
+.meet-page { display: flex; flex-direction: column; min-height: calc(100svh - var(--bar, 0px)); }
+.meet-tools { position: sticky; z-index: 4; top: var(--bar, 0px); display: flex; align-items: center; gap: 8px; height: 64px; box-sizing: border-box; padding: 0 16px; pointer-events: none; }
 /* Buttons that belong together share one piece of glass, as on the Mac. */
 .meet-glass { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 3px; border-radius: 20px; background: color-mix(in srgb, var(--ton-top) 72%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ton-ink) 10%, transparent), 0 4px 16px rgb(0 0 0 / .07); backdrop-filter: blur(20px) saturate(1.6); pointer-events: auto; }
 .meet-glass button:not([role]) { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 17px; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--ton-ink); cursor: pointer; }
@@ -75,8 +91,6 @@
 ::highlight(meet-now) { background-color: rgb(255 79 0 / .28); }
 .meet-extra { margin: 12px 0; font-size: 17px; line-height: 28px; }
 .meet-extra.is-heading { font-weight: 600; }
-.meet-mac { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--ton-line); font-size: 15px; line-height: 24px; color: var(--ton-dim); }
-.meet-mac p { margin: 0; }
 .meet-back { display: none; }
 
 .meet-first { flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 48px 24px; text-align: center; background: var(--ton-bg); }
@@ -87,7 +101,7 @@
 @media (max-width: 760px) {
   .meet:has(.meet-list) { display: block; }
   .meet[data-view="meeting"] .meet-list, .meet[data-view="list"]:has(.meet-list) main > :not(.ton-alert) { display: none; }
-  .meet-list { height: 100svh; padding: 0 16px; border: 0; }
+  .meet-list { height: calc(100svh - var(--bar, 0px)); padding: 0 16px; border: 0; }
   .meet-list header { padding: 0; }
   .meet-list li a { padding-block: 14px; }
   .meet-back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px; font-size: 16px; color: var(--ton-ink); text-decoration: none; }

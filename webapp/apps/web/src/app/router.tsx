@@ -65,12 +65,12 @@ const germanAudioToTextRoute = createRoute({
 });
 const meetingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/meetings",
+  path: "/recordings",
   component: lazyRouteComponent(() => import("../meetings/MeetingsPage"), "MeetingsPage"),
 });
 const germanMeetingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/de/meetings",
+  path: "/de/aufnahmen",
   component: lazyRouteComponent(() => import("../meetings/MeetingsPage"), "GermanMeetingsPage"),
 });
 const releasesRoute = createRoute({
