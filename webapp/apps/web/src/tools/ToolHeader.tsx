@@ -8,6 +8,7 @@ import { Logo } from "../components/Logo";
 import { useBrowserValue } from "../components/useBrowserValue";
 import { LanguageHint } from "../i18n/LanguageControls";
 import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
 import "./tool-page.css";
 
 // Read before the first paint by public/mac-bar.js, which knows the same key and time.
@@ -58,4 +59,15 @@ export function ToolHeader({ lang, current, note }: { lang: SiteLanguage; curren
       <button type="button" className="tool-menu" popoverTarget={menuId} aria-label={m.nav_open()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16" /></svg></button>
     </header>
   </>;
+}
+
+/** The note alone, above the visitor's recordings, whose sidebar takes over the logo once it is closed. */
+export function MacBar() {
+  const [open, close] = useMacNote();
+  return open && <header className="mac-bar">
+    <Logo href={getLocale() === "de" ? "/de" : "/"} />
+    <p>{m.mac_bar()}</p>
+    <BarDownload />
+    <button type="button" className="mac-bar-close" aria-label={m.language_hint_dismiss()} onClick={close}><CloseIcon /></button>
+  </header>;
 }

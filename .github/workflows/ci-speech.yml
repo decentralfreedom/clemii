@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Clemens Kressmann
+#
+# The speech service's checks (webapp/apps/speech): its unit tests, and its image
+# built and started as on the server: read-only and without any way out. A reusable
+# workflow: ci.yml calls it when the selection (.github/scripts/ci_scope.py) finds
+# the component affected; a change to this file affects only this component.
+name: Speech service
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  speech:
+    name: Speech service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image, with every model checked against its SHA-256
+        run: docker build --file apps/speech/Dockerfile --tag clemii-speech .
+      - name: Unit tests, with the packages of the image
+        run: >-
+          docker run --rm --network none --read-only
+          --volume "$PWD/apps/speech/test_server.py:/app/test_server.py:ro"
+          clemii-speech python -m unittest -v
+      - name: Start it as on the server and let it listen to a second of silence
+        run: apps/speech/check-image.sh clemii-speech

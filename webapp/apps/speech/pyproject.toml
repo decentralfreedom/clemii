@@ -1,0 +1,10 @@
+[project]
+name = "clemii-speech"
+version = "1.0.0"
+description = "Speech to text for clemii's audio-to-text page"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy==2.5.5", "onnx-asr==0.13.0", "onnxruntime==1.32.0"]
+
+[tool.uv]
+package = false

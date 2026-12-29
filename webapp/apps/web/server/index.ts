@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { declinesTracking, registerAnalytics } from "./analytics";
 import { sourceOfPageView, withDownloadSource } from "./download-source";
 import { createApp, registerRootProofAlias } from "./app";
+import { registerSpeech } from "./speech";
 import { loadConfig, loadServiceKey } from "./config";
 import { startProofCleanup } from "./services/proof-cleanup";
 import { ProofService } from "./services/proof-service";
@@ -40,7 +41,6 @@ const proofService = new ProofService(
 let draining = false;
 const app = createApp({
   proofService,
-  modelOrigin: config.modelOrigin,
   allowedOrigin: config.allowedOrigin,
   registerRootAlias: false,
   readOnly: config.readOnly,
@@ -55,6 +55,7 @@ const app = createApp({
 const pageFile = Bun.file("./dist-pages/pages.json");
 const renderedPages: Record<string, string> = await pageFile.exists() ? await pageFile.json() : {};
 registerAnalytics(app, { analytics: config.analytics, publicBaseUrl: config.publicBaseUrl, downloadURL: latestRelease?.downloadURL });
+registerSpeech(app, { speechUrl: config.speechUrl });
 const ownHost = new URL(config.publicBaseUrl).hostname;
 /** A page with the source of this visit on its download buttons, unless the browser declines tracking. */
 const withSource = (html: string, headers: Headers) => declinesTracking(headers) ? html : withDownloadSource(html, sourceOfPageView({

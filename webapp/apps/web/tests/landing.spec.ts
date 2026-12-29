@@ -362,8 +362,9 @@ test("discloses the confirmed host and processing limits in both languages", asy
     await expect(article.getByText(german ? "10. Cookies, lokale Speicherung und Besuchszählung" : "10. Cookies, local storage and visit counting")).toBeVisible();
     await expect(article.getByText(german ? /kein Analyse-Skript in deinem Browser/ : /no analytics script in your browser/)).toBeVisible();
     await expect(article.getByText(german ? /gekürzt auf ihr Netz/ : /shortened to its network/)).toBeVisible();
-    // The audio-to-text tool: the file stays in the browser, the model is kept there, and two events are counted.
-    await expect(article.getByText(german ? /nur in deinem Browser gelesen und transkribiert und nie an uns gesendet/ : /read and transcribed only in your browser and is never sent to us/)).toBeVisible();
+    // The audio-to-text tool: the sound goes to clemii's own server, is kept nowhere there, and two events are counted.
+    await expect(article.getByText(german ? /sendet dein Browser den Ton in kurzen Stücken an unseren Server/ : /your browser sends its sound in short pieces to our server/)).toBeVisible();
+    await expect(article.getByText(german ? /schreibt nichts davon auf eine Festplatte oder in ein Protokoll/ : /writes none of them to disk or to a log/)).toBeVisible();
     await expect(article.locator('a[href="https://www.cloudflare.com/cloudflare-customer-dpa/"]')).toBeVisible();
     await expect(article.getByText(/iCloud Mail/)).toBeVisible();
     await expect(article.locator('a[href="https://www.apple.com/legal/privacy/"]')).toBeVisible();
