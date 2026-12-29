@@ -3,7 +3,7 @@ import Combine
 import ClemiiProvenance
 import OSLog
 
-enum OnboardingPracticeError: LocalizedError {
+enum SpeechSampleError: LocalizedError {
     case busy
     case modelNotReady
     case notRecording
@@ -13,7 +13,7 @@ enum OnboardingPracticeError: LocalizedError {
         switch self {
         case .busy: return "Finish the current recording first."
         case .modelNotReady: return "The local speech model is still preparing."
-        case .notRecording: return "Start a practice recording first."
+        case .notRecording: return "Start a recording first."
         case .tooShort: return "Speak for a little longer, then try again."
         }
     }
@@ -79,7 +79,7 @@ final class DictationCoordinator {
     private var modelPreparationGeneration = 0
     private var isStarted = false
     var canManageModels: Bool {
-        guard transcribeTask == nil, recorder.state != .recording, !onboardingPracticeActive, !vocabularySampleActive,
+        guard transcribeTask == nil, recorder.state != .recording, !vocabularySampleActive,
               modelPreparationTask == nil, !selectionEditor.isPresented else { return false }
         return true
     }
@@ -92,8 +92,6 @@ final class DictationCoordinator {
         await transcriber.unload()
     }
     private var transcribeTask: Task<Void, Never>? { didSet { refreshPipelineIdle() } }
-    private var onboardingPracticeActive = false { didSet { refreshPipelineIdle() } }
-    var onOnboardingPracticeLevel: ((Float) -> Void)?
     private var vocabularySampleActive = false { didSet { refreshPipelineIdle() } }
     private var onVocabularySampleLevel: ((Float) -> Void)?
     /// The words the loaded speech model last received.
@@ -109,10 +107,10 @@ final class DictationCoordinator {
     var onAssistantCaptureState: ((UUID, String) -> Void)?
     var onAssistantLevel: ((Float) -> Void)?
     var onAssistantTranscript: ((UUID, String) -> Void)?
-    var canOpenAssistant: Bool { !onboardingPracticeActive && !vocabularySampleActive && transcribeTask == nil && recorder.state != .recording }
+    var canOpenAssistant: Bool { !vocabularySampleActive && transcribeTask == nil && recorder.state != .recording }
 
-    /// Whether nothing is being recorded, transcribed, polished or inserted, and no onboarding
-    /// practice or vocabulary sample runs (UPDATE-05). It turns true only after the text of a
+    /// Whether nothing is being recorded, transcribed, polished or inserted, and no
+    /// vocabulary sample runs (UPDATE-05). It turns true only after the text of a
     /// dictation is inserted, so an update never restarts clemii in the middle of one.
     let pipelineIsIdle = CurrentValueSubject<Bool, Never>(true)
     private var pipelineIdleWaiters: [() -> Void] = []
@@ -149,7 +147,7 @@ final class DictationCoordinator {
     }
 
     private func bind() {
-        // Recording starts and stops show in the phase; the task and practice flags refresh themselves.
+        // Recording starts and stops show in the phase; the task and sample flags refresh themselves.
         phase
             .sink { [weak self] _ in self?.refreshPipelineIdle() }
             .store(in: &subscriptions)
@@ -197,9 +195,7 @@ final class DictationCoordinator {
                 self.selectionEditor.updateVoiceInputLevel(level)
             } else {
                 self.hud.update(level: level)
-            }
-            if self.onboardingPracticeActive {
-                self.onOnboardingPracticeLevel?(level)
+                if self.recordingFirstTry != nil { self.onFirstTryLevel?(level) }
             }
         }
     }
@@ -237,12 +233,6 @@ final class DictationCoordinator {
         gesture = DictationGesture()
         recordingIsHandsFree = false
         personaWheel.hide()
-        if onboardingPracticeActive {
-            discardSpeechRounds()
-            discardRecording()
-            onboardingPracticeActive = false
-        }
-        onOnboardingPracticeLevel = nil
         cancelVocabularySample()
         transcribeTask?.cancel()
         transcribeTask = nil
@@ -255,6 +245,7 @@ final class DictationCoordinator {
         recordingEditorTarget = nil
         recordingStartedAt = nil
         recordingPersona = nil
+        recordingFirstTry = nil
         recordingAssistantSessionID = nil
     }
 
@@ -262,56 +253,17 @@ final class DictationCoordinator {
         try await verifiedMessages.prepareRegistration()
     }
 
-    /// Records a private practice clip for onboarding without inserting text,
-    /// creating history, or publishing a proof. The same recorder and local
-    /// speech model used by normal dictation are exercised so the tutorial is
-    /// representative of the product rather than a decorative demo.
-    func beginOnboardingPractice() throws {
-        guard transcribeTask == nil, recorder.state != .recording else {
-            throw OnboardingPracticeError.busy
-        }
-        guard isModelReady else { throw OnboardingPracticeError.modelNotReady }
-        try recorder.start()
-        onboardingPracticeActive = true
-        hud.show(state: .recording)
-    }
+    /// The first try, in the first-run window: the real shortcut, recorder and speech model, but the
+    /// words go to that window alone. They reach no other app, no history and no proof (OB-003).
+    /// Asked when a recording begins; it answers nothing while another window has the keyboard.
+    var firstTry: (() -> ((String) -> Void)?)?
+    var onFirstTryLevel: ((Float) -> Void)?
+    private var recordingFirstTry: ((String) -> Void)?
 
-    func finishOnboardingPractice() async throws -> String {
-        guard onboardingPracticeActive, recorder.state == .recording else {
-            throw OnboardingPracticeError.notRecording
-        }
-        onboardingPracticeActive = false
-        let samples = recorder.stop()
-        if let id = recorder.lastRecordingID { recorder.journal.discard(id) }
-        hud.show(state: .transcribing)
-        let duration = Double(samples.count) / AudioRecorder.targetSampleRate
-        guard duration >= 0.4 else {
-            hud.hide()
-            throw OnboardingPracticeError.tooShort
-        }
-
-        do {
-            guard let raw = try await transcriber.transcribe(
-                samples: samples,
-                language: Settings.shared.language,
-                fallbackCount: Settings.shared.transcriptionQuality.fallbackCount
-            ) else {
-                throw TranscriberError.empty
-            }
-            let result = try await BasicPostProcessor().process(raw, language: Settings.shared.language)
-            hud.hide()
-            return result
-        } catch {
-            hud.hide()
-            throw error
-        }
-    }
-
-    func cancelOnboardingPractice() {
-        guard onboardingPracticeActive else { return }
-        discardRecording()
-        onboardingPracticeActive = false
-        hud.hide()
+    /// macOS gives a monitor the keys of other apps only when it was set up with Accessibility allowed.
+    func accessibilityWasAllowed() {
+        guard isStarted, !HotkeyRecorderControl.isAnyRecording else { return }
+        pauseGlobalShortcuts(false)
     }
 
     /// The model that hears the next vocabulary sample, once it is ready.
@@ -320,10 +272,10 @@ final class DictationCoordinator {
     /// Records a clip for teaching clemii a word (PRD R13): the same recorder and speech model
     /// as dictation, but no HUD, history, journal or inserted text. Dictation waits meanwhile.
     func beginVocabularySample(onLevel: @escaping (Float) -> Void) throws {
-        guard transcribeTask == nil, recorder.state != .recording, !onboardingPracticeActive, !vocabularySampleActive else {
-            throw OnboardingPracticeError.busy
+        guard transcribeTask == nil, recorder.state != .recording, !vocabularySampleActive else {
+            throw SpeechSampleError.busy
         }
-        guard isModelReady else { throw OnboardingPracticeError.modelNotReady }
+        guard isModelReady else { throw SpeechSampleError.modelNotReady }
         try recorder.start(journaling: false)
         vocabularySampleActive = true
         onVocabularySampleLevel = onLevel
@@ -332,7 +284,7 @@ final class DictationCoordinator {
     /// What the speech model heard, exactly as it heard it: no vocabulary, no clean-up.
     /// Nil when it recognised nothing.
     func finishVocabularySample() async throws -> String? {
-        guard vocabularySampleActive, recorder.state == .recording else { throw OnboardingPracticeError.notRecording }
+        guard vocabularySampleActive, recorder.state == .recording else { throw SpeechSampleError.notRecording }
         onVocabularySampleLevel = nil
         defer { vocabularySampleActive = false }
         var samples = recorder.stop()
@@ -657,7 +609,7 @@ final class DictationCoordinator {
     /// Whether a dictation records now. The assistant's recording belongs to its chord.
     private var isDictationRecording: Bool {
         recorder.state == .recording && recordingAssistantSessionID == nil
-            && !onboardingPracticeActive && !vocabularySampleActive
+            && !vocabularySampleActive
     }
 
     /// Every dictation key goes through `DictationGesture` (DR-003, DR-004).
@@ -706,6 +658,7 @@ final class DictationCoordinator {
         recordingEditorTarget = nil
         recordingStartedAt = nil
         recordingPersona = nil
+        recordingFirstTry = nil
         phase.send(.idle)
         hud.flash(message: "Dictation cancelled")
     }
@@ -730,7 +683,7 @@ final class DictationCoordinator {
     }
 
     private func openAssistantFromChord() {
-        guard !onboardingPracticeActive, transcribeTask == nil, recordingEditorTarget == nil else {
+        guard transcribeTask == nil, recordingEditorTarget == nil else {
             hud.flash(message: "Finish the current recording first")
             return
         }
@@ -743,6 +696,7 @@ final class DictationCoordinator {
             dictationRecordingEnded()
             recordingStartedAt = nil
             recordingPersona = nil
+            recordingFirstTry = nil
             recordingAssistantSessionID = nil
             hud.hide()
             phase.send(.idle)
@@ -774,6 +728,7 @@ final class DictationCoordinator {
         recordingAssistantSessionID = nil
         recordingStartedAt = nil
         recordingPersona = nil
+        recordingFirstTry = nil
         hud.hide()
         phase.send(.idle)
     }
@@ -807,11 +762,6 @@ final class DictationCoordinator {
         let editorTarget = assistantID == nil ? selectionEditor.focusedRecordingTarget : nil
         let assistantTarget = assistantID
         if let assistantID, pendingAssistantSessionID != assistantID { return }
-        guard !onboardingPracticeActive else {
-            if editorTarget != nil { showComposerVoiceError("Finish the practice recording first") }
-            else { hud.flash(message: "Finish the practice recording first") }
-            return
-        }
         guard !vocabularySampleActive else {
             hud.flash(message: "clemii is learning a word")
             return
@@ -841,6 +791,7 @@ final class DictationCoordinator {
         do {
             recordingEditorTarget = editorTarget
             recordingAssistantSessionID = assistantTarget
+            recordingFirstTry = editorTarget == nil && assistantTarget == nil ? firstTry?() : nil
             // Live Write steps aside in terminals, editors, AI chats and other apps the user
             // listed (PRD R4): the words go in as spoken.
             let front = NSWorkspace.shared.frontmostApplication
@@ -850,7 +801,7 @@ final class DictationCoordinator {
                 apps: Settings.shared.liveWriteAppExceptions,
                 websites: Settings.shared.liveWriteWebsiteExceptions
             )
-            if recordingEditorTarget == nil, assistantTarget == nil, !liveWriteExcluded,
+            if recordingEditorTarget == nil, assistantTarget == nil, recordingFirstTry == nil, !liveWriteExcluded,
                let profile = Settings.shared.activeDictationProfile {
                 recordingPersona = RecordingPersona(
                     profile: profile,
@@ -887,6 +838,7 @@ final class DictationCoordinator {
             recordingAssistantSessionID = nil
             recordingStartedAt = nil
             recordingPersona = nil
+            recordingFirstTry = nil
             let nsError = error as NSError
             Self.log.error("recorder.start failed: code=\(nsError.code) domain=\(nsError.domain, privacy: .public) desc=\(error.localizedDescription, privacy: .public)")
             let friendly = Self.friendlyAudioErrorMessage(for: nsError)
@@ -964,7 +916,7 @@ final class DictationCoordinator {
     /// R1: a dictation that reaches the recording limit is finished as if the key had been
     /// released, so a stuck key or a lost release never throws away what was said.
     private func recordingLimitReached() {
-        guard !onboardingPracticeActive, recorder.state == .recording else { return }
+        guard recorder.state == .recording else { return }
         Self.log.notice("Recording limit reached; transcribing what was recorded")
         endRecordingAndTranscribe()
     }
@@ -986,6 +938,8 @@ final class DictationCoordinator {
         recordingAssistantSessionID = nil
         let persona = recordingPersona
         recordingPersona = nil
+        let firstTry = recordingFirstTry
+        recordingFirstTry = nil
         let durationSec = Double(samples.count) / AudioRecorder.targetSampleRate
         let pipelineStart = CFAbsoluteTimeGetCurrent()
         Self.log.info("endRecording: \(samples.count) samples (\(String(format: "%.2f", durationSec))s)")
@@ -1029,6 +983,7 @@ final class DictationCoordinator {
                 editorTarget: editorTarget,
                 assistantTarget: assistantTarget,
                 persona: persona,
+                firstTry: firstTry,
                 reachedLimit: reachedLimit,
                 limit: limit,
                 rounds: rounds,
@@ -1045,6 +1000,7 @@ final class DictationCoordinator {
                                    editorTarget: ClemiiEditorRecordingTarget?,
                                    assistantTarget: UUID?,
                                    persona: RecordingPersona?,
+                                   firstTry: ((String) -> Void)?,
                                    reachedLimit: Bool = false,
                                    limit: TimeInterval,
                                    rounds: SpeechRoundRunner? = nil,
@@ -1095,6 +1051,15 @@ final class DictationCoordinator {
                     target: editorTarget
                 )
                 releaseRecording()
+                return
+            }
+
+            if let firstTry {
+                firstTry((try? await BasicPostProcessor().process(raw, language: language)) ?? raw)
+                releaseRecording()
+                hud.hide()
+                phase.send(.inserted)
+                phase.send(.idle)
                 return
             }
 
@@ -1268,6 +1233,8 @@ final class DictationCoordinator {
             phase.send(.idle)
         } catch {
             Self.log.error("Transcribe failed: \(error.localizedDescription, privacy: .public)")
+            // Words of the first try are never brought back later: they belong to nothing.
+            if firstTry != nil { releaseRecording() }
             phase.send(.error(error.localizedDescription))
             if let assistantTarget {
                 onAssistantCaptureState?(assistantTarget, error.localizedDescription)

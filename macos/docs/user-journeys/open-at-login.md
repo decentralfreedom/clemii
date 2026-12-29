@@ -39,7 +39,7 @@ happen at all.
 
 Given a new install, when the user reaches the last onboarding step
 (`Proof it's really you`), then the footer shows **Open clemii at login**, on
-by default. Nothing changes until the user chooses **Set up clemii**. With the
+by default. Nothing changes until the user chooses **Start Using clemii**. With the
 switch on, clemii registers itself and macOS may show its "Login Item Added"
 notification. With the switch off, clemii does not register.
 

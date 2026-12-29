@@ -1,128 +1,58 @@
 import XCTest
 
 final class OnboardingJourneyTests: XCTestCase {
-    func testFreshInstallCompletesImmersivePrivateJourney() throws {
+    func testFirstRun() throws {
         let app = launchOnboarding()
         app.launch()
         app.activate()
+        let title = app.staticTexts["clemii.onboarding.title"], next = app.buttons["clemii.onboarding.primary"]
 
-        XCTAssertTrue(app.staticTexts["Talk and your Mac"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["does the typing."].exists)
-        XCTAssertTrue(app.staticTexts["You’ll be ready in under a minute."].exists)
-        XCTAssertTrue(app.staticTexts["1 of 4"].exists)
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertEqual(title.value as? String, "Hello.")
         XCTAssertFalse(
-            app.sheets.staticTexts.matching(
-                NSPredicate(format: "label CONTAINS[c] 'Documents'")
-            ).firstMatch.exists,
+            app.sheets.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Documents'")).firstMatch.exists,
             "A fresh install must not ask for access to the user's Documents folder"
         )
-        keepScreenshot(named: "Onboarding 01 Welcome")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        let voiceTitle = app.staticTexts["clemii.onboarding.voice.title"]
-        XCTAssertTrue(voiceTitle.waitForExistence(timeout: 3))
-        XCTAssertTrue((voiceTitle.value as? String)?.contains("Test your") == true)
-        XCTAssertTrue((voiceTitle.value as? String)?.contains("voice.") == true)
-        XCTAssertTrue(app.staticTexts["Say “Hello clemii, this is my voice.”"].exists)
-        XCTAssertTrue(app.staticTexts["2 of 4"].exists)
-        XCTAssertFalse(app.staticTexts["Allow clemii to listen and type."].exists)
-        keepScreenshot(named: "Onboarding 02 Voice ready")
-
-        app.buttons["clemii.onboarding.voice"].click()
-        XCTAssertTrue(app.staticTexts["Allow clemii to listen and type."].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["clemii.onboarding.permissions.continue"].isEnabled)
-        keepScreenshot(named: "Onboarding 03 Contextual permissions")
-
-        app.buttons["clemii.onboarding.microphone"].click()
-        XCTAssertTrue(app.buttons["clemii.onboarding.microphone"].label.contains("Allowed"))
-        app.buttons["clemii.onboarding.accessibility"].click()
-        XCTAssertTrue(app.buttons["clemii.onboarding.accessibility"].label.contains("Enabled"))
-        XCTAssertTrue(app.buttons["clemii.onboarding.permissions.continue"].isEnabled)
-        keepScreenshot(named: "Onboarding 04 Permissions ready")
-
-        app.buttons["clemii.onboarding.permissions.continue"].click()
-        XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Listening…"].waitForExistence(timeout: 2))
-        keepScreenshot(named: "Onboarding 05 Listening")
-        XCTAssertTrue(app.staticTexts["Processing"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Transcribing locally…"].waitForExistence(timeout: 3))
-        keepScreenshot(named: "Onboarding 06 Processing")
-
-        let transcript = app.staticTexts["clemii.onboarding.transcript"]
-        XCTAssertTrue(transcript.waitForExistence(timeout: 4))
-        XCTAssertTrue((transcript.value as? String)?.contains("Hello clemii, this is my voice.") == true)
-        XCTAssertTrue(app.buttons["clemii.onboarding.primary"].isEnabled)
-        keepScreenshot(named: "Onboarding 07 Voice result")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.staticTexts["Enable your"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Live Write."].exists)
-        XCTAssertTrue(app.staticTexts["3 of 4"].exists)
-
-        let personas = app.checkBoxes["clemii.onboarding.personas"]
-        XCTAssertTrue(personas.exists)
-        personas.click()
-        XCTAssertTrue(
-            app.staticTexts["Apple Intelligence is on. Live Write is ready."]
-                .waitForExistence(timeout: 2)
-        )
-        keepScreenshot(named: "Onboarding 08 Personas enabled")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.staticTexts["Proof it’s"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["really you."].exists)
-        XCTAssertTrue(app.staticTexts["4 of 4"].exists)
-        XCTAssertTrue(app.images["Example hiking profile photo"].exists)
-        XCTAssertTrue(app.staticTexts["Clemoji"].exists)
-
-        let proof = app.checkBoxes["clemii.onboarding.verified"]
-        XCTAssertTrue(proof.exists)
-        proof.click()
-        XCTAssertTrue(app.staticTexts["Private proof links are ready."].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Voice-origin verified · signed on this Mac"].exists)
-        XCTAssertTrue(app.staticTexts["Signed and encrypted"].exists)
-        keepScreenshot(named: "Onboarding 09 Private proof ready")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.staticTexts["Setting things up."].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["clemii stays in your menu bar"].exists)
-        XCTAssertTrue(app.staticTexts["You’re ready."].waitForExistence(timeout: 3))
-        keepScreenshot(named: "Onboarding 10 clemii ready")
+        keepScreenshot(named: "First run 1 Hello")
+        next.click()
+        expect(title, "Let clemii hear you.")
+        keepScreenshot(named: "First run 2 Microphone")
+        next.click()
+        expect(title, "Hold fn and speak.")
+        XCTAssertFalse(next.exists, "It goes on when something was written")
+        keepScreenshot(named: "First run 3 First try")
+        app.buttons["clemii.onboarding.later"].click()
+        expect(title, "Now in every app.")
+        keepScreenshot(named: "First run 4 Every app")
+        next.click()
+        expect(title, "Your voice can do even more.")
+        XCTAssertTrue(app.checkBoxes["clemii.onboarding.openAtLogin"].exists)
+        keepScreenshot(named: "First run 5 More")
+        app.checkBoxes["clemii.onboarding.openAtLogin"].click()
+        next.click()
+        expect(title, "Straight from your voice.")
+        keepScreenshot(named: "First run 6 Verified Messages")
+        next.click()
         XCTAssertTrue(app.staticTexts["Dashboard"].waitForExistence(timeout: 4))
-        XCTAssertFalse(app.staticTexts["Proof it’s"].exists)
-        keepScreenshot(named: "Onboarding 11 Dashboard handoff")
     }
 
-    func testOptionalPersonasAndProofCanStayOff() throws {
+    func testLater() throws {
         let app = launchOnboarding()
         app.launch()
         app.activate()
-
-        XCTAssertTrue(app.staticTexts["Talk and your Mac"].waitForExistence(timeout: 8))
+        let title = app.staticTexts["clemii.onboarding.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
         app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.buttons["clemii.onboarding.voice"].waitForExistence(timeout: 3))
-        app.buttons["clemii.onboarding.voice"].click()
-        app.buttons["clemii.onboarding.microphone"].click()
-        app.buttons["clemii.onboarding.accessibility"].click()
-        app.buttons["clemii.onboarding.permissions.continue"].click()
+        expect(title, "Let clemii hear you.")
+        app.buttons["clemii.onboarding.later"].click()
+        expect(title, "Your voice can do even more.")
+        app.buttons["clemii.onboarding.back"].click()
+        expect(title, "Let clemii hear you.")
+    }
 
-        XCTAssertTrue(app.staticTexts["clemii.onboarding.transcript"].waitForExistence(timeout: 8))
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.checkBoxes["clemii.onboarding.personas"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.buttons["clemii.onboarding.primary"].label, "Skip")
-        XCTAssertTrue(app.staticTexts["Everything runs on-device. Nothing goes to the cloud or to ChatGPT."].exists)
-        keepScreenshot(named: "Onboarding 10 Personas optional")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.checkBoxes["clemii.onboarding.verified"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.buttons["clemii.onboarding.primary"].label, "Set up clemii")
-        XCTAssertTrue(app.staticTexts["Draft · not signed yet"].exists)
-        keepScreenshot(named: "Onboarding 11 Proof optional")
-
-        app.buttons["clemii.onboarding.primary"].click()
-        XCTAssertTrue(app.staticTexts["Setting things up."].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["You’re ready."].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Dashboard"].waitForExistence(timeout: 4))
+    private func expect(_ element: XCUIElement, _ text: String) {
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 3), .completed)
     }
 
     private func launchOnboarding() -> XCUIApplication {
@@ -134,7 +64,6 @@ final class OnboardingJourneyTests: XCTestCase {
             "-postprocess.dictationPersona.enabled.v1", "NO",
             "--use-mock-transcriber",
             "--onboarding-ui-test",
-            "--onboarding-verified-test-ready",
         ]
         return app
     }
