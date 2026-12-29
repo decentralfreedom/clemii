@@ -37,6 +37,9 @@ struct OnboardingComponentTests {
         #expect(flow.page == .everywhere)
         #expect(flow.button == "Allow Typing")
         flow.press()
+        #expect(flow.page == .verified)
+        #expect(flow.detail.contains("Switch on Verified Messages"))
+        flow.press()
         #expect(flow.page == .more)
     }
 

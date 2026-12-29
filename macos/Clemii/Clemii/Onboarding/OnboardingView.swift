@@ -38,6 +38,7 @@ struct OnboardingView: View {
         switch flow.page {
         case .firstTry: Conversation(flow: flow).transition(.blurReplace)
         case .everywhere: SwitchPicture(isOn: flow.canType).offset(y: 68).transition(.blurReplace)
+        case .verified: SealPicture().transition(.blurReplace)
         case .hello, .microphone, .more: Color.clear
         }
     }
@@ -120,6 +121,8 @@ private enum Brother: CaseIterable {
         case (.firstTry, .little): (560, 331, 97)
         case (.everywhere, .big): (340, 170, 250)
         case (.everywhere, .little): (532, 186, 216)
+        case (.verified, .big): (334, 304, 164)
+        case (.verified, .little): (534, 311, 142)
         case (.more, .big): (376, 126, 146)
         case (.more, .little): (482, 133, 127)
         }
@@ -134,7 +137,7 @@ private struct BrotherView: View {
     private static let tallest: CGFloat = 331
 
     private var isListening: Bool { page == .firstTry && attempt == .listening }
-    private var pose: Brother.Pose { page == .more || (page == .firstTry && attempt == .written) ? .waving : .listening }
+    private var pose: Brother.Pose { page == .verified || page == .more || (page == .firstTry && attempt == .written) ? .waving : .listening }
 
     var body: some View {
         let place = brother.place(on: page), side: Double = brother == .big ? 1 : -1
@@ -398,10 +401,39 @@ private struct SwitchPicture: View {
         .accessibilityHidden(true)
         .task {
             guard !isStill else { isShownOn = true; return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(isShownOn ? 2.6 : 1.2))
+            while (try? await Task.sleep(for: .seconds(isShownOn ? 2.6 : 1.2))) != nil {
                 withAnimation(.smooth(duration: 0.4)) { isShownOn.toggle() }
             }
+        }
+    }
+}
+
+// MARK: - Verified Messages
+
+/// An example of a signed message: the seal lands on it, and the link to check it appears below.
+/// It never shows the user's own words, because those have not been signed.
+private struct SealPicture: View {
+    @State private var isSealed = false
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 5) {
+            Bubble(isMine: true) { Text("I love this idea!") }.fixedSize()
+                .overlay(alignment: .topLeading) {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 30)).symbolRenderingMode(.palette).foregroundStyle(.white, .green)
+                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                        .rotationEffect(.degrees(isSealed ? -10 : 24)).scaleEffect(isSealed ? 1 : 2.4).opacity(isSealed ? 1 : 0)
+                        .offset(x: -23, y: -19)
+                }
+            Text("-typed with clemii").font(.system(size: 12)).foregroundStyle(.secondary)
+                .opacity(isSealed ? 1 : 0).offset(y: isSealed ? 0 : -8)
+        }
+        .scaleEffect(1.7)
+        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 62)
+        .accessibilityHidden(true)
+        .task {
+            if !isStill { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
+            withAnimation(isStill ? nil : .spring(duration: 0.5, bounce: 0.35)) { isSealed = true }
         }
     }
 }
@@ -478,7 +510,7 @@ private struct LiveWriteScene: View {
         ZStack {
             if isDone {
                 Sheet {
-                    Text("Hi Tom,\nI\u{2019}m running ten minutes late. See you soon!").font(.system(size: 13)).lineSpacing(3)
+                    Text("Hi Tom,\nI\u{2019}m ten minutes late.\nSee you soon!").font(.system(size: 13)).lineSpacing(3)
                 }
                 .transition(.blurReplace)
             } else {
@@ -497,7 +529,7 @@ private struct MeetingScene: View {
 
     var body: some View {
         ZStack {
-            HStack(spacing: isDone ? -8 : 10) {
+            HStack(spacing: isDone ? -8 : 8) {
                 ForEach(Array([Color.orange, .blue, .pink].enumerated()), id: \.offset) { number, color in
                     Circle().fill(color).overlay { Text(["A", "M", "T"][number]).font(.system(size: isDone ? 10 : 18, weight: .semibold)).foregroundStyle(.white) }
                         .overlay { Circle().strokeBorder(Color(nsColor: .controlColor), lineWidth: 1.5) }
@@ -547,7 +579,7 @@ private struct AssistantScene: View {
         .overlay(alignment: .topLeading) {
             Image(systemName: "cursorarrow").font(.system(size: 20, weight: .semibold)).foregroundStyle(.blue)
                 .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-                .offset(x: isDone ? 128 : 168, y: isDone ? 24 : 88)
+                .offset(x: isDone ? 136 : 168, y: isDone ? 28 : 88)
         }
     }
 }

@@ -39,7 +39,7 @@ final class OnboardingViewController: NSViewController {
 
 @MainActor
 final class OnboardingFlowModel: ObservableObject {
-    enum Page: Int, CaseIterable { case hello, microphone, firstTry, everywhere, more }
+    enum Page: Int, CaseIterable { case hello, microphone, firstTry, everywhere, verified, more }
 
     enum Try: Equatable {
         case preparing(Double), ready, listening, writing, written
@@ -103,6 +103,7 @@ final class OnboardingFlowModel: ObservableObject {
         case .microphone: "Let clemii hear you."
         case .firstTry: isNew ? "You\u{2019}ve got a message." : attempt == .written ? "That\u{2019}s all there is to it." : isHeld ? "Hold \(shortcut.displayName) and speak." : "Press \(shortcut.displayName) and speak."
         case .everywhere: "Now in every app."
+        case .verified: "Straight from your voice."
         case .more: "Your voice can do even more."
         }
     }
@@ -125,7 +126,8 @@ final class OnboardingFlowModel: ObservableObject {
             canType ? "Your words appear wherever your cursor is."
                 : hasAskedToType ? "Switch on clemii in the list, then come back."
                 : "Let clemii type where your cursor is.\nmacOS calls this Accessibility."
-        case .more: "Switch it on whenever you like."
+        case .verified: "Switch on Verified Messages, and anyone\nwith the link can check it."
+        case .more: "It\u{2019}s all there, whenever you like."
         }
     }
 
@@ -136,6 +138,7 @@ final class OnboardingFlowModel: ObservableObject {
         case .microphone: microphone == .authorized ? "Continue" : microphone == .denied ? "Open System Settings" : "Allow Microphone"
         case .firstTry: attempt == .written ? "Continue" : nil
         case .everywhere: canType ? "Continue" : hasAskedToType ? "Open System Settings" : "Allow Typing"
+        case .verified: "Continue"
         case .more: "Start Using clemii"
         }
     }
@@ -143,7 +146,7 @@ final class OnboardingFlowModel: ObservableObject {
     /// Nobody is held up: what is skipped here is asked for again when it is needed.
     var canSkip: Bool {
         switch page {
-        case .hello, .more: false
+        case .hello, .verified, .more: false
         case .microphone: microphone != .authorized
         case .firstTry: attempt != .written
         case .everywhere: !canType
