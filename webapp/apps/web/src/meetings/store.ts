@@ -83,11 +83,12 @@ export function createStore(disk: Disk, onOthers?: { tell: (id: string) => void;
       return id;
     },
     sound: async (id: string) => held.get(id) ?? await disk.sound(id).catch(() => undefined),
-    remove(id: string) {
-      set((all ?? []).filter((document) => document.id !== id));
+    /** Gone from the list only when it is gone from the disk: closing the page in between must not bring it back. */
+    async remove(id: string) {
       held.delete(id);
+      await write(id, () => disk.remove(id), "nothing");
       lost.delete(id);
-      return write(id, () => disk.remove(id), "nothing");
+      set((all ?? []).filter((document) => document.id !== id));
     },
     /** Everything is written. */
     settled: () => queue,

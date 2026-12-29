@@ -142,8 +142,8 @@ export function MeetingsPage({ lang = "en" }: { lang?: SiteLanguage }) {
       </div>}
     </main>
     {isPrivacyOpen && <PrivacyDialog onClose={() => setPrivacy(false)} />}
-    {deleting && <DeleteDialog document={deleting} onClose={() => setDeleting(undefined)} onDelete={() => {
-      void meetings().remove(deleting.id);
+    {deleting && <DeleteDialog document={deleting} onClose={() => setDeleting(undefined)} onDelete={async () => {
+      await meetings().remove(deleting.id);
       if (deleting.id === chosen) history.replace(recordingsPaths[lang]);
       setDeleting(undefined);
     }} />}

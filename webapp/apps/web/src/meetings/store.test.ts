@@ -30,6 +30,21 @@ describe("meetings in the browser", () => {
     expect(again.get(id)).toMatchObject({ title: "Montag", seconds: 2 });
     expect(toSamples((await again.sound(id))!)[0]).toBeCloseTo(0.5, 3);
   });
+  test("a deleted meeting leaves the list only when the browser has erased it", async () => {
+    const { disk, texts } = memory(), store = createStore(disk);
+    const id = await store.add({ words, samples, title: "Montag" });
+    await store.settled();
+    let erase = () => {};
+    const slow = new Promise<void>((resolve) => { erase = resolve; }), remove = disk.remove;
+    disk.remove = async (which) => { await slow; await remove(which); };
+    const removed = store.remove(id);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.get(id)).toBeDefined();
+    erase();
+    await removed;
+    expect(store.get(id)).toBeUndefined();
+    expect(texts.size).toBe(0);
+  });
   test("recording on adds words and sound where the old ones end", async () => {
     const { disk } = memory(), store = createStore(disk);
     const id = await store.add({ words, samples, title: "Montag" });
