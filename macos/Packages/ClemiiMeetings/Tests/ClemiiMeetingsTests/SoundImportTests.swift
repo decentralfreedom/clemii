@@ -35,6 +35,17 @@ import Testing
         #expect(!["vtt", "srt", "txt", "json", "docx", "zip", ""].contains { SoundImport.reads(URL(filePath: "/a.\($0)")) })
     }
 
+    /// Each reader waits for its next piece. Waiting on the shared threads of Swift's tasks, as many
+    /// readers as the Mac has cores would stand still for ever.
+    @Test("More files at once than the Mac has cores") func many() async throws {
+        let file = try file(0.4), folder = FileManager.default.temporaryDirectory
+        let lengths = try await withThrowingTaskGroup(of: Double.self) { group in
+            for _ in 0..<ProcessInfo.processInfo.activeProcessorCount + 2 { group.addTask { try await SoundImport.copy(file, to: folder.appending(path: UUID().uuidString)) } }
+            return try await group.reduce(into: [Double]()) { $0.append($1) }
+        }
+        #expect(lengths.allSatisfy { abs($0 - 2) < 0.05 })
+    }
+
     @Test("What has no sound says so and leaves nothing behind") func fails() async throws {
         let store = MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), text = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
         try Data("no sound".utf8).write(to: text)
