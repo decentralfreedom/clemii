@@ -18,6 +18,8 @@ final class OnboardingViewController: NSViewController {
 
     override func loadView() {
         let host = NSHostingView(rootView: OnboardingView(flow: flow))
+        // The title bar lies over the picture; it adds no height.
+        (host.safeAreaRegions, host.sizingOptions) = ([], [])
         host.frame = NSRect(origin: .zero, size: OnboardingView.size)
         host.setAccessibilityElement(true)
         host.setAccessibilityIdentifier("clemii.onboarding")

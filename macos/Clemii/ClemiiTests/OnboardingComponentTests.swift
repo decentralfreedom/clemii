@@ -76,8 +76,14 @@ struct OnboardingComponentTests {
     }
 
     @Test("Every screen fits its window")
-    func geometry() throws {
+    func geometry() async throws {
         let controller = OnboardingWindowController(coordinator: DictationCoordinator(), onFinish: {})
+        // Its size is settled when it is shown, here beyond the edge of every screen.
+        controller.window?.setFrameOrigin(NSPoint(x: -9_000, y: -9_000))
+        controller.window?.orderFrontRegardless()
+        defer { controller.window?.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(controller.window?.frame.size == OnboardingView.size)
         #expect(controller.window?.contentView?.frame.size == OnboardingView.size)
         let flow = makeFlow()
         let host = NSHostingView(rootView: OnboardingView(flow: flow))
