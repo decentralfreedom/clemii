@@ -62,12 +62,24 @@ public enum SoundImport {
         let level: Float = isStereo ? Float(0.5).squareRoot() : 1
         guard reader.canAdd(output) else { throw Failure.unreadable }
         reader.add(output)
-        guard reader.startReading() else { throw Failure.unreadable }
+        nonisolated(unsafe) let (reading, pieces) = (reader, output)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                queue.async { done.resume(with: Result { try write(pieces, of: reading, level: level, to: track) }) }
+            }
+        } onCancel: { reading.cancelReading() }
+    }
+
+    /// AVFoundation makes its reader wait for the next piece. Waiting is for a queue of its own: the few
+    /// threads of Swift's tasks are shared, and on a Mac with few cores everything else would stand still.
+    private static let queue = DispatchQueue(label: "com.clemii.sound-import", qos: .userInitiated)
+
+    private static func write(_ output: AVAssetReaderOutput, of reader: AVAssetReader, level: Float, to track: URL) throws -> Double {
+        guard reader.startReading() else { throw reader.status == .cancelled ? CancellationError() : Failure.unreadable }
         let into = try TrackFile(track)
         defer { into.close() }
         var isSilent = true
         while let piece = output.copyNextSampleBuffer() {
-            try Task.checkCancellation()
             guard let block = CMSampleBufferGetDataBuffer(piece) else { continue }
             var waves = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
             let status = waves.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
@@ -76,6 +88,7 @@ public enum SoundImport {
             if isSilent { isSilent = !samples.contains { abs(Int($0)) > 33 } }
             try into.write(samples)
         }
+        if reader.status == .cancelled { throw CancellationError() }
         guard reader.status == .completed else { throw Failure.unreadable }
         guard !isSilent else { throw Failure.silent }
         return Double(into.frames) / TrackFile.rate
