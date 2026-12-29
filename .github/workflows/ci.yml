@@ -31,6 +31,7 @@ jobs:
       cms: ${{ steps.scope.outputs.cms }}
       insights: ${{ steps.scope.outputs.insights }}
       updates-counter: ${{ steps.scope.outputs.updates-counter }}
+      speech: ${{ steps.scope.outputs.speech }}
       native: ${{ steps.scope.outputs.native }}
       integration: ${{ steps.scope.outputs.integration }}
       audit: ${{ steps.scope.outputs.audit }}
@@ -70,6 +71,12 @@ jobs:
     if: needs.changes.outputs.updates-counter == 'true'
     uses: ./.github/workflows/ci-updates-counter.yml
 
+  speech:
+    name: Speech service
+    needs: changes
+    if: needs.changes.outputs.speech == 'true'
+    uses: ./.github/workflows/ci-speech.yml
+
   # Only a change to the lockfile or a workspace manifest can bring in an advisory;
   # the same workflow audits main daily for advisories published later.
   audit:
@@ -91,7 +98,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [changes, web, cms, insights, updates-counter, audit, macos]
+    needs: [changes, web, cms, insights, updates-counter, speech, audit, macos]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -104,6 +111,7 @@ jobs:
           CMS_REQUIRED: ${{ needs.changes.outputs.cms }}
           INSIGHTS_REQUIRED: ${{ needs.changes.outputs.insights }}
           COUNTER_REQUIRED: ${{ needs.changes.outputs.updates-counter }}
+          SPEECH_REQUIRED: ${{ needs.changes.outputs.speech }}
           NATIVE_REQUIRED: ${{ needs.changes.outputs.native }}
           INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
           AUDIT_REQUIRED: ${{ needs.changes.outputs.audit }}
@@ -111,6 +119,7 @@ jobs:
           CMS_RESULT: ${{ needs.cms.result }}
           INSIGHTS_RESULT: ${{ needs.insights.result }}
           COUNTER_RESULT: ${{ needs.updates-counter.result }}
+          SPEECH_RESULT: ${{ needs.speech.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
           NATIVE_RESULT: ${{ needs.macos.result }}
         run: |
@@ -118,13 +127,14 @@ jobs:
           import os
           if os.environ['SCOPE_RESULT'] != 'success':
               raise SystemExit('Component selection failed or was cancelled.')
-          if any(os.environ[key] not in {'true', 'false'} for key in ('WEB_REQUIRED', 'CMS_REQUIRED', 'INSIGHTS_REQUIRED', 'COUNTER_REQUIRED', 'NATIVE_REQUIRED', 'INTEGRATION_REQUIRED', 'AUDIT_REQUIRED')):
+          if any(os.environ[key] not in {'true', 'false'} for key in ('WEB_REQUIRED', 'CMS_REQUIRED', 'INSIGHTS_REQUIRED', 'COUNTER_REQUIRED', 'SPEECH_REQUIRED', 'NATIVE_REQUIRED', 'INTEGRATION_REQUIRED', 'AUDIT_REQUIRED')):
               raise SystemExit('Missing or invalid component selection outputs.')
           expected = {
               'WEB_RESULT': os.environ['WEB_REQUIRED'] == 'true',
               'CMS_RESULT': os.environ['CMS_REQUIRED'] == 'true',
               'INSIGHTS_RESULT': os.environ['INSIGHTS_REQUIRED'] == 'true',
               'COUNTER_RESULT': os.environ['COUNTER_REQUIRED'] == 'true',
+              'SPEECH_RESULT': os.environ['SPEECH_REQUIRED'] == 'true',
               'AUDIT_RESULT': os.environ['AUDIT_REQUIRED'] == 'true',
               # Pull requests leave the Mac checks to the merge queue (see the macos job).
               'NATIVE_RESULT': os.environ['EVENT_NAME'] != 'pull_request'

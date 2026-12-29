@@ -300,8 +300,8 @@ export class MicEngine {
     return this.worklet;
   }
 
-  /** Records until stopRecording, or `seconds`, reporting the seconds recorded so far. */
-  async record(onProgress: (seconds: number) => void, onDone: (recording: Recording) => void, seconds = recordSeconds) {
+  /** Records until stopRecording, or `seconds`, reporting the seconds recorded so far and, with onBlock, each block of samples as it comes. */
+  async record(onProgress: (seconds: number) => void, onDone: (recording: Recording) => void, seconds = recordSeconds, onBlock?: (block: Float32Array) => void) {
     if (!(await this.worklet) || this.closed || !this.source) return false;
     this.stopPlayback();
     const rate = this.context.sampleRate;
@@ -333,6 +333,7 @@ export class MicEngine {
       if (event.data === "stopped") return finish();
       blocks.push(event.data);
       length += event.data.length;
+      onBlock?.(event.data);
       onProgress(Math.min(length, limit) / rate);
       if (length >= limit) { capture.port.postMessage("stop"); finish(); }
     };

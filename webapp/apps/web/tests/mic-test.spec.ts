@@ -342,7 +342,7 @@ test("MIC-006 a recording downloads as a WAV file made in the browser, under the
   fakeMic(browserName);
   const response = await page.goto("/mic-test");
   // The policy production sends: the download must work with it, unchanged.
-  expect(response?.headers()["content-security-policy"]).toBe("default-src 'self'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  expect(response?.headers()["content-security-policy"]).toBe("default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   const errors: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   await page.getByRole("button", { name: "Start mic test" }).click();
