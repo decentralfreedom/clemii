@@ -265,7 +265,10 @@ public struct MeetingSummary: Codable, Equatable, Sendable {
     }
 
     /// As stems only by their beginnings, so "berechnen" and "berechnet" are the same.
-    private static func words(_ text: String, stems: Bool = false) -> Set<String> { Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 }.map { stems ? String($0.prefix(6)) : $0 }) }
+    private static func words(_ text: String, stems: Bool = false) -> Set<String> {
+        let words: [Substring] = text.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 3 }
+        return Set(words.map { String(stems ? $0.prefix(6) : $0) })
+    }
 
     /// The same thing said twice stands there once.
     func withoutRepeats(isLong: Bool = false) -> MeetingSummary {

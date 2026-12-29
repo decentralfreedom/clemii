@@ -42,7 +42,8 @@ import Testing
         #expect(told(try read(document.timedText)) == told(document))
         let wall = try read(String(repeating: "This is one of many sentences. ", count: 200))
         #expect(wall.turns.count > 5 && wall.turns.allSatisfy { $0.text.count < 1_300 })
-        #expect(wall.turns.map(\.text).joined(separator: " ").count == 200 * 31 - 1)
+        let text: String = wall.turns.map(\.text).joined(separator: " ")
+        #expect(text.count == 6_199)
     }
 
     @Test("Files: Word, old encodings, and one that is no transcript") func files() throws {

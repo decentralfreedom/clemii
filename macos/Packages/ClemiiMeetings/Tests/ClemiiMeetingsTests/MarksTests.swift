@@ -16,7 +16,13 @@ struct MarksTests {
 
     @Test("The summary looks at what was said ten seconds around a mark, also at marks of older meetings")
     func summary() async throws {
-        let said = (0..<8).map { turn in MeetingDocument.Turn(id: "t\(turn)", person: "a", words: (0..<8).map { .init(text: "said\(turn)", start: Double(turn * 10) + Double($0), end: Double(turn * 10) + Double($0) + 0.5) }) }
+        let said: [MeetingDocument.Turn] = (0..<8).map { (turn: Int) in
+            let words: [MeetingDocument.Word] = (0..<8).map { (word: Int) in
+                let start = Double(turn * 10 + word)
+                return MeetingDocument.Word(text: "said\(turn)", start: start, end: start + 0.5)
+            }
+            return MeetingDocument.Turn(id: "t\(turn)", person: "a", words: words)
+        }
         #expect(MeetingMarks.lines(around: 45, in: said) == [3, 4, 5])
         var document = MeetingDocument(title: "", created: "", seconds: 80, people: ["a": "Jana"], blocks: MeetingMarks.place([45], in: said))
         #expect(MeetingMarks.moments(document) == [45])
@@ -35,7 +41,10 @@ struct MarksTests {
 
     @Test("A mark in a long speech shows the sentences around it, not the whole speech")
     func sentences() {
-        let words = (0..<60).map { MeetingDocument.Word(text: "w\($0)" + ($0 % 5 == 4 ? "." : ""), start: Double($0), end: Double($0) + 0.5) }
+        let words: [MeetingDocument.Word] = (0..<60).map { (number: Int) in
+            let end = number % 5 == 4 ? "." : "", start = Double(number)
+            return MeetingDocument.Word(text: "w\(number)\(end)", start: start, end: start + 0.5)
+        }
         let quote = MeetingMarks.quotes([31, 32], in: [.init(id: "t", person: "a", words: words)], people: ["a": "Jana"])
         let sentences = words[20..<35].map(\.text).joined(separator: " ")
         #expect(quote.map(\.text) == ["Jana: \(sentences)"])
