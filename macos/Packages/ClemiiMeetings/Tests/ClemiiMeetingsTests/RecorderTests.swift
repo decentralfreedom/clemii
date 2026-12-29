@@ -178,13 +178,13 @@ struct RecorderTests {
     }
 
     /// Three hours were run once in the same way (2026-12-28): exact as well, but 100 seconds long.
-    @Test("Ten minutes at an odd rate: both files end together and on time")
+    @Test("Two minutes at an odd rate: both files end together and on time")
     func long() async throws {
         desk.rate = 44_100
         let recorder = try recorder()
         try await recorder.begin()
-        await hear(recorder, 600)
-        #expect(abs(await recorder.stop() - 600) < 0.001)
+        await hear(recorder, 120)
+        #expect(abs(await recorder.stop() - 120) < 0.0002)
         let sizes = try [MeetingRecorder.microphone, MeetingRecorder.call].map { try FileManager.default.attributesOfItem(atPath: folder.appending(path: $0).path)[.size] as! Int }
         #expect(sizes[0] == sizes[1])
         try FileManager.default.removeItem(at: folder)
