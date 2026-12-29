@@ -4,7 +4,7 @@ This document defines the first-run contract for clemii.
 
 ## Product intent
 
-Like setting up an iPhone: one thing on each screen, one button, and as little to read as possible. The one thing a new user must understand is that they speak and their Mac writes, in every app. So the first run ends only when they have held the real key and seen their own words appear in a message. Everything else clemii can do (Live Write, personas, Verified Messages, Meetings) is found later, in the app, when it is useful.
+Like setting up an iPhone: one thing on each screen, one button, and as little to read as possible. The one thing a new user must understand is that they speak and their Mac writes, in every app. So the first thing that happens is that they hold the real key and see their own words sent as a message. Only then does clemii ask to type in other apps, and last it shows what else a voice can do: Live Write, Meetings and clemii AI. Nothing of it is set up here.
 
 ## Invariants
 
@@ -20,6 +20,7 @@ Like setting up an iPhone: one thing on each screen, one button, and as little t
 - Live Write, personas and Verified Messages stay off until the user turns them on in the app.
 - clemii opens at login only with the user's consent: the last screen offers **Open clemii at login**, on by default, and applies it only when the user chooses **Start Using clemii** ([Open at login](open-at-login.md)).
 - The window follows the Mac's light or dark appearance. With Reduce Motion the film is a still and nothing floats.
+- The two brothers are on every screen and fly from one to the next. Everything timed only decides how something appears: the state changes at once, and the timing belongs to the screen (`.task`), so it ends when the screen is left.
 - `--replay-onboarding` shows the first run on a Mac that is already set up. It changes no setting and no login item.
 
 ## Journeys
@@ -32,21 +33,21 @@ Given clemii has not completed onboarding, when it launches, then the user sees 
 
 Given the user goes on, then `Let clemii hear you.` offers **Allow Microphone**, which opens the macOS dialog. If the user had refused, the button opens the right page of System Settings.
 
-### OB-003 - Typing in other apps
+### OB-003 - The first words
 
-Given the microphone is allowed, then `Let clemii type for you.` shows the row to look for in System Settings with its switch turning on. **Allow Typing** opens the macOS dialog for Accessibility. As soon as it is granted, the shortcut works in every app without a restart.
+Given the microphone is allowed, then `You've got a message.`: Anna writes, and her dots open into `Hey! I heard you can talk to your Mac now?` Then `Hold fn and speak.` with the user's own shortcut drawn as a key that shows by itself how it is held. While they hold the real one, the key is down and their voice moves in a blue bubble; when they let go, dots stand there until their words are sent as a message. The brothers jump for joy, **Continue** appears and Anna answers. They can speak again. If nothing was heard, the screen says so and they try again. While the speech model is loading, a bar shows how far it is.
 
-### OB-004 - The first try
+### OB-004 - In every app
 
-Given the user reaches the first try, then a message from Anna waits for an answer, with the cursor in the field and the user's own shortcut drawn as a key. When they hold it, the key goes down with it and the HUD listens; when they let go, their words appear in the field and **Continue** appears. They can speak again, or change the text. If nothing was heard, the screen says so and they try again. While the speech model is loading, a bar shows how far it is.
+Given the first words, then `Now in every app.` asks for Accessibility and shows the row to look for in System Settings with its switch turning on. **Allow Typing** opens the macOS dialog. As soon as it is granted, the shortcut works in every app without a restart. Until then a very short tap on fn can open the macOS emoji picker (DR-006); holding it never does.
 
 ### OB-005 - Later
 
 Given a screen that asks for something, when the user chooses **Later**, then clemii goes on. Without the microphone the first try is left out.
 
-### OB-006 - All set
+### OB-006 - Your voice can do even more
 
-Given the last screen, then it repeats the one thing to remember, the shortcut, and says that clemii is in the menu bar. **Start Using clemii** marks onboarding as complete and opens the Dashboard.
+Given the last screen, then three small scenes come to life one after the other: rough speech becomes a finished text (Live Write), a conversation becomes notes (Meetings), and clemii uses an app (clemii AI, marked Beta). They promise only what the app does. **Start Using clemii** marks onboarding as complete and opens the Dashboard.
 
 ### OB-007 - Open clemii at login
 
@@ -57,8 +58,8 @@ Given the last screen, then the **Open clemii at login** box is on by default. C
 | Journey | Automated coverage |
 | --- | --- |
 | OB-001 | `OnboardingComponentTests.hello`, `OnboardingJourneyTests.testFirstRun`, `ModelStorageTests.usesApplicationSupport`, `ModelStorageTests.bundledModelIsOfflineComplete` |
-| OB-002, OB-003 | `OnboardingComponentTests.permissions`, `OnboardingJourneyTests.testFirstRun` |
-| OB-004 | `OnboardingComponentTests.firstTry`; by hand with `--replay-onboarding`, because only a person can hold a key and speak |
+| OB-002, OB-004 | `OnboardingComponentTests.order`, `OnboardingJourneyTests.testFirstRun` |
+| OB-003 | `OnboardingComponentTests.order`, `OnboardingComponentTests.anna`; by hand with `--replay-onboarding`, because only a person can hold a key and speak |
 | OB-005 | `OnboardingComponentTests.later`, `OnboardingJourneyTests.testLater` |
 | OB-006 | `OnboardingComponentTests.finish`, both `OnboardingJourneyTests` |
 | OB-007 | `LoginItemTests.onboardingFinish` and `LoginItemTests.onboardingDecision` |

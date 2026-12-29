@@ -19,30 +19,41 @@ struct OnboardingComponentTests {
         #expect(!flow.canSkip)
     }
 
-    @Test("OB-002, OB-003: each permission has its own screen, and the next one comes by itself")
-    func permissions() {
+    @Test("OB-002, OB-003: the first words come before clemii asks to type in other apps")
+    func order() {
         let flow = makeFlow()
         flow.press()
         #expect(flow.page == .microphone)
         #expect(flow.button == "Allow Microphone")
         flow.press()
-        #expect(flow.page == .typing)
-        #expect(flow.button == "Allow Typing")
-        flow.press()
         #expect(flow.page == .firstTry)
-    }
-
-    @Test("OB-004: the spoken words land in the message, more words follow, and only then it goes on")
-    func firstTry() {
-        let flow = makeFlow()
-        for _ in 0..<3 { flow.press() }
         #expect(flow.button == nil)
         flow.receive("I'm ten minutes away.")
-        #expect(flow.message == "I'm ten minutes away.")
+        #expect(flow.messages == ["I'm ten minutes away."])
         #expect(flow.attempt == .written)
-        #expect(flow.button == "Continue")
         flow.receive("See you soon!")
-        #expect(flow.message == "I'm ten minutes away. See you soon!")
+        #expect(flow.messages == ["I'm ten minutes away.", "See you soon!"])
+        flow.press()
+        #expect(flow.page == .everywhere)
+        #expect(flow.button == "Allow Typing")
+        flow.press()
+        #expect(flow.page == .more)
+    }
+
+    @Test("OB-003: Anna writes first and answers once; leaving in between starts her over")
+    func anna() async {
+        let flow = makeFlow()
+        flow.isStill = false
+        let left = Task { await flow.anna(\.question, after: 5) }
+        await Task.yield()
+        left.cancel()
+        await left.value
+        #expect(flow.question == .none)
+        await flow.anna(\.question, after: 0)
+        #expect(flow.question == .sent)
+        await flow.anna(\.question, after: 0)
+        #expect(flow.question == .sent)
+        #expect(flow.reply == .none)
     }
 
     @Test("OB-005: nobody is held up, and without a microphone there is nothing to try")
@@ -50,7 +61,7 @@ struct OnboardingComponentTests {
         let flow = makeFlow()
         flow.press()
         flow.skip()
-        #expect(flow.page == .done)
+        #expect(flow.page == .more)
         flow.goBack()
         #expect(flow.page == .microphone)
     }

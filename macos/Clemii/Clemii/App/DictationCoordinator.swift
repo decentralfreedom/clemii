@@ -195,6 +195,7 @@ final class DictationCoordinator {
                 self.selectionEditor.updateVoiceInputLevel(level)
             } else {
                 self.hud.update(level: level)
+                if self.recordingFirstTry != nil { self.onFirstTryLevel?(level) }
             }
         }
     }
@@ -253,9 +254,10 @@ final class DictationCoordinator {
     }
 
     /// The first try, in the first-run window: the real shortcut, recorder and speech model, but the
-    /// words go to that window alone. They reach no other app, no history and no proof (OB-004).
+    /// words go to that window alone. They reach no other app, no history and no proof (OB-003).
     /// Asked when a recording begins; it answers nothing while another window has the keyboard.
     var firstTry: (() -> ((String) -> Void)?)?
+    var onFirstTryLevel: ((Float) -> Void)?
     private var recordingFirstTry: ((String) -> Void)?
 
     /// macOS gives a monitor the keys of other apps only when it was set up with Accessibility allowed.

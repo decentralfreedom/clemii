@@ -117,7 +117,7 @@ final class MeetingSetupViewController: NSViewController {
 }
 
 /// Where the two brothers are: they float, each at its own pace, or fly round the globe.
-final class SetupStage: NSView {
+private final class SetupStage: NSView {
     private var film: HeroFilmView?
     private var isStill: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 

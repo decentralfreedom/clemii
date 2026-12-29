@@ -57,7 +57,7 @@ struct LoginItemTests {
         flow.openAtLogin = openAtLogin
         flow.press()
         flow.skip()
-        #expect(flow.page == .done)
+        #expect(flow.page == .more)
         #expect(loginItem.status == .notRegistered, "Reaching the last step changes nothing")
 
         flow.press()
