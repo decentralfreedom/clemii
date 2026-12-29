@@ -4,7 +4,9 @@ Writes down speech for the audio-to-text page (`webapp/apps/web`). One request i
 one piece of speech, at most 30 seconds, and one answer: `/transcribe` gives its
 words, `/voices` the voices in it, for telling people apart. It runs
 Parakeet TDT 0.6B v3 (int8 ONNX, CC BY 4.0) on the CPU with onnx-asr (MIT) and
-ONNX Runtime (MIT). It keeps nothing: no audio, no text and no access log.
+ONNX Runtime (MIT). It keeps nothing: no audio, no text and no access log. Sound is only
+ever in memory, for the length of one request; a test fails if a request opens a file to
+write.
 
 It has no sign-in and must never be reachable from the internet. The website's
 server passes pieces on (`webapp/apps/web/server/speech.ts`) and limits visitors.

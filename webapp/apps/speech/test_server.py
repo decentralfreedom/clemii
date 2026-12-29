@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Clemens Kressmann
+import contextlib
 import http.client
+import io
+import os
+import sys
 import threading
 import time
 import types
@@ -54,6 +58,38 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.post(b"\0" * 3201), 400)
         self.assertEqual(self.post(b"\0" * 10), 400)
         self.assertEqual(self.post(b"\0" * 3200, "/other"), 404)
+
+    def test_never_writes_sound_or_text_to_disk_or_to_the_log(self):
+        """The promise on the page. Python tells an audit hook of every file it opens."""
+        written, listening = [], True
+
+        def watch(event, arguments):
+            if not listening:
+                return
+            if event == "open":
+                path, mode, flags = arguments
+                if (isinstance(mode, str) and set(mode) & set("wax+")) or (isinstance(flags, int) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)):
+                    written.append(path)
+            elif event in ("sqlite3.connect", "subprocess.Popen", "os.rename"):
+                written.append(event)
+
+        sys.addaudithook(watch)
+        self.release.set()
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            for path in ("/transcribe", "/transcribe-file", "/voices"):
+                self.assertEqual(self.post(b"\1\2" * 1600, path), 200)
+            # A failure names its kind and nothing that was said.
+            server.Handler.voices = types.SimpleNamespace(find=lambda samples: (_ for _ in ()).throw(ValueError("secret words")))
+            self.assertEqual(self.post(b"\1\2" * 1600, "/voices"), 500)
+            seen = list(written)
+            with open(os.devnull, "w"):
+                pass
+        listening = False
+        self.assertEqual(seen, [])
+        self.assertEqual(len(written), 1, "the hook must notice a file that is opened to write")
+        self.assertNotIn("secret", said.getvalue())
+        self.assertNotIn("ja", said.getvalue())
 
     def test_says_busy_after_a_moment_and_is_free_again_afterwards(self):
         patience = server.Line.PATIENCE_SECONDS

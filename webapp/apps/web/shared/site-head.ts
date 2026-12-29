@@ -3,7 +3,8 @@
 import type { AboutPage, BlogPosting, BreadcrumbList, Person, ProfilePage } from "schema-dts";
 import { blogCopy } from "./blog.ts";
 import { authorPath, blogAuthors, type BlogAuthorId } from "@clemii/article/authors";
-import { communityLinks, landingPaths, organizationData, siteOrigin, sitePages, softwareDescription, verifiedMessagesPaths, websiteData, type PageMetadata } from "./site.ts";
+import { communityLinks, landingPaths, micTestPaths, organizationData, recordingsPaths, siteOrigin, sitePages, softwareDescription, verifiedMessagesPaths, websiteData, type PageMetadata } from "./site.ts";
+import { audioToTextPaths } from "./transcription.ts";
 
 const escapeHTML = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -137,6 +138,8 @@ export function renderPageHead(page: PageMetadata): string {
     ...(landingPaths.includes(page.canonicalPath) && page.indexable ? [`<script type="application/ld+json">${JSON.stringify(softwareDescription(page)).replaceAll("<", "\\u003c")}</script>`] : []),
     // Language choice (public/language.js): async, so it never blocks the first paint.
     ...(page.alternatePaths ? ['<script src="/language.js" async></script>'] : []),
+    // Whether the note about the Mac app was closed (public/mac-bar.js): before the first paint, so it never flashes.
+    ...([...Object.values<string>(audioToTextPaths), ...Object.values<string>(recordingsPaths), ...Object.values<string>(micTestPaths)].includes(page.canonicalPath) ? ['<script src="/mac-bar.js"></script>'] : []),
     ...[...homeData, articleData, profileData, breadcrumbData, aboutData].filter(Boolean).map((data) => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`),
   ].join("\n");
 }

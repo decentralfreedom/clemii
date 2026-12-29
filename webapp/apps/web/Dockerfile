@@ -15,6 +15,7 @@ WORKDIR /app
 COPY --parents package.json bun.lock apps/*/package.json packages/*/package.json ./
 RUN bun install --frozen-lockfile --filter @clemii/web
 COPY packages/article ./packages/article
+COPY packages/transcript ./packages/transcript
 
 FROM dependencies AS source
 
@@ -70,6 +71,7 @@ ENV NODE_ENV=production \
 COPY --parents package.json bun.lock apps/*/package.json packages/*/package.json ./
 RUN bun install --frozen-lockfile --production --filter @clemii/web
 COPY packages/article ./packages/article
+COPY packages/transcript ./packages/transcript
 WORKDIR /app/apps/web
 COPY apps/web/server ./server
 COPY apps/web/shared ./shared

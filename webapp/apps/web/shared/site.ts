@@ -54,6 +54,8 @@ export const aboutPaths = { en: "/about", de: "/de/ueber-clemii" } as const sati
 export const verifiedMessagesPaths = { en: "/verified-messages", de: "/de/verified-messages" } as const satisfies Record<SiteLanguage, string>;
 
 /** The microphone test in each language, an on-device tool page. */
+/** The visitor's meetings, kept in their own browser: a workspace, not a page to be found. */
+export const recordingsPaths = { en: "/recordings", de: "/de/aufnahmen" } as const satisfies Record<SiteLanguage, string>;
 export const micTestPaths = { en: "/mic-test", de: "/de/mikrofon-test" } as const satisfies Record<SiteLanguage, string>;
 
 /** The free tools that run in the browser; the footer and the home page link to them. */
@@ -63,7 +65,7 @@ export const toolPaths = { microphone: micTestPaths, audio: audioToTextPaths } a
  * When each tool page last changed for its readers. Set it with every change to a page's text
  * or function, never from the build: a date without a change teaches search engines to ignore it.
  */
-const toolsModified = { microphone: "2026-12-25", audio: "2026-12-24" } as const satisfies Record<keyof typeof toolPaths, string>;
+const toolsModified = { microphone: "2026-12-28", audio: "2026-12-29" } as const satisfies Record<keyof typeof toolPaths, string>;
 
 export const sitePages: Record<string, PageMetadata> = {
   "/": {
@@ -115,16 +117,26 @@ export const sitePages: Record<string, PageMetadata> = {
     alternatePaths: micTestPaths, modified: toolsModified.microphone,
   },
   [audioToTextPaths.en]: {
-    title: "Transcribe Audio to Text Free, On Your Device - clemii",
-    description: "Transcribe audio and video to text free, in your browser: MP3, M4A, voice memos, MP4. No upload, no account, no minute limit. Timestamps, TXT and SRT.",
+    title: "Audio to Text Free, Live As You Speak - clemii",
+    description: "Speak and read along, or turn a voice memo, MP3 or video into text. Free, no account, no download. Written on our server in Germany, never stored.",
     canonicalPath: audioToTextPaths.en, indexable: true, language: "en",
     alternatePaths: audioToTextPaths, modified: toolsModified.audio,
   },
   [audioToTextPaths.de]: {
-    title: "Audio transkribieren, kostenlos auf deinem Gerät - clemii",
-    description: "Audio und Video kostenlos in Text umwandeln, direkt im Browser: MP3, M4A, Sprachmemos, MP4. Kein Upload, kein Konto, kein Minutenlimit. Mit TXT und SRT.",
+    title: "Audio in Text umwandeln, kostenlos und live - clemii",
+    description: "Sprich und lies mit, oder mach aus Sprachmemo, MP3 oder Video Text. Kostenlos, ohne Konto und Download. Server in Deutschland, nichts wird gespeichert.",
     canonicalPath: audioToTextPaths.de, indexable: true, language: "de",
     alternatePaths: audioToTextPaths, modified: toolsModified.audio,
+  },
+  [recordingsPaths.en]: {
+    title: "Your recordings - clemii",
+    description: "Your recordings and their text, kept in this browser.",
+    canonicalPath: recordingsPaths.en, indexable: false, language: "en",
+  },
+  [recordingsPaths.de]: {
+    title: "Deine Aufnahmen - clemii",
+    description: "Deine Aufnahmen und ihr Text, gespeichert in diesem Browser.",
+    canonicalPath: recordingsPaths.de, indexable: false, language: "de",
   },
   "/releases": {
     title: "clemii release notes",

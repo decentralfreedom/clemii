@@ -19,7 +19,8 @@ for (const backend of postgresURL ? ["sqlite", "postgres"] : ["sqlite"]) {
     const directory = await mkdtemp(join(tmpdir(), "hush-retention-"));
     const repository = backend === "postgres"
       ? new PostgresProofRepository(postgresURL!)
-      : new SQLiteProofRepository(join(directory, "proofs.sqlite"));
+      // In memory: hundreds of commits to a file can wait longer for a busy CI disk than the test may take.
+      : new SQLiteProofRepository();
     const objects = new LocalProofObjectStore(join(directory, "objects"), "http://clemii.test");
     try {
       const now = new Date();
