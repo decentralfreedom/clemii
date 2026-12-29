@@ -175,11 +175,13 @@ which of them were tried for real is listed under Checks.
 3. With no meeting yet and the models missing, Meetings is set up like an iPhone: one
    thing on each screen. "Set Up" fetches all that is missing: words and voices (25
    European languages, about 790 MB) and, only if nothing here can sum up, Qwen 3.5 4B
-   (about 3 GB). A bar shows how far it is, then "You're All Set". Nothing has to be
-   chosen; leaving the page does not stop it. Whoever records before that
-   gets the models during the recording. The
-   page shows how far that is. Without a network the recording waits, and
-   "Write It Down" tries again.
+   (about 3 GB). The page shows what clemii learns: to listen, who is who, to sum up. A
+   small meeting gets its words, names and summary as each part arrives, with the percent
+   and, after a few seconds, about how long it still takes. Then "You're All Set".
+   Nothing has to be chosen; leaving the page does not stop it, and without a network
+   "Try Again" goes on where it stopped. Whoever records before that gets the models
+   during the recording. The page shows how far that is. Without a network the recording
+   waits, and "Write It Down" tries again.
 4. If clemii ends while writing, the next start goes on. After three failed
    tries only a person starts another one.
 5. If the voices cannot be told apart, the text comes with "Others".

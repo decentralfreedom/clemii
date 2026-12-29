@@ -176,14 +176,14 @@ final class MeetingsViewController: NSViewController {
     }
     private func showSetup() {
         guard setup == nil else { return }
-        let new = MeetingSetupViewController(meetings: meetings) { [weak self] in
+        let new = MeetingSetupViewController(model: MeetingSetupModel(meetings: meetings) { [weak self] in
             guard let self else { return }
             isSetUp = true
             setup?.view.removeFromSuperview()
             setup?.removeFromParent()
             setup = nil
             empty.isHidden = false
-        }
+        })
         setup = new
         addChild(new)
         new.view.frame = view.bounds

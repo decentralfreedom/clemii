@@ -11,8 +11,8 @@ final class Meetings {
     static let shared = Meetings(store: MeetingStore(root: AIModelStorage.root.deletingLastPathComponent().appending(path: "Meetings", directoryHint: .isDirectory)))
 
     enum Writing: Equatable { case downloading(Double), writing }
-    /// How much of the models has arrived, while they are downloaded.
-    private var download: Double?
+    /// How much of the models has arrived, while they are downloaded, and what had to come.
+    private var download: MeetingModels?, coming = MeetingModels(words: 0, voices: 0)
 
     let store: MeetingStore
     /// Something a page shows has changed: the list, the recording or the writing.
@@ -179,22 +179,22 @@ final class Meetings {
     }
 
     /// What a first look at Meetings says about the models.
-    enum Setup: Equatable { case missing(megabytes: Int, failed: Bool), downloading(Double), ready }
+    enum Setup: Equatable { case missing(megabytes: MeetingModels, failed: Bool), downloading(megabytes: MeetingModels, here: MeetingModels), ready }
     private var didFail = false
     /// Stand in for the models in tests and previews.
-    var missing: (() async -> Int)?, pretended: Setup?, rehearsal: (() -> Void)?
+    var pretended: Setup?, rehearsal: (() -> Void)?
 
     func setup() async -> Setup {
         if let pretended { return pretended }
-        if let download { return .downloading(download) }
-        let megabytes = if let missing { await missing() } else { await scribe.missing() }
-        return megabytes == 0 ? .ready : .missing(megabytes: megabytes, failed: didFail)
+        if let download { return .downloading(megabytes: coming, here: download) }
+        let megabytes = await scribe.missing()
+        return megabytes.total == 0 ? .ready : .missing(megabytes: megabytes, failed: didFail)
     }
 
     /// Downloads the models if they are not there; they are not kept in memory for it.
     func getReady() {
         if let rehearsal { return rehearsal() }
-        guard work == nil else { return }
+        guard pretended == nil, work == nil else { return }
         didFail = false
         work = Task {
             if await !scribe.isDownloaded() {
@@ -290,11 +290,13 @@ final class Meetings {
     /// The state of one meeting that is not written yet, or nothing if nobody works on it.
     func state(of id: String) -> Writing? {
         guard writing == id || queue.contains(id) else { return nil }
-        return download.map { .downloading($0) } ?? .writing
+        guard let download, coming.total > 0 else { return .writing }
+        return .downloading((download.words * coming.words + download.voices * coming.voices) / coming.total)
     }
 
     private func prepare() async throws {
         defer { download = nil; changed.send() }
+        coming = await scribe.missing()
         try await scribe.prepare { [weak self] in self?.download = $0; self?.changed.send() }
     }
 
