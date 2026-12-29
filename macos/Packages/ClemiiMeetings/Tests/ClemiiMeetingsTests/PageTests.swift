@@ -244,7 +244,11 @@ struct PageTests {
             let (page, window) = shown(long, sound: [URL(filePath: "/none.wav")], width: width, dark: dark)
             // Not before the missing sound was looked for.
             try await Task.sleep(for: .milliseconds(300))
-            page.bar.voices.levels = (0..<1800).map { Float(0.25 + 0.2 * sin(Double($0) / 9) + 0.15 * sin(Double($0) / 2.3)) }
+            page.bar.voices.levels = (0..<1800).map { (number: Int) -> Float in
+                let time = Double(number)
+                let slow: Double = 0.2 * sin(time / 9), quick: Double = 0.15 * sin(time / 2.3)
+                return Float(0.25 + slow + quick)
+            }
             page.bar.voices.now = 71
             page.bar.show(now: 71, seconds: 180, isPlaying: true)
             page.bar.button.isEnabled = true

@@ -37,7 +37,9 @@ import Testing
     @Test func measuresByTheStandardAndLevels() throws {
         func file(_ peak: Float) throws -> URL {
             let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).caf"), track = try TrackFile(file)
-            try track.write((0..<80_000).map { Int16(sin(Float($0) * 2 * .pi * 997 / 16_000) * pow(10, peak / 20) * 32_767) })
+            let loudest: Float = pow(10, peak / 20) * 32_767, turn: Float = 2 * .pi * 997 / 16_000
+            let tone: [Int16] = (0..<80_000).map { (number: Int) in Int16(sin(Float(number) * turn) * loudest) }
+            try track.write(tone)
             track.close()
             return file
         }
