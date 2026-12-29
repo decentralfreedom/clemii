@@ -6,13 +6,17 @@ import ApplicationServices
 enum CoworkerInstantCommand {
     struct App: Sendable, Equatable { let name: String, bundleIdentifier: String, url: URL }
 
-    /// "Open Notes", "Öffne bitte die Systemeinstellungen", "Kannst du Safari aufmachen?"
+    /// "Open Notes", "YouTube öffnen", "Öffne bitte die Systemeinstellungen", "Kannst du Safari aufmachen?"
     nonisolated static func opening(_ request: String) -> String? {
-        first(in: request, of: [
-            #"(?:open|launch|start)(?: up)? (?:the )?(.+?)(?: app)?(?: for me)?"#,
-            #"(?:öffne|starte|oeffne)(?: mir)?(?: bitte)?(?: mal)?(?: die| das| den)?(?: app)? (.+?)(?:[- ]app)?"#,
-            #"mach(?:e)?(?: mir)?(?: bitte)?(?: mal)?(?: die| das| den)?(?: app)? (.+?)(?:[- ]app)?(?: bitte)? auf"#,
-            #"(?:kannst du|könntest du)(?: mir)?(?: bitte)?(?: mal)?(?: die| das| den)?(?: app)? (.+?)(?:[- ]app)?(?: bitte)? (?:öffnen|starten|aufmachen)"#,
+        let little = #"(?: mir| bitte| mal| doch| jetzt| die| das| den| meine| meinen| mein| app| website| webseite| seite)*"#
+        let kind = #"(?:[- ](?:app|website|webseite|seite|site|page))?(?: (?:on|auf|vom) (?:my |the |dem |meinem )?mac)?(?: for me| bitte| mal| jetzt| now)*"#
+        return first(in: request, of: [
+            #"(?:i want to |i would like to |i'd like to )?(?:open|launch|start|go to|take me to|bring up|pull up)(?: up)?(?: the| my)? (.+?)"# + kind,
+            #"(?:[öo]e?ffne[nt]?|starte[nt]?|geh(?:e)?(?: mal| bitte)*(?: auf| zu))"# + little + " (.+?)" + kind,
+            #"mach(?:e)?"# + little + " (.+?)" + kind + " auf",
+            #"(?:kannst du|könntest du|ich möchte|ich will|ich würde gerne?)"# + little + " (.+?)" + kind + " (?:[öo]e?ffnen|starten|aufmachen|aufrufen)",
+            // The way one says it in passing: "YouTube öffnen", "Safari bitte aufmachen".
+            #"(?:die |das |den |meine |meinen )?(.+?)"# + kind + " (?:[öo]e?ffnen|starten|aufmachen|aufrufen)",
         ])
     }
     /// "Click Continue", "Klick auf Weiter"
@@ -35,13 +39,33 @@ enum CoworkerInstantCommand {
         return nil
     }
 
+    /// What people call by its name although it is a website. Only these, and only their first page:
+    /// an address is never guessed from a name.
+    private nonisolated static let sites: [String: (name: String, address: String)] = {
+        let all = [("YouTube", "www.youtube.com"), ("Google", "www.google.com"), ("Gmail", "mail.google.com"), ("Google Mail", "mail.google.com"), ("Google Drive", "drive.google.com"), ("Google Docs", "docs.google.com"),
+                   ("Google Maps", "maps.google.com"), ("Google Calendar", "calendar.google.com"), ("Google Kalender", "calendar.google.com"), ("GitHub", "github.com"), ("ChatGPT", "chatgpt.com"), ("Claude", "claude.ai"),
+                   ("Wikipedia", "www.wikipedia.org"), ("Reddit", "www.reddit.com"), ("LinkedIn", "www.linkedin.com"), ("Instagram", "www.instagram.com"), ("Facebook", "www.facebook.com"), ("TikTok", "www.tiktok.com"),
+                   ("WhatsApp Web", "web.whatsapp.com"), ("Twitter", "x.com"), ("Netflix", "www.netflix.com"), ("Amazon", "www.amazon.de"), ("eBay", "www.ebay.de"), ("Spotify", "open.spotify.com"),
+                   ("Notion", "www.notion.so"), ("Figma", "www.figma.com"), ("Product Hunt", "www.producthunt.com"), ("Hacker News", "news.ycombinator.com"), ("clemii", "clemii.com")]
+        return Dictionary(all.map { (folded($0.0), (name: $0.0, address: $0.1)) }, uniquingKeysWith: { first, _ in first })
+    }()
+
+    /// "YouTube", "clemii.com", "heise Punkt de"
+    nonisolated static func site(named name: String) -> App? {
+        func page(_ name: String, _ host: String) -> App? { URL(string: "https://" + host).map { .init(name: name, bundleIdentifier: "", url: $0) } }
+        if let known = sites[folded(name)] { return page(known.name, known.address) }
+        let host = name.lowercased().replacingOccurrences(of: #" ?(?:\.| punkt | dot ) ?"#, with: ".", options: .regularExpression)
+        guard host.range(of: #"^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|de|org|net|io|ai|app|dev|at|ch|eu|co|tv|info|me)$"#, options: .regularExpression) != nil else { return nil }
+        return page(host, host)
+    }
+
     /// Case, accents, spaces and signs do not count, digits do: "one password" is not "1Password", "1 password" is.
     nonisolated static func folded(_ name: String) -> String {
         String(name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars.filter(CharacterSet.alphanumerics.contains))
     }
 
     /// People say "settings" and mean the Mac's own, in either language.
-    private nonisolated static let settings = Set(["settings", "systemsettings", "macsettings", "macossettings", "settingsmacos", "settingsonmymac", "systempreferences",
+    private nonisolated static let settings = Set(["settings", "setting", "systemsetting", "systemeinstellung", "systemsettings", "macsettings", "macossettings", "settingsmacos", "settingsonmymac", "systempreferences",
                                                   "einstellungen", "systemeinstellungen", "maceinstellungen", "macoseinstellungen", "einstellungenmacos", "einstellungenvommac"])
 
     /// The one app with this name, or nothing.
@@ -91,17 +115,21 @@ enum CoworkerInstantCommand {
         read = Date()
         names = Task.detached(priority: .userInitiated) { installed() }
     }
-    @MainActor static func app(for request: String, elements: [CoworkerObservation.Element]) async -> App? {
+    /// To open is said about apps and websites, to click about what is on the page. So a word that
+    /// also stands in the window does not get in the way. An app comes before a website of its name.
+    @MainActor static func app(for request: String) async -> App? {
         guard let name = opening(request) else { return nil }
-        // Something on this page with the same name could be meant just as well.
-        guard !elements.contains(where: { folded($0.label) == folded(name) }) else { return nil }
         prepare()
-        return app(named: name, among: await names?.value ?? [:])
+        let all = await names?.value ?? [:]
+        if let app = app(named: name, among: all) { return app }
+        // Two apps with this name: that is a question, not a website.
+        return all[folded(name)] == nil ? site(named: name) : nil
     }
 
     /// Open is only said once it really is in front.
     @MainActor static func open(_ app: App) async throws -> Bool {
-        let running = try await NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+        let running = app.url.isFileURL ? try await NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+            : try await NSWorkspace.shared.open(app.url, configuration: .init())
         for _ in 0..<60 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == running.processIdentifier { return true }
             try await Task.sleep(for: .milliseconds(25))

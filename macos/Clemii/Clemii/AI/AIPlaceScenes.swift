@@ -217,7 +217,7 @@ extension UpdraftScene {
 /// without any model, and search a page before your eyes with its own pointer.
 struct OrbitScene: View {
     let progress: Double, said: Int, example: AIPlaceModel.Example
-    private var request: [String] { example == .instant ? ["Open", "System", "Settings"] : ["Find", "me", "a", "train", "to", "Berlin"] }
+    private var request: [String] { example == .instant ? ["\u{201C}Open", "System", "Settings\u{201D}"] : ["\u{201C}Find", "me", "a", "train", "to", "Berlin\u{201D}"] }
     private static let rows = [("09:04", "Direct, 4 h 2 min"), ("10:31", "One change"), ("12:04", "Direct, 3 h 58 min")]
     static let letters = (1...16).map { 0.3001 + 0.25 * Double($0) / 16 }
     static func steps(_ example: AIPlaceModel.Example) -> [Double] { example == .instant ? [0.051, 1] : ([0.1, 0.24, 0.62, 0.7, 0.78, 0.86, 0.97, 1] + letters).sorted() }
@@ -226,13 +226,17 @@ struct OrbitScene: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            HStack(spacing: 8) {
-                ForEach(Array(request.enumerated()), id: \.offset) { number, word in
-                    Text(word).opacity(number < said ? 1 : 0).offset(y: number < said ? 0 : 14)
+            VStack(spacing: 6) {
+                // Without it the sentence reads as if clemii were asking for something.
+                Text("Say, for example").font(.system(size: 15)).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(Array(request.enumerated()), id: \.offset) { number, word in
+                        Text(word).opacity(number < said ? 1 : 0).offset(y: number < said ? 0 : 14)
+                    }
                 }
+                .id(example).transition(.opacity)
+                .font(.system(size: 28, weight: .medium)).frame(height: 40)
             }
-            .id(example).transition(.opacity)
-            .font(.system(size: 28, weight: .medium)).frame(height: 40)
             ZStack {
                 if example == .instant { settings.transition(.opacity) } else { search.transition(.opacity) }
             }

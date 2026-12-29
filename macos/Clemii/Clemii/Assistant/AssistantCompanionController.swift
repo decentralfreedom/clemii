@@ -243,7 +243,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             do {
                 try progress?.checkBudget()
                 var input = input
-                if !continuing, let app = await CoworkerInstantCommand.app(for: request, elements: input.observation.elements) {
+                if !continuing, let app = await CoworkerInstantCommand.app(for: request) {
                     guard operationID == operation else { return }
                     return try await open(app, for: request, operation: operation)
                 }

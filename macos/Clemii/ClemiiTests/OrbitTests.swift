@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import Testing
 @testable import Clemii
@@ -16,11 +17,23 @@ import Testing
         ("Open System Settings.", "com.apple.systempreferences"), ("Hey clemii, open settings macOS", "com.apple.systempreferences"), ("Öffne Settings Mac OS", "com.apple.systempreferences"),
         ("Öffne bitte die Systemeinstellungen", "com.apple.systempreferences"), ("Mach mal die Einstellungen auf", "com.apple.systempreferences"),
         ("Can you please open the Notes app?", "com.apple.Notes"), ("Kannst du Notes öffnen?", "com.apple.Notes"), ("Starte Notes", "com.apple.Notes"), ("open 1 Password", "com.1password.1password"),
+        ("Einstellungen öffnen", "com.apple.systempreferences"), ("Settings öffnen.", "com.apple.systempreferences"), ("Öffne Einstellungen.", "com.apple.systempreferences"), ("Open settings", "com.apple.systempreferences"),
+        ("Öffne mal bitte meine Einstellungen", "com.apple.systempreferences"), ("Notes bitte aufmachen", "com.apple.Notes"), ("Open the settings on my Mac", "com.apple.systempreferences"), ("Ich möchte die Systemeinstellungen öffnen", "com.apple.systempreferences"),
     ])
     func opensWhatIsNamed(sentence: String, id: String) throws {
         let name = try #require(Instant.opening(sentence))
         #expect(Instant.app(named: name, among: apps)?.bundleIdentifier == id)
     }
+
+    @Test(arguments: [
+        ("Öffne YouTube", "https://www.youtube.com"), ("YouTube öffnen.", "https://www.youtube.com"), ("Open YouTube.", "https://www.youtube.com"), ("Geh auf You Tube", "https://www.youtube.com"), ("Mach mal YouTube auf", "https://www.youtube.com"),
+        ("Go to the GitHub website", "https://github.com"), ("Kannst du mir bitte Gmail öffnen?", "https://mail.google.com"), ("Open clemii.com.", "https://clemii.com"), ("Öffne heise Punkt de", "https://heise.de"),
+    ])
+    func opensAWebsite(sentence: String, address: String) throws {
+        #expect(Instant.site(named: try #require(Instant.opening(sentence)))?.url.absoluteString == address)
+    }
+    @Test(arguments: ["Open YouTube and search for cats", "Öffne YouTube und spiel Musik", "Öffne nicht YouTube", "Open my bank", "Open evil.com/login", "Open the last email", "Go to the next page", "Open report.pdf"])
+    func neverGuessesAnAddress(sentence: String) { #expect(Instant.opening(sentence).flatMap(Instant.site) == nil) }
 
     /// Everything that is not exactly one app belongs to the model.
     @Test(arguments: ["Open Notes and write to Tom", "Don't open Notes", "Öffne nicht Notes", "Open twice", "Open the first video", "Explain how to open Notes", "Notes", "Open", "Should I open Notes"])
@@ -49,11 +62,11 @@ import Testing
         let model = Unasked()
         var opened: [String] = []
         let controller = AssistantCompanionController(generator: model, capture: { _ in
-            CoworkerContext(application: nil, observation: .init(application: "Any", window: "", selectedText: "", visibleText: "", elements: [], editable: false, limitation: nil))
+            CoworkerContext(application: nil, observation: .init(application: "Any", window: "", selectedText: "", visibleText: "", elements: [.init(id: 1, role: "AXButton", label: "System Settings", url: nil)], editable: false, limitation: nil))
         }, voiceEnabled: false) { opened.append($0.bundleIdentifier); return true }
         defer { controller.dismiss() }
         // The names are read while you talk.
-        _ = await Instant.app(for: "Open System Settings", elements: [])
+        _ = await Instant.app(for: "Open System Settings")
         let start = ContinuousClock.now
         controller.submit("Open System Settings")
         for _ in 0..<400 where controller.outcome == nil { try await Task.sleep(for: .milliseconds(1)) }
@@ -62,6 +75,25 @@ import Testing
         #expect(controller.outcome == .worked)
         #expect(controller.heard == "Open System Settings")
         #expect(model.count == 0)
+    }
+
+    /// Spoken words, the real speech model and really opening it: CLEMII_SPOKEN names a folder of recordings.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SPOKEN"]?.isEmpty == false)) func spoken() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_SPOKEN"]!), transcriber = FluidAudioTranscriber()
+        let model = try #require(ParakeetModel.allCases.first { ModelManager.isInCache($0.id) })
+        try await transcriber.prepare(modelID: model.id) { _ in }
+        CoworkerInstantCommand.prepare()
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path }) where file.pathExtension == "wav" {
+            let sound = try AVAudioFile(forReading: file, commonFormat: .pcmFormatFloat32, interleaved: false), buffer = try #require(AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: AVAudioFrameCount(sound.length)))
+            try sound.read(into: buffer)
+            let samples = Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+            let start = ContinuousClock.now
+            let text = try await transcriber.transcribe(samples: samples, language: "auto", fallbackCount: 0) ?? "", heard = start.duration(to: .now)
+            let app = await Instant.app(for: text), decided = start.duration(to: .now)
+            var end = "-"
+            if let app, file.lastPathComponent.contains("-open") { end = "in front \(try await Instant.open(app)) after \(start.duration(to: .now))" }
+            print("SPOKEN \(file.lastPathComponent): \(text) -> \(app?.name ?? "MODEL") heard \(heard) decided \(decided) \(end)")
+        }
     }
 
     @Test func readsTheAppsQuickly() {
