@@ -72,7 +72,7 @@ final class MenuBarController: NSObject {
         #if DEBUG
         let diagnostics = NSMenuItem(title: "Development diagnostics", action: nil, keyEquivalent: "")
         let developmentMenu = NSMenu()
-        let recording = NSMenuItem(title: "Record assistant turns this launch", action: #selector(toggleAssistantDiagnostics(_:)), keyEquivalent: "")
+        let recording = NSMenuItem(title: "Record Orbit turns this launch", action: #selector(toggleAssistantDiagnostics(_:)), keyEquivalent: "")
         recording.target = self
         recording.state = CoworkerDiagnostics.shared.enabled ? .on : .off
         developmentMenu.addItem(recording)

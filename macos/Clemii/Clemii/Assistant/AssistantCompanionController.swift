@@ -12,6 +12,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published private(set) var stageStartedAt = Date()
     @Published private(set) var response = ""
     @Published private(set) var spokenText = ""
+    /// Your words as they were understood.
+    @Published private(set) var heard = ""
+    @Published private(set) var outcome: OrbitOutcome?
     @Published private(set) var sourceName = "Your Mac"
     @Published private(set) var voiceStatus = "Kokoro · English · On this Mac"
     /// A short note about the last answer, such as ChatGPT falling back to this Mac.
@@ -36,7 +39,6 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var task: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
-    private var followTask: Task<Void, Never>?
     private var operationID = UUID()
     private var conversationID = UUID()
     /// The conversation whose first spoken reply already said that clemii is an AI assistant.
@@ -49,9 +51,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var lastInteraction = Date.distantPast
     private var panel: CompanionPanel?
     private var pointer: NSPanel?
-    private var highlight: NSPanel?
-    private var anchor = NSPoint.zero
-    private var pointerAnchor = NSPoint.zero
+    private let flight = OrbitFlight()
+    private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
     private var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
     private var globalMonitor: Any?
@@ -66,13 +67,22 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     init(generator: (any CoworkerGenerating)? = nil,
          voice: (any CoworkerSpeaking)? = nil,
          capture: ((NSRunningApplication?) -> CoworkerContext)? = nil,
-         voiceEnabled: Bool? = nil) {
+         voiceEnabled: Bool? = nil,
+         openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil) {
+        self.openApp = openApp ?? CoworkerInstantCommand.open
         self.generator = generator ?? CoworkerLocalGenerator()
         self.voice = voice ?? CoworkerVoice.shared
         self.contextCapture = capture ?? CoworkerContext.capture
         self.usesLocalModels = generator == nil
-        self.voiceEnabled = voiceEnabled ?? (UserDefaults.standard.object(forKey: "assistant.voiceEnabled") as? Bool ?? true)
+        self.voiceEnabled = voiceEnabled ?? CoworkerVoiceChoice.speaks
         super.init()
+        // Turned on or off in clemii AI, it counts for the conversation that is going on.
+        if voiceEnabled == nil {
+            CoworkerVoiceChoice.changes.sink { [weak self] in
+                guard let self, self.voiceEnabled != CoworkerVoiceChoice.speaks else { return }
+                self.toggleVoice()
+            }.store(in: &subscriptions)
+        }
         self.voice.onStatus = { [weak self] text in self?.voiceStatus = text }
         self.voice.onUtterance = { [weak self] text in
             guard let self else { return }
@@ -90,15 +100,18 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     var canRecordRequest: Bool { !mutationInFlight }
     var isWorking: Bool { [.listening, .transcribing, .thinking, .speaking, .acting].contains(phase) }
+    /// Where it is, how far, and how long already: facts, never a guess.
     func progressCaption(at now: Date) -> String {
-        guard isWorking else { return "clemii · hold \(ClemiiShortcuts.chord(.assistant).displayName) to talk" }
-        var parts = ["clemii", sourceName]
-        if [.thinking, .acting].contains(phase), let progress, !progress.checkpoints.isEmpty {
-            parts.append("Step \(progress.checkpoints.count + 1)")
-        }
+        guard isWorking else { return phase == .ready && outcome == nil && heard.isEmpty ? "Hold \(ClemiiShortcuts.chord(.assistant).displayName) and talk" : "" }
+        guard [.thinking, .acting, .transcribing].contains(phase) else { return phase == .listening ? sourceName : "" }
+        var parts: [String] = []
+        if let progress, !progress.checkpoints.isEmpty { parts.append("Step \(progress.checkpoints.count + 1)") }
         let seconds = max(0, Int(now.timeIntervalSince(stageStartedAt)))
-        if seconds >= 2, [.thinking, .acting, .transcribing].contains(phase) { parts.append("\(seconds)s") }
-        return parts.joined(separator: " · ")
+        if seconds >= 2 { parts.append("\(seconds)s") }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+    func look(at now: Date) -> OrbitLook {
+        OrbitLook(phase: phase, status: status, level: Double(level), heard: heard, detail: progressCaption(at: now), outcome: outcome)
     }
     var needsAccessibility: Bool { !AXIsProcessTrusted() }
 
@@ -110,8 +123,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         sourceName = application?.localizedName ?? "Your Mac"
         lastInteraction = Date()
         phase = .ready
+        (heard, outcome) = ("", nil)
         status = "Ready when you are"
         show()
+        CoworkerInstantCommand.prepare()
         if usesLocalModels { LLMRuntime.shared.preload(provider: CoworkerModelSettings.provider) }
         if voiceEnabled { Task { [voice] in try? await voice.prepare() } }
     }
@@ -132,7 +147,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         panel?.orderOut(nil)
         if panel?.isKeyWindow == true { sourceApplication?.activate() }
         phase = .listening
-        status = "Listening…"
+        status = "Listening"
         response = ""
         level = 0
         // Start microphone capture before reading another process's AX tree.
@@ -153,10 +168,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         #if DEBUG
         diagnosticTrace?.event("audio.state", ["state": state])
         #endif
-        if state == "transcribing" { phase = .transcribing; status = "Understanding…"; level = 0 }
+        if state == "transcribing" { phase = .transcribing; status = "Understanding"; level = 0 }
         else if state != "listening" {
             recordingTurnID = nil
             phase = .ready
+            outcome = .failed
             status = "A moment, please"
             response = state
             waitingForInput = true
@@ -191,14 +207,15 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             return
         }
         interrupt()
-        if !continuing { progress = CoworkerProgress(goal: request, conversation: history) }
+        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request }
+        outcome = nil
         lastRequest = request
         lastInteraction = Date()
         pending = nil
         expanded = false
         waitingForInput = false
         phase = .thinking
-        status = "Thinking…"
+        status = "Thinking"
         response = ""
         notice = nil
         CoworkerModelSettings.fallbackNotice = nil
@@ -217,7 +234,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         let operation = operationID
         input.onStage = { [weak self] stage in
             guard let self, self.operationID == operation, self.phase == .thinking else { return }
-            self.status = stage.rawValue
+            self.status = stage.label
             if stage == .choosingAction { self.armDecisionDeadline(operation, seconds: 60) }
         }
         armDecisionDeadline(operation, seconds: 120)
@@ -226,7 +243,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             do {
                 try progress?.checkBudget()
                 var input = input
-                let candidate = continuing ? nil : CoworkerDirectCommand.reply(to: request)
+                if !continuing, let app = await CoworkerInstantCommand.app(for: request, elements: input.observation.elements) {
+                    guard operationID == operation else { return }
+                    return try await open(app, for: request, operation: operation)
+                }
+                let candidate = continuing ? nil : CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                    .flatMap { CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
+                    .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
@@ -242,7 +265,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     #endif
                     try Task.checkCancellation()
                     guard operationID == operation else { return }
-                    status = "Thinking…"
+                    status = "Thinking"
                 }
                 let reply: CoworkerReply
                 #if DEBUG
@@ -318,6 +341,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 guard operationID == operation, !Task.isCancelled else { return }
                 deadline?.cancel()
                 phase = .ready
+                outcome = .failed
                 status = "Let's adjust that"
                 response = error.localizedDescription
                 waitingForInput = true
@@ -332,6 +356,27 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
+    /// Quick and quiet: what is open is seen, so nothing has to be said about it.
+    private func open(_ app: CoworkerInstantCommand.App, for request: String, operation: UUID) async throws {
+        #if DEBUG
+        diagnosticTrace?.event("routing", ["route": "instant", "app": app.bundleIdentifier])
+        #endif
+        deadline?.cancel()
+        phase = .acting
+        status = "Opening \(app.name)"
+        let isOpen = try await openApp(app)
+        try Task.checkCancellation()
+        guard operationID == operation else { return }
+        response = isOpen ? "\(app.name) is open." : "I asked your Mac to open \(app.name). Have a look."
+        history = Array((history + [.init(request: request, response: response, artifact: "", outcome: response)]).suffix(4))
+        (phase, outcome) = (.ready, isOpen ? .worked : .unchecked)
+        status = isOpen ? "\(app.name) is open" : "Have a look"
+        scheduleHide()
+        #if DEBUG
+        diagnosticTrace?.finish("instant")
+        #endif
+    }
+
     /// Cold tokenizer/grammar preparation is distinct from deciding an action. Once
     /// inference starts, use the tighter decision deadline. The whole run is still bounded.
     private func armDecisionDeadline(_ operation: UUID, seconds: Int) {
@@ -341,6 +386,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             guard let self, self.operationID == operation, self.phase == .thinking else { return }
             self.interrupt()
             self.phase = .ready
+            self.outcome = .failed
             self.status = "Let's try that again"
             self.response = "That took too long. Hold \(ClemiiShortcuts.chord(.assistant).displayName) to try a shorter request."
             self.expanded = true
@@ -415,7 +461,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     mutationInFlight = true
                     let result = try await desktop.perform(proposal, request: lastRequest, onVerification: { [weak self] in
                         guard let self, self.operationID == operation, !Task.isCancelled else { return }
-                        self.status = CoworkerStage.checkingResult.rawValue
+                        self.status = CoworkerStage.checkingResult.label
                     })
                     outcome = result.message
                     #if DEBUG
@@ -428,7 +474,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     if let desktop = bound.desktop, desktop.availableActions.contains(.navigate) {
                         mutationInFlight = true
                         let result = try await desktop.perform(proposal, request: lastRequest, onVerification: { [weak self] in
-                            self?.status = CoworkerStage.checkingResult.rawValue
+                            self?.status = CoworkerStage.checkingResult.label
                         })
                         mutationInFlight = false
                         outcome = result.message
@@ -457,8 +503,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 guard operationID == operation else { return }
                 if !verified { waitingForInput = true }
-                highlight?.orderOut(nil)
-                let completionStatus = waitingForInput ? "Please check the result" : ([.write, .revise].contains(proposal.action) ? "Draft updated" : "Done")
+                flight.goHome()
+                self.outcome = verified ? .worked : .unchecked
+                let completionStatus = waitingForInput ? "Have a look" : ([.write, .revise].contains(proposal.action) ? "Draft updated" : "Done")
                 status = Task.isCancelled ? "Stopped" : completionStatus
                 response = outcome
                 #if DEBUG
@@ -514,7 +561,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let mayHaveEdited = mutationInFlight
                 let cancelled = error is CancellationError || Task.isCancelled
                 mutationInFlight = false
-                highlight?.orderOut(nil)
+                flight.goHome()
+                self.outcome = cancelled ? nil : .failed
                 phase = cancelled ? .stopped : .ready
                 status = cancelled ? "Stopped" : "Let's check the destination"
                 response = cancelled
@@ -562,7 +610,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     func toggleVoice() {
         voiceEnabled.toggle()
-        UserDefaults.standard.set(voiceEnabled, forKey: "assistant.voiceEnabled")
+        if CoworkerVoiceChoice.speaks != voiceEnabled { CoworkerVoiceChoice.speaks = voiceEnabled }
         if !voiceEnabled {
             if phase == .speaking {
                 interrupt()
@@ -599,7 +647,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         waitingForInput = false
         pending = nil
         panel?.orderOut(nil)
-        if mutationInFlight { task?.cancel(); voice.stop(); status = "Checking the last edit…"; return }
+        if mutationInFlight { task?.cancel(); voice.stop(); status = "Checking the last edit"; return }
         interrupt()
         phase = .stopped
         status = "Stopped"
@@ -613,10 +661,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     private func hideSurfaces() {
         hideTask?.cancel(); hideTask = nil
-        followTask?.cancel(); followTask = nil
         panel?.orderOut(nil)
         pointer?.orderOut(nil)
-        highlight?.orderOut(nil)
+        flight.goHome()
         // Fading the cursor does not end a conversation. Keep Escape available
         // until the user explicitly ends it, even while the surface is hidden.
         if history.isEmpty { removeMonitors() }
@@ -634,7 +681,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     func newConversation() {
         stop()
         guard !mutationInFlight else { return }
-        phase = .ready; status = "Ready when you are"
+        phase = .ready; status = "Ready when you are"; (heard, outcome) = ("", nil)
         show()
     }
 
@@ -658,7 +705,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         task?.cancel(); deadline?.cancel(); hideTask?.cancel()
         task = nil; deadline = nil; hideTask = nil
         voice.stop()
-        highlight?.orderOut(nil)
+        flight.goHome()
         operationID = UUID()
     }
 
@@ -679,116 +726,56 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
-    private func followMouse() {
-        followTask?.cancel()
-        followTask = Task { [weak self] in
-            var previousMouse = NSEvent.mouseLocation
-            var holdingControls = false
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
-                guard let self, self.pointer?.isVisible == true else { return }
-                // Hold the surface still while the user reaches its controls. A pinned
-                // control that continuously runs away from the pointer cannot be clicked.
-                let mouse = NSEvent.mouseLocation
-                let moved = hypot(mouse.x - previousMouse.x, mouse.y - previousMouse.y) > 0.1
-                if let frame = self.pointer?.frame {
-                    if !frame.contains(mouse) { holdingControls = false }
-                    else if moved { holdingControls = true }
-                }
-                previousMouse = mouse
-                if holdingControls { continue }
-                let weight: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.55
-                let next = NSPoint(x: self.pointerAnchor.x + (mouse.x - self.pointerAnchor.x) * weight,
-                                   y: self.pointerAnchor.y + (mouse.y - self.pointerAnchor.y) * weight)
-                if hypot(next.x - self.pointerAnchor.x, next.y - self.pointerAnchor.y) > 0.25 {
-                    self.showPointer(at: next, animated: false)
-                }
-            }
-        }
-    }
-
+    /// It appears where you are and stays there: only clemii's own pointer travels.
     private func show() {
-        anchor = NSEvent.mouseLocation
-        pointerAnchor = anchor
         if panel == nil {
             let panel = CompanionPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            configure(panel)
+            panel.setUpAsOrbit()
             panel.setAccessibilityIdentifier("clemii.companion.window")
-            panel.contentView = CompanionHostingView(rootView: AnyView(CompanionDetailView(controller: self)))
+            panel.contentView = CompanionHostingView(rootView: AnyView(CompanionCard(controller: self)))
             panel.onEscape = { [weak self] in self?.stop() }
             self.panel = panel
         }
         if pointer == nil {
             let pointer = CompanionPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            configure(pointer)
+            pointer.setUpAsOrbit()
+            pointer.isMovableByWindowBackground = true
             pointer.setAccessibilityIdentifier("clemii.companion.cursor.window")
-            pointer.contentView = CompanionHostingView(rootView: AnyView(CompanionCursorView(controller: self)))
+            pointer.contentView = CompanionHostingView(rootView: AnyView(CompanionPill(controller: self)))
+            NotificationCenter.default.publisher(for: NSWindow.didMoveNotification, object: pointer).sink { [weak self] _ in self?.resize() }.store(in: &subscriptions)
             self.pointer = pointer
         }
+        // A conversation that is still on the screen goes on where it is.
+        if pointer?.isVisible != true { place(at: NSEvent.mouseLocation) }
         pointer?.alphaValue = 1
         panel?.alphaValue = 1
-        showPointer(at: anchor, animated: false)
+        pointer?.orderFrontRegardless()
         resize()
         installMonitors()
-        followMouse()
     }
 
-    private func configure(_ panel: NSPanel) {
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    private static let pillSize = NSSize(width: 430, height: 72)
+    private func place(at mouse: NSPoint) {
+        guard let visible = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame.insetBy(dx: 10, dy: 10) else { return }
+        let size = Self.pillSize
+        pointer?.setFrame(NSRect(x: min(max(mouse.x + 10, visible.minX), visible.maxX - size.width),
+                                 y: min(max(mouse.y - size.height - 6, visible.minY), visible.maxY - size.height), width: size.width, height: size.height), display: true)
     }
 
     private func resize() {
-        guard let panel, let content = panel.contentView else { return }
-        guard expanded || !spokenText.isEmpty else { panel.orderOut(nil); return }
-        let screen = NSScreen.screens.first { $0.frame.contains(pointerAnchor) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame.insetBy(dx: 12, dy: 12) else { return }
-        let size = NSSize(width: 332, height: min(max(content.fittingSize.height, 80), visible.height - 80))
-        let cursor = pointer?.frame ?? NSRect(origin: anchor, size: .zero)
-        let x = min(max(cursor.minX + 26, visible.minX), visible.maxX - size.width)
-        var y = cursor.minY - size.height + 4
-        if y < visible.minY { y = cursor.maxY - 4 }
-        panel.setFrame(NSRect(x: x, y: min(max(y, visible.minY), visible.maxY - size.height), width: size.width, height: size.height), display: true)
+        guard let panel, let content = panel.contentView, let pill = pointer?.frame else { return }
+        guard expanded || !spokenText.isEmpty, pointer?.isVisible == true, let visible = (pointer?.screen ?? NSScreen.main)?.visibleFrame.insetBy(dx: 12, dy: 12) else { panel.orderOut(nil); return }
+        let size = NSSize(width: 360, height: min(max(content.fittingSize.height, 60), visible.height - 80))
+        var y = pill.minY - size.height + 8
+        if y < visible.minY { y = pill.maxY - 8 }
+        panel.setFrame(NSRect(x: min(max(pill.minX, visible.minX), visible.maxX - size.width), y: min(max(y, visible.minY), visible.maxY - size.height), width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
     }
 
+    /// clemii's pointer flies from the ring to what it is about to touch. Yours stays yours.
     private func point(at frame: CGRect) {
-        guard let desktop = NSScreen.screens.first else { return }
-        let rect = NSRect(x: frame.minX, y: desktop.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
-        let cue = highlight ?? NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        configure(cue)
-        cue.ignoresMouseEvents = true
-        cue.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 8)
-            .stroke(Color(nsColor: DesignTokens.brand500).opacity(0.65), lineWidth: 2).padding(2))
-        cue.setFrame(rect.insetBy(dx: -3, dy: -3), display: true)
-        cue.orderFrontRegardless()
-        highlight = cue
-        // Keep clemii attached to the user's pointer; the outline identifies the real
-        // destination without moving or hiding the user's cursor.
-    }
-
-    private func showPointer(at point: NSPoint, animated: Bool) {
-        guard let pointer else { return }
-        pointerAnchor = point
-        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame.insetBy(dx: 10, dy: 10) else { return }
-        let size = NSSize(width: 300, height: 64)
-        let rect = NSRect(x: min(max(point.x + 8, visible.minX), visible.maxX - size.width),
-                          y: min(max(point.y - size.height, visible.minY), visible.maxY - size.height),
-                          width: size.width, height: size.height)
-        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.22
-                pointer.animator().setFrame(rect, display: true)
-            }
-        } else { pointer.setFrame(rect, display: true) }
-        pointer.orderFrontRegardless()
-        resize()
+        guard let desktop = NSScreen.screens.first, let pill = pointer?.frame else { return }
+        flight.fly(from: NSPoint(x: pill.minX + 36, y: pill.midY), to: NSRect(x: frame.minX, y: desktop.frame.maxY - frame.maxY, width: frame.width, height: frame.height))
     }
 
     private func installMonitors() {
@@ -872,129 +859,37 @@ private struct CompanionEscapeButton: NSViewRepresentable {
     }
 }
 
-/// The everyday surface: a cursor, a truthful state, and an always available stop.
-private struct CompanionCursorView: View {
+private struct CompanionPill: View {
     @ObservedObject var controller: AssistantCompanionController
-    private var brand: Color { Color(nsColor: DesignTokens.brand500) }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 5) {
-            Button { controller.onMicrophone?() } label: {
-                Image(systemName: "cursorarrow")
-                    .font(.system(size: 27, weight: .semibold))
-                    .foregroundStyle(brand)
-                    .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-                    .frame(width: 33, height: 37)
-                    .contentShape(Rectangle())
+        // Only the seconds need a clock.
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+            OrbitPill(look: controller.look(at: time.date), talk: { controller.onMicrophone?() }) {
+                CompanionEscapeButton { controller.stop() }.frame(width: 30, height: 22).background(.primary.opacity(0.07), in: .rect(cornerRadius: 6, style: .continuous))
+                    .help("Stop clemii; press again to dismiss")
             }
-            .buttonStyle(.plain).help("Talk to clemii\u{2019}s AI assistant · \(ClemiiShortcuts.chord(.assistant).displayName)")
-            .accessibilityLabel("Talk to clemii\u{2019}s AI assistant").accessibilityIdentifier("clemii.companion.microphone")
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    HStack(spacing: 7) {
-                            if controller.phase == .listening {
-                                HStack(spacing: 2) {
-                                    ForEach(0..<3) { index in
-                                        Capsule().fill(brand).frame(width: 2, height: 4 + CGFloat(controller.level) * CGFloat(index == 1 ? 12 : 7))
-                                    }
-                                }.frame(width: 12, height: 16).accessibilityHidden(true)
-                            } else {
-                                Circle().fill(controller.phase == .stopped ? Color.secondary : brand)
-                                    .frame(width: 5, height: 5).accessibilityHidden(true)
-                            }
-                            Text(controller.status).font(.system(size: 12, weight: .medium))
-                                .lineLimit(1).accessibilityIdentifier("clemii.companion.status")
-                            // A persistent AI label (EU AI Act Art. 50(1); the guidelines recommend
-                            // recognisable "AI" symbols beside the interaction).
-                            Text("AI")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4).padding(.vertical, 1)
-                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.6), lineWidth: 0.75))
-                                .help("clemii\u{2019}s assistant is AI and can make mistakes.")
-                                .accessibilityLabel("AI assistant")
-                                .accessibilityIdentifier("clemii.companion.ai-label")
-                    }
-                    Rectangle().fill(.primary.opacity(0.10)).frame(width: 1, height: 13)
-                    CompanionEscapeButton { controller.stop() }
-                        .frame(width: 27, height: 20)
-                        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 4))
-                        .help("Stop clemii; press again to dismiss")
-                }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().stroke(.primary.opacity(0.09), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.09), radius: 5, y: 2)
-
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(controller.progressCaption(at: context.date))
-                    .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 2)
-                    .background(.regularMaterial, in: Capsule())
-                    .lineLimit(1)
-                    .accessibilityIdentifier("clemii.companion.progress")
-                }
-            }
-            Spacer(minLength: 0)
         }
-        .padding(5).frame(width: 300, height: 64, alignment: .topLeading)
-        .accessibilityElement(children: .contain).accessibilityIdentifier("clemii.companion.cursor")
+        .padding(10).frame(width: 430, height: 72, alignment: .leading)
         .contextMenu {
-            if !controller.response.isEmpty {
-                Button("Read last reply") { controller.expanded.toggle() }
-            }
+            if !controller.response.isEmpty { Button("Read last reply") { controller.expanded.toggle() } }
             Button(controller.voiceEnabled ? "Mute spoken replies" : "Enable spoken replies") { controller.toggleVoice() }
             Button("New conversation") { controller.newConversation() }
             Divider()
-            Button("clemii settings") { controller.onSettings?() }
+            Button("Orbit Settings\u{2026}") { controller.onSettings?() }
             Button("Dismiss clemii") { controller.dismiss() }
         }
     }
 }
 
-/// Read-only captions and requested visuals. All conversational input is voice.
-private struct CompanionDetailView: View {
+private struct CompanionCard: View {
     @ObservedObject var controller: AssistantCompanionController
-
+    private var steps: [String] {
+        guard controller.expanded, let pending = controller.pending, pending.action == .diagram else { return [] }
+        return pending.content.split(separator: "\n").prefix(6).map(String.init)
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !controller.spokenText.isEmpty {
-                Text(controller.spokenText).font(.system(size: 13)).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("clemii.companion.speech")
-            } else if !controller.response.isEmpty && (controller.waitingForInput || controller.expanded) {
-                Text(controller.response).font(.system(size: 13)).lineSpacing(3)
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("clemii.companion.response")
-            }
-            if controller.expanded, let pending = controller.pending, pending.action == .diagram {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(pending.content.split(separator: "\n").prefix(6).enumerated()), id: \.offset) { index, label in
-                        if index > 0 { Image(systemName: "arrow.down").font(.system(size: 10)).foregroundStyle(.secondary) }
-                        Text(String(label)).font(.system(size: 12)).padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-                    }
-                }
-            }
-            if let notice = controller.notice {
-                Label(notice, systemImage: "exclamationmark.circle")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("clemii.companion.notice")
-            }
-            if controller.spokenText.isEmpty {
-                Text("Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer · Esc to stop")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-            }
-
-        }
-        .padding(16).frame(width: 320, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.primary.opacity(0.10), lineWidth: 0.5))
-        .padding(6)
-        .accessibilityElement(children: .contain).accessibilityIdentifier("clemii.companion.surface")
+        OrbitCard(speech: controller.spokenText, answer: controller.waitingForInput || controller.expanded ? controller.response : "", steps: steps, notice: controller.notice,
+                  hint: "Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer. Press Esc to stop.")
     }
 }
 

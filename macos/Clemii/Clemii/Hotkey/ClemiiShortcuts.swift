@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import AppKit
+import SwiftUI
 import Carbon.HIToolbox
 
 /// One key chord, as the user presses it.
@@ -303,5 +304,22 @@ enum ClemiiShortcuts {
         case .confirmDialog: return ("Confirm", "The highlighted button, such as Done or Save.")
         case .cancelDialog: return ("Cancel", "Closes the sheet without changes.")
         }
+    }
+}
+
+extension View {
+    /// The registry's shortcut for a SwiftUI button. Only shortcuts with a letter or a sign fit here.
+    @ViewBuilder func shortcut(_ id: ShortcutID) -> some View {
+        let chord = ClemiiShortcuts.chord(id)
+        if let key = chord.keyEquivalent.first {
+            keyboardShortcut(KeyEquivalent(key), modifiers: SwiftUI.EventModifiers(chord.keyEquivalentModifierMask))
+        } else { self }
+    }
+}
+
+private extension SwiftUI.EventModifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        self = []
+        for (flag, own) in [(NSEvent.ModifierFlags.command, SwiftUI.EventModifiers.command), (.option, .option), (.control, .control), (.shift, .shift)] where flags.contains(flag) { insert(own) }
     }
 }

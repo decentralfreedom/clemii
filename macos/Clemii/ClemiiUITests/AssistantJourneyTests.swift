@@ -12,7 +12,7 @@ final class AssistantJourneyTests: XCTestCase {
         let progress = app.staticTexts["clemii.companion.progress"]
         let waiting = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Step 2", "2s"), object: progress)
         XCTAssertEqual(XCTWaiter.wait(for: [waiting], timeout: 7), .completed)
-        XCTAssertEqual(app.staticTexts["clemii.companion.status"].value as? String, "Choosing the next action")
+        XCTAssertEqual(app.staticTexts["clemii.companion.status"].value as? String, "Thinking")
         screenshotCompanion("clemii - checked sequence progress", app)
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(app.textViews["clemii.assistant.fixture.body"].value as? String, "Search results: First music video")
@@ -82,24 +82,17 @@ final class AssistantJourneyTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 3), .completed)
     }
 
-    func testCursorFollowsMouseAndCompletionDisappears() {
+    func testPillStaysWhereYouAreAndCompletionDisappears() {
         let app = XCUIApplication()
         app.launchArguments = ["--preview-assistant-global"]
         app.launch(); app.activate()
         let cursor = app.dialogs["clemii.companion.cursor.window"]
         XCTAssertTrue(cursor.waitForExistence(timeout: 5))
-        let source = app.windows["Working app fixture"]
+        let start = cursor.frame, source = app.windows["Working app fixture"]
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).hover()
-        let first = source.frame
-        let followsFirst = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            abs(cursor.frame.minX - (first.minX + first.width * 0.1 + 8)) < 15
-        }, object: cursor)
-        XCTAssertEqual(XCTWaiter.wait(for: [followsFirst], timeout: 3), .completed)
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).hover()
-        let followsSecond = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            abs(cursor.frame.minX - (first.minX + first.width * 0.9 + 8)) < 15
-        }, object: cursor)
-        XCTAssertEqual(XCTWaiter.wait(for: [followsSecond], timeout: 3), .completed)
+        // Only clemii's own pointer travels; the line you read stays still.
+        XCTAssertEqual(cursor.frame, start)
         app.buttons["clemii.companion.microphone"].click()
         let inserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "Tomorrow at 10"),
             object: app.textViews["clemii.assistant.fixture.body"])
@@ -280,7 +273,7 @@ final class AssistantJourneyTests: XCTestCase {
         let microphone = app.buttons["clemii.companion.microphone"]
         XCTAssertTrue(microphone.waitForExistence(timeout: 5))
         microphone.click()
-        let thinking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Choosing the next action"),
+        let thinking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Thinking"),
                                                  object: app.staticTexts["clemii.companion.status"])
         XCTAssertEqual(XCTWaiter.wait(for: [thinking], timeout: 4), .completed)
         app.typeKey(.escape, modifierFlags: [])

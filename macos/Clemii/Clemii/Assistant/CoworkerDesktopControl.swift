@@ -44,8 +44,8 @@ enum CoworkerDirectCommand {
         let command = words.joined(separator: " ")
         let action: CoworkerReply.Action
         switch command {
-        case "open a new tab", "open new tab", "open a new browser tab", "new tab", "öffne einen neuen tab": action = .newTab
-        case "click here", "click right here", "click where i am pointing", "klick hier": action = .clickHere
+        case "open a new tab", "open new tab", "open a new browser tab", "new tab", "öffne einen neuen tab", "neuer tab", "öffne bitte einen neuen tab", "mach einen neuen tab auf": action = .newTab
+        case "click here", "click right here", "click where i am pointing", "klick hier", "klicke hier", "klick mal hier": action = .clickHere
         default: return nil
         }
         return .init(message: action == .newTab ? "I'll open a new tab." : "I'll click where you pointed.",
@@ -290,7 +290,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                let before = values[reply.target], let after = CoworkerAX.string(kAXValueAttribute, target), before != after {
                 return .init(message: "Changed \(label) and checked its value.", verification: .verified)
             }
-            return .init(message: "The press was sent to \(label), but I couldn't verify its result.", verification: .unverified)
+            return .init(message: "I pressed \(label). Have a look.", verification: .unverified)
 
         case .clickHere:
             guard CoworkerDirectCommand.reply(to: request)?.action == .clickHere,
@@ -316,7 +316,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 event.setIntegerValueField(.eventSourceUserData, value: MailAssistantDestination.pasteEventMarker)
                 event.post(tap: .cghidEventTap)
             }
-            return .init(message: "Clicked where you pointed. Please check the result.", verification: .unverified)
+            return .init(message: "I clicked where you pointed. Have a look.", verification: .unverified)
         default: throw DesktopError.unavailableControl
         }
     }
@@ -470,9 +470,14 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     }
 
     static func isAllowedLabel(_ label: String) -> Bool {
-        let words = Set(label.lowercased().components(separatedBy: CharacterSet.letters.inverted))
-        return words.isDisjoint(with: ["send", "senden", "delete", "löschen", "trash", "purchase", "pay", "buy", "publish", "erase"])
+        let text = label.lowercased(), words = Set(text.components(separatedBy: CharacterSet.letters.inverted))
+        return words.isDisjoint(with: neverPressed) && !["place order", "order now", "log out", "sign out"].contains(where: text.contains)
     }
+    /// Sending, paying, booking, deleting and publishing stay with you, in both languages.
+    private static let neverPressed: Set = [
+        "send", "delete", "trash", "purchase", "pay", "buy", "publish", "erase", "book", "checkout", "remove", "transfer", "unsubscribe", "donate", "uninstall",
+        "senden", "abschicken", "absenden", "löschen", "papierkorb", "entfernen", "kaufen", "bezahlen", "zahlen", "bestellen", "zahlungspflichtig", "buchen",
+        "veröffentlichen", "überweisen", "kündigen", "spenden", "abmelden", "deinstallieren", "post", "posten"]
 }
 
 enum CoworkerSiteSearch {

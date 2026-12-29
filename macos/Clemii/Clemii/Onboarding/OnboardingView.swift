@@ -528,7 +528,7 @@ private struct MoreScenes: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            card(0, "Live Write", "Say it roughly.\nGet the finished text.") { LiveWriteScene(isDone: $0) }
+            card(0, "Updraft", "Say it roughly.\nGet the finished text.") { LiveWriteScene(isDone: $0) }
             card(1, "Meetings", "You talk.\nclemii takes the notes.") { MeetingScene(isDone: $0) }
             card(2, "clemii AI", "Say what you need.\nIt does it on your Mac.", isBeta: true) { AssistantScene(isDone: $0) }
         }

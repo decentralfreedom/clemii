@@ -39,7 +39,7 @@ struct CoworkerSequenceTests {
         try await wait { controller.waitingForInput }
         #expect(fixture.actions.count == 1)
         #expect(fixture.requests.count == 1)
-        #expect(controller.status == "Please check the result")
+        #expect(controller.status == "Have a look")
     }
 
     @Test("Terminal model prose cannot claim an unperformed action after a checkpoint")

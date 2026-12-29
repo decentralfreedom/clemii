@@ -113,8 +113,8 @@ final class AIModelLibrary {
         case .intelligence(let provider):
             if let model = LLMRuntime.QwenModel(provider: provider), case .downloading(let progress) = LLMRuntime.shared.qwenState(for: model) { return progress.statusText }
             var uses: [String] = []
-            if provider == Settings.shared.llmProvider { uses.append("Live Write") }
-            if provider == CoworkerModelSettings.provider { uses.append("Assistant") }
+            if provider == Settings.shared.llmProvider { uses.append("Updraft") }
+            if provider == CoworkerModelSettings.provider { uses.append("Orbit") }
             return installed(item) ? "Intelligence & vision" + (uses.isEmpty ? "" : " · " + uses.joined(separator: ", ")) : "Intelligence & vision · \(provider.approxDownloadSize ?? "") download"
         case .speech(let id):
             if case .downloading(let progress) = ModelDownloadService.shared.state(for: id) { return "Downloading \(Int(progress * 100))%" }
@@ -213,7 +213,7 @@ final class AIModelLibrary {
     }
 
     var canRemove: Bool {
-        !isRemoving && !assistantIsWorking() && coordinator?.canManageModels != false && !AssistantSetupFlow.shared.isRunning
+        !isRemoving && !assistantIsWorking() && coordinator?.canManageModels != false
     }
     func remove(_ item: LocalAIModel) async throws {
         guard canRemove, !busy(item), !bundled(item) else { throw LibraryError.busy }

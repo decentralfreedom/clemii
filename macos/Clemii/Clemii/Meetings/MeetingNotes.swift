@@ -169,7 +169,7 @@ final class MeetingNotesOptions: NSStackView {
         lengths.setAccessibilityLabel("Length of the notes")
         lengths.setAccessibilityIdentifier("clemii.meetings.notes.length")
         (told.font, told.textColor) = (.systemFont(ofSize: 12), .secondaryLabelColor)
-        let engines = card(AIModelControlsView(scope: .meetings)), length = card(ControlCenterKeyValueRow(title: "Length", trailing: lengths, showsSeparator: false))
+        let engines = card(AIModelControlsView()), length = card(ControlCenterKeyValueRow(title: "Length", trailing: lengths, showsSeparator: false))
         (byItself.controlSize, byItself.state, byItself.target, byItself.action) = (.small, MeetingNotes.isOn ? .on : .off, self, #selector(turn))
         byItself.setAccessibilityLabel("Sum up every new meeting")
         byItself.setAccessibilityIdentifier("clemii.meetings.notes.automatic")

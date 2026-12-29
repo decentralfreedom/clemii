@@ -192,7 +192,7 @@ extension ChatGPTAccount {
         var consentTitle: String {
             switch self {
             case .liveWrite: "Write with your ChatGPT plan?"
-            case .assistant: "Use your ChatGPT plan for Assistant?"
+            case .assistant: "Use your ChatGPT plan for Orbit?"
             case .meetings: "Write meeting notes with your ChatGPT plan?"
             }
         }
@@ -270,7 +270,7 @@ extension ChatGPTAccount {
     func disconnectReporting(in window: NSWindow?) {
         let confirm = NSAlert()
         confirm.messageText = "Disconnect ChatGPT?"
-        confirm.informativeText = "clemii signs out and stops using your ChatGPT plan. Live Write and Assistant use models on this Mac again."
+        confirm.informativeText = "clemii signs out and stops using your ChatGPT plan. Updraft and Orbit use models on this Mac again."
         confirm.addButton(withTitle: "Disconnect")
         confirm.addButton(withTitle: "Cancel")
         let proceed: (NSApplication.ModalResponse) -> Void = { [weak self] response in

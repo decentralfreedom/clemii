@@ -49,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         // The opt-in model evaluation is text-only. Do not register hotkeys,
         // preload audio, show onboarding, or start background app services.
-        if ProcessInfo.processInfo.environment["CLEMII_TEST_HOST"] == "1"
+        // Every run of the tests counts, also one without the switch: it must never open a window.
+        if TestHost.isActive
             || ProcessInfo.processInfo.environment["CLEMII_OPERATION_AB"] == "1" { return }
         if showPersonaWheelJourneyIfRequested() { return }
         if showNativeHUDGlassJourneyIfRequested() { return }
@@ -192,8 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The one gate for every way into the assistant: ⌃ Fn, its microphone button and the menu.
     private func assistantCanStart() -> Bool {
-        let ready = !AIModelLibrary.shared.isRemoving && !AssistantSetupFlow.shared.isRunning
-            && AssistantSetupSnapshot.modelsInstalled
+        let ready = !AIModelLibrary.shared.isRemoving && AssistantSetupSnapshot.modelsInstalled
         switch AssistantEntry.decide(enabled: Settings.shared.assistantEnabled, ready: ready) {
         case .start: return true
         case .setup: showClemii(destination: .assistant); return false
@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func assistantIsOff() {
-        dictationCoordinator?.hud.flash(message: "Assistant is off. Turn it on in clemii AI.")
+        dictationCoordinator?.hud.flash(message: "Orbit is off. Turn it on in clemii AI.")
     }
 
     /// While one is waited for, the other may begin: both have to be idle in the same moment.

@@ -70,14 +70,14 @@ final class CoworkerVoice: CoworkerSpeaking {
                 }
             }
             defer { observer.cancel() }
-            try await manager.initialize(preloadVoices: ["af_heart"])
+            try await manager.initialize(preloadVoices: [CoworkerVoiceChoice.heart.rawValue])
             observer.cancel()
             await observer.value
             setupProgress.send(.warming)
             try Task.checkCancellation()
             // Compile a representative short-response path while the user is speaking
             // or the writer is working. Discard this audio; it is never played or stored.
-            _ = try await manager.synthesize(text: Self.warmUpSentence, voice: "af_heart")
+            _ = try await sound(Self.warmUpSentence)
         }
         preparation = task
         do {
@@ -95,6 +95,16 @@ final class CoworkerVoice: CoworkerSpeaking {
         }
     }
 
+    /// In the chosen voice. Its small file comes with the first sentence; without it the first voice speaks.
+    private func sound(_ text: String) async throws -> Data {
+        let voice = CoworkerVoiceChoice.current
+        do { return try await manager.synthesize(text: text, voice: voice.rawValue) } catch {
+            try Task.checkCancellation()
+            guard voice != .heart else { throw error }
+            return try await manager.synthesize(text: text, voice: CoworkerVoiceChoice.heart.rawValue)
+        }
+    }
+
     func speak(_ text: String) async throws {
         stop()
         let id = playbackID
@@ -106,7 +116,7 @@ final class CoworkerVoice: CoworkerSpeaking {
         guard playbackID == id else { throw CancellationError() }
         let chunks = Self.chunks(text)
         guard let first = chunks.first else { return }
-        synthesis = Task { try await manager.synthesize(text: first, voice: "af_heart") }
+        synthesis = Task { try await sound(first) }
         defer {
             if playbackID == id {
                 synthesis?.cancel(); synthesis = nil
@@ -124,7 +134,7 @@ final class CoworkerVoice: CoworkerSpeaking {
             // queuing an entire response or allowing cancelled audio to play later.
             if index + 1 < chunks.count {
                 let next = chunks[index + 1]
-                synthesis = Task { try await manager.synthesize(text: next, voice: "af_heart") }
+                synthesis = Task { try await sound(next) }
             } else { synthesis = nil }
             let audio = try AVAudioPlayer(data: data)
             player = audio

@@ -31,9 +31,9 @@ enum ClemiiDestination: Hashable {
         case .transcription: return "Transcription"
         case .vocabulary: return "Vocabulary"
         case .transcriptionEngine(let engine): return engine.familyName
-        case .liveWrite: return "Live Write"
+        case .liveWrite: return "Updraft"
         case .ai: return "clemii AI"
-        case .assistant: return "Assistant"
+        case .assistant: return "Orbit"
         case .interface: return "HUD & Menu"
         case .verifiedMessages: return "Verified Messages"
         case .permissions: return "Permissions"
@@ -99,6 +99,18 @@ final class ClemiiControlCenterViewController: NSViewController {
     private var currentController: NSViewController?
     private var dashboardRange: ActivityRange = .sevenDays
     private(set) var destination: ClemiiDestination = .dashboard
+    /// clemii AI covers the whole window and brings its own menu.
+    private lazy var aiPlace: AIPlaceViewController = {
+        let isNew = ProcessInfo.processInfo.arguments.contains("--preview-assistant-setup-flow")
+        // A preview keeps nothing for the real app.
+        let model = previewMode ? AIPlaceModel(mac: .pretended(isNew: isNew), coordinator: coordinator, defaults: Self.forgetful()) : AIPlaceModel(coordinator: coordinator)
+        model.onBack = { [weak self] in self.map { $0.navigate(to: $0.outside) } }
+        return AIPlaceViewController(model: model)
+    }()
+    private static func forgetful() -> UserDefaults {
+        UserDefaults.standard.removePersistentDomain(forName: "clemii.preview")
+        return UserDefaults(suiteName: "clemii.preview") ?? .standard
+    }
 
     var onDestinationChanged: ((ClemiiDestination) -> Void)?
 
@@ -161,6 +173,12 @@ final class ClemiiControlCenterViewController: NSViewController {
         if case .meeting(let id) = destination, (currentController as? MeetingViewController)?.id == id { return }
         let was = self.destination
         self.destination = destination
+        if Self.isAI(destination) {
+            goIntoAI(destination)
+            onDestinationChanged?(destination)
+            return
+        }
+        defer { if Self.isAI(was) { goOutOfAI() } }
         titleLabel.stringValue = destination.title
         var isMeetings = destination == .meetings
         if case .meeting(let id) = destination { isMeetings = true; meetingsSidebar.selected = id; titleLabel.stringValue = "" }
@@ -203,6 +221,60 @@ final class ClemiiControlCenterViewController: NSViewController {
         currentController = controller
         arrive(from: was, over: old, at: place)
         onDestinationChanged?(destination)
+    }
+
+    // MARK: Going into clemii AI
+
+    private static func isAI(_ destination: ClemiiDestination) -> Bool { destination == .ai || destination.parent == .ai }
+
+    private func goIntoAI(_ destination: ClemiiDestination) {
+        let wish: AIFeature? = switch destination { case .assistant: .orbit; case .liveWrite: .updraft; default: nil }
+        let isThere = aiPlace.parent != nil
+        aiPlace.model.open(wish)
+        guard !isThere else { return }
+        flush()
+        addChild(aiPlace)
+        aiPlace.view.frame = view.bounds
+        aiPlace.view.autoresizingMask = [.width, .height]
+        aiPlace.view.wantsLayer = true
+        view.addSubview(aiPlace.view)
+        view.window?.makeFirstResponder(nil)
+        zoom(aiPlace.view, isComing: true) { [weak self] in
+            guard let self, Self.isAI(self.destination) else { return }
+            // What is covered neither draws nor works.
+            for view in [sidebar, detailHost] { view.isHidden = true }
+            currentController?.view.removeFromSuperview()
+            currentController?.removeFromParent()
+            currentController = nil
+        }
+    }
+    private func goOutOfAI() {
+        for view in [sidebar, detailHost] { view.isHidden = false }
+        aiPlace.removeFromParent()
+        zoom(aiPlace.view, isComing: false) { [weak self] in
+            if let self, !Self.isAI(destination) { aiPlace.view.removeFromSuperview() }
+        }
+    }
+    private func zoom(_ place: NSView, isComing: Bool, then: @escaping @MainActor () -> Void) {
+        guard let layer = place.layer, view.window?.isVisible == true else { return then() }
+        let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { then() } }
+        func animate(_ path: String, _ from: Any, _ to: Any) {
+            let change = CABasicAnimation(keyPath: path)
+            (change.fromValue, change.toValue, change.duration) = (isComing ? from : to, isComing ? to : from, isStill ? 0.2 : 0.5)
+            change.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            // It stays away until it is taken out, or it would flash once more.
+            (change.fillMode, change.isRemovedOnCompletion) = (.forwards, isComing)
+            layer.add(change, forKey: "zoom." + path)
+        }
+        animate("opacity", 0, 1)
+        if !isStill {
+            let x = layer.bounds.width * (0.5 - layer.anchorPoint.x), y = layer.bounds.height * (0.5 - layer.anchorPoint.y)
+            let far = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), 0.93, 0.93, 1), -x, -y, 0)
+            animate("transform", far, CATransform3DIdentity)
+        }
+        CATransaction.commit()
     }
 
     // MARK: Going into Meetings
@@ -480,12 +552,8 @@ final class ClemiiControlCenterViewController: NSViewController {
             return VocabularyPageViewController(coordinator: coordinator, previewMode: previewMode)
         case .transcriptionEngine(let engine):
             return TranscriptionEngineModelsViewController(engine: engine, coordinator: coordinator)
-        case .liveWrite(let focusEnableAI):
-            return LiveWritePageViewController(focusEnableAI: focusEnableAI)
-        case .ai:
-            return ClemiiAIPageViewController(coordinator: coordinator, onNavigate: { [weak self] in self?.navigate(to: $0) })
-        case .assistant:
-            return AssistantSettingsPageViewController(coordinator: coordinator, onNavigate: { [weak self] in self?.navigate(to: $0) })
+        case .ai, .assistant, .liveWrite:
+            return aiPlace
         case .interface:
             return InterfaceSettingsPageViewController()
         case .verifiedMessages:
@@ -534,7 +602,7 @@ private final class SidebarRowView: NSView {
     private var isHovered = false { didSet { updateBackground() } }
 
     init(title: String, symbol: String, badge: String? = nil) {
-        searchText = (title + " " + (badge ?? "") + (title == "clemii AI" ? " live write personas assistant beta screen recording models voice chatgpt" : title == "Meetings" ? " record call transcript notes summary summaries" : "")).lowercased()
+        searchText = (title + " " + (badge ?? "") + (title == "clemii AI" ? " orbit updraft live write personas assistant screen recording models voice chatgpt quiet apps" : title == "Meetings" ? " record call transcript notes summary summaries" : "")).lowercased()
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true

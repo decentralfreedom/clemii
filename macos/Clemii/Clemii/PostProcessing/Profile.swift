@@ -155,7 +155,7 @@ extension Profile {
     /// is cleaned up in the speaker's words. Not part of the persona library.
     static let liveWrite = Profile(
         id: SeedID.liveWrite,
-        name: "Live Write",
+        name: "Updraft",
         systemPrompt: "Write the text I describe, such as an email, a message, a to-do list or steps. Clear, friendly and ready to send.",
         mode: .compose
     )

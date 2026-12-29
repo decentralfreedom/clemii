@@ -8,6 +8,16 @@ enum CoworkerStage: String, Sendable {
     case choosingAction = "Choosing the next action"
     case validatingReply = "Checking the plan"
     case checkingResult = "Checking the result"
+
+    /// What a person reads. How it works inside is not their concern.
+    var label: String {
+        switch self {
+        case .preparingModel: "Getting ready"
+        case .readingContext: "Looking at this window"
+        case .preparingActions, .choosingAction, .validatingReply: "Thinking"
+        case .checkingResult: "Checking the result"
+        }
+    }
 }
 
 /// Shared by every inference adapter. This is task state, not a skill or workflow store.

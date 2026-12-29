@@ -51,7 +51,7 @@ private struct VocabularyPage: View {
                 }
                 .padding(.bottom, 6)
             } footer: {
-                Text("Applied to every dictation, with or without Live Write.")
+                Text("Applied to every dictation, with or without Updraft.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -577,7 +577,7 @@ private struct ReviewStep: View {
 
     private var summary: String {
         if teacher.recognizedEveryTime {
-            return "clemii recognised \u{201C}\(teacher.trimmedWord)\u{201D} every time. Adding it still helps Live Write spell it exactly."
+            return "clemii recognised \u{201C}\(teacher.trimmedWord)\u{201D} every time. Adding it still helps Updraft spell it exactly."
         }
         if teacher.attempts.isEmpty {
             return "Check the spellings clemii replaces with your word."

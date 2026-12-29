@@ -299,7 +299,7 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         let store = DictationTimingStore.shared
         let entries: [(String, String, DictationWaitSummary?)] = [
             ("Dictation", "From releasing the key to text in your app.", store.summary(writing: false)),
-            ("With clemii AI", "When Live Write or a persona writes the text.", store.summary(writing: true)),
+            ("With clemii AI", "When Updraft or a persona writes the text.", store.summary(writing: true)),
         ]
         for (index, entry) in entries.enumerated() {
             let value = NSTextField(labelWithString: Self.speedText(entry.2))

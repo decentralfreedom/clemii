@@ -1,31 +1,17 @@
 import AppKit
 import Combine
 
-/// The same file lifecycle, presented in the workflow that uses each model. Engine lists
-/// (Live Write, Assistant's AI model) put the recommended engine first and the user's
-/// ChatGPT plan last; each feature keeps its own choice and its own ChatGPT consent.
+/// Who writes the notes of meetings: the recommended engine first, the ChatGPT plan last.
+/// clemii AI has its own choice in its own place.
 @MainActor
 final class AIModelControlsView: NSStackView {
-    enum Scope {
-        /// Live Write's writing engine.
-        case liveWrite
-        /// Who writes the notes of meetings.
-        case meetings
-        /// The model Assistant thinks with.
-        case assistantIntelligence
-        /// What Assistant needs besides its AI model: listening and spoken replies.
-        case assistantSupport
-    }
-    private let scope: Scope
     private let library = AIModelLibrary.shared
     private var subscriptions = Set<AnyCancellable>()
 
-    init(scope: Scope) {
-        self.scope = scope
+    init() {
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 0
-        library.changes.merge(with: AssistantSetupFlow.shared.changes, ChatGPTAccount.shared.changes,
-                              Settings.shared.didChange, LLMRuntime.shared.stateChange, CoworkerModelSettings.changes, MeetingNotes.changes)
+        library.changes.merge(with: ChatGPTAccount.shared.changes, Settings.shared.didChange, LLMRuntime.shared.stateChange, MeetingNotes.changes)
             .throttle(for: .milliseconds(200), scheduler: RunLoop.main, latest: true)
             .sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
         refresh()
@@ -33,61 +19,19 @@ final class AIModelControlsView: NSStackView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    // MARK: Which feature's choice this list shows
-
-    private var purpose: ChatGPTAccount.Purpose { switch scope { case .liveWrite: .liveWrite; case .meetings: .meetings; default: .assistant } }
-    private var selected: LLMProvider {
-        switch scope {
-        case .liveWrite: Settings.shared.llmProvider
-        // Without a choice the one that writes; with ChatGPT chosen it stays so while its limit is reached.
-        case .meetings: MeetingNotes.chosen == .chatGPT ? .chatGPT : MeetingNotes.engines.first?.provider ?? .off
-        default: CoworkerModelSettings.provider
-        }
-    }
-
-    private func isReady(_ provider: LLMProvider) -> Bool {
-        scope == .liveWrite || scope == .meetings ? LLMRuntime.shared.isReady(provider: provider) : CoworkerModelSettings.isReady(provider)
-    }
-
-    private func select(_ provider: LLMProvider) {
-        switch scope {
-        case .liveWrite:
-            Settings.shared.llmProvider = provider
-            if provider == .chatGPT { Settings.shared.liveWriteEnabled = true }
-        case .meetings: MeetingNotes.chosen = provider
-        case .assistantIntelligence, .assistantSupport:
-            CoworkerModelSettings.select(provider)
-        }
-    }
+    // Without a choice the one that writes; with ChatGPT chosen it stays so while its limit is reached.
+    private var selected: LLMProvider { MeetingNotes.chosen == .chatGPT ? .chatGPT : MeetingNotes.engines.first?.provider ?? .off }
+    private func isReady(_ provider: LLMProvider) -> Bool { LLMRuntime.shared.isReady(provider: provider) }
+    private func select(_ provider: LLMProvider) { MeetingNotes.chosen = provider }
 
     // MARK: Rows
 
     func refresh() {
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
-        switch scope {
-        case .liveWrite, .meetings:
-            addEngine(.qwen35_4b, purpose: "Recommended")
-            addSystemEngine()
-            addEngine(.qwen35_2b, purpose: "Faster")
-            addChatGPTRow()
-        case .assistantIntelligence:
-            addEngine(.qwen35_4b, purpose: "Recommended")
-            addEngine(.qwen35_2b, purpose: "Faster")
-            addChatGPTRow()
-        case .assistantSupport:
-            let items: [LocalAIModel] = [.speech(Settings.shared.modelID), .voice]
-            for (index, item) in items.enumerated() {
-                let controls = controlStack()
-                let step: AssistantSetupFlow.Step = item == .voice ? .voice : .transcription
-                if library.installed(item), !library.busy(item) {
-                    let active = AssistantSetupFlow.shared.ready(step) && library.failures[item] == nil
-                    controls.addArrangedSubview(modelStatus(active ? "Active" : "Downloaded", name: library.name(item), active: active))
-                }
-                addFileControl(item, to: controls)
-                addRow(title: library.name(item), detail: detail(for: item, purpose: item == .voice ? "Spoken replies · English" : "Listening"),
-                       controls: controls, separator: index < items.count - 1)
-            }
-        }
+        addEngine(.qwen35_4b, purpose: "Recommended")
+        addSystemEngine()
+        addEngine(.qwen35_2b, purpose: "Faster")
+        addChatGPTRow()
     }
 
     /// A model on this Mac: Download until it is here, then Use or Active, and its More menu.
@@ -107,7 +51,7 @@ final class AIModelControlsView: NSStackView {
         let controls = controlStack()
         controls.addArrangedSubview(selectionControl(for: .appleIntelligence))
         controls.addArrangedSubview(spacer)
-        addRow(title: "Apple Intelligence", detail: scope != .meetings ? "On this Mac · Managed by macOS" : isReady(.appleIntelligence) ? "No download, simpler notes · On this Mac" : "On this Mac · Turned off in System Settings, or not on this Mac", controls: controls, separator: true)
+        addRow(title: "Apple Intelligence", detail: isReady(.appleIntelligence) ? "No download, simpler notes · On this Mac" : "On this Mac · Turned off in System Settings, or not on this Mac", controls: controls, separator: true)
     }
 
     private func detail(for item: LocalAIModel, purpose: String) -> String {
@@ -139,19 +83,19 @@ final class AIModelControlsView: NSStackView {
             control = button
         }
         control.setAccessibilityIdentifier("clemii.ai.model.\(item.id)")
-        control.isEnabled = !library.isRemoving && !AssistantSetupFlow.shared.isRunning
+        control.isEnabled = !library.isRemoving
         controls.addArrangedSubview(control)
     }
 
     /// The user's ChatGPT plan as the last engine. Choosing it asks for this feature's consent
-    /// first (Assistant shares more than Live Write), then signs in when needed. Connected, its
+    /// first, then signs in when needed. Connected, its
     /// More menu holds the model, Manage Usage and Disconnect.
     private func addChatGPTRow() {
         let account = ChatGPTAccount.shared
         let controls = controlStack()
         let choose = { [weak self] in
             guard let self else { return }
-            account.withConsent(for: self.purpose, in: self.window) { [weak self] in self?.select(.chatGPT) }
+            account.withConsent(for: .meetings, in: self.window) { [weak self] in self?.select(.chatGPT) }
         }
         var detail = "Your ChatGPT plan · Sent to OpenAI"
         switch account.state {
@@ -169,15 +113,13 @@ final class AIModelControlsView: NSStackView {
         case .connected(let email, let planUsage):
             if planUsage {
                 let model = account.modelName(Settings.shared.chatGPTModel)
-                let fallback = scope == .assistantIntelligence ? "Answering" : "Writing"
-                detail = account.isLimitPaused ? "Plan limit reached · \(fallback) on this Mac for now" : "\(model) · Your ChatGPT plan"
-                if selected == .chatGPT && account.hasConsent(purpose) {
+                detail = account.isLimitPaused ? "Plan limit reached · Writing on this Mac for now" : "\(model) · Your ChatGPT plan"
+                if selected == .chatGPT && account.hasConsent(.meetings) {
                     controls.addArrangedSubview(modelStatus("Active", name: "ChatGPT", active: true))
                 } else {
                     let use = AIModelActionButton(title: "Use", inline: true)
                     use.setAccessibilityLabel("Use ChatGPT")
                     use.setAccessibilityIdentifier("clemii.ai.model.chatgpt")
-                    use.isEnabled = !AssistantSetupFlow.shared.isRunning
                     use.onPress = choose
                     controls.addArrangedSubview(use)
                 }
@@ -187,7 +129,7 @@ final class AIModelControlsView: NSStackView {
                 allow.setAccessibilityIdentifier("clemii.ai.model.chatgpt")
                 allow.onPress = { [weak self] in
                     guard let self else { return }
-                    account.requestConsent(for: self.purpose, in: self.window) { [weak self] in self?.select(.chatGPT) }
+                    account.requestConsent(for: .meetings, in: self.window) { [weak self] in self?.select(.chatGPT) }
                 }
                 controls.addArrangedSubview(allow)
             }
@@ -205,7 +147,7 @@ final class AIModelControlsView: NSStackView {
         }
         let use = AIModelActionButton(title: "Use", inline: true)
         use.setAccessibilityLabel("Use \(provider.displayName)")
-        use.isEnabled = ready && !library.isRemoving && !AssistantSetupFlow.shared.isRunning
+        use.isEnabled = ready && !library.isRemoving
         use.onPress = { [weak self] in self?.select(provider) }
         return use
     }
@@ -240,8 +182,8 @@ final class AIModelControlsView: NSStackView {
         alert.messageText = "Remove \(library.name(item))?"
         let effect: String
         switch item {
-        case .voice: effect = "Assistant will need voice setup again."
-        case .intelligence: effect = "Any personas using this model will be turned off. Assistant will ask for setup if it needs this model."
+        case .voice: effect = "Orbit answers in writing until you get it again."
+        case .intelligence: effect = "Orbit and Updraft stop using it until you choose another model."
         case .speech: effect = "If this is your active transcription model, clemii will switch to the model included with the app."
         }
         alert.informativeText = "\(effect) Your styles and settings are kept. You can download the model again from this page."

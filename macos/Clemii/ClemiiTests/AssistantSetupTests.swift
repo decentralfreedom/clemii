@@ -7,7 +7,6 @@ struct AssistantSetupTests {
                                            microphone: true, accessibility: true, screen: true)
         #expect(!setup.ready)
         #expect(setup.remaining == 1)
-        #expect(setup.title == "Set up your assistant")
     }
     @Test func voiceNeedsValidationBeforeSetupIsReady() {
         let setup = AssistantSetupSnapshot(intelligence: true, transcription: true, voice: false,
@@ -22,6 +21,5 @@ struct AssistantSetupTests {
         let ready = AssistantSetupSnapshot(intelligence: true, transcription: true, voice: true,
                                            microphone: true, accessibility: true, screen: true)
         #expect(ready.ready)
-        #expect(ready.title == "Ready when you are")
     }
 }

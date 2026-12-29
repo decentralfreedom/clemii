@@ -598,7 +598,7 @@ final class DictationCoordinator {
             switch selection {
             case .noPersona:
                 Settings.shared.dictationPersonaEnabled = false
-                self?.hud.flash(message: Settings.shared.liveWriteEnabled ? "Live Write, no persona" : "No persona active")
+                self?.hud.flash(message: Settings.shared.liveWriteEnabled ? "Updraft, no persona" : "No persona active")
             case .profile(let profile):
                 Settings.shared.activeProfileID = profile.id
                 self?.hud.flash(message: "\(profile.name) active")
