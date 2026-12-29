@@ -108,6 +108,8 @@ final class LLMRuntime {
         case available
     }
 
+    private var quietWork: Task<String, any Swift.Error>?
+
     private(set) var appleAvailability: AppleAvailability = .unsupportedOS
 
     func refreshAppleAvailability() {
@@ -996,6 +998,47 @@ final class LLMRuntime {
 
     /// Shared with the opt-in native model conformance test. Callers supply a
     /// local container; this method has no download or provider fallback path.
+    // MARK: - Meeting summaries
+
+    /// The model on this Mac that sums up meetings: the one in memory, so it displaces none, or the
+    /// better one. Who else may write is in `MeetingNotes`.
+    var summaryModel: QwenModel? {
+        let ready = [QwenModel(provider: Settings.shared.llmProvider), .qwen35_4b, .qwen35_2b].compactMap(\.self).filter { model in
+            switch qwenStates[model] ?? .notDownloaded { case .warm, .downloaded: true; default: false }
+        }
+        return ready.first { $0 == qwenContainerModel } ?? ready.first
+    }
+
+    /// Fills in a form in the background. Anything the user waits for ends it with a
+    /// `CancellationError`; the caller asks again later.
+    func fillInForm(instructions: String, text: String, schema: String, model: QwenModel, freedom: Double = 0) async throws -> String {
+        let container = try await requireQwenContainer(model)
+        let task = Task { () -> String in
+            try await container.perform { context in
+                try Task.checkCancellation()
+                guard case .directory = context.configuration.id else { throw Error.qwenNotDownloaded }
+                let grammar: Grammar = .schema(schema, format: .init(whitespace: .none))
+                let input = try await context.processor.prepare(input: UserInput(chat: [.system(instructions), .user(text)], additionalContext: ["enable_thinking": false]))
+                guard input.text.tokens.size <= 8_192 else { throw AssistantFailure.contextTooLarge }
+                let stream = try await MLXStructured.generate(input: input, parameters: GenerateParameters(maxTokens: 2_048, temperature: Float(freedom), topP: freedom > 0 ? 0.9 : 1, repetitionPenalty: 1, presencePenalty: 0), context: context, grammar: grammar)
+                var output = "", completed = false
+                for await update in stream {
+                    try Task.checkCancellation()
+                    switch update {
+                    case .chunk(let chunk): output += chunk
+                    case .info(let info): completed = info.stopReason == .stop
+                    case .toolCall: throw AssistantFailure.invalidProposal
+                    }
+                }
+                try Task.checkCancellation()
+                guard completed else { throw AssistantFailure.invalidProposal }
+                return output
+            }
+        }
+        quietWork = task
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
     static func generateAssistantDraft(_ brief: AssistantBrief, container: ModelContainer) async throws -> AssistantProposal {
         try brief.validate()
         let prompt = brief.prompt
@@ -1034,6 +1077,9 @@ final class LLMRuntime {
     }
 
     private func requireQwenContainer(_ model: QwenModel) async throws -> ModelContainer {
+        // Whoever comes now is more urgent than a summary being written.
+        quietWork?.cancel()
+        quietWork = nil
         switch qwenStates[model] ?? .notDownloaded {
         case .warm where qwenContainerModel == model:
             break

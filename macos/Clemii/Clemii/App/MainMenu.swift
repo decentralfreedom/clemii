@@ -79,6 +79,10 @@ enum MainMenu {
         menu.addItem(ClemiiShortcuts.menuItem(.copy, title: "Copy", action: #selector(NSText.copy(_:))))
         menu.addItem(ClemiiShortcuts.menuItem(.paste, title: "Paste", action: #selector(NSText.paste(_:))))
         menu.addItem(ClemiiShortcuts.menuItem(.selectAll, title: "Select All", action: #selector(NSText.selectAll(_:))))
+        menu.addItem(.separator())
+        let find = ClemiiShortcuts.menuItem(.find, title: "Find…", action: #selector(NSResponder.performTextFinderAction(_:)))
+        find.tag = NSTextFinder.Action.showFindInterface.rawValue
+        menu.addItem(find)
         return menu
     }
 

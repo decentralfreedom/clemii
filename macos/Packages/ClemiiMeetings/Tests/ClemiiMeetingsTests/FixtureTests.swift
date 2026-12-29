@@ -53,11 +53,21 @@ private func bare(_ document: MeetingDocument) -> MeetingDocument {
         }
     }
 
+    @Test("Only a meeting with a page of its own needs the newer version") func versions() throws {
+        var document = cases.append.document
+        func written() throws -> String { String(decoding: try JSONEncoder().encode(document), as: UTF8.self) }
+        #expect(try written().contains("\"version\":1") && !written().contains("notes"))
+        document.notes = [.init(id: "a", kind: .summary, text: "Short", start: 3.5), .init(id: "b", kind: .todo(done: true), text: "Me: call")]
+        #expect(try written().contains("\"version\":2"))
+        #expect(try JSONDecoder().decode(MeetingDocument.self, from: Data(written().utf8)) == document)
+        #expect(document.markdown.contains("> Short\n\n- [x] Me: call\n\n---\n\n"))
+    }
+
     @Test("What is written reads back; a newer file is refused") func reading() throws {
         let document = cases.append.document
         let data = try JSONEncoder().encode(document)
         #expect(try JSONDecoder().decode(MeetingDocument.self, from: data) == document)
-        for change in [("\"version\":1", "\"version\":2"), ("\"type\":\"heading\"", "\"type\":\"table\"")] {
+        for change in [("\"version\":1", "\"version\":3"), ("\"type\":\"heading\"", "\"type\":\"table\"")] {
             let newer = Data(String(decoding: data, as: UTF8.self).replacing(change.0, with: change.1).utf8)
             #expect(throws: MeetingDocumentError.newer) { try JSONDecoder().decode(MeetingDocument.self, from: newer) }
         }

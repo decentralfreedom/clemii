@@ -5,7 +5,6 @@ import SwiftUI
 
 @MainActor
 final class DashboardViewController: NSViewController {
-    private weak var coordinator: DictationCoordinator?
     private let previewMode: Bool
     private let onNavigate: (ClemiiDestination) -> Void
     private let onRangeChanged: (ActivityRange) -> Void
@@ -13,13 +12,11 @@ final class DashboardViewController: NSViewController {
     private var subscriptions = Set<AnyCancellable>()
 
     init(
-        coordinator: DictationCoordinator?,
         previewMode: Bool,
         initialRange: ActivityRange = .sevenDays,
         onNavigate: @escaping (ClemiiDestination) -> Void,
         onRangeChanged: @escaping (ActivityRange) -> Void = { _ in }
     ) {
-        self.coordinator = coordinator
         self.previewMode = previewMode
         self.onNavigate = onNavigate
         self.onRangeChanged = onRangeChanged
@@ -62,14 +59,6 @@ final class DashboardViewController: NSViewController {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &subscriptions)
-        LLMRuntime.shared.stateChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.refreshLocalSetup() }
-            .store(in: &subscriptions)
-        coordinator?.phase
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshLocalSetup() }
-            .store(in: &subscriptions)
     }
 
     private func refresh() {
@@ -86,38 +75,6 @@ final class DashboardViewController: NSViewController {
             : Settings.shared.typingTestResults
         model.everydayTypingMeasurementEnabled = previewMode || Settings.shared.everydayTypingMeasurementEnabled
         model.everydayTypingSamples = previewMode ? Self.previewEverydayTypingSamples : Settings.shared.everydayTypingSamples
-        refreshLocalSetup()
-    }
-
-    private func refreshLocalSetup() {
-        let modelID = Settings.shared.modelID
-        let rawModelName = ModelInfo.info(for: modelID)?.displayName ?? ModelInfo.deriveDisplayName(from: modelID)
-        let modelName = rawModelName.replacingOccurrences(
-            of: #"\s*\(\d+\s*MB\)$"#,
-            with: "",
-            options: .regularExpression
-        )
-        let modelStatus: String
-        if previewMode || coordinator?.isModelReady == true {
-            modelStatus = "Ready on this Mac"
-        } else if case .modelLoading(let progress) = coordinator?.phase.value {
-            modelStatus = "Loading \(Int(progress * 100))%"
-        } else {
-            modelStatus = "On this Mac"
-        }
-
-        let provider = Settings.shared.llmProvider
-        let liveWriteOff = !Settings.shared.liveWriteEnabled || provider == .off
-        let isCloud = !liveWriteOff && provider == .chatGPT
-        model.localSetup = DashboardLocalSetup(
-            modelName: modelName,
-            modelStatus: modelStatus,
-            personaName: "Live Write",
-            personaStatus: liveWriteOff ? "Off" : isCloud ? "Your ChatGPT plan" : "\(provider.displayName) on this Mac",
-            personaIsOff: liveWriteOff,
-            isCloud: isCloud,
-            profileCount: Settings.shared.profiles.count
-        )
     }
 
     private static func copy(_ text: String) {
@@ -293,16 +250,6 @@ private final class DashboardViewModel: ObservableObject {
     @Published var typingResults: [TypingTestResult] = []
     @Published var everydayTypingSamples: [EverydayTypingSample] = []
     @Published var everydayTypingMeasurementEnabled = false
-    @Published var localSetup = DashboardLocalSetup(
-        modelName: "Transcription model",
-        modelStatus: "On this Mac",
-        personaName: "Live Write",
-        personaStatus: "Off",
-        personaIsOff: true,
-        isCloud: false,
-        profileCount: 1
-    )
-
     var latestTypingResult: TypingTestResult? { typingResults.first }
 
     var averageTypingWordsPerMinute: Double? {
@@ -344,17 +291,6 @@ private struct DashboardPreviewData {
     let history: [DictationActivity]
 }
 
-private struct DashboardLocalSetup: Equatable {
-    let modelName: String
-    let modelStatus: String
-    let personaName: String
-    let personaStatus: String
-    let personaIsOff: Bool
-    /// Live Write sends text to OpenAI, so the card must not claim everything stays local.
-    let isCloud: Bool
-    let profileCount: Int
-}
-
 private struct DashboardRootView: View {
     @ObservedObject var model: DashboardViewModel
     let onNavigate: (ClemiiDestination) -> Void
@@ -368,16 +304,10 @@ private struct DashboardRootView: View {
                     model: model,
                     onOpenDetails: { onNavigate(.timeSaved(range: model.selectedRange)) }
                 )
-                HStack(alignment: .top, spacing: 14) {
-                    DashboardDestinations(
-                        activities: Array(model.destinations.prefix(3)),
-                        onViewAll: { onNavigate(.activity(range: model.selectedRange)) }
-                    )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    DashboardLocalStack(setup: model.localSetup, onNavigate: onNavigate)
-                        .frame(width: 276)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
+                DashboardDestinations(
+                    activities: Array(model.destinations.prefix(3)),
+                    onViewAll: { onNavigate(.activity(range: model.selectedRange)) }
+                )
                 DashboardRecent(
                     items: Array(model.history.prefix(4)),
                     onViewAll: { onNavigate(.history()) },
@@ -1640,7 +1570,6 @@ private struct DashboardDestinations: View {
                     }
                 }
             }
-            .frame(height: 270, alignment: .top)
         }
     }
 }
@@ -1717,97 +1646,6 @@ private struct DashboardAppIcon: View {
         guard let identifier = activity.bundleIdentifier,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
-    }
-}
-
-private struct DashboardLocalStack: View {
-    let setup: DashboardLocalSetup
-    let onNavigate: (ClemiiDestination) -> Void
-
-    var body: some View {
-        DashboardPanel {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(setup.isCloud ? "Your setup" : "On this Mac")
-                        .font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    if setup.isCloud {
-                        Label("ChatGPT", systemImage: "cloud.fill")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Label("Local", systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Color(nsColor: DesignTokens.good))
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 17)
-
-                DashboardLocalRow(symbol: "waveform", title: setup.modelName, detail: setup.modelStatus) {
-                    onNavigate(.transcription)
-                }
-                Divider().padding(.leading, 58).opacity(0.55)
-                DashboardLocalRow(symbol: "sparkles", title: setup.personaName, detail: setup.personaStatus) {
-                    onNavigate(.liveWrite(focusEnableAI: setup.personaIsOff))
-                }
-                Divider().padding(.leading, 58).opacity(0.55)
-                DashboardLocalRow(
-                    symbol: "person.2",
-                    title: "\(setup.profileCount) \(setup.profileCount == 1 ? "profile" : "profiles")",
-                    detail: ""
-                ) {
-                    onNavigate(.liveWrite())
-                }
-
-                Divider().opacity(0.55)
-                Label(setup.isCloud ? "Audio stays on this Mac. Live Write sends your words to OpenAI." : "Audio and text processing stay on this Mac.",
-                      systemImage: setup.isCloud ? "cloud" : "lock.shield.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
-            }
-            .frame(height: 270, alignment: .top)
-        }
-    }
-}
-
-private struct DashboardLocalRow: View {
-    let symbol: String
-    let title: String
-    let detail: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color(nsColor: DesignTokens.peach))
-                    .frame(width: 28, height: 28)
-                    .background(Color(nsColor: DesignTokens.peach).opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(2)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 5)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-        }
-        .buttonStyle(.plain)
     }
 }
 

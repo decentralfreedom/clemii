@@ -341,8 +341,6 @@ private struct TranscriptionOverviewView: View {
                     )
                 }
             }
-
-            VocabularySection(coordinator: store.coordinator)
         }
         .formStyle(.grouped)
         .frame(maxWidth: ControlCenterStyle.contentMaxWidth)

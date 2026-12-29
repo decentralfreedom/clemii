@@ -1,10 +1,10 @@
 # clemii AI journey
 
-This document defines the user-visible contract for the clemii AI area: Live Write, the AI writing feature, and Assistant, the voice coworker. See the Live Write PRD for the reasoning.
+This document defines the user-visible contract for the clemii AI area: Live Write, the AI writing feature, and Assistant, the voice coworker. Summaries of meetings belong to Meetings (MEETING-12). See the Live Write PRD for the reasoning.
 
 ## Product intent
 
-Each AI feature is one product with one switch. Its status says, in one line, where it stands, and its card offers the one next step: download an engine, set up, open System Settings, retry. Personas are optional on top of Live Write, not a choice the user has to make. Everything runs on the Mac; model downloads are the only network use.
+Each AI feature is one product with one switch. Its status says, in one line, where it stands, and its card offers the one next step: download an engine, set up, open System Settings, retry. Personas are optional on top of Live Write, not a choice the user has to make. Everything runs on the Mac, and model downloads are the only network use, unless the user chooses their ChatGPT plan for a feature. The page then names the features that send text to OpenAI.
 
 ## Invariants
 

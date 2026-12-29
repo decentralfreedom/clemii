@@ -1,3 +1,4 @@
+import ClemiiMeetings
 import Cocoa
 import Combine
 import OSLog
@@ -38,6 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var selectionEditorPreviewReturnObserver: NSObjectProtocol?
     #endif
 
+    /// "Open With" in Finder, or a file dropped on the icon in the Dock. It becomes a meeting.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter { $0.isFileURL && SoundImport.reads($0) }
+        if !files.isEmpty { Meetings.shared.add(files) }
+    }
+
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         #if DEBUG
         // The opt-in model evaluation is text-only. Do not register hotkeys,
@@ -57,10 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Settings.shared.migrateToLiveWrite()
         let coordinator = DictationCoordinator()
         self.dictationCoordinator = coordinator
-        updateManager?.isPipelineIdle = { [weak coordinator] in coordinator?.isPipelineIdle ?? true }
-        updateManager?.whenPipelineIdle = { [weak coordinator] action in
-            if let coordinator { coordinator.whenPipelineIdle(action) } else { action() }
-        }
+        updateManager?.isPipelineIdle = { [weak coordinator] in (coordinator?.isPipelineIdle ?? true) && Meetings.shared.isIdle }
+        updateManager?.whenPipelineIdle = { [weak self] in self?.whenAllIsIdle($0) }
         AIModelLibrary.shared.coordinator = coordinator
         AIModelLibrary.shared.assistantIsWorking = { [weak self] in self?.assistantWindowController.isWorking == true }
         coordinator.onBeginAssistant = { [weak self] in
@@ -91,16 +96,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || !LLMRuntime.shared.isActiveProviderReady
             self?.showClemii(destination: .liveWrite(focusEnableAI: needsSetup))
         }
+        Meetings.shared.onShow = { [weak self] in self?.showClemii(destination: .meeting(id: $0)) }
+        Meetings.shared.onMessage = { [weak coordinator] in coordinator?.hud.flash(message: $0) }
+        Meetings.shared.onMicrophoneMissing = { [weak self] in self?.showClemii(destination: .permissions(focusFirstMissing: true)) }
+        Meetings.shared.start()
         startTrackingExternalApplications()
         DockPresence.shared.previousApplication = { [weak self] in self?.currentExternalApplication() }
         DockPresence.shared.start()
 
         let menuBar = MenuBarController(coordinator: coordinator, updateReadiness: updateManager?.readiness)
         menuBar.onShowSettings = { [weak self] destination in self?.showClemii(destination: destination) }
-        menuBar.onShowKeyboardShortcuts = { [weak self] in self?.showKeyboardShortcuts() }
         menuBar.onShowOnboarding = { [weak self] in self?.showOnboarding() }
         menuBar.onCheckForUpdates = { [weak self] in self?.updateManager?.checkForUpdates() }
-        menuBar.onQuit = { NSApp.terminate(nil) }
+        // From the run loop: inside a block of the main queue the app could not finish its work first,
+        // and would stand still with a recording going on.
+        menuBar.onQuit = { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
         menuBar.install()
         self.menuBarController = menuBar
 
@@ -193,6 +203,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func assistantIsOff() {
         dictationCoordinator?.hud.flash(message: "Assistant is off. Turn it on in clemii AI.")
+    }
+
+    /// While one is waited for, the other may begin: both have to be idle in the same moment.
+    private func whenAllIsIdle(_ action: @escaping () -> Void) {
+        Meetings.shared.whenIdle { [weak self] in
+            guard let coordinator = self?.dictationCoordinator else { return action() }
+            coordinator.whenPipelineIdle { if Meetings.shared.isIdle { action() } else { self?.whenAllIsIdle(action) } }
+        }
+    }
+
+    /// A recording is completed and typed words are saved before the app ends.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Meetings.shared.isAdding {
+            let alert = NSAlert()
+            (alert.messageText, alert.informativeText) = ("A recording is still being added", "If you quit now, it is not added. The file itself stays as it is.")
+            alert.addButton(withTitle: "Keep Adding")
+            alert.addButton(withTitle: "Quit")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        settingsWindowController?.flush()
+        guard Meetings.shared.hasUnsaved else { return .terminateNow }
+        Task {
+            await Meetings.shared.close()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -411,6 +448,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Meetings as on a new Mac. Nothing is downloaded: the bar fills in ten seconds.
+    private static func meetingsToSetUp() -> Meetings {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        meetings.missing = { 790 }
+        meetings.rehearsal = { [weak meetings] in
+            Task { @MainActor in
+                for step in 0...100 {
+                    meetings?.pretended = step < 100 ? .downloading(Double(step) / 100) : .ready
+                    meetings?.changed.send()
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+        }
+        return meetings
+    }
+
     private func showControlCenterPreviewIfRequested() -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
         let destination: ClemiiDestination
@@ -428,6 +481,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .activity()
         } else if arguments.contains("--preview-history") {
             destination = .history()
+        } else if arguments.contains("--preview-meetings") || arguments.contains("--preview-meeting-setup") {
+            destination = .meetings
         } else if arguments.contains("--preview-general") {
             destination = .general
         } else if arguments.contains("--preview-about") {
@@ -440,6 +495,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             destination = .transcriptionEngine(.fluidAudio)
         } else if arguments.contains("--preview-transcription-whisper") {
             destination = .transcriptionEngine(.whisperKit)
+        } else if arguments.contains("--preview-vocabulary") {
+            destination = .vocabulary
         } else if arguments.contains("--preview-transcription") {
             destination = .transcription
         } else {
@@ -455,7 +512,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = ClemiiControlCenterViewController(
             coordinator: nil,
             previewMode: true,
-            updateCheckPreference: InMemoryUpdateCheckPreference()
+            updateCheckPreference: InMemoryUpdateCheckPreference(),
+            meetings: arguments.contains("--preview-meeting-setup") ? Self.meetingsToSetUp() : nil
         )
         let window = NSWindow(contentViewController: controller)
         window.title = "clemii Preview"

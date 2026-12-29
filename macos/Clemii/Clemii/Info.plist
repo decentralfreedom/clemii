@@ -34,6 +34,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>clemii records what the others say when you record a meeting. It stays on this Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>clemii listens to your microphone to transcribe what you say into text.</string>
 	<key>NSServices</key>
@@ -75,5 +77,21 @@
 	<string>$(CLEMII_UPDATE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>
 	<string>F9No+lZW3Cmky1+kAuV8FHjC2veYwwD9dtSqQaHYM28=</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Recording</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.audio</string>
+				<string>public.movie</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

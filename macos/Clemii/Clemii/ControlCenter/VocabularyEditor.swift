@@ -1,127 +1,75 @@
 import SwiftUI
 
-/// Settings > Transcription > Vocabulary (PRD R13): the row that opens the user's words.
-struct VocabularySection: View {
-    let coordinator: DictationCoordinator?
-    @ObservedObject private var boost = VocabularyBoostStore.shared
-    @State private var count = Settings.shared.vocabulary.count
-    @State private var isOpen = false
-
-    /// Parakeet is listening for the words without its boost.
-    private var boostMissing: Bool {
-        count > 0 && VocabularyBoostStore.appliesToActiveEngine() && !boost.isInstalled
+/// Vocabulary (PRD R13): the user's words, one of the pages of the workflow.
+@MainActor final class VocabularyPageViewController: NSViewController {
+    private let coordinator: DictationCoordinator?, previewMode: Bool
+    init(coordinator: DictationCoordinator?, previewMode: Bool = false) {
+        (self.coordinator, self.previewMode) = (coordinator, previewMode)
+        super.init(nibName: nil, bundle: nil)
     }
+    required init?(coder: NSCoder) { fatalError() }
 
-    var body: some View {
-        Section {
-            HStack(spacing: 12) {
-                Image(systemName: "character.book.closed.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(.indigo.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Vocabulary")
-                    Text(count == 0 ? "Teach clemii names and terms it gets wrong" : count == 1 ? "1 word" : "\(count) words")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    if boostMissing {
-                        Label("Recognition boost is off", systemImage: "exclamationmark.circle")
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                Spacer()
-                Button(count == 0 ? "Add Words\u{2026}" : "Manage\u{2026}") { isOpen = true }
-                    .accessibilityIdentifier("clemii.vocabulary.open")
-            }
-        } footer: {
-            Text("Applied to every dictation on this Mac, with or without Live Write.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .sheet(isPresented: $isOpen, onDismiss: { count = Settings.shared.vocabulary.count }) {
-            VocabularySheet(coordinator: coordinator)
-        }
+    override func loadView() {
+        let preview = [
+            VocabularyTerm(term: "clemii", soundsLike: ["clemmy", "Clemi"]), VocabularyTerm(term: "Kubernetes", soundsLike: ["cuba netties"]), VocabularyTerm(term: "Seintrava"),
+        ]
+        let host = NSHostingView(rootView: VocabularyPage(coordinator: coordinator, terms: previewMode ? preview : Settings.shared.vocabulary))
+        host.sizingOptions = []
+        view = host
     }
 }
 
-/// The user's words, and the flow that teaches clemii a new one.
-struct VocabularySheet: View {
+private struct VocabularyPage: View {
     let coordinator: DictationCoordinator?
-    @Environment(\.dismiss) private var dismiss
-    @State private var terms = Settings.shared.vocabulary
+    @State var terms: [VocabularyTerm]
+    /// The word somebody is teaching right now, in a sheet.
     @State private var teacher: WordTeacher?
 
     var body: some View {
-        ZStack {
-            if let teacher {
-                WordTeacherView(teacher: teacher, close: closeTeacher, addAnother: addAnother)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
-                list.transition(.move(edge: .leading).combined(with: .opacity))
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: teacher == nil)
-        .frame(width: 600, height: 580)
-        .onDisappear { teacher?.stop() }
-    }
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Vocabulary").font(.title2.bold())
-                    Text("Names, brands and terms clemii writes your way.")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if !terms.isEmpty {
-                    Button { open(nil) } label: { Label("Add Word", systemImage: "plus") }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("clemii.vocabulary.add")
-                }
-            }
-            .padding([.horizontal, .top], 24)
-            .padding(.bottom, 16)
-
-            if terms.isEmpty {
-                emptyState
-            } else {
-                List {
+        Form {
+            Section {
+                if terms.isEmpty {
+                    emptyState
+                } else {
                     ForEach(terms, id: \.term) { term in
                         VocabularyRow(term: term, modelID: coordinator?.vocabularySampleModelID,
                                       teach: { open(term, step: .listen) }, edit: { open(term, step: .review) },
                                       delete: { delete(term) })
                     }
                 }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                // The inset list draws rows 16 pt in; this lines them up with the title.
-                .padding(.horizontal, 8)
-                .accessibilityIdentifier("clemii.vocabulary.list")
-            }
-
-            RecognitionBoostCard()
-                .padding(.horizontal, 24)
-                .padding(.bottom, 14)
-            Divider()
-            HStack {
-                Text("Your words and recordings stay on this Mac.")
+            } header: {
+                HStack(alignment: .center) {
+                    Text("Names, brands and terms clemii writes your way.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !terms.isEmpty {
+                        Button { open(nil) } label: { Label("Add Word", systemImage: "plus") }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("clemii.vocabulary.add")
+                    }
+                }
+                .padding(.bottom, 6)
+            } footer: {
+                Text("Applied to every dictation, with or without Live Write.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 14)
+            // Without a word there is nothing to listen for.
+            if !terms.isEmpty { Section { RecognitionBoostCard() } }
+        }
+        .formStyle(.grouped)
+        .frame(maxWidth: ControlCenterStyle.contentMaxWidth)
+        .frame(maxWidth: .infinity)
+        // The sheet is made from the word itself: one that opens before its content is there is
+        // empty, has no way out and blocks the window.
+        .sheet(item: $teacher, onDismiss: { terms = Settings.shared.vocabulary }) { teacher in
+            WordTeacherSheet(teacher: teacher, coordinator: coordinator) { self.teacher = nil }
         }
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Spacer()
             Image(systemName: "character.book.closed.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(.indigo.gradient)
@@ -135,28 +83,15 @@ struct VocabularySheet: View {
                 .controlSize(.large)
                 .padding(.top, 6)
                 .accessibilityIdentifier("clemii.vocabulary.add")
-            Spacer()
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 24)
+        .padding(.vertical, 44)
     }
 
     private func open(_ term: VocabularyTerm?, step: WordTeacher.Step = .word) {
         let teacher = WordTeacher(coordinator: coordinator, term: term, step: step)
         self.teacher = teacher
         if step == .listen { teacher.startOver() }
-    }
-
-    private func closeTeacher() {
-        teacher?.stop()
-        terms = Settings.shared.vocabulary
-        teacher = nil
-    }
-
-    private func addAnother() {
-        teacher?.stop()
-        terms = Settings.shared.vocabulary
-        teacher = WordTeacher(coordinator: coordinator)
     }
 
     private func delete(_ term: VocabularyTerm) {
@@ -166,6 +101,13 @@ struct VocabularySheet: View {
 }
 
 private struct VocabularyRow: View {
+    /// Names both models: nobody remembers having changed one.
+    static func practice(_ term: VocabularyTerm, _ modelID: String?) -> String {
+        func name(_ id: String?) -> String? { id.map { ModelInfo.info(for: $0)?.displayName ?? ModelInfo.deriveDisplayName(from: $0) } }
+        guard let now = name(modelID), let before = name(term.spellings.compactMap(\.modelID).last) else { return "Say it again to keep it reliable." }
+        return "Learned with \(before), and you now use \(now). Say it again to keep it reliable."
+    }
+
     let term: VocabularyTerm
     let modelID: String?
     let teach: () -> Void
@@ -177,7 +119,7 @@ private struct VocabularyRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(term.term).font(.body.weight(.semibold))
                 if term.needsPractice(with: modelID) {
-                    Label("Learned with another speech model. Say it again to keep it reliable.", systemImage: "exclamationmark.circle")
+                    Label(Self.practice(term, modelID), systemImage: "exclamationmark.circle")
                         .font(.callout)
                         .foregroundStyle(.orange)
                 } else {
@@ -230,8 +172,7 @@ private struct RecognitionBoostCard: View {
                 Spacer(minLength: 8)
                 action
             }
-            .padding(12)
-            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 4)
             .confirmationDialog("Download the recognition boost?", isPresented: $confirmingDownload) {
                 Button("Download \(boost.sizeDescription)") { boost.install() }
                 Button("Cancel", role: .cancel) {}
@@ -300,6 +241,22 @@ private struct RecognitionBoostCard: View {
 
 // MARK: - Teaching a word
 
+extension WordTeacher: Identifiable {}
+
+/// One sheet for one word after the other.
+private struct WordTeacherSheet: View {
+    @State var teacher: WordTeacher
+    let coordinator: DictationCoordinator?
+    let close: () -> Void
+
+    var body: some View {
+        WordTeacherView(teacher: teacher, close: { teacher.stop(); close() }, addAnother: { teacher.stop(); teacher = WordTeacher(coordinator: coordinator) })
+            .id(ObjectIdentifier(teacher))
+            .frame(width: 600, height: 540)
+            .onDisappear { [teacher] in teacher.stop() }
+    }
+}
+
 private struct WordTeacherView: View {
     @ObservedObject var teacher: WordTeacher
     let close: () -> Void
@@ -327,8 +284,7 @@ private struct WordTeacherView: View {
 
     private var header: some View {
         HStack {
-            Button(action: close) { Label("Vocabulary", systemImage: "chevron.left") }
-                .buttonStyle(.borderless)
+            if teacher.step != .saved { Button("Cancel", action: close).keyboardShortcut(.cancelAction) }
             Spacer()
             if let position {
                 HStack(spacing: 6) {

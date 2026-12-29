@@ -226,7 +226,7 @@ struct UpdateReadyTests {
 
     @Test("The panel row shows the presentation and whether it can be clicked")
     func panelRow() {
-        let panel = MenuBarPanelView(onSettings: {}, onShortcuts: {}, onPermissions: {}, onPersona: {},
+        let panel = MenuBarPanelView(onSettings: {}, onPermissions: {}, onPersona: {},
                                      onCheckForUpdates: {}, onQuit: {}, onRecent: { _ in })
         #expect(panel.updateRowState.title == "Check for Updates...")
         panel.setUpdateRow(.make(readiness: .ready(version: "0.1.0-alpha.19"), pipelineIsIdle: false))

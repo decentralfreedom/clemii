@@ -140,6 +140,33 @@ struct RecorderTests {
         #expect(try samples(MeetingRecorder.call).count == 16_000)
     }
 
+    @Test("A pause lets go of the devices and is left out of both files")
+    func pause() async throws {
+        let recorder = try recorder()
+        try await recorder.begin()
+        await hear(recorder, 1)
+        #expect(await recorder.levels.count == 10)
+        await recorder.pause()
+        #expect(desk.device.closed)
+        for _ in 0..<50 { desk.time += 0.2; await recorder.step() }
+        #expect(desk.opened.count == 1)
+        let status = await recorder.status
+        #expect(status.isPaused && !status.isInterrupted)
+        // Other headphones since, and they come a moment late.
+        desk.rate = 24_000
+        desk.works = false
+        await recorder.resume()
+        #expect(await recorder.status.isInterrupted)
+        desk.works = true
+        for _ in 0..<6 { desk.time += 0.2; await recorder.step() }
+        await hear(recorder, 1, call: 0.75)
+        await recorder.pause()
+        #expect(abs(await recorder.stop() - 2) < 0.02)
+        let theirs = try samples(MeetingRecorder.call)
+        #expect(try samples(MeetingRecorder.microphone).count == theirs.count)
+        #expect(abs(level(theirs, at: 0.5) - 0.5) < 0.01 && abs(level(theirs, at: 1.5) - 0.75) < 0.01)
+    }
+
     @Test("Without permission macOS gives silence; the recorder says so")
     func silent() async throws {
         let recorder = try recorder()
@@ -151,13 +178,13 @@ struct RecorderTests {
     }
 
     /// Three hours were run once in the same way (2026-12-28): exact as well, but 100 seconds long.
-    @Test("Ten minutes at an odd rate: both files end together and on time")
+    @Test("Two minutes at an odd rate: both files end together and on time")
     func long() async throws {
         desk.rate = 44_100
         let recorder = try recorder()
         try await recorder.begin()
-        await hear(recorder, 600)
-        #expect(abs(await recorder.stop() - 600) < 0.001)
+        await hear(recorder, 120)
+        #expect(abs(await recorder.stop() - 120) < 0.0002)
         let sizes = try [MeetingRecorder.microphone, MeetingRecorder.call].map { try FileManager.default.attributesOfItem(atPath: folder.appending(path: $0).path)[.size] as! Int }
         #expect(sizes[0] == sizes[1])
         try FileManager.default.removeItem(at: folder)
@@ -222,7 +249,7 @@ struct RecorderTests {
         #expect(await MeetingSession.recover(in: store).isEmpty)
 
         let entry = try #require(await store.list().first)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: entry.folder.path).sorted() == ["Meeting.md", "call.caf", "meeting.json", "microphone.caf"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: entry.folder.path).sorted() == [".unwritten", "Meeting.md", "call.caf", "meeting.json", "microphone.caf"])
         // As a crash leaves it: length unknown, the mark still there, nobody holding it.
         var cut = document
         cut.seconds = 0

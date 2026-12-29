@@ -16,6 +16,7 @@
 		A430F9092D6E481793B7A800 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 5CE5A423C48745E18679A295 /* MLXLMCommon */; };
 		CDFCC30D2FC4DDD1007B6C6F /* HuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = CDFCC30C2FC4DDD1007B6C6F /* HuggingFace */; };
 		D40000012FF0000100000001 /* ClemiiProvenance in Frameworks */ = {isa = PBXBuildFile; productRef = D40000032FF0000100000001 /* ClemiiProvenance */; };
+		D40000112FF0000100000001 /* ClemiiMeetings in Frameworks */ = {isa = PBXBuildFile; productRef = D40000132FF0000100000001 /* ClemiiMeetings */; };
 		E50000012FF0000100000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E50000032FF0000100000001 /* Sparkle */; };
 		F1A0D0032FF0000100000001 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = F1A0D0022FF0000100000001 /* FluidAudio */; };
 /* End PBXBuildFile section */
@@ -63,6 +64,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D40000012FF0000100000001 /* ClemiiProvenance in Frameworks */,
+				D40000112FF0000100000001 /* ClemiiMeetings in Frameworks */,
 				A55000012FF0000100000001 /* MLXStructured in Frameworks */,
 				E50000012FF0000100000001 /* Sparkle in Frameworks */,
 				1AF6C4DE2FAC9C6000E7E55B /* WhisperKit in Frameworks */,
@@ -152,6 +154,7 @@
 			name = Clemii;
 			packageProductDependencies = (
 				D40000032FF0000100000001 /* ClemiiProvenance */,
+				D40000132FF0000100000001 /* ClemiiMeetings */,
 				A55000032FF0000100000001 /* MLXStructured */,
 				E50000032FF0000100000001 /* Sparkle */,
 				1AF6C4DD2FAC9C6000E7E55B /* WhisperKit */,
@@ -236,6 +239,7 @@
 			packageReferences = (
 				A55000022FF0000100000001 /* XCRemoteSwiftPackageReference "mlx-swift-structured" */,
 				D40000022FF0000100000001 /* XCLocalSwiftPackageReference "../Packages/ClemiiProvenance" */,
+				D40000122FF0000100000001 /* XCLocalSwiftPackageReference "../Packages/ClemiiMeetings" */,
 				E50000022FF0000100000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				1AF6C4DC2FAC9C6000E7E55B /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 				F1A0D0012FF0000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
@@ -642,6 +646,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/ClemiiProvenance;
 		};
+		D40000122FF0000100000001 /* XCLocalSwiftPackageReference "../Packages/ClemiiMeetings" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/ClemiiMeetings;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -758,6 +766,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D40000022FF0000100000001 /* XCLocalSwiftPackageReference "../Packages/ClemiiProvenance" */;
 			productName = ClemiiProvenance;
+		};
+		D40000132FF0000100000001 /* ClemiiMeetings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D40000122FF0000100000001 /* XCLocalSwiftPackageReference "../Packages/ClemiiMeetings" */;
+			productName = ClemiiMeetings;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

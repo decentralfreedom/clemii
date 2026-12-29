@@ -20,8 +20,8 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
 @MainActor final class Page {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
     let view: MeetingTextView
-    init(_ document: MeetingDocument = meeting()) {
-        view = MeetingTextView(document, subtitle: "Today")
+    init(_ document: MeetingDocument = meeting(), _ form: MeetingText.Form = .transcript) {
+        view = MeetingTextView(document, form: form, subtitle: "Today")
         window.isReleasedWhenClosed = false
         window.contentView!.addSubview(view)
         window.makeFirstResponder(view)
@@ -76,6 +76,17 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
         #expect(page.view.document == meeting())
     }
 
+    @Test("Forward delete never pulls what was said into a note") func forward() {
+        let page = Page()
+        page.caret(after: "Text schreiben")
+        page.view.deleteForward(nil)
+        #expect(page.view.document == meeting())
+        // Inside a line it deletes as ever.
+        page.caret(before: "schreiben")
+        page.view.deleteForward(nil)
+        #expect(page.kinds[2].hasSuffix("Text chreiben"))
+    }
+
     @Test("Joining two people's turns keeps every word and its time") func joining() {
         let page = Page()
         page.caret(before: "Der Text")
@@ -103,7 +114,6 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
         page.caret(before: "Wir treffen")
         page.view.deleteBackward(nil)
         #expect(page.view.document.turns == meeting().turns)
-        #expect(page.view.document.title == "Montag")
     }
 
     @Test("A note can follow the last word") func lastLine() {
@@ -180,7 +190,7 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
             steps += 1
             let document = page.view.document
             let shown = page.view.string.split(whereSeparator: \.isWhitespace).map(String.init)
-            let kept = ([document.title] + document.blocks.map { switch $0 { case .turn(let turn): turn.text; case .note(let note): note.text } })
+            let kept = (document.blocks.map { switch $0 { case .turn(let turn): turn.text; case .note(let note): note.text } })
                 .joined(separator: " ").split(whereSeparator: \.isWhitespace).map(String.init)
             try #require(shown == kept)
             let ids = document.blocks.map { switch $0 { case .turn(let turn): turn.id; case .note(let note): note.id } }
@@ -190,5 +200,97 @@ func say(_ text: String, from: Double = 0) -> [MeetingDocument.Word] {
         }
         while page.view.undoManager!.canUndo { page.view.undoManager!.undo(); steps -= 1 }
         #expect(page.view.document == start)
+    }
+
+    private static func noted() -> MeetingDocument {
+        var document = meeting()
+        document.notes = [
+            .init(id: "s", kind: .summary, text: "Donnerstag um neun.", start: 2),
+            .init(id: "h", kind: .heading, text: "To do"),
+            .init(id: "d1", kind: .todo(done: false), text: "Emre: Text schreiben", start: 6),
+            .init(id: "d2", kind: .todo(done: false), text: "Jana: Raum buchen", start: 12),
+        ]
+        return document
+    }
+    private func notes(_ page: Page) -> [String] { (page.view.document.notes ?? []).map { "\($0.kind): \($0.text)" } }
+
+    @Test("The page changes the title and the notes, never what was said") func pageSide() {
+        let page = Page(Self.noted(), .page)
+        #expect(page.view.document == Self.noted())
+        page.caret(after: "Montag")
+        page.type("!")
+        page.view.insertNewline(nil)
+        page.type("- Punkt")
+        page.caret(before: "Donnerstag")
+        page.view.deleteBackward(nil)
+        #expect(page.view.document.title == "Montag!")
+        #expect(notes(page).prefix(2) == ["bullet: Punkt", "text: Donnerstag um neun."])
+        #expect(page.view.document.blocks == Self.noted().blocks)
+        #expect(Page().view.document.notes == nil)
+    }
+
+    @Test("A block keeps its moment when it changes; a new line below it has none") func moments() {
+        let page = Page(Self.noted(), .page)
+        page.caret(after: "Text schreiben")
+        page.type(" heute")
+        page.view.insertNewline(nil)
+        page.type("Neu")
+        let notes = page.view.document.notes!
+        #expect(notes[2].text == "Emre: Text schreiben heute" && notes[2].start == 6)
+        #expect(notes[3].text == "Neu" && notes[3].start == nil && notes[3].kind == .todo(done: false))
+    }
+
+    @Test("Blocks move, change and go, and each is one step back") func blocks() {
+        let page = Page(Self.noted(), .page), start = page.view.document
+        func at(_ words: String) -> Int { page.text.paragraphRange(for: page.text.range(of: words)).location }
+        page.step { page.view.move(at("Jana: Raum"), before: at("Emre: Text")) }
+        #expect(page.view.document.notes?.map(\.id) == ["s", "h", "d2", "d1"])
+        page.step { page.view.move(at("Donnerstag"), before: page.text.length) }
+        #expect(page.view.document.notes?.map(\.id) == ["h", "d2", "d1", "s"])
+        #expect(page.view.document.notes?.last?.start == 2)
+        page.step { page.view.delete(at("Donnerstag")) }
+        page.step { page.view.delete(at("To do")) }
+        #expect(page.view.document.notes?.map(\.id) == ["d2", "d1"])
+        #expect(page.view.document.title == "Montag")
+        while page.view.undoManager!.canUndo { page.view.undoManager!.undo() }
+        #expect(page.view.document == start)
+    }
+
+    @Test("Everything can be deleted, and an empty page can be opened and written on") func nothing() {
+        let page = Page(meeting(), .page), before = page.view.document
+        page.step { page.view.selectAll(nil); page.view.deleteBackward(nil) }
+        _ = page.view.typingAttributes
+        page.step { page.type("New") }
+        #expect(page.view.document.title == "New")
+        page.view.undoManager!.undo()
+        page.view.undoManager!.undo()
+        #expect(page.view.document == before)
+        let blank = Page(MeetingDocument(title: "", created: "", seconds: 0, blocks: []), .page)
+        _ = blank.view.typingAttributes
+        blank.step { blank.type("Hello") }
+        #expect(blank.view.document.title == "Hello")
+    }
+
+    @Test("What clemii writes stands below what was there, and goes in one step") func adding() {
+        let page = Page(meeting(), .page)
+        page.step {
+            page.caret(after: "Montag")
+            page.view.insertNewline(nil)
+            page.type("Meins")
+        }
+        let before = page.view.document
+        page.step { page.view.add([.init(kind: .summary, text: "Kurz.", start: 1), .init(kind: .bullet, text: "Eins")], title: "Termin") }
+        #expect(page.view.document.title == "Termin")
+        #expect(notes(page) == ["text: Meins", "summary: Kurz.", "bullet: Eins"])
+        #expect(page.view.document.notes?[1].start == 1)
+        page.view.undoManager!.undo()
+        #expect(page.view.document.notes == before.notes)
+        #expect(page.view.document == before)
+    }
+
+    @Test("A name is replaced only where it is one") func names() {
+        #expect(MeetingDocument.replacing("Speaker 1", with: "Jana", in: "Speaker 1 asks Speaker 12. (Speaker 1)") == "Jana asks Speaker 12. (Jana)")
+        let document = MeetingDocument(title: "", created: "", seconds: 1, people: ["1": "Speaker 1", "2": "Speaker 2"], blocks: [], notes: [.init(kind: .todo(done: false), text: "Speaker 1: call Speaker 2")])
+        #expect(document.renaming("1", to: "Emre").notes?.first?.text == "Emre: call Speaker 2")
     }
 }

@@ -7,6 +7,8 @@ public actor MeetingSession {
     private static let mark = ".recording"
 
     public let recorder: MeetingRecorder
+    /// The meeting being recorded.
+    public nonisolated let id: String
     private var document: MeetingDocument
     private let store: MeetingStore, folder: URL, lock: Int32
 
@@ -22,6 +24,7 @@ public actor MeetingSession {
         do {
             lock = open(folder.appending(path: mark).path(percentEncoded: false), O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            try Data().write(to: folder.appending(path: MeetingStore.unwritten))
             let recorder = try recorder(folder)
             try await recorder.start()
             return MeetingSession(document, store, folder, lock, recorder)
@@ -34,7 +37,14 @@ public actor MeetingSession {
     }
 
     private init(_ document: MeetingDocument, _ store: MeetingStore, _ folder: URL, _ lock: Int32, _ recorder: MeetingRecorder) {
+        id = document.id
         (self.document, self.store, self.folder, self.lock, self.recorder) = (document, store, folder, lock, recorder)
+    }
+
+    /// Remembers this moment, at once in a file: it survives a crash like the sound does.
+    public func mark() async throws {
+        let marks = MeetingMarks.read(folder) + [await recorder.status.seconds]
+        try JSONEncoder().encode(marks).write(to: folder.appending(path: MeetingMarks.file), options: .atomic)
     }
 
     public func stop() async throws -> MeetingDocument {

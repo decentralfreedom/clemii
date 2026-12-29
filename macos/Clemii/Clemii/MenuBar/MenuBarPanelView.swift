@@ -37,9 +37,9 @@ final class MenuBarPanelView: NSView {
     static let panelWidth: CGFloat = 260
 
     private let onSettings: () -> Void
-    private let onShortcuts: () -> Void
     private let onPermissions: () -> Void
     private let onPersona: () -> Void
+    private let onMeeting: () -> Void
     private let onCheckForUpdates: () -> Void
     private let onQuit: () -> Void
     private let onRecent: (RecentInsert) -> Void
@@ -56,6 +56,11 @@ final class MenuBarPanelView: NSView {
         trailing: "Off",
         action: { [weak self] in self?.onPersona() }
     )
+    private lazy var meetingRow = MenuActionRow(
+        title: "Record Meeting",
+        trailing: "",
+        action: { [weak self] in self?.onMeeting() }
+    )
     private lazy var permissionsRow = MenuActionRow(
         title: "Permissions",
         trailing: "Check",
@@ -65,11 +70,6 @@ final class MenuBarPanelView: NSView {
         title: "Settings...",
         trailing: ClemiiShortcuts.chord(.settings).displayName,
         action: { [weak self] in self?.onSettings() }
-    )
-    private lazy var shortcutsRow = MenuActionRow(
-        title: "Keyboard Shortcuts...",
-        trailing: "",
-        action: { [weak self] in self?.onShortcuts() }
     )
     private lazy var quitRow = MenuActionRow(
         title: "Quit clemii",
@@ -90,17 +90,17 @@ final class MenuBarPanelView: NSView {
 
     init(
         onSettings: @escaping () -> Void,
-        onShortcuts: @escaping () -> Void,
         onPermissions: @escaping () -> Void,
         onPersona: @escaping () -> Void,
+        onMeeting: @escaping () -> Void = {},
         onCheckForUpdates: @escaping () -> Void,
         onQuit: @escaping () -> Void,
         onRecent: @escaping (RecentInsert) -> Void
     ) {
         self.onSettings = onSettings
-        self.onShortcuts = onShortcuts
         self.onPermissions = onPermissions
         self.onPersona = onPersona
+        self.onMeeting = onMeeting
         self.onCheckForUpdates = onCheckForUpdates
         self.onQuit = onQuit
         self.onRecent = onRecent
@@ -137,14 +137,14 @@ final class MenuBarPanelView: NSView {
 
         configureSeparator(controlsSeparator)
         addSubview(controlsSeparator)
+        addSubview(meetingRow)
+        meetingRow.setAccessibilityIdentifier("clemii.menu.meeting")
         addSubview(personaRow)
         addSubview(permissionsRow)
 
         configureSeparator(actionSeparator)
         addSubview(actionSeparator)
         addSubview(settingsRow)
-        addSubview(shortcutsRow)
-        shortcutsRow.setAccessibilityIdentifier("clemii.menu.shortcuts")
         updateRow.setAccessibilityIdentifier("clemii.menu.update")
         addSubview(updateRow)
         addSubview(quitRow)
@@ -167,6 +167,10 @@ final class MenuBarPanelView: NSView {
 
     func setPersona(_ text: String) {
         personaRow.setTrailing(text)
+    }
+
+    func setMeeting(isRecording: Bool) {
+        meetingRow.setTitle(isRecording ? "Stop Recording" : "Record Meeting")
     }
 
     func setPermissions(_ text: String, needsAttention: Bool) {
@@ -249,11 +253,11 @@ final class MenuBarPanelView: NSView {
         let visibleRowCount = max(recentRows.count, 1)
         let separatorY = rowsStart + CGFloat(visibleRowCount * 34) + 2
         controlsSeparator.frame = NSRect(x: 14, y: separatorY, width: bounds.width - 28, height: 1)
-        personaRow.frame = NSRect(x: 8, y: separatorY + 8, width: bounds.width - 16, height: 34)
-        permissionsRow.frame = NSRect(x: 8, y: separatorY + 42, width: bounds.width - 16, height: 34)
-        actionSeparator.frame = NSRect(x: 14, y: separatorY + 83, width: bounds.width - 28, height: 1)
-        settingsRow.frame = NSRect(x: 8, y: separatorY + 91, width: bounds.width - 16, height: 34)
-        shortcutsRow.frame = NSRect(x: 8, y: separatorY + 125, width: bounds.width - 16, height: 34)
+        meetingRow.frame = NSRect(x: 8, y: separatorY + 8, width: bounds.width - 16, height: 34)
+        personaRow.frame = NSRect(x: 8, y: separatorY + 42, width: bounds.width - 16, height: 34)
+        permissionsRow.frame = NSRect(x: 8, y: separatorY + 76, width: bounds.width - 16, height: 34)
+        actionSeparator.frame = NSRect(x: 14, y: separatorY + 117, width: bounds.width - 28, height: 1)
+        settingsRow.frame = NSRect(x: 8, y: separatorY + 125, width: bounds.width - 16, height: 34)
         updateRow.frame = NSRect(x: 8, y: separatorY + 159, width: bounds.width - 16, height: 34)
         quitRow.frame = NSRect(x: 8, y: separatorY + 193, width: bounds.width - 16, height: 34)
     }

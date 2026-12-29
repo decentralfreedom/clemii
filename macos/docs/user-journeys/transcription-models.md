@@ -62,7 +62,7 @@ Given **About**, then the Speech recognition section credits Parakeet Ultra and 
 
 ### TM-011 - Teach clemii a word by saying it
 
-Given the speech model is ready, the user opens Settings > Transcription > Vocabulary (`Add Words…` or `Manage…`) and chooses `Add Word`. The flow follows FluidVoice's design:
+Given the speech model is ready, the user opens **Vocabulary** in the sidebar, under Workflow, and chooses `Add Word`. The page lists the words; teaching one opens in a sheet. The flow follows FluidVoice's design:
 
 1. **Type the word** exactly as it should be written, then `Continue`.
 2. **Say it.** clemii listens through dictation's own microphone and model, with no HUD, history, recording file or inserted text, and stops by itself when the user pauses. Three tries show what was heard: `Recognised` (green) or `Heard "hash"` (orange). Silence gives a hint and up to three retries; dictation waits meanwhile, and the hotkey shows "clemii is learning a word".
@@ -76,7 +76,7 @@ Given the speech model is ready, the user opens Settings > Transcription > Vocab
 Given the user has words in Vocabulary:
 
 - **WhisperKit:** the learned spellings apply, and the Vocabulary screen says the recognition boost works with Parakeet. There is no WhisperKit prompt: on real speech it emptied most transcripts.
-- **Parakeet, without the boost:** the Vocabulary screen shows "Recognition boost is off", and the Transcription row says the same in orange. The learned spellings still apply.
+- **Parakeet, without the boost:** the Vocabulary screen shows "Recognition boost is off". The learned spellings still apply.
 - **Download:** `Download…` asks first and names the size (97.5 MB from Hugging Face). While it downloads, the card shows the percentage and the megabytes received ("42% · 41 MB of 97.5 MB") with the same progress ring as the speech models; the ring's stop button cancels and removes the partial download. The model lands in clemii's own model folder. `Remove…` asks first and deletes it.
 - **Parakeet, with the boost:** after recognition, FluidAudio's CTC keyword spotter checks the audio where a written word resembles one of the user's words. With speech rounds, this happens once over the whole recording. When nothing resembles one of the user's words, it is skipped (about 3 ms).
 - **Protection:** the boost never replaces an ordinary word of English or the user's languages (Natural Language word lists), never drops letters ("XJava" stays), and never moves other words.

@@ -193,6 +193,7 @@ struct KeyboardShortcutRegistryTests {
     /// registry entry that lists what they react to. A new handler fails until it is listed.
     private static let handlerOwners: [(name: String, pattern: String, owners: [String: ShortcutID])] = [
         ("Escape via cancelOperation", #"func cancelOperation"#, [
+            "Meetings/MeetingNotes.swift": .cancelDialog,
             "VerifiedMessages/ClemiiSelectionEditor.swift": .composerClose,
             "ControlCenter/KeyboardShortcutsSheet.swift": .cancelDialog,
             "HUD/PersonaWheelController.swift": .closePanel,

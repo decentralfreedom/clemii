@@ -9,6 +9,8 @@ final class AIModelControlsView: NSStackView {
     enum Scope {
         /// Live Write's writing engine.
         case liveWrite
+        /// Who writes the notes of meetings.
+        case meetings
         /// The model Assistant thinks with.
         case assistantIntelligence
         /// What Assistant needs besides its AI model: listening and spoken replies.
@@ -23,7 +25,7 @@ final class AIModelControlsView: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 0
         library.changes.merge(with: AssistantSetupFlow.shared.changes, ChatGPTAccount.shared.changes,
-                              Settings.shared.didChange, LLMRuntime.shared.stateChange, CoworkerModelSettings.changes)
+                              Settings.shared.didChange, LLMRuntime.shared.stateChange, CoworkerModelSettings.changes, MeetingNotes.changes)
             .throttle(for: .milliseconds(200), scheduler: RunLoop.main, latest: true)
             .sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
         refresh()
@@ -33,11 +35,18 @@ final class AIModelControlsView: NSStackView {
 
     // MARK: Which feature's choice this list shows
 
-    private var purpose: ChatGPTAccount.Purpose { scope == .liveWrite ? .liveWrite : .assistant }
-    private var selected: LLMProvider { scope == .liveWrite ? Settings.shared.llmProvider : CoworkerModelSettings.provider }
+    private var purpose: ChatGPTAccount.Purpose { switch scope { case .liveWrite: .liveWrite; case .meetings: .meetings; default: .assistant } }
+    private var selected: LLMProvider {
+        switch scope {
+        case .liveWrite: Settings.shared.llmProvider
+        // Without a choice the one that writes; with ChatGPT chosen it stays so while its limit is reached.
+        case .meetings: MeetingNotes.chosen == .chatGPT ? .chatGPT : MeetingNotes.engines.first?.provider ?? .off
+        default: CoworkerModelSettings.provider
+        }
+    }
 
     private func isReady(_ provider: LLMProvider) -> Bool {
-        scope == .liveWrite ? LLMRuntime.shared.isReady(provider: provider) : CoworkerModelSettings.isReady(provider)
+        scope == .liveWrite || scope == .meetings ? LLMRuntime.shared.isReady(provider: provider) : CoworkerModelSettings.isReady(provider)
     }
 
     private func select(_ provider: LLMProvider) {
@@ -45,6 +54,7 @@ final class AIModelControlsView: NSStackView {
         case .liveWrite:
             Settings.shared.llmProvider = provider
             if provider == .chatGPT { Settings.shared.liveWriteEnabled = true }
+        case .meetings: MeetingNotes.chosen = provider
         case .assistantIntelligence, .assistantSupport:
             CoworkerModelSettings.select(provider)
         }
@@ -55,7 +65,7 @@ final class AIModelControlsView: NSStackView {
     func refresh() {
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         switch scope {
-        case .liveWrite:
+        case .liveWrite, .meetings:
             addEngine(.qwen35_4b, purpose: "Recommended")
             addSystemEngine()
             addEngine(.qwen35_2b, purpose: "Faster")
@@ -97,7 +107,7 @@ final class AIModelControlsView: NSStackView {
         let controls = controlStack()
         controls.addArrangedSubview(selectionControl(for: .appleIntelligence))
         controls.addArrangedSubview(spacer)
-        addRow(title: "Apple Intelligence", detail: "On this Mac · Managed by macOS", controls: controls, separator: true)
+        addRow(title: "Apple Intelligence", detail: scope != .meetings ? "On this Mac · Managed by macOS" : isReady(.appleIntelligence) ? "No download, simpler notes · On this Mac" : "On this Mac · Turned off in System Settings, or not on this Mac", controls: controls, separator: true)
     }
 
     private func detail(for item: LocalAIModel, purpose: String) -> String {
@@ -159,7 +169,7 @@ final class AIModelControlsView: NSStackView {
         case .connected(let email, let planUsage):
             if planUsage {
                 let model = account.modelName(Settings.shared.chatGPTModel)
-                let fallback = scope == .liveWrite ? "Writing" : "Answering"
+                let fallback = scope == .assistantIntelligence ? "Answering" : "Writing"
                 detail = account.isLimitPaused ? "Plan limit reached · \(fallback) on this Mac for now" : "\(model) · Your ChatGPT plan"
                 if selected == .chatGPT && account.hasConsent(purpose) {
                     controls.addArrangedSubview(modelStatus("Active", name: "ChatGPT", active: true))

@@ -4,7 +4,9 @@ import Foundation
 /// between them. The website stores the same shape (`webapp/packages/transcript`), and both
 /// versions must pass the cases in its `fixtures/cases.json`.
 public struct MeetingDocument: Equatable, Sendable, Identifiable {
-    public static let version = 1
+    /// The newest this clemii reads. A file only says 2 if it has `notes`, so a meeting without them
+    /// stays as it was for the website and for older versions.
+    public static let version = 2
 
     public var id: String
     public var title: String
@@ -13,15 +15,28 @@ public struct MeetingDocument: Equatable, Sendable, Identifiable {
     public var seconds: Double
     /// Names by key. A key never changes, so a rename touches one place.
     public var people: [String: String]
-    public var blocks: [Block]
+    /// Voices a person said are one, so that it can be taken back.
+    public var joined: [Joined] = []
 
-    public init(id: String = UUID().uuidString.lowercased(), title: String, created: String, seconds: Double, people: [String: String] = [:], blocks: [Block]) {
+    public struct Joined: Codable, Equatable, Sendable {
+        /// Who it was before, what it was called, whom it belongs to now, and what it had said.
+        public var person: String, name: String, into: String, turns: [String]
+        /// The notes in which its name was replaced.
+        public var notes: [String]? = nil
+    }
+    /// The transcript, with the marks and notes set in it.
+    public var blocks: [Block]
+    /// The page beside the transcript: the summary and what the person adds. Nothing if there never was one.
+    public var notes: [Note]?
+
+    public init(id: String = UUID().uuidString.lowercased(), title: String, created: String, seconds: Double, people: [String: String] = [:], blocks: [Block], notes: [Note]? = nil) {
         self.id = id
         self.title = title
         self.created = created
         self.seconds = seconds
         self.people = people
         self.blocks = blocks
+        self.notes = notes
     }
 
     public struct Word: Codable, Equatable, Sendable {
@@ -52,21 +67,27 @@ public struct MeetingDocument: Equatable, Sendable, Identifiable {
     }
 
     public struct Note: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable { case heading, text, bullet, todo(done: Bool) }
+        public enum Kind: Equatable, Sendable { case heading, text, bullet, todo(done: Bool), summary }
         public var id: String
         public var kind: Kind
         public var text: String
+        /// The moment in the recording it comes from.
+        public var start: Double?
 
-        public init(id: String = MeetingDocument.newID(), kind: Kind, text: String) {
+        public init(id: String = MeetingDocument.newID(), kind: Kind, text: String, start: Double? = nil) {
             self.id = id
             self.kind = kind
             self.text = text
+            self.start = start
         }
     }
 
     public enum Block: Equatable, Sendable { case turn(Turn), note(Note) }
 
     public static func newID() -> String { String(UUID().uuidString.prefix(8)).lowercased() }
+
+    /// An imported transcript can be without times: then nothing says when, and nothing can be played.
+    public var hasTimes: Bool { seconds > 0 }
 
     public var turns: [Turn] {
         blocks.compactMap { if case .turn(let turn) = $0 { turn } else { nil } }
@@ -82,39 +103,46 @@ public enum MeetingDocumentError: LocalizedError, Equatable {
 }
 
 extension MeetingDocument: Codable {
-    private enum Key: String, CodingKey { case version, id, title, created, seconds, people, blocks }
+    private enum Key: String, CodingKey { case version, id, title, created, seconds, people, blocks, notes, joined }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
-        guard try values.decode(Int.self, forKey: .version) == Self.version else { throw MeetingDocumentError.newer }
+        guard (1...Self.version).contains(try values.decode(Int.self, forKey: .version)) else { throw MeetingDocumentError.newer }
         id = try values.decode(String.self, forKey: .id)
         title = try values.decode(String.self, forKey: .title)
         created = try values.decode(String.self, forKey: .created)
         seconds = try values.decode(Double.self, forKey: .seconds)
         people = try values.decode([String: String].self, forKey: .people)
         blocks = try values.decode([Block].self, forKey: .blocks)
+        joined = try values.decodeIfPresent([Joined].self, forKey: .joined) ?? []
+        notes = try values.decodeIfPresent([Block].self, forKey: .notes)?.map {
+            guard case .note(let note) = $0 else { throw MeetingDocumentError.newer }
+            return note
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: Key.self)
-        try values.encode(Self.version, forKey: .version)
+        try values.encode(notes == nil ? 1 : 2, forKey: .version)
         try values.encode(id, forKey: .id)
         try values.encode(title, forKey: .title)
         try values.encode(created, forKey: .created)
         try values.encode(seconds, forKey: .seconds)
         try values.encode(people, forKey: .people)
         try values.encode(blocks, forKey: .blocks)
+        if !joined.isEmpty { try values.encode(joined, forKey: .joined) }
+        try values.encodeIfPresent(notes?.map(Block.note), forKey: .notes)
     }
 }
 
 extension MeetingDocument.Block: Codable {
-    private enum Key: String, CodingKey { case id, type, person, words, text, done }
+    private enum Key: String, CodingKey { case id, type, person, words, text, done, start }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         let id = try values.decode(String.self, forKey: .id)
         func note(_ kind: MeetingDocument.Note.Kind) throws -> Self {
-            .note(.init(id: id, kind: kind, text: try values.decode(String.self, forKey: .text)))
+            .note(.init(id: id, kind: kind, text: try values.decode(String.self, forKey: .text), start: try values.decodeIfPresent(Double.self, forKey: .start)))
         }
         switch try values.decode(String.self, forKey: .type) {
         case "turn":
@@ -122,6 +150,7 @@ extension MeetingDocument.Block: Codable {
         case "heading": self = try note(.heading)
         case "text": self = try note(.text)
         case "bullet": self = try note(.bullet)
+        case "summary": self = try note(.summary)
         case "todo": self = try note(.todo(done: values.decode(Bool.self, forKey: .done)))
         default: throw MeetingDocumentError.newer
         }
@@ -138,10 +167,12 @@ extension MeetingDocument.Block: Codable {
         case .note(let note):
             try values.encode(note.id, forKey: .id)
             try values.encode(note.text, forKey: .text)
+            try values.encodeIfPresent(note.start, forKey: .start)
             switch note.kind {
             case .heading: try values.encode("heading", forKey: .type)
             case .text: try values.encode("text", forKey: .type)
             case .bullet: try values.encode("bullet", forKey: .type)
+            case .summary: try values.encode("summary", forKey: .type)
             case .todo(let done):
                 try values.encode("todo", forKey: .type)
                 try values.encode(done, forKey: .done)
@@ -207,6 +238,7 @@ extension MeetingDocument {
     /// Gives a person a name. A name somebody else has already makes the two one person.
     public func renaming(_ person: String, to name: String) -> Self {
         var next = self
+        if let old = people[person] { next.notes = notes?.map { var note = $0; note.text = Self.replacing(old, with: name, in: note.text); return note } }
         guard let same = people.keys.sorted().first(where: { $0 != person && people[$0] == name }) else {
             next.people[person] = name
             return next
@@ -218,6 +250,36 @@ extension MeetingDocument {
             return .turn(turn)
         }
         return next
+    }
+
+    /// Where a name stands in a text as a word of its own: "Speaker 1" is not in "Speaker 12".
+    static func places(of name: String, in text: String) -> [NSRange] {
+        let string = text as NSString
+        var out: [NSRange] = [], from = 0
+        func isPart(_ index: Int) -> Bool {
+            guard index >= 0, index < string.length, let scalar = Unicode.Scalar(string.character(at: index)) else { return false }
+            return CharacterSet.alphanumerics.contains(scalar)
+        }
+        while !name.isEmpty, from < string.length {
+            let found = string.range(of: name, options: .literal, range: NSRange(location: from, length: string.length - from))
+            guard found.location != NSNotFound else { break }
+            if !isPart(found.location - 1), !isPart(NSMaxRange(found)) { out.append(found) }
+            from = NSMaxRange(found)
+        }
+        return out
+    }
+    static func replacing(_ old: String, with new: String, in text: String) -> String {
+        let out = NSMutableString(string: text)
+        for place in places(of: old, in: text).reversed() { out.replaceCharacters(in: place, with: new) }
+        return out as String
+    }
+
+    /// People by number, for their colours: the person at this Mac first, then in the order they speak.
+    public var order: [String: Int] {
+        var seen: Set<String> = []
+        let speaking = turns.compactMap(\.person).filter { seen.insert($0).inserted }
+        let sorted = speaking.filter { $0 == MeetingWriter.me } + speaking.filter { $0 != MeetingWriter.me }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
     }
 
     /// The words of a turn after its text was changed. Words that are still there keep their time;

@@ -30,15 +30,17 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
     let openLoginItemsButton = NSButton(title: "Open Login Items", target: nil, action: nil)
     private(set) var openAtLoginRow: ControlCenterKeyValueRow?
     private let loginItem: LoginItemService
-    private let onShowShortcuts: () -> Void
+    private let onOpenHUD: () -> Void, onShowShortcuts: () -> Void
 
     init(
         coordinator: DictationCoordinator?,
         loginItem: LoginItemService = LoginItem.shared,
+        onOpenHUD: @escaping () -> Void = {},
         onShowShortcuts: @escaping () -> Void = {}
     ) {
         self.coordinator = coordinator
         self.loginItem = loginItem
+        self.onOpenHUD = onOpenHUD
         self.onShowShortcuts = onShowShortcuts
         super.init(nibName: nil, bundle: nil)
     }
@@ -84,6 +86,8 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
         ))
         buildShortcutCard()
         buildBehaviorCard()
+        buildMeetingsCard()
+        buildHUDCard()
         buildStartupCard()
         buildSpeedCard()
         configureControls()
@@ -93,6 +97,53 @@ final class GeneralSettingsPageViewController: ControlCenterPageViewController {
             .store(in: &subscriptions)
         refresh()
     }
+
+    /// MEETING-08.
+    private let callSwitch = NSSwitch(), askAgainButton = NSButton(title: "Ask Again", target: nil, action: nil)
+    private var neverAskedRow: ControlCenterKeyValueRow?
+    private func buildMeetingsCard() {
+        callSwitch.setAccessibilityIdentifier("clemii.general.askForCalls")
+        callSwitch.setAccessibilityLabel("Ask when a call starts")
+        (callSwitch.target, callSwitch.action) = (self, #selector(callSwitchChanged))
+        callSwitch.state = Meetings.shared.asksForCalls ? .on : .off
+        askAgainButton.bezelStyle = .rounded
+        (askAgainButton.target, askAgainButton.action) = (self, #selector(askAgain))
+        let names = Meetings.shared.neverAsked
+        let rows = NSStackView()
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 0
+        rows.addArrangedSubview(ControlCenterKeyValueRow(title: "Ask when a call starts", subtitle: "clemii notices calls in Zoom, Teams, Meet and others, and offers to record them. It hears nothing before you say yes.", trailing: callSwitch, showsSeparator: !names.isEmpty))
+        if !names.isEmpty {
+            let row = ControlCenterKeyValueRow(title: "Never asked", subtitle: names.joined(separator: ", "), trailing: askAgainButton, showsSeparator: false)
+            neverAskedRow = row
+            rows.addArrangedSubview(row)
+        }
+        for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
+        addFullWidth(sectionTitle("Meetings"))
+        addFullWidth(makeCard(content: rows))
+    }
+    @objc private func callSwitchChanged() { Meetings.shared.asksForCalls = callSwitch.state == .on }
+    @objc private func askAgain() {
+        Meetings.shared.neverAsked = []
+        neverAskedRow?.isHidden = true
+    }
+
+    /// HUD-001: what is seldom changed opens from here instead of standing in the sidebar.
+    private func buildHUDCard() {
+        let button = NSButton(title: "Open…", target: self, action: #selector(openHUD))
+        button.bezelStyle = .rounded
+        button.setAccessibilityIdentifier("clemii.general.openHUD")
+        button.setAccessibilityLabel("Open HUD & Menu")
+        let row = ControlCenterKeyValueRow(title: "HUD & Menu", subtitle: "Whether the floating HUD shows while you dictate, and where.", trailing: button, showsSeparator: false)
+        let rows = NSStackView(views: [row])
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        addFullWidth(sectionTitle("On screen"))
+        addFullWidth(makeCard(content: rows))
+    }
+    @objc private func openHUD() { onOpenHUD() }
 
     /// LOGIN-003. clemii never turns this on by itself: a new install agrees in onboarding,
     /// an install from before that sees it off here.
@@ -686,7 +737,14 @@ final class PermissionsSettingsPageViewController: ControlCenterPageViewControll
         rows.addArrangedSubview(ControlCenterKeyValueRow(
             title: "Accessibility",
             subtitle: "Read controls and edit text in other apps.",
-            trailing: accessibilityTrailing,
+            trailing: accessibilityTrailing
+        ))
+        let systemAudioButton = NSButton(title: "Open Settings", target: self, action: #selector(openSystemAudio(_:)))
+        systemAudioButton.bezelStyle = .rounded
+        rows.addArrangedSubview(ControlCenterKeyValueRow(
+            title: "System Audio Recording",
+            subtitle: "Only for meetings: records what the others say. macOS asks the first time.",
+            trailing: systemAudioButton,
             showsSeparator: false
         ))
         for row in rows.arrangedSubviews { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
@@ -735,6 +793,7 @@ final class PermissionsSettingsPageViewController: ControlCenterPageViewControll
             PermissionsChecker.openMicrophoneSettings()
         }
     }
+    @objc private func openSystemAudio(_ sender: Any?) { PermissionsChecker.openSystemAudioSettings() }
     @objc private func openAccessibility(_ sender: Any?) { PermissionsChecker.openAccessibilitySettings() }
 }
 
@@ -814,6 +873,8 @@ final class AboutSettingsPageViewController: ControlCenterPageViewController {
         let entries: [(String, String, String)] = [
             ("Parakeet Ultra and Redux", "Moondream, from NVIDIA Parakeet TDT v3 · CC-BY-4.0", "https://huggingface.co/moondream/parakeet-ultra"),
             ("FluidAudio", "FluidInference · Apache-2.0", "https://github.com/FluidInference/FluidAudio"),
+            ("Nemotron 3 Diarization", "NVIDIA, who speaks in a meeting · OpenMDW-1.1", "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml"),
+            ("LocalVQE", "LocalAI, echo in a meeting · Apache-2.0", "https://github.com/localai-org/LocalVQE"),
             ("Whisper", "OpenAI · MIT", "https://github.com/openai/whisper"),
             ("WhisperKit", "Argmax · MIT", "https://github.com/argmaxinc/argmax-oss-swift"),
         ]

@@ -105,7 +105,7 @@ final class ChatGPTAccount {
         if state == .connecting { state = .disconnected }
     }
 
-    /// Revokes and forgets the session. Live Write and Assistant go back to engines on this
+    /// Revokes and forgets the session. Live Write, Assistant and meetings go back to engines on this
     /// Mac, and the Assistant's consent is withdrawn, so a new connection asks again.
     @discardableResult
     func disconnect() async -> Bool {
@@ -121,8 +121,9 @@ final class ChatGPTAccount {
 
     /// Forgets every feature's consent; Assistant goes back to its model on this Mac.
     func withdrawConsent() {
-        for purpose in [Purpose.liveWrite, .assistant] { defaults.removeObject(forKey: purpose.consentKey) }
+        for purpose in [Purpose.liveWrite, .assistant, .meetings] { defaults.removeObject(forKey: purpose.consentKey) }
         CoworkerModelSettings.withdrawChatGPT()
+        MeetingNotes.withdrawChatGPT()
         changes.send()
     }
 
@@ -184,7 +185,7 @@ extension ChatGPTAccount {
     /// What a feature sends to OpenAI. Each feature asks for its own consent, because the
     /// Assistant shares far more than Live Write.
     enum Purpose: String {
-        case liveWrite, assistant
+        case liveWrite, assistant, meetings
 
         var consentKey: String { "chatgpt.consent.\(rawValue).v1" }
 
@@ -192,6 +193,7 @@ extension ChatGPTAccount {
             switch self {
             case .liveWrite: "Write with your ChatGPT plan?"
             case .assistant: "Use your ChatGPT plan for Assistant?"
+            case .meetings: "Write meeting notes with your ChatGPT plan?"
             }
         }
 
@@ -207,6 +209,12 @@ extension ChatGPTAccount {
                 Live Write will send what you dictate to OpenAI, with your writing style, the language and the words in your vocabulary, and OpenAI writes the text with your ChatGPT plan. Your screen is not sent.
 
                 \(account) You can disconnect at any time, and Live Write then writes on this Mac again.
+                """
+            case .meetings:
+                return """
+                clemii will send OpenAI the transcript of your meetings, with the names of the people in them and the notes you ask it to change. New meetings are sent when they are written down or added from a file, and older ones without notes when you open them. That includes what others said, so make sure they agree. Recordings are not sent.
+
+                \(account) You can switch back to this Mac at any time.
                 """
             case .assistant:
                 return """

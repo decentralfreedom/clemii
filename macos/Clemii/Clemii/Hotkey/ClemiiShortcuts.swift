@@ -117,7 +117,9 @@ enum ShortcutID: String, CaseIterable, Sendable {
     // In clemii's windows
     case settings, keyboardShortcuts, back, closeWindow, minimize, hide, hideOthers, quit
     // Editing text in clemii
-    case undo, redo, cut, copy, paste, selectAll
+    case undo, redo, cut, copy, paste, selectAll, find
+    // On the page of a meeting (`MeetingTextView` in ClemiiMeetings answers to them)
+    case blockUp, blockDown, blockTick, blockDuplicate, blockText, blockHeading, blockChange
     // Sheets and dialogs
     case confirmDialog, cancelDialog
 }
@@ -167,6 +169,14 @@ enum ClemiiShortcuts {
         case .copy: return ShortcutChord([.command], .character("c"))
         case .paste: return ShortcutChord([.command], .character("v"))
         case .selectAll: return ShortcutChord([.command], .character("a"))
+        case .find: return ShortcutChord([.command], .character("f"))
+        case .blockUp: return ShortcutChord([.control, .command], .keyCode(UInt16(kVK_UpArrow)))
+        case .blockDown: return ShortcutChord([.control, .command], .keyCode(UInt16(kVK_DownArrow)))
+        case .blockTick: return ShortcutChord([.command], .keyCode(ShortcutChord.returnKey))
+        case .blockDuplicate: return ShortcutChord([.command], .character("d"))
+        case .blockChange: return ShortcutChord([.command], .character("j"))
+        case .blockText: return ShortcutChord([.option, .command], .character("0"))
+        case .blockHeading: return ShortcutChord([.option, .command], .character("1"))
         case .dictate: return ShortcutChord(KeyCombo.defaultHotkey)
         case .handsFree: return ShortcutChord(KeyCombo.defaultHandsFreeHotkey)
         case .compose: return ShortcutChord(KeyCombo.defaultComposeHotkey)
@@ -225,7 +235,8 @@ enum ClemiiShortcuts {
             ("In the composer", [.composerAsk, .composerNewLine, .composerInsert, .composerClose]),
             ("In clemii panels", [.closePanel]),
             ("In clemii windows", [.settings, .keyboardShortcuts, .back, .closeWindow, .minimize, .hide, .hideOthers, .quit]),
-            ("Editing text", [.undo, .redo, .cut, .copy, .paste, .selectAll]),
+            ("Editing text", [.undo, .redo, .cut, .copy, .paste, .selectAll, .find]),
+            ("In a meeting", [.blockUp, .blockDown, .blockTick, .blockDuplicate, .blockText, .blockHeading, .blockChange]),
             ("Sheets and dialogs", [.confirmDialog, .cancelDialog]),
         ]
         return groups.map { title, ids in
@@ -268,7 +279,7 @@ enum ClemiiShortcuts {
         case .composerClose: return ("Close the composer", "Stops a running request first.")
         case .closePanel: return ("Close a panel", "Closes the persona wheel, or stops the assistant.")
         case .settings: return ("Settings", "Also in the clemii menu bar menu.")
-        case .keyboardShortcuts: return ("Keyboard shortcuts", "Shows this list. Also in the Help menu and the menu bar menu.")
+        case .keyboardShortcuts: return ("Keyboard shortcuts", "Shows this list. Also in the Help menu and in General.")
         case .back: return ("Back", "Returns to the previous settings page.")
         case .closeWindow: return ("Close window", "")
         case .minimize: return ("Minimize", "")
@@ -281,6 +292,14 @@ enum ClemiiShortcuts {
         case .copy: return ("Copy", "")
         case .paste: return ("Paste", "")
         case .selectAll: return ("Select all", "")
+        case .find: return ("Find", "In the notes or the transcript of a meeting.")
+        case .blockUp: return ("Move up", "The line, or all that are selected.")
+        case .blockDown: return ("Move down", "The line, or all that are selected.")
+        case .blockTick: return ("Tick a task", "")
+        case .blockDuplicate: return ("Duplicate", "")
+        case .blockChange: return ("Change with clemii AI", "What is selected, or the line.")
+        case .blockText: return ("Turn into text", "")
+        case .blockHeading: return ("Turn into a heading", "")
         case .confirmDialog: return ("Confirm", "The highlighted button, such as Done or Save.")
         case .cancelDialog: return ("Cancel", "Closes the sheet without changes.")
         }

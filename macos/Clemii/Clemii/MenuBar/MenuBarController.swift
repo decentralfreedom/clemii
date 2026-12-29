@@ -18,14 +18,14 @@ final class MenuBarController: NSObject {
         onSettings: { [weak self] in
             self?.performAfterClosing { self?.onShowSettings?(.general) }
         },
-        onShortcuts: { [weak self] in
-            self?.performAfterClosing { self?.onShowKeyboardShortcuts?() }
-        },
         onPermissions: { [weak self] in
             self?.performAfterClosing { self?.onShowSettings?(.permissions(focusFirstMissing: true)) }
         },
         onPersona: { [weak self] in
             self?.handlePersonaAction()
+        },
+        onMeeting: { [weak self] in
+            self?.performAfterClosing { Meetings.shared.toggle() }
         },
         onCheckForUpdates: { [weak self] in
             self?.performAfterClosing(self?.onCheckForUpdates)
@@ -39,7 +39,6 @@ final class MenuBarController: NSObject {
     )
 
     var onShowSettings: ((ClemiiDestination) -> Void)?
-    var onShowKeyboardShortcuts: (() -> Void)?
     var onShowOnboarding: (() -> Void)?
     var onCheckForUpdates: (() -> Void)?
     var onQuit: (() -> Void)?
@@ -116,6 +115,11 @@ final class MenuBarController: NSObject {
                 .sink { [weak self] readiness, idle in self?.reflect(update: readiness, pipelineIsIdle: idle) }
                 .store(in: &subscriptions)
         }
+
+        Meetings.shared.changed
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.panelView.setMeeting(isRecording: Meetings.shared.isRecording) }
+            .store(in: &subscriptions)
 
         Settings.shared.didChange
             .receive(on: RunLoop.main)

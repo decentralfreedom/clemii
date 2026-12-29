@@ -35,6 +35,8 @@ final class SettingsWindowController: NSWindowController {
 
     var currentDestination: ClemiiDestination { controlCenter.destination }
 
+    func flush() { controlCenter.flush() }
+
     func showKeyboardShortcuts() {
         controlCenter.showKeyboardShortcuts()
     }
