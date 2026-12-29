@@ -7,8 +7,9 @@ struct OnboardingView: View {
     static let size = NSSize(width: 860, height: 680)
     @ObservedObject var flow: OnboardingFlowModel
 
-    /// The last screen has a list below its title, all others a picture above it.
-    private var titleTop: CGFloat { flow.page == .more ? 206 : 404 }
+    private var isOneMoreThing: Bool { flow.page == .verified && !flow.isRevealed }
+    /// One screen has scenes below its title and one has nothing else; all others have a picture above it.
+    private var titleTop: CGFloat { flow.page == .more ? 206 : isOneMoreThing ? 300 : 404 }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -17,14 +18,16 @@ struct OnboardingView: View {
                 HeroFilm().frame(width: 400, height: 400).padding(.top, 2)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
-            ForEach(Brother.allCases, id: \.self) { BrotherView(brother: $0, page: flow.page, attempt: flow.attempt) }
+            ForEach(Brother.allCases, id: \.self) { BrotherView(brother: $0, page: flow.page, attempt: flow.attempt, isAway: isOneMoreThing) }
             picture.frame(width: 520, height: 320).padding(.top, 58)
             words
             controls
+            if flow.page == .welcome { Signature(onEnd: flow.open).transition(.opacity) }
         }
+        .task(id: flow.page) { if flow.page == .verified { await flow.reveal() } }
         .frame(width: Self.size.width, height: Self.size.height)
         .overlay(alignment: .topLeading) {
-            if flow.page != .hello {
+            if flow.page != .hello, flow.page != .welcome {
                 Button(action: flow.goBack) { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 32, height: 32).contentShape(.rect) }
                     .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Back")
                     .accessibilityIdentifier("clemii.onboarding.back")
@@ -38,8 +41,8 @@ struct OnboardingView: View {
         switch flow.page {
         case .firstTry: Conversation(flow: flow).transition(.blurReplace)
         case .everywhere: SwitchPicture(isOn: flow.canType).offset(y: 68).transition(.blurReplace)
-        case .verified: SealPicture().transition(.blurReplace)
-        case .hello, .microphone, .more: Color.clear
+        case .verified where flow.isRevealed: SealPicture().transition(.scale(scale: 0.6).combined(with: .opacity))
+        case .hello, .microphone, .more, .verified, .welcome: Color.clear
         }
     }
 
@@ -66,7 +69,7 @@ struct OnboardingView: View {
                         .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("clemii.onboarding.primary")
                         .transition(.opacity)
-                } else if case .preparing(let part) = flow.attempt {
+                } else if flow.page == .firstTry, case .preparing(let part) = flow.attempt {
                     ProgressView(value: part).frame(width: 220).accessibilityLabel("Getting ready")
                 }
             }
@@ -121,8 +124,8 @@ private enum Brother: CaseIterable {
         case (.firstTry, .little): (560, 331, 97)
         case (.everywhere, .big): (340, 170, 250)
         case (.everywhere, .little): (532, 186, 216)
-        case (.verified, .big): (334, 304, 164)
-        case (.verified, .little): (534, 311, 142)
+        case (.verified, .big), (.welcome, .big): (334, 304, 164)
+        case (.verified, .little), (.welcome, .little): (534, 311, 142)
         case (.more, .big): (376, 126, 146)
         case (.more, .little): (482, 133, 127)
         }
@@ -131,7 +134,7 @@ private enum Brother: CaseIterable {
 
 /// One of the brothers. He floats a little, leans in while clemii listens and jumps for joy when it is written.
 private struct BrotherView: View {
-    let brother: Brother, page: OnboardingFlowModel.Page, attempt: OnboardingFlowModel.Try
+    let brother: Brother, page: OnboardingFlowModel.Page, attempt: OnboardingFlowModel.Try, isAway: Bool
     @Environment(\.accessibilityReduceMotion) private var isStill
     @State private var joy = 0
     private static let tallest: CGFloat = 331
@@ -157,9 +160,10 @@ private struct BrotherView: View {
         .phaseAnimator(isStill ? [0] : [-5, 5]) { $0.offset(y: $1) } animation: { _ in .easeInOut(duration: brother == .big ? 2.4 : 1.9) }
         // Drawn smaller and elsewhere, not laid out again: size and place stay together in flight.
         .scaleEffect(place.height / Self.tallest)
-        .offset(x: place.x - OnboardingView.size.width / 2, y: place.y - Self.tallest / 2)
-        .opacity(page == .hello ? 0 : 1)
+        .offset(x: place.x - OnboardingView.size.width / 2, y: place.y - Self.tallest / 2 + (isAway ? 90 : 0))
+        .opacity(page == .hello || page == .welcome || isAway ? 0 : 1)
         .animation(isStill ? .smooth(duration: 0.3) : .spring(duration: 0.85, bounce: 0.24).delay(brother == .big ? 0 : 0.08), value: page)
+        .animation(isStill ? nil : .spring(duration: 0.8, bounce: 0.3), value: isAway)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: attempt)
         .accessibilityHidden(true)
         .onChange(of: attempt) { if attempt == .written, page == .firstTry, !isStill { joy += 1 } }
@@ -245,23 +249,28 @@ private struct Written: View {
 /// A message as in Messages, with its little tail.
 private struct Bubble<Content: View>: View {
     let isMine: Bool
+    var scale: CGFloat = 1
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .font(.system(size: 16)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: 16 * scale)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(isMine ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .frame(minHeight: 36)
-            .background { Shape(isMine: isMine).fill(isMine ? Color.blue : Color(nsColor: .quaternaryLabelColor)) }
-            .frame(maxWidth: 320, alignment: isMine ? .trailing : .leading)
+            .padding(.horizontal, 14 * scale).padding(.vertical, 8 * scale)
+            .frame(minHeight: 36 * scale)
+            .background { Shape(isMine: isMine, scale: scale).fill(isMine ? Color.blue : Color(nsColor: .quaternaryLabelColor)) }
+            .frame(maxWidth: 320 * scale, alignment: isMine ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
     }
 
     private struct Shape: SwiftUI.Shape {
-        let isMine: Bool
+        let isMine: Bool, scale: CGFloat
 
-        func path(in box: CGRect) -> Path {
+        func path(in whole: CGRect) -> Path {
+            path(of: CGRect(x: whole.minX / scale, y: whole.minY / scale, width: whole.width / scale, height: whole.height / scale)).applying(.init(scaleX: scale, y: scale))
+        }
+
+        private func path(of box: CGRect) -> Path {
             let (x, y) = (box.maxX, box.maxY)
             var tail = Path()
             tail.move(to: CGPoint(x: x - 1, y: y - 18))
@@ -417,23 +426,94 @@ private struct SealPicture: View {
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 5) {
-            Bubble(isMine: true) { Text("I love this idea!") }.fixedSize()
-                .overlay(alignment: .topLeading) {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 30)).symbolRenderingMode(.palette).foregroundStyle(.white, .green)
-                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-                        .rotationEffect(.degrees(isSealed ? -10 : 24)).scaleEffect(isSealed ? 1 : 2.4).opacity(isSealed ? 1 : 0)
-                        .offset(x: -23, y: -19)
+        VStack(alignment: .trailing, spacing: 10) {
+            Bubble(isMine: true, scale: 2.2) { Text("I love this idea!") }.fixedSize()
+                .background {
+                    // What the seal sets off when it lands.
+                    RoundedRectangle(cornerRadius: 40, style: .continuous).stroke(.green, lineWidth: 2)
+                        .keyframeAnimator(initialValue: 1.0, trigger: isSealed) { ring, part in
+                            ring.padding(-46 * part).opacity(isStill ? 0 : 0.7 * (1 - part))
+                        } keyframes: { _ in
+                            MoveKeyframe(0)
+                            CubicKeyframe(1, duration: 1.1)
+                        }
                 }
-            Text("-typed with clemii").font(.system(size: 12)).foregroundStyle(.secondary)
-                .opacity(isSealed ? 1 : 0).offset(y: isSealed ? 0 : -8)
+                .overlay(alignment: .topLeading) {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 62)).symbolRenderingMode(.palette).foregroundStyle(.white, .green)
+                        .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+                        .rotationEffect(.degrees(isSealed ? -10 : 30)).scaleEffect(isSealed ? 1 : 2.6).opacity(isSealed ? 1 : 0)
+                        .offset(x: -44, y: -34)
+                }
+            Text("-typed with clemii").font(.system(size: 20)).foregroundStyle(.secondary)
+                .opacity(isSealed ? 1 : 0).offset(y: isSealed ? 0 : -12)
         }
-        .scaleEffect(1.7)
-        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 62)
+        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 26)
         .accessibilityHidden(true)
         .task {
-            if !isStill { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
+            if !isStill { guard (try? await Task.sleep(for: .seconds(1.1))) != nil else { return } }
             withAnimation(isStill ? nil : .spring(duration: 0.5, bounce: 0.35)) { isSealed = true }
+        }
+    }
+}
+
+// MARK: - Welcome
+
+/// clemii writes its name in one line, by hand, and the app opens.
+private struct Signature: View {
+    let onEnd: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @State private var written: CGFloat = 0
+    @State private var hasDots = false
+    @State private var isOver = false
+
+    var body: some View {
+        ZStack {
+            Line().trim(from: 0, to: written).stroke(.primary, style: StrokeStyle(lineWidth: 9.5, lineCap: .round, lineJoin: .round))
+            ForEach([397.0, 443], id: \.self) { x in
+                Circle().frame(width: 13, height: 13).scaleEffect(hasDots ? 1 : 0).position(x: x, y: 57)
+            }
+        }
+        .frame(width: 486, height: 156)
+        .scaleEffect(isOver ? 1.25 : 1.1).opacity(isOver ? 0 : 1).blur(radius: isOver ? 8 : 0)
+        .frame(maxHeight: .infinity)
+        .accessibilityElement().accessibilityLabel("clemii")
+        .task {
+            do {
+                if isStill { written = 1; hasDots = true } else {
+                    try await Task.sleep(for: .seconds(0.5))
+                    withAnimation(.easeInOut(duration: 2.4)) { written = 1 }
+                    try await Task.sleep(for: .seconds(2.4))
+                    withAnimation(.spring(duration: 0.4, bounce: 0.5)) { hasDots = true }
+                }
+                try await Task.sleep(for: .seconds(1.2))
+                withAnimation(.easeIn(duration: 0.35)) { isOver = true }
+                try await Task.sleep(for: .seconds(0.35))
+                onEnd()
+            } catch {}
+        }
+    }
+
+    /// Our own hand: one line, leaning a little.
+    private struct Line: Shape {
+        private static let curves: [[CGFloat]] = [
+            [47, 37, 23, 35, 10, 55], [-5, 78, 4, 102, 29, 102], [58, 102, 84, 88, 102, 62],
+            [117, 32, 132, -4, 128, -28], [125, -43, 111, -39, 108, -16], [104, 14, 103, 50, 105, 76],
+            [106, 94, 113, 102, 125, 102], [140, 102, 147, 91, 160, 80], [174, 68, 197, 62, 194, 47],
+            [191, 35, 171, 36, 166, 56], [160, 80, 169, 102, 190, 102], [212, 102, 218, 72, 227, 52],
+            [233, 38, 247, 37, 246, 54], [245, 70, 241, 86, 239, 102], [243, 76, 256, 40, 274, 40],
+            [288, 40, 285, 60, 283, 74], [281, 86, 279, 94, 278, 102], [282, 76, 295, 40, 313, 40],
+            [327, 40, 324, 60, 322, 76], [320, 92, 323, 102, 334, 102], [350, 102, 362, 72, 374, 42],
+            [370, 60, 366, 74, 366, 86], [366, 97, 371, 102, 380, 102], [396, 102, 408, 72, 420, 42],
+            [416, 60, 412, 74, 412, 86], [412, 97, 417, 102, 427, 102], [442, 102, 454, 92, 466, 74],
+        ]
+
+        func path(in _: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: 54, y: 54))
+            for c in Self.curves {
+                path.addCurve(to: CGPoint(x: c[4], y: c[5]), control1: CGPoint(x: c[0], y: c[1]), control2: CGPoint(x: c[2], y: c[3]))
+            }
+            return path.applying(CGAffineTransform(a: 1, b: 0, c: -0.2, d: 1, tx: 20, ty: 45))
         }
     }
 }

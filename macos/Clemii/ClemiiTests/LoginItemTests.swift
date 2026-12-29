@@ -61,6 +61,8 @@ struct LoginItemTests {
         #expect(loginItem.status == .notRegistered, "Reaching the last step changes nothing")
 
         flow.press()
+        #expect(loginItem.status == .notRegistered)
+        flow.press()
         #expect(loginItem.status == (openAtLogin ? .enabled : .notRegistered))
         flow.stop()
     }

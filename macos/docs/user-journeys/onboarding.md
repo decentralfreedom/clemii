@@ -4,7 +4,7 @@ This document defines the first-run contract for clemii.
 
 ## Product intent
 
-Like setting up an iPhone: one thing on each screen, one button, and as little to read as possible. The one thing a new user must understand is that they speak and their Mac writes, in every app. So the first thing that happens is that they hold the real key and see their own words sent as a message. Only then does clemii ask to type in other apps, and last it shows what else a voice can do: Live Write, Verified Messages, Meetings and clemii AI. Nothing of it is set up here.
+Like setting up an iPhone: one thing on each screen, one button, and as little to read as possible. The one thing a new user must understand is that they speak and their Mac writes, in every app. So the first thing that happens is that they hold the real key and see their own words sent as a message. Only then does clemii ask to type in other apps, shows what else a voice can do (Live Write, Meetings, clemii AI) and ends with Verified Messages and its own name. Nothing of it is set up here.
 
 ## Invariants
 
@@ -41,21 +41,25 @@ Given the microphone is allowed, then `You've got a message.`: Anna writes, and 
 
 Given the first words, then `Now in every app.` asks for Accessibility and shows the row to look for in System Settings with its switch turning on. **Allow Typing** opens the macOS dialog. As soon as it is granted, the shortcut works in every app without a restart. Until then a very short tap on fn can open the macOS emoji picker (DR-006); holding it never does.
 
-### OB-008 - Straight from your voice
-
-Given the user continues from `Now in every app.`, then `Straight from your voice.` shows an example message getting its seal and its `-typed with clemii` link. It says that Verified Messages has to be switched on; nothing is switched on, enrolled or signed here, and the user's own words never carry the seal (see [Verified Messages](verified-messages.md)). It promises that a message can be checked, not who wrote it.
-
 ### OB-005 - Later
 
 Given a screen that asks for something, when the user chooses **Later**, then clemii goes on. Without the microphone the first try is left out.
 
 ### OB-006 - Your voice can do even more
 
-Given the last screen, then three small scenes come to life one after the other: rough speech becomes a finished text (Live Write), a conversation becomes notes (Meetings), and clemii uses an app (clemii AI, marked Beta). They promise only what the app does. **Start Using clemii** marks onboarding as complete and opens the Dashboard.
+Given clemii can type in every app, or the user chose Later, then three small scenes come to life one after the other: rough speech becomes a finished text (Live Write), a conversation becomes notes (Meetings), and clemii uses an app (clemii AI, marked Beta). They promise only what the app does.
 
 ### OB-007 - Open clemii at login
 
-Given the last screen, then the **Open clemii at login** box is on by default. Changing it or going back changes nothing. With it on, **Start Using clemii** registers clemii as a login item with `SMAppService.mainApp`; with it off, it does not (LOGIN-001).
+Given `Your voice can do even more.`, then the **Open clemii at login** box is on by default. Changing it or going back changes nothing. With it on, **Start Using clemii** registers clemii as a login item with `SMAppService.mainApp`; with it off, it does not (LOGIN-001).
+
+### OB-008 - One more thing
+
+Given the user continues, then `One more thing.` stands alone for two seconds. Then `Straight from your voice.` shows a large example message getting its seal and its `-typed with clemii` link. It says that Verified Messages has to be switched on; nothing is switched on, enrolled or signed here, and the user's own words never carry the seal (see [Verified Messages](verified-messages.md)). It promises that a message can be checked, not who wrote it.
+
+### OB-009 - Welcome
+
+Given **Start Using clemii**, then clemii writes its name by hand in one line and the Dashboard opens by itself. Onboarding is complete then, also when the window is closed while the name is being written. With Reduce Motion the name is simply there for a moment.
 
 ## Test ownership
 
@@ -65,5 +69,6 @@ Given the last screen, then the **Open clemii at login** box is on by default. C
 | OB-002, OB-004, OB-008 | `OnboardingComponentTests.order`, `OnboardingJourneyTests.testFirstRun` |
 | OB-003 | `OnboardingComponentTests.order`, `OnboardingComponentTests.anna`; by hand with `--replay-onboarding`, because only a person can hold a key and speak |
 | OB-005 | `OnboardingComponentTests.later`, `OnboardingJourneyTests.testLater` |
-| OB-006 | `OnboardingComponentTests.finish`, both `OnboardingJourneyTests` |
+| OB-006 | `OnboardingComponentTests.order`, both `OnboardingJourneyTests` |
+| OB-009 | `OnboardingComponentTests.finish`, `OnboardingComponentTests.welcome`, `OnboardingJourneyTests.testFirstRun` |
 | OB-007 | `LoginItemTests.onboardingFinish` and `LoginItemTests.onboardingDecision` |

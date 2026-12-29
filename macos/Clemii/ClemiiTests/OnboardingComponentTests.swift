@@ -20,7 +20,7 @@ struct OnboardingComponentTests {
     }
 
     @Test("OB-002, OB-003: the first words come before clemii asks to type in other apps")
-    func order() {
+    func order() async {
         let flow = makeFlow()
         flow.press()
         #expect(flow.page == .microphone)
@@ -37,10 +37,14 @@ struct OnboardingComponentTests {
         #expect(flow.page == .everywhere)
         #expect(flow.button == "Allow Typing")
         flow.press()
-        #expect(flow.page == .verified)
-        #expect(flow.detail.contains("Switch on Verified Messages"))
-        flow.press()
         #expect(flow.page == .more)
+        flow.press()
+        #expect(flow.page == .verified)
+        #expect(flow.title == "One more thing.")
+        #expect(flow.button == nil)
+        await flow.reveal()
+        #expect(flow.detail.contains("Switch on Verified Messages"))
+        #expect(flow.button == "Start Using clemii")
     }
 
     @Test("OB-003: Anna writes first and answers once; leaving in between starts her over")
@@ -77,6 +81,24 @@ struct OnboardingComponentTests {
         flow.skip()
         flow.press()
         flow.press()
+        flow.press()
+        flow.open()
+        #expect(times == 1)
+    }
+
+    @Test("OB-009: clemii writes its name before the app opens, and closing the window then does not start it all over")
+    func welcome() {
+        var times = 0
+        let flow = OnboardingFlowModel(coordinator: nil, onFinish: { times += 1 }, loginItem: InMemoryLoginItem(), isUITest: false, isReplay: true)
+        flow.open()
+        #expect(times == 0)
+        while flow.page != .more { flow.skip() }
+        flow.press()
+        flow.press()
+        #expect(flow.page == .welcome)
+        #expect(times == 0)
+        flow.stop()
+        flow.stop()
         #expect(times == 1)
     }
 
@@ -85,6 +107,7 @@ struct OnboardingComponentTests {
         let loginItem = InMemoryLoginItem(), flow = makeFlow(loginItem: loginItem, isReplay: true)
         flow.press()
         flow.skip()
+        flow.press()
         flow.press()
         #expect(loginItem.status == .notRegistered)
     }

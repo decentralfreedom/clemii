@@ -39,7 +39,7 @@ final class OnboardingViewController: NSViewController {
 
 @MainActor
 final class OnboardingFlowModel: ObservableObject {
-    enum Page: Int, CaseIterable { case hello, microphone, firstTry, everywhere, verified, more }
+    enum Page: Int, CaseIterable { case hello, microphone, firstTry, everywhere, more, verified, welcome }
 
     enum Try: Equatable {
         case preparing(Double), ready, listening, writing, written
@@ -59,6 +59,8 @@ final class OnboardingFlowModel: ObservableObject {
     enum Line { case none, writing, sent }
     @Published var question = Line.none
     @Published var reply = Line.none
+    /// "One more thing." has been said, and it is there.
+    @Published private(set) var isRevealed = false
     private var isNew: Bool { question != .sent && attempt == .ready }
     /// How loud the user speaks right now. Apart from the rest, because it changes many times a second.
     let voice = Voice()
@@ -103,8 +105,9 @@ final class OnboardingFlowModel: ObservableObject {
         case .microphone: "Let clemii hear you."
         case .firstTry: isNew ? "You\u{2019}ve got a message." : attempt == .written ? "That\u{2019}s all there is to it." : isHeld ? "Hold \(shortcut.displayName) and speak." : "Press \(shortcut.displayName) and speak."
         case .everywhere: "Now in every app."
-        case .verified: "Straight from your voice."
         case .more: "Your voice can do even more."
+        case .verified: isRevealed ? "Straight from your voice." : "One more thing."
+        case .welcome: ""
         }
     }
 
@@ -126,8 +129,9 @@ final class OnboardingFlowModel: ObservableObject {
             canType ? "Your words appear wherever your cursor is."
                 : hasAskedToType ? "Switch on clemii in the list, then come back."
                 : "Let clemii type where your cursor is.\nmacOS calls this Accessibility."
-        case .verified: "Switch on Verified Messages, and anyone\nwith the link can check it."
         case .more: "It\u{2019}s all there, whenever you like."
+        case .verified: isRevealed ? "Switch on Verified Messages, and anyone\nwith the link can check it." : ""
+        case .welcome: ""
         }
     }
 
@@ -138,15 +142,16 @@ final class OnboardingFlowModel: ObservableObject {
         case .microphone: microphone == .authorized ? "Continue" : microphone == .denied ? "Open System Settings" : "Allow Microphone"
         case .firstTry: attempt == .written ? "Continue" : nil
         case .everywhere: canType ? "Continue" : hasAskedToType ? "Open System Settings" : "Allow Typing"
-        case .verified: "Continue"
-        case .more: "Start Using clemii"
+        case .more: "Continue"
+        case .verified: isRevealed ? "Start Using clemii" : nil
+        case .welcome: nil
         }
     }
 
     /// Nobody is held up: what is skipped here is asked for again when it is needed.
     var canSkip: Bool {
         switch page {
-        case .hello, .verified, .more: false
+        case .hello, .more, .verified, .welcome: false
         case .microphone: microphone != .authorized
         case .firstTry: attempt != .written
         case .everywhere: !canType
@@ -160,7 +165,8 @@ final class OnboardingFlowModel: ObservableObject {
         case .microphone where microphone == .denied: PermissionsChecker.openMicrophoneSettings()
         case .microphone where microphone == .notDetermined: askToListen()
         case .everywhere where !canType: askToType()
-        case .more: finish()
+        case .verified: finish()
+        case .welcome: break
         default: go(to: page.rawValue + 1)
         }
     }
@@ -188,12 +194,25 @@ final class OnboardingFlowModel: ObservableObject {
     }
 
     private func finish() {
-        guard !isFinished else { return }
-        isFinished = true
+        guard page != .welcome else { return }
         if !isReplay, LoginItem.registersAfterOnboarding(openAtLogin: openAtLogin, status: loginItem.status) {
             LoginItem.apply(.register, to: loginItem)
         }
+        go(to: Page.welcome.rawValue)
+        if isUITest { open() }
+    }
+
+    /// clemii has written its name, or the user closed the window while it did.
+    func open() {
+        guard page == .welcome, !isFinished else { return }
+        isFinished = true
         onFinish()
+    }
+
+    func reveal() async {
+        guard !isRevealed else { return }
+        if !isStill { guard (try? await Task.sleep(for: .seconds(2))) != nil else { return } }
+        withAnimation(isStill ? nil : .spring(duration: 0.8, bounce: 0.2)) { isRevealed = true }
     }
 
     // MARK: Permissions
@@ -247,6 +266,7 @@ final class OnboardingFlowModel: ObservableObject {
         watch = nil
         coordinator?.firstTry = nil
         coordinator?.onFirstTryLevel = nil
+        open()
     }
 
     // MARK: The first try
