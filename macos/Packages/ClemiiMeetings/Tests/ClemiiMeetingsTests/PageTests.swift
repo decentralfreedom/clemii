@@ -130,7 +130,9 @@ struct PageTests {
         next.defaults = page.defaults
         next.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 700)
         next.view.layoutSubtreeIfNeeded()
-        #expect(!next.isTranscriptShown && next.page.frame.width == 1000)
+        // The whole window, but for the scroll bar that a Mac with a mouse always shows.
+        let scroll = try #require(next.page.enclosingScrollView)
+        #expect(!next.isTranscriptShown && scroll.frame.width == 1000 && next.page.frame.width == scroll.contentSize.width)
         let (narrow, small) = shown(meeting("m"), width: 640)
         defer { small.close() }
         #expect(!narrow.isTranscriptShown)
