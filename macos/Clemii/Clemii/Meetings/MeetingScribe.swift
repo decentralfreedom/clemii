@@ -5,6 +5,12 @@ import FluidAudio
 import Foundation
 import OSLog
 
+/// One number for the words and one for the voices: megabytes, or how much is here from 0 to 1.
+struct MeetingModels: Equatable, Sendable {
+    var words: Double, voices: Double
+    var total: Double { words + voices }
+}
+
 /// The two models that turn a recording into text: Parakeet for the words, Nemotron 3 for who
 /// speaks. Its own copies, so dictation goes on while a meeting is being written.
 actor MeetingScribe {
@@ -21,29 +27,27 @@ actor MeetingScribe {
         return [.ultra, .redux].first { ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: $0)) } ?? .ultra
     }
 
-    func isDownloaded() async -> Bool { await missing() == 0 }
+    func isDownloaded() async -> Bool { await missing().total == 0 }
 
     /// How many megabytes still have to come from the internet, roughly.
-    func missing() async -> Int {
+    func missing() async -> MeetingModels {
         let model = await Self.parakeet(), hasWords = ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: model))
         let hasVoices = FileManager.default.fileExists(atPath: AIModelStorage.fluidAudioRoot.appending(path: Repo.nemotron3Diarization.folderName)
                 .appending(path: Self.voices.hubSubdirectory).appending(path: Self.voices.modelFileName).appending(path: "coremldata.bin").path)
-        return (hasWords ? 0 : model == .redux ? 210 : 600) + (hasVoices ? 0 : 190)
+        return MeetingModels(words: hasWords ? 0 : model == .redux ? 210 : 600, voices: hasVoices ? 0 : 190)
     }
 
-    /// Loads both models, from the internet the first time. `progress` runs from 0 to 1 and is only
-    /// called while something is downloaded.
-    func prepare(progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
+    /// Loads both models, from the internet the first time. `progress` says how much of each is here
+    /// and is only called while something is downloaded.
+    func prepare(progress: @escaping @MainActor @Sendable (MeetingModels) -> Void) async throws {
         let model = await Self.parakeet()
         let hasWords = ModelManager.isParakeetComplete(at: ModelManager.fluidAudioCacheURL(for: model))
-        // By size: about 600 MB of words to 190 MB of voices.
-        let share = hasWords ? 0 : 0.75
-        try await ears.prepare(modelID: model.rawValue) { if !hasWords { progress($0 * share) } }
+        try await ears.prepare(modelID: model.rawValue) { if !hasWords { progress(MeetingModels(words: $0, voices: 0)) } }
         guard models == nil else { return }
         do {
             models = try await Nemotron3Models.loadFromHuggingFace(config: Self.voices, cacheDirectory: AIModelStorage.fluidAudioRoot, computeUnits: .cpuAndNeuralEngine) { update in
-                let done = share + (1 - share) * min(1, max(0, update.fractionCompleted))
-                Task { @MainActor in progress(done) }
+                let done = min(1, max(0, update.fractionCompleted))
+                Task { @MainActor in progress(MeetingModels(words: 1, voices: done)) }
             }
         } catch {
             try Task.checkCancellation()

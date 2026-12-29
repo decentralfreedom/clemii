@@ -170,7 +170,7 @@ public final class MeetingPageController: NSViewController {
         news.spacing = 6
         news.isHidden = true
         toggle.isHidden = meta.turns.isEmpty
-        toggle.setAccessibilityIdentifier("clemii.meeting.transcript")
+        toggle.setAccessibilityIdentifier("clemii.meeting.showsTranscript")
         share.setAccessibilityIdentifier("clemii.meeting.share")
         sparkle.setAccessibilityIdentifier("clemii.meeting.summary")
         sparkle.isHidden = meta.turns.isEmpty

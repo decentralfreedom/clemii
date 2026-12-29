@@ -51,50 +51,91 @@ import Testing
         for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(25)) }
     }
 
+    /// Nothing here may depend on the Mac it runs on: GitHub's have nobody who can sum up.
     @Test func meetingsAreSetUpOnce() async throws {
         let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
-        var megabytes = 790
-        meetings.missing = { megabytes }
+        let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"]
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            megabytes = 790
-            let controller = MeetingsViewController(meetings: meetings) { _ in }
-            let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 860, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+            let size = MeetingModels(words: 600, voices: 190)
+            var writer = MeetingSetupModel.Writer.missing, asked = 0, finished = 0
+            meetings.pretended = .missing(megabytes: size, failed: false)
+            let model = MeetingSetupModel(meetings: meetings, writer: { writer }, fetchWriter: { asked += 1; writer = .coming(0) }) { finished += 1 }
+            let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 860, height: 680), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: look)
-            window.contentViewController = controller
-            window.setContentSize(NSSize(width: 860, height: 760))
+            window.contentViewController = MeetingSetupViewController(model: model)
+            window.setContentSize(NSSize(width: 860, height: 680))
             window.orderBack(nil)
             defer { window.close() }
-            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-            func setUp() -> NSButton? { all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meetings.setup" } as? NSButton }
-            await until { setUp()?.title == "Set Up" }
-            let button = try #require(setUp())
-            #expect(button.title == "Set Up")
-            func picture(_ step: String) throws {
-                guard let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty else { return }
-                window.layoutIfNeeded()
-                let image = try #require(controller.view.bitmapImageRepForCachingDisplay(in: controller.view.bounds))
-                controller.view.cacheDisplay(in: controller.view.bounds, to: image)
-                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "setup-\(step)-\(look == .aqua ? "light" : "dark").png"))
+            func picture(_ name: String) async throws {
+                guard let folder, !folder.isEmpty, let view = window.contentView else { return }
+                try await Task.sleep(for: .seconds(2))
+                let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "setup-\(name)-\(look == .aqua ? "light" : "dark").png"))
             }
-            try picture("1")
-            meetings.pretended = .downloading(0.4)
-            meetings.changed.send()
-            await until { button.isHidden }
-            #expect(button.isHidden)
-            try picture("2")
-            meetings.pretended = nil
-            megabytes = 0
-            meetings.changed.send()
-            await until { button.title == "Continue" && !button.isHidden }
-            #expect(button.title == "Continue" && !button.isHidden)
-            try picture("3")
-            button.performClick(nil)
-            #expect(controller.children.isEmpty)
-            meetings.changed.send()
-            try await Task.sleep(for: .milliseconds(300))
-            #expect(controller.children.isEmpty)
+            func see(_ models: Meetings.Setup, _ next: MeetingSetupModel.Writer) { (meetings.pretended, writer) = (models, next); meetings.changed.send() }
+
+            await until { model.step == .welcome }
+            #expect(model.step == .welcome && model.total == 3_850)
+            try await picture("1")
+            model.press()
+            await until { model.step == .working }
+            #expect(model.step == .working && asked == 1 && model.current == .words)
+            see(.downloading(megabytes: size, here: MeetingModels(words: 0.5, voices: 0)), .coming(0.1))
+            await until { model.amount(.words) == 0.5 }
+            #expect(model.amount(.words) == 0.5 && model.current == .words && abs(model.fraction - 606 / 3_850) < 0.001)
+            try await picture("2")
+            // An older report never takes anything back.
+            see(.downloading(megabytes: size, here: MeetingModels(words: 1, voices: 0.6)), .coming(0.05))
+            await until { model.current == .voices }
+            #expect(model.current == .voices && model.amount(.summary) == 0.1)
+            try await picture("3")
+            see(.ready, .coming(0.8))
+            await until { model.current == .summary }
+            #expect(model.current == .summary && model.step == .working)
+            try await picture("4")
+            // The network is gone: only what is missing is asked for again.
+            see(.ready, .missing)
+            await until { model.step == .failed }
+            #expect(model.step == .failed)
+            try await picture("5")
+            model.press()
+            await until { model.step == .working }
+            #expect(model.step == .working && asked == 2 && model.amount(.words) == 1 && model.amount(.summary) == 0)
+            see(.ready, .here)
+            await until { model.step == .done }
+            #expect(model.step == .done && model.fraction == 1 && finished == 0)
+            try await picture("6")
+            model.press()
+            #expect(finished == 1)
         }
+    }
+
+    @Test func aDownloadSaysHowLongItTakes() {
+        var speed = DownloadSpeed()
+        #expect(speed.timeLeft(total: 1_000, arrived: 0, at: 0) == nil)
+        #expect(speed.timeLeft(total: 1_000, arrived: 10, at: 2) == nil)
+        #expect(speed.timeLeft(total: 1_000, arrived: 50, at: 5) == "about 2 minutes left")
+        #expect(speed.timeLeft(total: 1_000, arrived: 700, at: 15) == "less than a minute left")
+        // Nothing arrives any more: rather no promise than a wrong one.
+        #expect(speed.timeLeft(total: 1_000, arrived: 700, at: 40) == nil)
+    }
+
+    @Test func theSetupLeavesMeetingsAlone() async throws {
+        let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
+        meetings.pretended = .missing(megabytes: MeetingModels(words: 0, voices: 190), failed: false)
+        let controller = MeetingsViewController(meetings: meetings) { _ in }
+        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 860, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.orderBack(nil)
+        defer { window.close() }
+        await until { !controller.children.isEmpty }
+        #expect(controller.children.first is MeetingSetupViewController)
+        let left = MeetingSetupModel(meetings: meetings, writer: { .here }, fetchWriter: {}) {}
+        await until { left.step == .welcome }
+        #expect(left.total == 190 && left.current == .voices)
     }
 
     @Test func summariesBelongToTheMeeting() async throws {
@@ -130,7 +171,7 @@ import Testing
                 try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "\(name).png"))
             }
             try picture(controller.view, name)
-            let share = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.share" }), corner = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.transcript" })
+            let share = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.share" }), corner = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meeting.showsTranscript" })
             // One on each side, however wide the window is.
             #expect(share.convert(share.bounds, to: nil).midX < 550 && corner.convert(corner.bounds, to: nil).midX > 1000)
             guard !notes.isEmpty else { continue }
@@ -142,8 +183,9 @@ import Testing
         }
     }
 
-    /// The mouse needs a real app around it, so this is not in the package.
-    @Test func aClickOnKeyWordsPlays() throws {
+    /// The mouse needs a real app around it and somebody's desktop, which GitHub's Macs do not have.
+    /// What the click does is tested there too, by `keys()` in the package.
+    @Test(.enabled(if: NSUserName() != "runner")) func aClickOnKeyWordsPlays() throws {
         let document = MeetingDocument(title: "T", created: "2026-12-28T10:00:00Z", seconds: 60, blocks: [], notes: [.init(kind: .todo(done: false), text: "Firma bis Mittwoch zusagen", start: 38)])
         let page = MeetingPageController(document, sound: []) { _ in }
         let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
@@ -197,9 +239,11 @@ import Testing
             print(String(format: "[meeting] %@: call %.0f ms, drawn %.0f ms, longest hold %.0f ms, held %.0f ms", name, called * 1000, drawn * 1000, beat.longest * 1000, beat.held * 1000))
             return beat.longest
         }
+        // A frozen page takes seconds. GitHub's Macs are about three times slower than an M5.
+        let patience = NSUserName() == "runner" ? 1.8 : 0.6
         for round in 1...2 {
             for (name, to) in [("dashboard", ClemiiDestination.dashboard), ("activity", .activity()), ("dashboard", .dashboard), ("history", .history()), ("dashboard", .dashboard), ("general", .general), ("vocabulary", .vocabulary), ("dashboard", .dashboard), ("meetings", .meetings), ("long", .meeting(id: ids[0])), ("short", .meeting(id: ids[3])), ("short2", .meeting(id: ids[4])), ("dashboard", .dashboard), ("general", .general), ("permissions", .permissions())] {
-                #expect(try await go("\(round) \(name)", to) < 0.6, "\(name) holds everything up")
+                #expect(try await go("\(round) \(name)", to) < patience, "\(name) holds everything up")
             }
         }
         // Scrolling the dashboard, a step for each frame.

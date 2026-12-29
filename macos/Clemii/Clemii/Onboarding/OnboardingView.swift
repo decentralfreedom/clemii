@@ -92,7 +92,7 @@ struct OnboardingView: View {
 
 // MARK: - The brothers
 
-private enum Brother: CaseIterable {
+enum Brother: CaseIterable {
     case big, little
 
     enum Pose { case listening, waving }

@@ -447,14 +447,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Meetings as on a new Mac. Nothing is downloaded: the bar fills in ten seconds.
+    /// Meetings as on a new Mac. Nothing is downloaded: words and voices take ten seconds.
     private static func meetingsToSetUp() -> Meetings {
         let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
-        meetings.missing = { 790 }
+        let megabytes = MeetingModels(words: 600, voices: 190)
+        meetings.pretended = .missing(megabytes: megabytes, failed: false)
         meetings.rehearsal = { [weak meetings] in
             Task { @MainActor in
                 for step in 0...100 {
-                    meetings?.pretended = step < 100 ? .downloading(Double(step) / 100) : .ready
+                    let part = Double(step) / 50
+                    meetings?.pretended = step < 100 ? .downloading(megabytes: megabytes, here: MeetingModels(words: min(1, part), voices: max(0, part - 1))) : .ready
                     meetings?.changed.send()
                     try? await Task.sleep(for: .milliseconds(100))
                 }
