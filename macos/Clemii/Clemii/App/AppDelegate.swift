@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // only after the coordinator and source-app tracking are fully ready.
         NSApp.servicesProvider = self
 
-        if !Settings.shared.didCompleteOnboarding {
+        if !Settings.shared.didCompleteOnboarding || OnboardingFlowModel.isReplay {
             DispatchQueue.main.async { [weak self] in self?.showOnboarding() }
         }
         #if DEBUG
@@ -319,7 +319,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Settings.shared.didCompleteOnboarding = true
                 self.onboardingWindowController?.close()
                 self.onboardingWindowController = nil
-                self.dictationCoordinator?.start()
                 self.showClemii(destination: .dashboard)
             }
         }

@@ -55,12 +55,12 @@ struct LoginItemTests {
         let flow = OnboardingFlowModel(coordinator: nil, onFinish: {}, loginItem: loginItem, isUITest: true)
         #expect(flow.openAtLogin, "The switch starts on")
         flow.openAtLogin = openAtLogin
-        flow.page = .personas
-        flow.goForward()
+        flow.press()
+        flow.skip()
+        #expect(flow.page == .done)
         #expect(loginItem.status == .notRegistered, "Reaching the last step changes nothing")
 
-        flow.goForward()
-        #expect(flow.isCompletingSetup)
+        flow.press()
         #expect(loginItem.status == (openAtLogin ? .enabled : .notRegistered))
         flow.stop()
     }

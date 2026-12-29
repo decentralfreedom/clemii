@@ -1,90 +1,91 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import Clemii
 
 @MainActor
 @Suite("Onboarding components", .serialized)
 struct OnboardingComponentTests {
-    @Test("The flow opens with the reference value proposition and one action")
-    func welcomePage() {
+    private func makeFlow(_ onFinish: @escaping () -> Void = {}, loginItem: LoginItemService = InMemoryLoginItem(), isReplay: Bool = false) -> OnboardingFlowModel {
+        OnboardingFlowModel(coordinator: nil, onFinish: onFinish, loginItem: loginItem, isUITest: true, isReplay: isReplay)
+    }
+
+    @Test("OB-001: it opens with one promise and one button, and asks for nothing")
+    func hello() {
         let flow = makeFlow()
-
-        #expect(flow.page == .welcome)
-        #expect(flow.headlinePhrases == [
-            "does the typing.",
-            "writes it for you.",
-            "proves its origin.",
-        ])
-        #expect(flow.primaryTitle == "Continue")
-        #expect(flow.primaryEnabled)
-        #expect(flow.footerMessage == "You’ll be ready in under a minute.")
+        #expect(flow.page == .hello)
+        #expect(flow.detail == "Speak, and your Mac writes it. In every app.")
+        #expect(flow.button == "Continue")
+        #expect(!flow.canSkip)
     }
 
-    @Test("Voice permissions stay contextual and both are required for the practice")
-    func contextualVoiceSetup() {
+    @Test("OB-002, OB-003: each permission has its own screen, and the next one comes by itself")
+    func permissions() {
         let flow = makeFlow()
-        flow.goForward()
-
-        #expect(flow.page == .voice)
-        #expect(flow.permissionSheetPresented == false)
-        #expect(flow.primaryEnabled == false)
-
-        flow.tapMicrophone()
-        #expect(flow.permissionSheetPresented)
-        #expect(flow.permissionsReady == false)
-
-        flow.requestMicrophone()
-        #expect(flow.microphoneReady)
-        #expect(flow.permissionsReady == false)
-
-        flow.requestAccessibility()
-        #expect(flow.accessibilityReady)
-        #expect(flow.permissionsReady)
+        flow.press()
+        #expect(flow.page == .microphone)
+        #expect(flow.button == "Allow Microphone")
+        flow.press()
+        #expect(flow.page == .typing)
+        #expect(flow.button == "Allow Typing")
+        flow.press()
+        #expect(flow.page == .firstTry)
     }
 
-    @Test("Personas and proof stay optional without adding extra pages")
-    func optionalCapabilities() {
+    @Test("OB-004: the spoken words land in the message, more words follow, and only then it goes on")
+    func firstTry() {
         let flow = makeFlow()
-        flow.page = .personas
-        flow.togglePersonas(false)
-        flow.toggleProof(false)
-
-        #expect(flow.primaryTitle == "Skip")
-        #expect(flow.primaryEnabled)
-
-        flow.goForward()
-        #expect(flow.page == .proof)
-        #expect(flow.proofState == .off)
-        #expect(flow.primaryTitle == "Set up clemii")
-        #expect(flow.primaryEnabled)
+        for _ in 0..<3 { flow.press() }
+        #expect(flow.button == nil)
+        flow.receive("I'm ten minutes away.")
+        #expect(flow.message == "I'm ten minutes away.")
+        #expect(flow.attempt == .written)
+        #expect(flow.button == "Continue")
+        flow.receive("See you soon!")
+        #expect(flow.message == "I'm ten minutes away. See you soon!")
     }
 
-    @Test("Finishing gathers the local setup before opening clemii")
-    func completionHandoff() {
+    @Test("OB-005: nobody is held up, and without a microphone there is nothing to try")
+    func later() {
         let flow = makeFlow()
-        flow.page = .proof
-
-        flow.goForward()
-
-        #expect(flow.isCompletingSetup)
-        #expect(flow.primaryEnabled == false)
-        flow.stop()
+        flow.press()
+        flow.skip()
+        #expect(flow.page == .done)
+        flow.goBack()
+        #expect(flow.page == .microphone)
     }
 
-    @Test("The onboarding window matches the 1280 by 860 reference canvas")
-    func windowGeometry() {
-        let controller = OnboardingWindowController(
-            coordinator: DictationCoordinator(),
-            onFinish: {}
-        )
-
-        #expect(controller.window?.contentView?.frame.size == NSSize(width: 1280, height: 860))
-        #expect(controller.window?.minSize == NSSize(width: 980, height: 700))
-        #expect(controller.window?.maxSize == NSSize(width: 1440, height: 960))
-        #expect(controller.window?.title == "Welcome to clemii")
+    @Test("OB-006: it is finished once, however often the button is pressed")
+    func finish() {
+        var times = 0
+        let flow = makeFlow { times += 1 }
+        flow.press()
+        flow.skip()
+        flow.press()
+        flow.press()
+        #expect(times == 1)
     }
 
-    private func makeFlow() -> OnboardingFlowModel {
-        OnboardingFlowModel(coordinator: nil, onFinish: {}, isUITest: true)
+    @Test("Showing the first run again changes no login item")
+    func replay() {
+        let loginItem = InMemoryLoginItem(), flow = makeFlow(loginItem: loginItem, isReplay: true)
+        flow.press()
+        flow.skip()
+        flow.press()
+        #expect(loginItem.status == .notRegistered)
+    }
+
+    @Test("Every screen fits its window")
+    func geometry() throws {
+        let controller = OnboardingWindowController(coordinator: DictationCoordinator(), onFinish: {})
+        #expect(controller.window?.contentView?.frame.size == OnboardingView.size)
+        let flow = makeFlow()
+        let host = NSHostingView(rootView: OnboardingView(flow: flow))
+        for page in OnboardingFlowModel.Page.allCases {
+            #expect(flow.page == page)
+            #expect(host.fittingSize == OnboardingView.size)
+            if page == .firstTry { flow.receive("I'm ten minutes away.") }
+            flow.press()
+        }
     }
 }

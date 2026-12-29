@@ -4,65 +4,61 @@ This document defines the first-run contract for clemii.
 
 ## Product intent
 
-The onboarding is a native four-step product demo, not a settings checklist. It mirrors clemii's visual language and lets a new user experience the complete value chain in under a minute: private local transcription, optional Live Write, and optional signed creation proof. Each step has one obvious forward action. System access appears only in context after the user taps the microphone.
+Like setting up an iPhone: one thing on each screen, one button, and as little to read as possible. The one thing a new user must understand is that they speak and their Mac writes, in every app. So the first run ends only when they have held the real key and seen their own words appear in a message. Everything else clemii can do (Live Write, personas, Verified Messages, Meetings) is found later, in the app, when it is useful.
 
 ## Invariants
 
 - A fresh launch never reads or writes the user's Documents folder. Transcription and language models live under clemii's Application Support directory.
-- The welcome step appears before any system permission dialog.
-- The welcome step shows the website's hero as a film: the globe swells into place, clemii and his big brother come out of it and greet, then fly their rounds. The film is bundled, has no sound, and gives way to a still of the brothers when Reduce Motion is on. Colours are the clemii mark's: ember to rose, sky to violet, and the globe's indigo.
-- The window uses the focused 1280 by 860 onboarding canvas, native macOS controls, clemii aurora surfaces, a centered clemii title, and a four-part progress rail.
-- Microphone and Accessibility access are requested only after the user taps the voice-test microphone. Both are required to complete the guided practice so the first real dictation can listen and type successfully.
+- The first screen comes before any system permission dialog, and each permission is asked for on its own screen, after its button is pressed.
+- When a permission is granted the next screen comes by itself, and clemii comes back to the front.
+- Nobody is held up: **Later** goes on without a permission or without trying. clemii asks again when it needs it.
+- The first try uses the real shortcut the user has set, the real recorder, speech model and HUD. Nothing is simulated and nothing stops the recording early.
+- The words of the first try go to the first-run window alone. They are never inserted into another app, kept in the history, rewritten, proven or recovered after a crash. In any other window the shortcut does what it always does.
 - The bundled transcription model is self-contained, including its tokenizer. It prepares exactly once in the background, never requires a first-run download, and remains loaded for immediate dictation.
-- The voice test uses the landing-page microphone orb as its main control and shows the real floating clemii HUD while listening and processing, so the tutorial matches everyday dictation.
-- Practice audio is transcribed through the normal local speech pipeline, is never inserted, and is never written to activity history.
-- The transcript is shown only after local processing completes. The screen does not imply live word recognition while recording.
-- Local personas are optional. The persona step presents one recommended Apple Intelligence switch and a visual persona ring without forcing profile configuration.
-- Verified Messages is optional. Enabling it creates or restores a signing identity protected by Secure Enclave or Keychain.
 - Secrets (the signing key, the ChatGPT connection) live in the data protection keychain under clemii's own access group, on this Mac only (Apple TN3137): macOS never asks for the login password or shows "clemii wants to use your confidential information". Released builds must carry the keychain-access-groups entitlement (`scripts/check_distribution.py`).
-- Verified Messages records a signed trail for microphone capture, clemii composition, and refinement history. This is meaningful evidence of origin and history, not an absolute biological-identity guarantee or an AI-audio detector.
 - clemii never asks the user to invent, copy, or store a signing password. The signing private key never leaves the Mac.
-- Failure to enable Verified Messages never prevents onboarding completion, and no verification claim is shown after a failure.
-- clemii opens at login only with the user's consent: the last step offers **Open clemii at login**, on by default, and applies it only when the user chooses `Set up clemii` ([Open at login](open-at-login.md)).
+- Live Write, personas and Verified Messages stay off until the user turns them on in the app.
+- clemii opens at login only with the user's consent: the last screen offers **Open clemii at login**, on by default, and applies it only when the user chooses **Start Using clemii** ([Open at login](open-at-login.md)).
+- The window follows the Mac's light or dark appearance. With Reduce Motion the film is a still and nothing floats.
+- `--replay-onboarding` shows the first run on a Mac that is already set up. It changes no setting and no login item.
 
 ## Journeys
 
-### OB-001 - Value-first welcome
+### OB-001 - Hello
 
-Given clemii has not completed onboarding, when it launches, then the user sees `Talk and your Mac` with the rotating value phrase, local privacy promise, four-step progress rail, and no permission prompt.
+Given clemii has not completed onboarding, when it launches, then the user sees the two brothers, `Hello.`, the one promise `Speak, and your Mac writes it. In every app.` and **Continue**. There is no permission prompt.
 
-### OB-002 - Contextual voice setup
+### OB-002 - The microphone
 
-Given the user reaches `Test your voice`, when they tap the microphone, then clemii presents the in-app permission sheet. The sheet explains Microphone and Accessibility in plain language. clemii invokes each system request only after its corresponding row is selected, and Continue unlocks after both are ready.
+Given the user goes on, then `Let clemii hear you.` offers **Allow Microphone**, which opens the macOS dialog. If the user had refused, the button opens the right page of System Settings.
 
-### OB-003 - Hands-on local transcription
+### OB-003 - Typing in other apps
 
-Given permissions and the local model are ready, when the user continues from the permission sheet, then the microphone orb moves through listening and local-processing states while the real floating HUD shows `Listening` and then `Processing`. clemii records the suggested sentence, finishes automatically or when the user taps again, hides the HUD, and presents the persistent `Heard clearly` result. Nothing is inserted or saved.
+Given the microphone is allowed, then `Let clemii type for you.` shows the row to look for in System Settings with its switch turning on. **Allow Typing** opens the macOS dialog for Accessibility. As soon as it is granted, the shortcut works in every app without a restart.
 
-### OB-004 - Optional Live Write
+### OB-004 - The first try
 
-Given the voice test succeeded, when the user continues, then clemii presents `Enable your Live Write` with the Apple Intelligence switch and persona ring. Enabling it turns on Live Write with Apple's on-device model and no persona. Leaving it off changes the forward action to Skip and does not block setup.
+Given the user reaches the first try, then a message from Anna waits for an answer, with the cursor in the field and the user's own shortcut drawn as a key. When they hold it, the key goes down with it and the HUD listens; when they let go, their words appear in the field and **Continue** appears. They can speak again, or change the text. If nothing was heard, the screen says so and they try again. While the speech model is loading, a bar shows how far it is.
 
-### OB-005 - Optional private proof
+### OB-005 - Later
 
-Given the user continues from personas, when they reach `Proof it's really you`, then clemii presents one Attach proof switch and a visual creation-history card. Enabling proof prepares the local signing identity and reveals microphone capture, local cleanup, and signed-encrypted history. The status says `Voice-origin verified` and does not claim biological identity or AI-audio detection.
+Given a screen that asks for something, when the user chooses **Later**, then clemii goes on. Without the microphone the first try is left out.
 
-### OB-006 - Finish setup and learn where clemii lives
+### OB-006 - All set
 
-Given proof is off, ready, or failed, when the user chooses `Set up clemii`, then clemii briefly gathers Voice, Personas, Proof, and Shortcuts into the clemii mark. The handoff confirms that the private workspace and Dashboard are ready on this Mac, teaches that clemii remains available from the menu bar, and then opens the Dashboard. Onboarding is marked complete, while Persona and Proof choices remain editable in clemii settings. The animation communicates local setup state and never implies that an online profile or cloud account is being generated.
+Given the last screen, then it repeats the one thing to remember, the shortcut, and says that clemii is in the menu bar. **Start Using clemii** marks onboarding as complete and opens the Dashboard.
 
 ### OB-007 - Open clemii at login
 
-Given the user reaches `Proof it's really you`, then the footer shows the **Open clemii at login** switch, on by default, beside Back and `Set up clemii`. Changing it or going back changes nothing. When the user chooses `Set up clemii` with the switch on, clemii registers itself as a login item with `SMAppService.mainApp`; with it off, it does not (LOGIN-001).
+Given the last screen, then the **Open clemii at login** box is on by default. Changing it or going back changes nothing. With it on, **Start Using clemii** registers clemii as a login item with `SMAppService.mainApp`; with it off, it does not (LOGIN-001).
 
 ## Test ownership
 
 | Journey | Automated coverage |
 | --- | --- |
-| OB-001 | `OnboardingJourneyTests.testFreshInstallCompletesImmersivePrivateJourney`, `OnboardingComponentTests.welcomePage`, `ModelStorageTests.usesApplicationSupport`, and `ModelStorageTests.bundledModelIsOfflineComplete` |
-| OB-002 | `OnboardingJourneyTests.testFreshInstallCompletesImmersivePrivateJourney` and `OnboardingComponentTests.contextualVoiceSetup` |
-| OB-003 | `OnboardingJourneyTests.testFreshInstallCompletesImmersivePrivateJourney` |
-| OB-004 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.optionalCapabilities` |
-| OB-005 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.optionalCapabilities` |
-| OB-006 | Both `OnboardingJourneyTests` journeys and `OnboardingComponentTests.completionHandoff` |
+| OB-001 | `OnboardingComponentTests.hello`, `OnboardingJourneyTests.testFirstRun`, `ModelStorageTests.usesApplicationSupport`, `ModelStorageTests.bundledModelIsOfflineComplete` |
+| OB-002, OB-003 | `OnboardingComponentTests.permissions`, `OnboardingJourneyTests.testFirstRun` |
+| OB-004 | `OnboardingComponentTests.firstTry`; by hand with `--replay-onboarding`, because only a person can hold a key and speak |
+| OB-005 | `OnboardingComponentTests.later`, `OnboardingJourneyTests.testLater` |
+| OB-006 | `OnboardingComponentTests.finish`, both `OnboardingJourneyTests` |
 | OB-007 | `LoginItemTests.onboardingFinish` and `LoginItemTests.onboardingDecision` |
