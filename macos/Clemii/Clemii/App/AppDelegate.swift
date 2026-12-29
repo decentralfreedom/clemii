@@ -39,6 +39,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var selectionEditorPreviewReturnObserver: NSObjectProtocol?
     #endif
 
+    /// Opened again from Applications or Spotlight while it runs: with a hidden menu bar nothing else would show.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        // The recording pill counts as a visible window too, so only clemii's own window is asked.
+        guard dictationCoordinator != nil, settingsWindowController?.window?.isVisible != true else { return true }
+        if let onboarding = onboardingWindowController?.window, onboarding.isVisible || onboarding.isMiniaturized { return true }
+        showClemii(destination: settingsWindowController?.currentDestination ?? .dashboard)
+        return false
+    }
+
     /// "Open With" in Finder, or a file dropped on the icon in the Dock. It becomes a meeting.
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter { $0.isFileURL && SoundImport.reads($0) }
