@@ -42,7 +42,7 @@ struct OrbitRing: View {
             let now = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
             ZStack {
                 Circle().fill(ember.opacity(isListening ? 0.16 + level * 0.2 : 0)).scaleEffect(1 + level * 0.32)
-                Circle().stroke(.primary.opacity(ring == .broken ? 0.28 : 0.16), style: .init(lineWidth: 2, dash: ring == .broken ? [3, 4] : []))
+                Circle().stroke(.primary.opacity(ring == .broken ? 0.4 : 0.24), style: .init(lineWidth: 2, dash: ring == .broken ? [3, 4] : []))
                 if isListening { Circle().stroke(ember, lineWidth: 2 + level * 2.5).scaleEffect(1 + level * 0.12) }
                 Circle().trim(from: 0, to: part).stroke(ember, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
                 if ring == .turning {
@@ -85,7 +85,7 @@ struct OrbitPill<Stop: View>: View {
                         .help("clemii is AI and can make mistakes.").accessibilityLabel("AI assistant").accessibilityIdentifier("clemii.companion.ai-label")
                 }
                 if !below.isEmpty {
-                    Text(below).font(.system(size: 12)).foregroundStyle(.secondary).truncationMode(.middle).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.progress")
+                    Text(below).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.72)).truncationMode(.middle).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.progress")
                 }
             }
             .lineLimit(1).frame(maxWidth: 300, alignment: .leading)
