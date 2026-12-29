@@ -14,7 +14,7 @@ struct OnboardingComponentTests {
     func hello() {
         let flow = makeFlow()
         #expect(flow.page == .hello)
-        #expect(flow.detail == "Speak, and your Mac writes it. In every app.")
+        #expect(flow.detail == "The easiest way to write is to say it.")
         #expect(flow.button == "Continue")
         #expect(!flow.canSkip)
     }

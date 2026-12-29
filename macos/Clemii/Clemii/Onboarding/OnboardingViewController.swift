@@ -109,7 +109,7 @@ final class OnboardingFlowModel: ObservableObject {
 
     var detail: String {
         switch page {
-        case .hello: "Speak, and your Mac writes it. In every app."
+        case .hello: "The easiest way to write is to say it."
         case .microphone: microphone == .denied ? "Switch on clemii under Microphone in System Settings." : "Your voice becomes text right here on your Mac."
         case .firstTry:
             switch attempt {

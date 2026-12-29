@@ -27,7 +27,7 @@ Like setting up an iPhone: one thing on each screen, one button, and as little t
 
 ### OB-001 - Hello
 
-Given clemii has not completed onboarding, when it launches, then the user sees the two brothers, `Hello.`, the one promise `Speak, and your Mac writes it. In every app.` and **Continue**. There is no permission prompt.
+Given clemii has not completed onboarding, when it launches, then the user sees the two brothers, `Hello.`, the one promise `The easiest way to write is to say it.` and **Continue**. There is no permission prompt.
 
 ### OB-002 - The microphone
 
