@@ -191,7 +191,8 @@ struct PageTests {
         page.page.onSeparate?(try #require(saved?.joined.first))
         page.flush()
         #expect(saved?.notes?.prefix(2).map(\.text) == ["Emre: Bilder", "Jana: Texte"])
-        #expect(saved?.turns.filter { $0.person == "b" }.count == start.turns.filter { $0.person == "b" }.count + 1)
+        let (now, before) = (saved?.turns.count { $0.person == "b" }, start.turns.count { $0.person == "b" })
+        #expect(now == before + 1)
         #expect(saved?.joined.isEmpty == true)
 
         // Three voices, one after the other.
@@ -232,7 +233,13 @@ struct PageTests {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["CLEMII_PICTURES"]!)
         var long = meeting("m", title: "Opening the café", turns: 30)
         long.notes = [.init(kind: .summary, text: "The café opens on Saturday the 18th. A coffee costs three fifty.")]
-        for part in 0..<6 { long.notes! += [.init(kind: .heading, text: ["To do", "Decisions", "Prices", "Music", "Team", "Later"][part])] + (0..<4).map { .init(kind: part == 0 ? .todo(done: $0 == 0) : .bullet, text: "Jana: something to do number \($0)", start: Double($0 * 6)) } }
+        for title in ["To do", "Decisions", "Prices", "Music", "Team", "Later"] {
+            long.notes!.append(.init(kind: .heading, text: title))
+            for number in 0..<4 {
+                let kind: MeetingDocument.Note.Kind = title == "To do" ? .todo(done: number == 0) : .bullet
+                long.notes!.append(.init(kind: kind, text: "Jana: something to do number \(number)", start: Double(number * 6)))
+            }
+        }
         for (name, width, dark) in [("playing", 1000.0, false), ("moved", 1000, true), ("narrow", 640, false), ("closed", 1000, true), ("again", 1000, false)] {
             let (page, window) = shown(long, sound: [URL(filePath: "/none.wav")], width: width, dark: dark)
             // Not before the missing sound was looked for.

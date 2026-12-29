@@ -11,6 +11,9 @@ import subprocess
 
 # Each deployable web app has its own CI job, named after its folder.
 WEB_APPS = ("web", "cms", "insights", "updates-counter")
+# A deployable service with an image, tools and lockfile of its own (Python): no
+# change to the Bun workspace reaches it.
+SERVICES = ("speech",)
 # Each component's checks live in its own reusable workflow, which ci.yml calls;
 # a change to one of them affects only that component (the standard monorepo
 # layout). ci.yml itself, this script and its tests affect every component.
@@ -19,6 +22,7 @@ COMPONENT_WORKFLOWS = {
     ".github/workflows/ci-cms.yml": ("cms",),
     ".github/workflows/ci-insights.yml": ("insights",),
     ".github/workflows/ci-updates-counter.yml": ("updates-counter",),
+    ".github/workflows/ci-speech.yml": ("speech",),
     ".github/workflows/ci-macos.yml": ("native", "integration"),
 }
 # GitHub configuration that builds or tests no component: the pull request
@@ -50,7 +54,7 @@ LOCKFILE_VERSION = 1
 
 
 def full_scope():
-    return {**dict.fromkeys(WEB_APPS, True), "native": True, "integration": True}
+    return {**dict.fromkeys((*WEB_APPS, *SERVICES), True), "native": True, "integration": True}
 
 
 def workspace_dependents(root=REPOSITORY):
@@ -256,6 +260,9 @@ def classify(paths, dependents=None, lockfile=None):
             scope["native"] = scope["integration"] = True
         elif match := re.match(r"webapp/apps/([^/]+)/", path):
             app = SHIPPED_WITH.get(match.group(1), match.group(1))
+            if app in SERVICES:
+                scope[app] = True
+                continue
             if app not in WEB_APPS:
                 return full_scope()  # A new app must not silently skip CI.
             scope[app] = True

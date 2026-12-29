@@ -24,7 +24,7 @@ import Testing
 
     /// Every sample is heard once and in order, whatever the length, and times fit the recording.
     @Test func hearsALongTrackInPieces() async throws {
-        let samples = (0..<16_000 * 95).map { Int16(200 + $0 / 16_000) }  // the second, as loudness
+        let samples: [Int16] = (0..<1_520_000).map { (number: Int) in Int16(200 + number / 16_000) }  // the second, as loudness
         let folder = try folder(samples, [])
         defer { try? FileManager.default.removeItem(at: folder) }
         let words = try await MeetingWriter.words(folder.appending(path: MeetingRecorder.microphone)) { piece in

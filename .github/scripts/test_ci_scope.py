@@ -37,6 +37,13 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(classify([path]), selection(web=True, cms=False, native=False, integration=True))
 
+    def test_the_speech_service_runs_only_its_own_checks(self):
+        for path in ["webapp/apps/speech/server.py", "webapp/apps/speech/Dockerfile", "webapp/apps/speech/uv.lock",
+                     ".github/workflows/ci-speech.yml"]:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), selection(speech=True))
+        self.assertEqual(classify(["webapp/apps/speech/README.md"]), selection())
+
     def test_native_changes_build_and_test_without_browser_jobs(self):
         for path in ["macos/Clemii/Clemii/App.swift", "macos/Packages/ClemiiProvenance/Package.resolved",
                      "macos/scripts/build-dmg.sh", "macos/Clemii/Clemii.xcodeproj/project.pbxproj"]:
