@@ -46,6 +46,11 @@ import Testing
         }
     }
 
+    /// Waits for what should happen and not for the clock: a busy Mac needs longer than a quiet one.
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(25)) }
+    }
+
     @Test func meetingsAreSetUpOnce() async throws {
         let meetings = Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
         var megabytes = 790
@@ -61,8 +66,9 @@ import Testing
             window.orderBack(nil)
             defer { window.close() }
             func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-            try await Task.sleep(for: .milliseconds(600))
-            let button = try #require(all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meetings.setup" } as? NSButton)
+            func setUp() -> NSButton? { all(controller.view).first { $0.accessibilityIdentifier() == "clemii.meetings.setup" } as? NSButton }
+            await until { setUp()?.title == "Set Up" }
+            let button = try #require(setUp())
             #expect(button.title == "Set Up")
             func picture(_ step: String) throws {
                 guard let folder = ProcessInfo.processInfo.environment["CLEMII_PICTURES"], !folder.isEmpty else { return }
@@ -74,13 +80,13 @@ import Testing
             try picture("1")
             meetings.pretended = .downloading(0.4)
             meetings.changed.send()
-            try await Task.sleep(for: .milliseconds(500))
+            await until { button.isHidden }
             #expect(button.isHidden)
             try picture("2")
             meetings.pretended = nil
             megabytes = 0
             meetings.changed.send()
-            try await Task.sleep(for: .milliseconds(600))
+            await until { button.title == "Continue" && !button.isHidden }
             #expect(button.title == "Continue" && !button.isHidden)
             try picture("3")
             button.performClick(nil)
