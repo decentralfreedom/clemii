@@ -183,8 +183,9 @@ import Testing
         }
     }
 
-    /// The mouse needs a real app around it, so this is not in the package.
-    @Test func aClickOnKeyWordsPlays() throws {
+    /// The mouse needs a real app around it and somebody's desktop, which GitHub's Macs do not have.
+    /// What the click does is tested there too, by `keys()` in the package.
+    @Test(.enabled(if: NSUserName() != "runner")) func aClickOnKeyWordsPlays() throws {
         let document = MeetingDocument(title: "T", created: "2026-12-28T10:00:00Z", seconds: 60, blocks: [], notes: [.init(kind: .todo(done: false), text: "Firma bis Mittwoch zusagen", start: 38)])
         let page = MeetingPageController(document, sound: []) { _ in }
         let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1100, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
@@ -238,9 +239,11 @@ import Testing
             print(String(format: "[meeting] %@: call %.0f ms, drawn %.0f ms, longest hold %.0f ms, held %.0f ms", name, called * 1000, drawn * 1000, beat.longest * 1000, beat.held * 1000))
             return beat.longest
         }
+        // A frozen page takes seconds. GitHub's Macs are about three times slower than an M5.
+        let patience = NSUserName() == "runner" ? 1.8 : 0.6
         for round in 1...2 {
             for (name, to) in [("dashboard", ClemiiDestination.dashboard), ("activity", .activity()), ("dashboard", .dashboard), ("history", .history()), ("dashboard", .dashboard), ("general", .general), ("vocabulary", .vocabulary), ("dashboard", .dashboard), ("meetings", .meetings), ("long", .meeting(id: ids[0])), ("short", .meeting(id: ids[3])), ("short2", .meeting(id: ids[4])), ("dashboard", .dashboard), ("general", .general), ("permissions", .permissions())] {
-                #expect(try await go("\(round) \(name)", to) < 0.6, "\(name) holds everything up")
+                #expect(try await go("\(round) \(name)", to) < patience, "\(name) holds everything up")
             }
         }
         // Scrolling the dashboard, a step for each frame.
