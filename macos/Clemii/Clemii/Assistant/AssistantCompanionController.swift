@@ -296,9 +296,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #if DEBUG
                 input.diagnosticTrace = trace
                 #endif
-                let candidate = continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let trip = foreseen == nil ? OrbitTrip.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
+                let candidate = trip ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
-                    .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
+                    .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
@@ -363,7 +364,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 response = reply.message
                 notice = CoworkerModelSettings.fallbackNotice
                 CoworkerModelSettings.fallbackNotice = nil
-                let unverifiedCompletion = continuing && reply.action == .answer && !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
+                let unverifiedCompletion = trip == nil && continuing && reply.action == .answer && !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
                     && !CoworkerCaution.isRead(reply.message, from: input.observation)
                 if unverifiedCompletion, let last = progress?.checkpoints.last {
                     // A model's terminal prose cannot certify that the remaining goal was
@@ -944,6 +945,19 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.finish(error is CancellationError ? "cancelled" : "failed")
                 #endif
                 guard operationID == operation else { return }
+                // The page was still being built. Filling a field sets all of it, so once more does no harm.
+                if case CoworkerError.changedContext = error, proposal.action == .fill, !Task.isCancelled, recoveries < 2,
+                   let field = bound.observation.elements.first(where: { $0.id == proposal.target }), !field.label.isEmpty {
+                    recoveries += 1
+                    mutationInFlight = false
+                    progress?.takeBack()
+                    planned = ([.init(action: .fill, label: field.label, content: proposal.content)] + planned.steps, planned.more || proposal.more)
+                    (phase, status) = (.thinking, "Checking the page")
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                    context = await contextCapture(bound.application)
+                    guard operationID == operation else { return }
+                    return submit(progress?.goal ?? lastRequest, continuing: true)
+                }
                 // Nothing was sent yet: look again, say why, and let another way be found.
                 if error is DesktopError, !Task.isCancelled, recoveries < 2, let progress, CoworkerDirectCommand.reply(to: progress.goal) == nil {
                     recoveries += 1

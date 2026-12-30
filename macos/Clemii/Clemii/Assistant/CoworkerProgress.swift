@@ -58,7 +58,11 @@ struct CoworkerProgress: Sendable {
         let data = try encoder.encode(Proposal(action: reply.action, content: reply.content, target: reply.target,
             subject: reply.subject, observation: observation))
         guard proposals.insert(data).inserted else { throw CoworkerProgressError.noProgress }
+        last = data
     }
+    private var last: Data?
+    /// The step was not carried out, so it may be proposed again.
+    mutating func takeBack() { last.map { _ = proposals.remove($0) }; last = nil }
 
     mutating func record(_ action: CoworkerReply.Action, result: String, verified: Bool = true) {
         checkpoints.append(.init(action: action, result: String(result.prefix(600)), verified: verified))

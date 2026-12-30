@@ -569,7 +569,7 @@ import Testing
 /// Show Me: clemii points, the person clicks.
 @MainActor struct OrbitShowMeTests {
     private final class Guide: CoworkerGenerating, CoworkerDesktopControlling {
-        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false
+        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false, stumbles = 0
         var context: CoworkerContext {
             .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: "Total 49 €. Step \(asked) \(pressed)", elements: [.init(id: 1, role: action == .press || action == .write ? "AXButton" : "AXTextField", label: isForgetful ? "Add a note" : "Buy now", url: nil)], editable: true, limitation: nil), desktop: self)
         }
@@ -581,7 +581,10 @@ import Testing
         }
         func frame(for reply: CoworkerReply) -> CGRect? { nil }
         func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> OrbitFollow.Result { pointedAt.append(reply.target); return result }
-        func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult { pressed += 1; return .init(message: "", verification: .verified) }
+        func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult {
+            if stumbles > 0 { stumbles -= 1; throw CoworkerError.changedContext }
+            pressed += 1; return .init(message: "", verification: .verified)
+        }
     }
     private func run(_ guide: Guide, _ request: String, _ mode: OrbitMode = .showMe) async -> AssistantCompanionController {
         let controller = AssistantCompanionController(generator: guide, capture: { _ in guide.context }, voiceEnabled: false, mode: { mode })
@@ -658,6 +661,18 @@ import Testing
         #expect(after(.fill, { $0.click(inside: true, at: start) }, changed: false) == nil, "A click into the field is not yet the text")
         #expect(after(.fill, { $0.key(.other, inTarget: true, at: start) }, secret: true) == .done)
         #expect(after(.searchPage, { $0.key(.other, inTarget: true, at: start) }, value: .new) == nil && after(.searchPage, { $0.key(.enter, inTarget: true, at: start) }, value: .new) == .done)
+    }
+    @Test func fillsAgainWhenThePageWasStillBeingBuilt() async {
+        let guide = Guide(); guide.action = .fill; guide.stumbles = 1
+        let controller = await run(guide, "Fill in Kiel", .withMe)
+        defer { controller.dismiss() }
+        #expect(guide.stumbles == 0 && guide.pressed >= 1 && controller.outcome != .failed, "\(guide.pressed) \(controller.status) \(controller.response)")
+    }
+    @Test func givesUpWhenItNeverStandsStill() async {
+        let guide = Guide(); guide.action = .fill; guide.stumbles = 9
+        let controller = await run(guide, "Fill in Kiel", .withMe)
+        defer { controller.dismiss() }
+        #expect(guide.stumbles == 6 && guide.pressed == 0)
     }
     @Test func saysWhatIsYoursToDo() {
         func reply(_ action: CoworkerReply.Action, _ content: String = "") -> CoworkerReply { .init(message: "", action: action, content: content, target: 1, start: "", minutes: 0) }
