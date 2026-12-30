@@ -26,6 +26,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published private(set) var question: Question?
     private var questionTimer: Task<Void, Never>?
     private var recoveries = 0
+    /// Steps the last answer already named, and whether more is left after them.
+    private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// What already got a yes in this run.
     private var chosen: String?, agreed = Set<String>()
     @Published var expanded = false
@@ -168,6 +170,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         Task { @MainActor [weak self] in
             guard let self, self.recordingTurnID == id else { return }
             self.context = self.contextCapture(application)
+            if self.usesLocalModels, let observation = self.context?.observation {
+                LLMRuntime.shared.readAhead(for: observation, provider: CoworkerModelSettings.provider)
+            }
             #if DEBUG
             self.recordDiagnosticContext(self.context)
             #endif
@@ -219,6 +224,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             question = nil
         }
         interrupt()
+        if !continuing || feedback != nil { planned = ([], false) }
         if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
@@ -261,7 +267,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     return try await perform(quick, for: request, operation: operation)
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
-                let candidate = continuing ? nil : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let foreseen = continuing ? await nextPlanned() : nil
+                if let page = foreseen?.page { input = CoworkerRequest(text: input.text, observation: page.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage) }
+                let observation = foreseen?.page ?? observation
+                #if DEBUG
+                input.diagnosticTrace = trace
+                #endif
+                let candidate = continuing ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
@@ -290,7 +302,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.event("routing", ["route": direct == nil ? "model" : "native_command", "screenshot_used": String(input.screenshot != nil)])
                 #endif
                 if let direct { reply = direct }
-                else { reply = try await generator.validatedResponse(to: input) }
+                else {
+                    reply = try await generator.validatedResponse(to: input)
+                    planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false)
+                }
                 try Task.checkCancellation()
                 guard operationID == operation else { return }
                 if ![.answer, .diagram].contains(reply.action) {
@@ -381,6 +396,26 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
             }
         }
+    }
+
+    /// The next step that was already named, on the page as it is now. A step whose control is not there within
+    /// a second and a half, or not there exactly once, ends the plan: then the model looks for itself.
+    private func nextPlanned() async -> (reply: CoworkerReply, page: CoworkerContext)? {
+        guard let step = planned.steps.first, var page = context else { return nil }
+        planned.steps.removeFirst()
+        for attempt in 0..<4 {
+            if attempt > 0 {
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return nil }
+                page = contextCapture(page.application)
+            }
+            if let reply = step.reply(on: page.observation, more: planned.more || !planned.steps.isEmpty) {
+                context = page
+                return (reply, page)
+            }
+        }
+        planned = ([], false)
+        context = page
+        return nil
     }
 
     // MARK: Asking first
@@ -699,7 +734,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let goal = progress?.goal ?? lastRequest
                 // Who asked for something wants to hear it, not that a page is open.
                 let isOwed = CoworkerCaution.wantsAnswer(goal) && !saidYes && [.press, .navigate, .openPage, .search, .submitSearch, .searchPage].contains(proposal.action)
-                let goesOn = verified && (proposal.more || isOwed || (isMiddle && !CoworkerCaution.isOnlyTyping(goal)))
+                let goesOn = verified && (proposal.more || !planned.steps.isEmpty || isOwed || (isMiddle && !CoworkerCaution.isOnlyTyping(goal)))
                 if !verified || (!isCertain && !goesOn) { waitingForInput = true }
                 flight.goHome()
                 self.outcome = verified && isCertain ? .worked : .unchecked

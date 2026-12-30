@@ -56,8 +56,8 @@ struct AssistantGrammarTests {
         #expect(!initial[0].isFinite)
         #expect(!initial[try #require(indices["["])].isFinite)
         let output = fixedFormatting
-            ? #"{"action": "write", "target": 0, "content": "Grüße 👋\nGuten Tag", "subject": "", "start": "", "minutes": 0, "message": "Ready", "more": false}"#
-            : #"{"action":"write","target":0,"content":"Grüße 👋\nGuten Tag","subject":"","start":"","minutes":0,"message":"Ready","more":false}"#
+            ? #"{"action": "write", "target": 0, "content": "Grüße 👋\nGuten Tag", "subject": "", "start": "", "minutes": 0, "message": "Ready", "more": false, "then": []}"#
+            : #"{"action":"write","target":0,"content":"Grüße 👋\nGuten Tag","subject":"","start":"","minutes":0,"message":"Ready","more":false,"then":[]}"#
         var prefix = ""
         for character in output {
             let token = try #require(indices[String(character)])

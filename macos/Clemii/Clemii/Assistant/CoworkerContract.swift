@@ -1,3 +1,4 @@
+import ApplicationServices
 import Combine
 import Foundation
 
@@ -116,6 +117,34 @@ struct CoworkerReply: Codable, Sendable, Equatable {
     var subject: String = ""
     /// Continue the same user request after native verification and a fresh observation.
     var more: Bool = false
+    /// Steps the model already foresees on this page. Each is looked up, judged and checked like any other.
+    var then: [Next] = []
+
+    struct Next: Codable, Sendable, Equatable {
+        let action: Action
+        /// The control as it is called on the page. Numbers only hold for one look at it.
+        let label: String
+        let content: String
+
+        /// The one control with this name now, or nil: then the model looks for itself.
+        func reply(on page: CoworkerObservation, more: Bool) -> CoworkerReply? {
+            let fields = [kAXTextFieldRole, kAXComboBoxRole], wanted = CoworkerInstantCommand.folded(label)
+            guard [.fill, .press].contains(action), !wanted.isEmpty, action == .press || !content.isEmpty else { return nil }
+            let controls = page.elements.filter { fields.contains($0.role) == (action == .fill) }.map { ($0.id, CoworkerInstantCommand.folded($0.label)) }
+            let exact = controls.filter { $0.1 == wanted }
+            // "Where from?" is still that field once it reads "Where from? Hamburg".
+            let found = exact.isEmpty ? controls.filter { wanted.count > 3 && $0.1.hasPrefix(wanted) } : exact
+            guard found.count == 1 else { return nil }
+            return .init(message: "", action: action, content: action == .fill ? content : "", target: found[0].0, start: "", minutes: 0, more: more)
+        }
+    }
+
+    /// A search that names a field of this page is meant for this page, and the web is not asked.
+    func onPage(_ page: CoworkerObservation) -> CoworkerReply {
+        guard action == .search, page.availableActions?.contains(.fill) == true,
+              let field = page.elements.first(where: { $0.id == target }), [kAXTextFieldRole, kAXComboBoxRole].contains(field.role) else { return self }
+        return .init(message: message, action: .fill, content: content, target: target, start: "", minutes: 0, more: true)
+    }
 
     static let announced = "You only announced the work. Do it now: choose the action that takes the next step, such as press, or navigate with the full address in content. Use answer only when nothing is left to do."
     /// "I will search for the cheapest flights" is no answer, however finished the model says it is.
@@ -136,10 +165,10 @@ struct CoworkerReply: Codable, Sendable, Equatable {
     static func decode(_ raw: String) throws -> Self {
         guard raw.utf8.count < 20_000, let data = raw.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              Set(object.keys).subtracting(["subject", "more"]) == ["message", "action", "content", "target", "start", "minutes"],
+              Set(object.keys).subtracting(["subject", "more", "then"]) == ["message", "action", "content", "target", "start", "minutes"],
               let reply = try? JSONDecoder().decode(Self.self, from: data),
               !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              reply.message.count <= 600, reply.content.count <= 6_000, reply.subject.count <= 300,
+              reply.message.count <= 600, reply.then.count <= 3, reply.then.allSatisfy({ $0.label.count <= 200 && $0.content.count <= 500 }), reply.content.count <= 6_000, reply.subject.count <= 300,
               !reply.subject.contains(where: \.isNewline),
               reply.target >= 0, reply.minutes >= 0, reply.minutes <= 480,
               !reply.message.contains("<think>"), !reply.content.contains("<tool_call>") else {
@@ -274,6 +303,12 @@ For multiple steps, propose ONE next action. Set more=true if the original reque
 another step afterward. clemii checks the action, reads the screen again, and asks you for
 the next step with completed_steps. Never repeat a completed step. Set more=false when
 this action finishes the request. For answer, diagram, meeting or email, always set more=false.
+then: up to three further steps on controls that are ALREADY in screen_context.elements, such as the
+other fields of the same form and its Search button. label is the exact label of that control, content the
+text for a fill. Always plan a whole form at once. Example: for "find a room in Kiel for Mia" with the
+fields City and Guest and the button Show rooms, fill City with Kiel now, and
+then=[{"action":"fill","label":"Guest","content":"Mia"},{"action":"press","label":"Show rooms","content":""}].
+Leave then empty when nothing else was asked for or the next step depends on what appears after this one.
 Use fresh screen_context to choose the next control; old element IDs are not reusable.
 "Most viral" requires a metric and scope. Ask a brief question when unclear. Never
 claim a global ranking or playback from a partial search page or a video thumbnail.
@@ -381,7 +416,7 @@ remaining requested action. If the required result is absent, ask rather than se
     }
 
     static let schema = #"""
-    {"type":"object","additionalProperties":false,"required":["action","target","content","subject","start","minutes","message","more"],"properties":{"action":{"type":"string","enum":["answer","write","revise","search","openLink","meeting","diagram","newTab","press","clickHere","navigate","fill","submitSearch","openPage","searchPage","email"]},"target":{"type":"integer","minimum":0,"description":"Exact CURRENT element id for a field, control or observed link, including navigation to that link. Use 0 only when no observed element is involved."},"content":{"type":"string"},"subject":{"type":"string"},"start":{"type":"string"},"minutes":{"type":"integer","minimum":0,"maximum":480},"message":{"type":"string","description":"Briefly describe this operation in future tense. Do not claim it has already succeeded."},"more":{"type":"boolean","description":"Does the user still need ANOTHER operation AFTER this one? False for the final requested operation. True only for unfinished user-requested work, never just to verify or report this operation."}}}
+    {"type":"object","additionalProperties":false,"required":["action","target","content","subject","start","minutes","message","more","then"],"properties":{"action":{"type":"string","enum":["answer","write","revise","search","openLink","meeting","diagram","newTab","press","clickHere","navigate","fill","submitSearch","openPage","searchPage","email"]},"target":{"type":"integer","minimum":0,"description":"Exact CURRENT element id for a field, control or observed link, including navigation to that link. Use 0 only when no observed element is involved."},"content":{"type":"string"},"subject":{"type":"string"},"start":{"type":"string"},"minutes":{"type":"integer","minimum":0,"maximum":480},"message":{"type":"string","description":"Briefly describe this operation in future tense. Do not claim it has already succeeded."},"more":{"type":"boolean","description":"Does the user still need ANOTHER operation AFTER this one? False for the final requested operation. True only for unfinished user-requested work, never just to verify or report this operation."},"then":{"type":"array","maxItems":3,"items":{"type":"object","additionalProperties":false,"required":["action","label","content"],"properties":{"action":{"type":"string","enum":["fill","press"]},"label":{"type":"string"},"content":{"type":"string"}}}}}}
     """#
 
     static func schema(for request: CoworkerRequest) -> String {
@@ -410,6 +445,7 @@ extension CoworkerReply {
         minutes = try values.decode(Int.self, forKey: .minutes)
         subject = try values.decodeIfPresent(String.self, forKey: .subject) ?? ""
         more = try values.decodeIfPresent(Bool.self, forKey: .more) ?? false
+        then = try values.decodeIfPresent([Next].self, forKey: .then) ?? []
     }
 }
 

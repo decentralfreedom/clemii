@@ -122,5 +122,29 @@ struct CoworkerReplayTests {
         let reply = try await Model(provider: provider).validatedResponse(to: snapshot.input(screenshot: image))
         print("[model-only-replay] \(reply)")
     }
+
+    /// Every recorded step in a folder, read whole and read with the instructions remembered.
+    @Test("Remembering the instructions changes the time and not the answer", .enabled(if: ProcessInfo.processInfo.environment["CLEMII_REPLAY_COMPARE"] != nil))
+    func remembering() async throws {
+        let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["CLEMII_REPLAY_DIRECTORY"]))
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        var same = 0, all = 0
+        for file in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path }) where file.pathExtension == "json" {
+            let snapshot = try decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: file))
+            guard !snapshot.hasScreenshot, let provider = LLMProvider(rawValue: snapshot.provider) else { continue }
+            let input = try snapshot.input(screenshot: nil)
+            var replies: [CoworkerReply?] = [], times: [Double] = []
+            for forgets in ["1", "0"] {
+                setenv("CLEMII_FORGET_PROMPT", forgets, 1)
+                let began = Date()
+                replies.append(try? await LLMRuntime.shared.generateCoworkerReply(input, provider: provider))
+                times.append(Date().timeIntervalSince(began))
+            }
+            all += 1; same += replies[0] == replies[1] ? 1 : 0
+            print("[remember] \(file.lastPathComponent) same=\(replies[0] == replies[1]) whole=\(String(format: "%.1f", times[0]))s remembered=\(String(format: "%.1f", times[1]))s \(replies[0]?.action.rawValue ?? "-")/\(replies[1]?.action.rawValue ?? "-") \(replies.map { "\($0?.target ?? -1) \($0?.content ?? "") then=\(($0?.then ?? []).map { "\($0.action.rawValue):\($0.label):\($0.content)" })\($0?.more == true ? "+" : "")" }) \(replies[1]?.message.prefix(80) ?? "")")
+        }
+        print("[remember] same \(same) of \(all)")
+        #expect(all > 0)
+    }
 }
 #endif

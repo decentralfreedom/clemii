@@ -335,6 +335,31 @@ import Testing
         #expect(!CoworkerCaution.isStill("Next", now: ""))
     }
 
+    @Test func aForeseenStepNeedsItsOneControl() throws {
+        let page = CoworkerObservation(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [
+            .init(id: 1, role: "AXComboBox", label: "Von", url: nil), .init(id: 2, role: "AXComboBox", label: "Nach Bremen Hbf", url: nil),
+            .init(id: 3, role: "AXButton", label: "Suchen", url: nil), .init(id: 4, role: "AXButton", label: "Auswählen", url: nil), .init(id: 5, role: "AXButton", label: "Auswählen", url: nil)
+        ], editable: false, limitation: nil)
+        func target(_ action: CoworkerReply.Action, _ label: String, _ content: String = "") -> Int? { CoworkerReply.Next(action: action, label: label, content: content).reply(on: page, more: false)?.target }
+        #expect(target(.fill, "Von", "München") == 1)
+        #expect(target(.fill, "Nach", "Bremen") == 2)
+        #expect(target(.fill, "Von") == nil, "a field needs its text")
+        #expect(target(.press, "suchen") == 3)
+        #expect(target(.press, "Auswählen") == nil, "two alike are the person's choice")
+        #expect(target(.press, "Von") == nil)
+        #expect(target(.navigate, "Suchen", "https://a.de") == nil)
+        let raw = #"{"action":"fill","target":1,"content":"München","subject":"","start":"","minutes":0,"message":"Ok","more":false,"then":[{"action":"press","label":"Suchen","content":""}]}"#
+        #expect(try CoworkerReply.decode(raw).then.count == 1)
+    }
+
+    @Test func aSearchOnThisPageStaysHere() {
+        let page = CoworkerObservation(application: "Safari", window: "YouTube", selectedText: "", visibleText: "", elements: [.init(id: 2, role: "AXComboBox", label: "Search", url: nil)],
+                                       editable: false, limitation: nil, availableActions: [.search, .fill])
+        func search(_ target: Int) -> CoworkerReply { CoworkerReply(message: "", action: .search, content: "lofi", target: target, start: "", minutes: 0).onPage(page) }
+        #expect(search(2).action == .fill && search(2).more)
+        #expect(search(0).action == .search)
+    }
+
     @Test func aPromiseIsNoAnswer() {
         func isPromise(_ message: String) -> Bool { CoworkerReply(message: message, action: .answer, content: "", target: 0, start: "", minutes: 0).isPromise }
         #expect(isPromise("I will search for the cheapest flights."))

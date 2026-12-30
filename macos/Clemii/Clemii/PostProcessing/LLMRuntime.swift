@@ -243,7 +243,8 @@ final class LLMRuntime {
     /// user switches active Qwen variants, this is dropped so the
     /// previous variant's RAM is released.
     #if canImport(MLXLLM) && canImport(MLXLMCommon) && canImport(MLXHuggingFace) && canImport(HuggingFace)
-    private var qwenContainer: ModelContainer?
+    private var qwenContainer: ModelContainer? { didSet { rememberedPrompt.forget() } }
+    private let rememberedPrompt = RememberedPrompt()
     private var qwenContainerModel: QwenModel?
     #endif
     private var qwenDownloadTasks: [QwenModel: Task<Void, any Swift.Error>] = [:]
@@ -863,12 +864,24 @@ final class LLMRuntime {
         let thinking = false
         #endif
         let screenshot = request.screenshot
+        let remembered = rememberedPrompt
+        #if DEBUG
+        let remembers = ProcessInfo.processInfo.environment["CLEMII_FORGET_PROMPT"] != "1"
+        #else
+        let remembers = true
+        #endif
         #if DEBUG
         let trace = request.diagnosticTrace
         trace?.artifact(.system, text: instructions + "\nOutput schema:\n" + schema)
         trace?.artifact(.prompt, text: prompt)
         trace?.event("model.started", ["provider": provider.rawValue, "max_tokens": thinking ? "2048" : "1536", "temperature": "0", "thinking": String(thinking),
             "snapshot": Self.cachedQwenSnapshotURL(for: model)?.lastPathComponent ?? "unknown"])
+        #endif
+        // The words name every action, so they are always the same. The grammar allows only today's.
+        #if DEBUG
+        let system = instructions + "\nOutput schema:\n" + (request.evaluationSchema ?? CoworkerReply.schema)
+        #else
+        let system = instructions + "\nOutput schema:\n" + CoworkerReply.schema
         #endif
         let raw: String = try await container.perform { context in
             // A stopped turn can have waited behind another container operation.
@@ -884,7 +897,7 @@ final class LLMRuntime {
             let grammar: Grammar = .schema(schema, format: .init(whitespace: .none))
             #endif
             let input = try await context.processor.prepare(input: UserInput(
-                chat: [.system(instructions + "\nOutput schema:\n" + schema),
+                chat: [.system(system),
                        .user(prompt, images: screenshot.flatMap { CIImage(data: $0) }.map { [.ciImage($0)] } ?? [])],
                 additionalContext: ["enable_thinking": thinking]
             ))
@@ -903,12 +916,23 @@ final class LLMRuntime {
             trace?.event("model.actions_prepared", ["duration": String(describing: actionPreparation.duration(to: .now))])
             #endif
             await request.onStage?(.readingContext)
-            let stream = try await MLXStructured.generate(
-                input: input,
-                parameters: GenerateParameters(maxTokens: thinking ? 2_048 : 1_536, temperature: 0, topP: 1,
-                                               repetitionPenalty: 1, presencePenalty: 0),
-                context: context, grammar: grammar
-            )
+            let parameters = GenerateParameters(maxTokens: thinking ? 2_048 : 1_536, temperature: 0, topP: 1,
+                                                repetitionPenalty: 1, presencePenalty: 0)
+            let stream: AsyncStream<Generation>
+            // A picture moves the count of every word after it, which the library only gets right from the start.
+            if remembers, !thinking, input.image == nil,
+               let start = remembered.start(try await Self.sharedStart(of: input, system: system, context: context), model: context.model) {
+                try Task.checkCancellation()
+                let processor = try await GrammarMaskedLogitProcessor.from(configuration: context.configuration, grammar: grammar)
+                let tokens = input.text.tokens.flattened().asArray(Int.self)
+                #if DEBUG
+                trace?.event("model.remembered", ["tokens": String(start.count)])
+                #endif
+                stream = generateTask(promptTokenCount: tokens.count, modelConfiguration: context.configuration, tokenizer: context.tokenizer,
+                                      iterator: RememberedPromptIterator(tokens: tokens, from: start, model: context.model, processor: processor, parameters: parameters)).0
+            } else {
+                stream = try await MLXStructured.generate(input: input, parameters: parameters, context: context, grammar: grammar)
+            }
             await request.onStage?(.choosingAction)
             var output = ""
             var completed = false
@@ -967,6 +991,29 @@ final class LLMRuntime {
             return try await generateCoworkerReply(repair, provider: provider)
         }
         return reply
+    }
+
+    /// The words every request with these instructions begins with.
+    private nonisolated static func sharedStart(of input: LMInput, system: String, context: ModelContext) async throws -> [Int] {
+        let other = try await context.processor.prepare(input: UserInput(chat: [.system(system), .user("-")], additionalContext: ["enable_thinking": false]))
+        return RememberedPrompt.common(input.text.tokens.flattened().asArray(Int.self), other.text.tokens.flattened().asArray(Int.self))
+    }
+
+    /// Reads the instructions while the person is still speaking, so the first answer comes sooner.
+    func readAhead(for observation: CoworkerObservation, provider: LLMProvider) {
+        guard let model = QwenModel(provider: provider) else { return }
+        switch qwenStates[model] ?? .notDownloaded { case .warm, .downloaded: break; default: return }
+        let system = CoworkerReply.instructions(for: observation) + "\nOutput schema:\n" + CoworkerReply.schema
+        let schema = CoworkerReply.schema(for: .init(text: "-", observation: observation, history: [], now: .now, timeZone: .current))
+        let remembered = rememberedPrompt
+        Task {
+            guard let container = try? await requireQwenContainer(model) else { return }
+            try? await container.perform { context in
+                _ = try await GrammarMaskedLogitProcessor.from(configuration: context.configuration, grammar: .schema(schema, format: .init(whitespace: .none)))
+                let input = try await context.processor.prepare(input: UserInput(chat: [.system(system), .user("{")], additionalContext: ["enable_thinking": false]))
+                _ = remembered.start(try await Self.sharedStart(of: input, system: system, context: context), model: context.model)
+            }
+        }
     }
 
     /// The Assistant on the user's ChatGPT plan: the same instructions and schema as on this

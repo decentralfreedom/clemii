@@ -112,7 +112,7 @@ extension CoworkerGenerating {
                 throw CoworkerError.invalidResponse
             }
             let normalized = input.observation.mailDraft == nil ? decoded : CoworkerMailDraftPolicy.normalize(decoded)
-            let reply = CoworkerMeetingDates.resolve(normalized, for: input)
+            let reply = CoworkerMeetingDates.resolve(normalized, for: input).onPage(input.observation)
             var feedback = CoworkerMailDraftPolicy.feedback(for: reply, observation: input.observation)
             if [.write, .revise].contains(reply.action), let maximum = input.maximumDraftCharacters,
                reply.content.count > maximum {
