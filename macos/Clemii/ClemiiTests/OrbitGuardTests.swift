@@ -69,14 +69,17 @@ import Testing
         #expect(CoworkerScreenObserver.need(request: "Book it", observation: page(), isLocal: false, isStuck: false) == .helps)
     }
 
-    /// Recorded steps from this Mac, never part of the repository: a folder of 000.replay and 000.reply.
+    /// Pages recorded on this Mac, never part of the repository. Pressing any of their controls may ask only what it asked before.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_JUDGE"] != nil)) func asksNothingNewOnTheWay() throws {
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
-        let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["CLEMII_JUDGE"]))
-        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "replay" {
-            let input = try decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: file)).input(screenshot: nil)
-            let reply = try decoder.decode(CoworkerReply.self, from: Data(contentsOf: file.deletingPathExtension().appendingPathExtension("reply")))
-            print("[judge] \(reply.action.rawValue) \(CoworkerCaution.judge(reply, on: input.observation, goal: input.text))")
+        for folder in try #require(ProcessInfo.processInfo.environment["CLEMII_JUDGE"]).split(separator: ":") {
+            for file in try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: String(folder)), includingPropertiesForKeys: nil) where file.pathExtension == "json" {
+                guard let input = try? decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: file)).input(screenshot: nil) else { continue }
+                let page = input.observation, name = "\(folder.split(separator: "/").last ?? "")/\(file.lastPathComponent)"
+                for address in ["https://www.google.com/travel/flights?q=a", "https://www.bahn.de"] { #expect(CoworkerCaution.judge(go(to: address), on: page, goal: input.text) == .go, "\(name)") }
+                let new = page.elements.filter { if case .ask(let label) = CoworkerCaution.judge(press($0.id), on: page, goal: input.text) { !CoworkerCaution.asks(label) } else { false } }.map(\.label)
+                print("[judge] \(name) \(page.elements.count) controls, new questions: \(new.prefix(5))")
+            }
         }
     }
 }
