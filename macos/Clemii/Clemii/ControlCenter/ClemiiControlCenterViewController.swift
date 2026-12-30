@@ -242,7 +242,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         aiRoom.addSubview(aiPlace.view)
         view.addSubview(aiRoom)
         view.window?.makeFirstResponder(nil)
-        passage.move(aiRoom, isOpening: true, around: aiDoor, pages: [sidebar, detailHost]) { [weak self] in
+        passage.move(aiRoom, isOpening: true, around: aiDoor) { [weak self] in
             guard let self, Self.isAI(self.destination) else { return }
             // What is covered neither draws nor works.
             for view in [sidebar, detailHost] { view.isHidden = true }
@@ -255,7 +255,7 @@ final class ClemiiControlCenterViewController: NSViewController {
         for view in [sidebar, detailHost] { view.isHidden = false }
         view.layoutSubtreeIfNeeded()
         aiPlace.removeFromParent()
-        passage.move(aiRoom, isOpening: false, around: aiDoor, pages: [sidebar, detailHost]) { [weak self] in
+        passage.move(aiRoom, isOpening: false, around: aiDoor) { [weak self] in
             if let self, !Self.isAI(destination) { aiRoom.removeFromSuperview() }
         }
     }

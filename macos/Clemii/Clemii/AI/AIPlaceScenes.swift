@@ -20,9 +20,12 @@ struct SpaceScene: View {
         return (0..<260).map { _ in Stars.Star(x: next(), y: next(), size: 0.7 + pow(next(), 4) * 1.9, light: 0.25 + next() * 0.65) }
     }()
     private static let far = stars.filter { $0.size < 1.2 }, near = stars.filter { $0.size >= 1.2 }
-    private static let long = 1.7
-    /// How much of the way is still ahead. Fast from the first moment, braking softly.
-    private func ahead(_ seconds: Double) -> Double { 2.6 * pow(1 - min(1, max(0, seconds) / Self.long), 3) }
+    private static let long = 1.9
+    /// From far away (small) to here (1), braking softly.
+    private func nearness(_ seconds: Double) -> Double {
+        guard !isStill, seconds < Self.long else { return 1 }
+        return 0.04 + 0.96 * (1 - pow(1 - max(0, seconds) / Self.long, 3.2))
+    }
     /// The flight that has begun to arrive, and the one that is over.
     @State private var arriving = Date.distantPast
     @State private var landed = Date.distantPast
@@ -54,18 +57,15 @@ struct SpaceScene: View {
     private func flying(_ date: Date) -> some View {
         let since = date.timeIntervalSince(flight)
         return Canvas { context, size in
-            // The light of the last moment is still in the eye: fast stars are lines, one that has arrived is a dot.
-            let here = ahead(since), before = ahead(since - 0.055)
-            for (number, star) in Self.stars.enumerated() {
-                // Each has its own distance. Whoever flies past begins again far away, and all end on their place.
-                let end = 0.3 + Double(number % 53) / 53 * 0.5
-                func away(_ way: Double) -> Double { 0.06 + (end - 0.06 + way).truncatingRemainder(dividingBy: 0.94) }
-                let to = away(here), from = min(1, to + before - here)
-                let x = star.x * size.width - heart.x, y = star.y * size.height - heart.y
+            let here = nearness(since), before = nearness(since - 0.07)
+            for star in Self.stars {
+                // Near stars come from further away.
+                let x = star.x * size.width - heart.x, y = star.y * size.height - heart.y, deep = 1 + star.size * 0.9, to = pow(here, deep), from = pow(before, deep)
                 var path = Path()
-                path.move(to: .init(x: heart.x + x * end / from, y: heart.y + y * end / from))
-                path.addLine(to: .init(x: heart.x + x * end / to + 0.01, y: heart.y + y * end / to))
-                context.stroke(path, with: .color(.white.opacity(star.light * min(1, (1 - to) * 5))), style: .init(lineWidth: star.size * min(2.2, max(1, end / to)), lineCap: .round))
+                path.move(to: .init(x: heart.x + x * from, y: heart.y + y * from))
+                // A star that has arrived is a dot.
+                path.addLine(to: .init(x: heart.x + x * to + 0.01, y: heart.y + y * to))
+                context.stroke(path, with: .color(.white.opacity(star.light)), style: .init(lineWidth: star.size, lineCap: .round))
             }
         }
     }
@@ -426,7 +426,7 @@ struct AIBrother: View {
                 }
             }
         }
-        .animation(.smooth(duration: 0.3), value: isWaving).animation(.smooth(duration: 0.8), value: floats)
+        .animation(.smooth(duration: 0.3), value: isWaving).animation(model.isOutside ? nil : .smooth(duration: 0.8), value: floats)
         .frame(width: 390, height: 390) }
         .frame(width: 390, height: 390).padding(.vertical, -35)
         .rotationEffect(.degrees(model.isListening ? 8 * side : 0), anchor: .bottom)
