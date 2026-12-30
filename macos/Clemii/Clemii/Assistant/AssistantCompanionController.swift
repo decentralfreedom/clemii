@@ -203,6 +203,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         diagnosticTrace?.event("transcription.completed", ["characters": String(text.count)])
         #endif
         recordingTurnID = nil
+        let text = CoworkerInstantCommand.withoutName(text)
         if settleEarly(text, sessionID: sessionID) { return }
         submit(text)
     }
@@ -503,6 +504,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     /// Heard twice the same is a pause. A command that can be undone then needs no waiting for the key.
     func receivePartial(_ text: String, sessionID: UUID) {
         guard recordingTurnID == sessionID, phase == .listening, early == nil, question == nil else { return }
+        let text = CoworkerInstantCommand.withoutName(text)
         defer { lastHeard = text }
         guard !text.isEmpty, text == lastHeard, OrbitMove.named(text) != nil || CoworkerInstantCommand.opening(text) != nil else { return }
         Task { [weak self] in

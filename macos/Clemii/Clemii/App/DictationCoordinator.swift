@@ -692,6 +692,20 @@ final class DictationCoordinator {
         // Fn can arrive before Control. Discard that partial dictation before
         // opening the assistant; releasing the chord must never paste it.
         _ = gesture.handle(.assistantChord, mode: Settings.shared.hotkeyMode.gestureMode, isRecording: isDictationRecording)
+        // The keys rarely go down at the same moment. A dictation that began with the first one is this
+        // request already: a second start of the microphone would lose its first words.
+        if recorder.state == .recording, let startedAt = recordingStartedAt, Date().timeIntervalSince(startedAt) < Self.chordGrace, !recorder.reachedLimit {
+            guard let id = onBeginAssistant?() else { return cancelTakenOver() }
+            dictationRecordingEnded()
+            recordingPersona = nil
+            recordingFirstTry = nil
+            pendingAssistantSessionID = id
+            recordingAssistantSessionID = id
+            speechRounds?.onHeard = { [weak self] in self?.onAssistantHeard?(id, $0) }
+            hud.hide()
+            onAssistantCaptureState?(id, "listening")
+            return
+        }
         if recorder.state == .recording {
             discardSpeechRounds()
             discardRecording()
@@ -706,6 +720,17 @@ final class DictationCoordinator {
         guard let id = onBeginAssistant?() else { return }
         pendingAssistantSessionID = id
         beginRecording(assistantID: id)
+    }
+
+    /// Two keys pressed as one are never further apart than this.
+    private static let chordGrace: TimeInterval = 1
+    private func cancelTakenOver() {
+        discardSpeechRounds()
+        discardRecording()
+        dictationRecordingEnded()
+        (recordingStartedAt, recordingPersona, recordingFirstTry) = (nil, nil, nil)
+        hud.hide()
+        phase.send(.idle)
     }
 
     private func releaseAssistantChord() {

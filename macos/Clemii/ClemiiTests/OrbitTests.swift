@@ -301,6 +301,9 @@ import Testing
     @Test(arguments: ["Scroll down and click Buy", "Don't scroll", "Nicht scrollen", "Scroll down to the prices", "Go back to the inbox", "Explain how to zoom in", "Next", "Weiter", "Close the tab", "Zurück zur Suche", "Reload my card", "Mehr Infos", ""])
     func leavesTheRestToTheModel(_ sentence: String) { #expect(OrbitMove.named(sentence) == nil) }
 
+    @Test(arguments: [("Hey clemii, scroll down", "Scroll down"), ("Hey Clay me, YouTube öffnen", "YouTube öffnen"), ("Hey claimi öffne Safari.", "Öffne Safari."), ("Clemii, zurück", "Zurück"), ("Claim me a seat", "Claim me a seat"), ("Hey Anna, wie geht es", "Hey Anna, wie geht es"), ("Hey clemii", "Hey clemii")])
+    func knowsItsNameHoweverItIsWritten(_ said: String, _ meant: String) { #expect(CoworkerInstantCommand.withoutName(said) == meant) }
+
     @Test func typesOnlyWhatIsText() {
         #expect(OrbitMove.typing("Type hello world") == "hello world")
         #expect(OrbitMove.typing("Tippe Hallo Welt ein") == "Hallo Welt")

@@ -26,6 +26,15 @@ enum CoworkerInstantCommand {
             #"(?:klick|klicke|drück|drücke|tippe|tipp)(?: bitte)?(?: mal)?(?: auf)?(?: den| die| das)?(?: knopf| link| button)? (.+?)(?:[- ](?:knopf|button|link))?"#,
         ])
     }
+    /// "Hey clemii, scroll down" is "scroll down". The name is made up, so it is also known the way
+    /// speech recognition writes it. Only after a "hey" or right before a comma, never inside a sentence.
+    nonisolated static func withoutName(_ request: String) -> String {
+        let name = #"(?:clemii|clemi|clemmie|clemmy|clemy|clemie|klemi|klemmi|klemmy|clay ?me|claymi|claimi|claimy|claim me|claim ?e|clammy|cleamy|clemency|kle ?mi|cle ?me|hush)"#
+        let rest = request.replacingOccurrences(of: #"(?i)^\s*(?:(?:hey|hi|hallo|okay|ok|he|hei)[,.!]?\s+"# + name + #"\b[,.!?:]*|"# + name + #"[,:!])\s*"#, with: "", options: .regularExpression)
+        guard let start = rest.first(where: { !$0.isWhitespace }), rest != request else { return request }
+        return start.uppercased() + rest.drop(while: \.isWhitespace).dropFirst()
+    }
+
     private nonisolated static func first(in request: String, of patterns: [String]) -> String? {
         let polite = #"^(?:hey )?(?:clemii[,!]? )?(?:(?:please|bitte|can you|could you|can you please|could you please),? )?"#
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
