@@ -26,7 +26,7 @@ import Testing
     }
 
     @Test(arguments: [
-        ("Öffne YouTube", "https://www.youtube.com"), ("YouTube öffnen.", "https://www.youtube.com"), ("Open YouTube.", "https://www.youtube.com"), ("Geh auf You Tube", "https://www.youtube.com"), ("Mach mal YouTube auf", "https://www.youtube.com"),
+        ("Öffne die Bahn", "https://www.bahn.de"), ("Open Deutsche Bahn", "https://www.bahn.de"), ("Öffne YouTube", "https://www.youtube.com"), ("YouTube öffnen.", "https://www.youtube.com"), ("Open YouTube.", "https://www.youtube.com"), ("Geh auf You Tube", "https://www.youtube.com"), ("Mach mal YouTube auf", "https://www.youtube.com"),
         ("Go to the GitHub website", "https://github.com"), ("Kannst du mir bitte Gmail öffnen?", "https://mail.google.com"), ("Open clemii.com.", "https://clemii.com"), ("Öffne heise Punkt de", "https://heise.de"),
     ])
     func opensAWebsite(sentence: String, address: String) throws {
@@ -426,6 +426,22 @@ import Testing
         #expect(!isPromise("I'll need a date. Which day?"))
     }
 
+    /// The ring must keep turning while the main thread is busy. Filmed from outside, see `ORBIT at`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_RING"] == "1")) @MainActor func theRingTurnsWhileClemiiIsBusy() async throws {
+        let looks = [OrbitLook(phase: .thinking, status: "Thinking", level: 0, heard: "", detail: "", outcome: nil), OrbitLook(phase: .speaking, status: "Speaking", level: 0, heard: "", detail: "", outcome: nil)]
+        let view = NSHostingView(rootView: HStack(spacing: 16) { ForEach(looks.indices, id: \.self) { OrbitPill(look: looks[$0], talk: {}) { EmptyView() } } }.padding(20).background(.background))
+        let window = NSWindow(contentRect: .init(x: 60, y: 120, width: view.fittingSize.width, height: view.fittingSize.height), styleMask: .borderless, backing: .buffered, defer: false)
+        (window.contentView, window.level, window.isReleasedWhenClosed) = (view, .floating, false)
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let height = try #require(NSScreen.screens.first).frame.height
+        try await Task.sleep(for: .seconds(1))
+        print("ORBIT at \(Int(window.frame.minX)),\(Int(height - window.frame.maxY)),\(Int(window.frame.width)),\(Int(window.frame.height))")
+        fflush(stdout)
+        try await Task.sleep(for: .seconds(1))
+        Thread.sleep(forTimeInterval: 4)
+    }
+
     /// Says "I can't" to everything, and finds what it is told to find.
     @MainActor private final class GivesUp: CoworkerGenerating {
         let raw: String; var asked = 0
@@ -542,6 +558,10 @@ import Testing
         #expect(need(10, local: false) == .helps)
         #expect(need(10) == .none)
         #expect(need(1) == .helps && need(10, stuck: true) == .helps)
+        // When this Mac steps in for ChatGPT, it does not have to read the picture as well.
+        func left(_ text: String) -> Data? { var request = CoworkerRequest(text: text, observation: page(10), history: [], now: .now, timeZone: .current); request.screenshot = Data([1]); return CoworkerLocalGenerator.lighter(request).screenshot }
+        #expect(left("Book a train") == nil)
+        #expect(left("What is in this picture?") != nil)
         #expect(CoworkerScreenObserver.need(request: "What is in this picture?", observation: page(10), isLocal: true, isStuck: false) == .required)
     }
 }

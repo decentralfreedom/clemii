@@ -23,7 +23,7 @@ Given clemii AI is set up, when the user opens it, then a circle opens at the li
 
 ### AI-002 - Set up once
 
-Given nothing is set up, the first page shows what clemii AI does and one button, with the size of the download and the chosen model below it. Permissions are asked one after the other and clemii goes on by itself; `Not Now` skips them. A voice is chosen by ear, or `No Voice`. Then clemii learns, with one honest percentage, and flies into Orbit.
+Given nothing is set up, the first page shows what clemii AI does and one button, with the size of the download and the chosen model below it. Permissions are asked one after the other and clemii goes on by itself; `Not Now` skips them. Once Screen Recording is allowed, one tiny picture is taken and thrown away, so that the second question macOS asks at the first picture comes here and not in the middle of a task. macOS may ask it again later. A voice is chosen by ear, or `No Voice`. Then clemii learns, with one honest percentage, and flies into Orbit.
 
 ### AI-003 - Write without a persona
 

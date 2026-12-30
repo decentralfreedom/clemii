@@ -20,7 +20,7 @@ struct CoworkerMailLiveTests {
         var settable = DarwinBoolean(false)
         let settableStatus = AXUIElementIsAttributeSettable(focused, kAXSelectedTextRangeAttribute as CFString, &settable)
         print("[mail-live] focusedRole=\(CoworkerAX.string(kAXRoleAttribute, focused) ?? "nil") subrole=\(CoworkerAX.string(kAXSubroleAttribute, focused) ?? "nil") valuePresent=\(CoworkerAX.string(kAXValueAttribute, focused) != nil) range=\(String(describing: CoworkerAX.range(focused))) selectionSettable=\(settable.boolValue) status=\(settableStatus.rawValue)")
-        let context = CoworkerContext.capture(from: mail)
+        let context = await CoworkerContext.capture(from: mail)
         print("[mail-live] editable=\(context.observation.editable) limitation=\(context.observation.limitation ?? "none") controls=\(context.observation.elements.count)")
         #expect(context.textTarget != nil, "A caret in the real Mail compose body must be recognized before generation.")
     }

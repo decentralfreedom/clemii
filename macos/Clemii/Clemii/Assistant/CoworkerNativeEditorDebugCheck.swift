@@ -22,7 +22,7 @@ enum CoworkerNativeEditorDebugCheck {
                 AXUIElementSetMessagingTimeout(app, 0.2)
                 if writes {
                     // Create an owned fixture through the observed native New Note control.
-                    let context = CoworkerContext.capture(from: notes)
+                    let context = await CoworkerContext.capture(from: notes)
                     guard let button = context.observation.elements.first(where: {
                         $0.role == kAXButtonRole && ["New Note", "Neue Notiz"].contains($0.label)
                     }), let desktop = context.desktop else { throw CoworkerError.unsupportedEditor }
@@ -32,7 +32,7 @@ enum CoworkerNativeEditorDebugCheck {
                     try await Task.sleep(for: .milliseconds(500))
                 }
                 report["binding"] = CoworkerDiagnostics.binding(notes)
-                let context = CoworkerContext.capture(from: notes)
+                let context = await CoworkerContext.capture(from: notes)
                 report["editable"] = context.observation.editable
                 report["available_actions"] = context.observation.availableActions?.map(\.rawValue)
                 let destination = try CoworkerTextTarget(application: notes)

@@ -28,35 +28,88 @@ struct OrbitLook: Equatable {
     }
 }
 
+/// What moves by itself in the ring: the light that goes round, and the bars of the voice. macOS draws it on
+/// its own, so it keeps moving however busy clemii is.
+struct OrbitMotion: NSViewRepresentable {
+    let isSpeaking: Bool, isStill: Bool
+    func makeNSView(context: Context) -> MotionView { MotionView() }
+    func updateNSView(_ view: MotionView, context: Context) { view.show(isSpeaking: isSpeaking, isStill: isStill) }
+
+    final class MotionView: NSView {
+        private var shown: [Bool]?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); redraw() }
+        override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
+        override func layout() { super.layout(); redraw() }
+        func show(isSpeaking: Bool, isStill: Bool) {
+            guard shown != [isSpeaking, isStill] else { return }
+            shown = [isSpeaking, isStill]
+            redraw()
+        }
+
+        private func redraw() {
+            guard let shown, window != nil, bounds.width > 0 else { return }
+            wantsLayer = true
+            layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+            effectiveAppearance.performAsCurrentDrawingAppearance { shown[0] ? speak(isStill: shown[1]) : turn(isStill: shown[1]) }
+        }
+
+        private func turn(isStill: Bool) {
+            let round = CALayer(), arc = CAShapeLayer(), light = CALayer(), radius = bounds.width / 2, color = NSColor(ember)
+            round.frame = bounds
+            arc.frame = bounds
+            arc.path = CGPath(ellipseIn: bounds, transform: nil)
+            (arc.fillColor, arc.strokeColor, arc.lineWidth, arc.lineCap, arc.strokeEnd) = (nil, color.withAlphaComponent(0.55).cgColor, 2, .round, 0.16)
+            arc.setAffineTransform(.init(rotationAngle: -58 * .pi / 180))
+            light.frame = CGRect(x: bounds.midX + radius - 3, y: bounds.midY - 3, width: 6, height: 6)
+            (light.cornerRadius, light.backgroundColor) = (3, color.cgColor)
+            round.addSublayer(arc); round.addSublayer(light)
+            layer?.addSublayer(round)
+            guard !isStill else { return }
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            (turn.byValue, turn.duration, turn.repeatCount, turn.isRemovedOnCompletion) = (CGFloat.pi * 2, 1.2, .infinity, false)
+            // By the clock, so it goes on where it was when it is drawn anew.
+            turn.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: 1.2)
+            round.add(turn, forKey: "turn")
+        }
+
+        private func speak(isStill: Bool) {
+            for bar in 0..<3 {
+                let line = CALayer()
+                line.bounds = CGRect(x: 0, y: 0, width: 2.5, height: 11)
+                line.position = CGPoint(x: bounds.midX + CGFloat(bar - 1) * 5, y: bounds.midY)
+                (line.cornerRadius, line.backgroundColor) = (1.25, NSColor.labelColor.cgColor)
+                line.transform = CATransform3DMakeScale(1, 0.6, 1)
+                layer?.addSublayer(line)
+                guard !isStill else { continue }
+                let rise = CABasicAnimation(keyPath: "transform.scale.y")
+                (rise.fromValue, rise.toValue, rise.duration, rise.autoreverses, rise.repeatCount, rise.isRemovedOnCompletion) = (0.45, 1, 0.31, true, .infinity, false)
+                rise.timingFunction = .init(name: .easeInEaseOut)
+                rise.timeOffset = Double(bar) * 0.18
+                line.add(rise, forKey: "rise")
+            }
+        }
+    }
+}
+
 /// The ring from the logo. It follows your voice, turns while clemii works, and closes when it is done.
 struct OrbitRing: View {
     let ring: OrbitLook.Ring
     @Environment(\.accessibilityReduceMotion) private var isStill
-    private var isMoving: Bool { ring == .turning || ring == .speaking }
     private var level: Double { if case .listening(let level) = ring { level } else { 0 } }
     private var isListening: Bool { if case .listening = ring { true } else { false } }
     private var part: Double { switch ring { case .closed: 1; case .open: 0.72; default: 0 } }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !isMoving || isStill)) { time in
-            let now = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
-            ZStack {
-                Circle().fill(ember.opacity(isListening ? 0.16 + level * 0.2 : 0)).scaleEffect(1 + level * 0.32)
-                Circle().stroke(.primary.opacity(ring == .broken ? 0.4 : 0.24), style: .init(lineWidth: 2, dash: ring == .broken ? [3, 4] : []))
-                if isListening { Circle().stroke(ember, lineWidth: 2 + level * 2.5).scaleEffect(1 + level * 0.12) }
-                Circle().trim(from: 0, to: part).stroke(ember, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-                if ring == .turning {
-                    Circle().trim(from: 0, to: 0.16).stroke(ember.opacity(0.55), style: .init(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(now * 300 - 58))
-                    Circle().fill(ember).frame(width: 6, height: 6).offset(x: 13).rotationEffect(.degrees(now * 300))
-                }
-                if ring == .speaking {
-                    HStack(spacing: 2.5) {
-                        ForEach(0..<3) { bar in Capsule().fill(.primary).frame(width: 2.5, height: isStill ? 7 : 5 + 6 * abs(sin(now * 5 + Double(bar) * 0.9))) }
-                    }
-                }
-                if ring == .closed { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
-                if ring == .open { Image(systemName: "eye").font(.system(size: 10, weight: .semibold)).transition(.opacity) }
-            }
+        ZStack {
+            Circle().fill(ember.opacity(isListening ? 0.16 + level * 0.2 : 0)).scaleEffect(1 + level * 0.32)
+            Circle().stroke(.primary.opacity(ring == .broken ? 0.4 : 0.24), style: .init(lineWidth: 2, dash: ring == .broken ? [3, 4] : []))
+            if isListening { Circle().stroke(ember, lineWidth: 2 + level * 2.5).scaleEffect(1 + level * 0.12) }
+            Circle().trim(from: 0, to: part).stroke(ember, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+            if ring == .turning || ring == .speaking { OrbitMotion(isSpeaking: ring == .speaking, isStill: isStill) }
+            if ring == .closed { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+            if ring == .open { Image(systemName: "eye").font(.system(size: 10, weight: .semibold)).transition(.opacity) }
         }
         .frame(width: 26, height: 26)
         .animation(isStill ? nil : .spring(duration: 0.45, bounce: 0.25), value: ring)

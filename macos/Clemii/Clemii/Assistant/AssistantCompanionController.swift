@@ -45,7 +45,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var sourceApplication: NSRunningApplication?
     private let generator: any CoworkerGenerating
     private let voice: any CoworkerSpeaking
-    private let contextCapture: (NSRunningApplication?) -> CoworkerContext
+    private let contextCapture: (NSRunningApplication?) async -> CoworkerContext
     private let usesLocalModels: Bool
     private var task: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
@@ -72,7 +72,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     init(generator: (any CoworkerGenerating)? = nil,
          voice: (any CoworkerSpeaking)? = nil,
-         capture: ((NSRunningApplication?) -> CoworkerContext)? = nil,
+         capture: ((NSRunningApplication?) async -> CoworkerContext)? = nil,
          voiceEnabled: Bool? = nil,
          openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
          moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil) {
@@ -164,7 +164,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         context = nil
         Task { @MainActor [weak self] in
             guard let self, self.recordingTurnID == id else { return }
-            self.context = self.contextCapture(application)
+            let read = await self.contextCapture(application)
+            guard self.recordingTurnID == id else { return }
+            self.context = read
             if self.usesLocalModels, let observation = self.context?.observation {
                 LLMRuntime.shared.readAhead(for: observation, provider: CoworkerModelSettings.provider)
             }
@@ -232,8 +234,18 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         response = ""
         notice = nil
         CoworkerModelSettings.fallbackNotice = nil
-        let observation = (context ?? contextCapture(sourceApplication))
-        context = observation
+        if let context { return think(about: request, on: context, continuing: continuing, feedback: feedback) }
+        let operation = operationID
+        task = Task { [weak self] in
+            guard let self else { return }
+            let read = await contextCapture(sourceApplication)
+            guard operationID == operation, !Task.isCancelled else { return }
+            context = read
+            think(about: request, on: read, continuing: continuing, feedback: feedback)
+        }
+    }
+
+    private func think(about request: String, on observation: CoworkerContext, continuing: Bool, feedback: String?) {
         var input = CoworkerRequest(text: request, observation: observation.observation,
                                    history: progress?.conversation ?? history, now: Date(), timeZone: .current)
         input.checkpoints = progress?.checkpoints ?? []
@@ -308,7 +320,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 // What lies further down is shown first. Then everything after this, also a question, is about what the person sees.
                 if [.press, .fill, .submitSearch, .searchPage].contains(reply.action), observation.observation.elements.first(where: { $0.id == reply.target })?.offscreen == true,
                    await observation.desktop?.show(reply) == true {
-                    let shown = contextCapture(observation.application)
+                    let shown = await contextCapture(observation.application)
                     try Task.checkCancellation()
                     guard operationID == operation else { return }
                     guard let target = CoworkerCaution.place(of: reply.target, in: observation.observation, on: shown.observation) else {
@@ -417,7 +429,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         for attempt in 0..<4 {
             if attempt > 0 {
                 do { try await Task.sleep(for: .milliseconds(400)) } catch { return nil }
-                page = contextCapture(page.application)
+                page = await contextCapture(page.application)
             }
             if let reply = step.reply(on: page.observation, more: planned.more || !planned.steps.isEmpty) {
                 context = page
@@ -469,7 +481,17 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         progress?.waited(asked.asked.duration(to: .now))
         // The yes was for what stood there. The same page, the same prices, the same control, or it is asked again.
-        let fresh = contextCapture(asked.context.application)
+        phase = .thinking; status = "Checking the page"
+        let operation = operationID
+        task = Task { [weak self] in
+            guard let self else { return }
+            let fresh = await contextCapture(asked.context.application)
+            guard operationID == operation, !Task.isCancelled else { return }
+            goAhead(with: asked, on: fresh)
+        }
+    }
+
+    private func goAhead(with asked: Question, on fresh: CoworkerContext) {
         var reply = asked.reply
         guard let target = CoworkerCaution.same(reply.target, in: asked.context.observation, on: fresh.observation) else {
             context = fresh
@@ -770,7 +792,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     // from the preceding screen, and never replay an uncertain mutation.
                     try progress?.checkBudget()
                     status = "Checking the next step"
-                    context = contextCapture(nextApplication)
+                    context = await contextCapture(nextApplication)
+                    guard operationID == operation else { return }
                     sourceApplication = nextApplication
                     sourceName = nextApplication?.localizedName ?? bound.observation.application
                     #if DEBUG
@@ -808,7 +831,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 if error is DesktopError, !Task.isCancelled, recoveries < 2, let progress, CoworkerDirectCommand.reply(to: progress.goal) == nil {
                     recoveries += 1
                     mutationInFlight = false
-                    context = contextCapture(bound.application)
+                    context = await contextCapture(bound.application)
+                    guard operationID == operation else { return }
                     return submit(progress.goal, continuing: true, feedback: "The step \(proposal.action.rawValue) was not carried out. \(error.localizedDescription) Choose another way on the current page, or ask one question.")
                 }
                 let mayHaveEdited = mutationInFlight

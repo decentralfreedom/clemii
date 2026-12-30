@@ -31,6 +31,15 @@ enum CoworkerScreenObserver {
             (observation.visibleText.isEmpty && !words.isDisjoint(with: contextual))
     }
 
+    /// One small picture, thrown away at once, so that macOS asks for it during the setup.
+    static func firstLook() async {
+        guard PermissionsChecker.isScreenRecordingGranted, let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
+              let window = content.windows.first(where: { $0.windowLayer == 0 && $0.owningApplication?.processID != ProcessInfo.processInfo.processIdentifier }) ?? content.windows.first else { return }
+        let config = SCStreamConfiguration()
+        (config.width, config.height, config.capturesAudio) = (32, 32, false)
+        _ = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
+    }
+
     static func capture(_ context: CoworkerContext) async throws -> Data {
         guard let application = context.application, let frame = context.windowFrame,
               !application.isTerminated,
@@ -65,7 +74,7 @@ enum CoworkerScreenObserver {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier,
               let current = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)),
               CoworkerAX.frame(current) == frame,
-              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+              let data = await CoworkerAX.offMain({ NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) }) else {
             throw CoworkerError.changedContext
         }
         return data

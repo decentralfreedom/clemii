@@ -3,17 +3,37 @@ import Foundation
 
 /// Reads one window: its text, and every control with its name and place. It knows kinds of controls,
 /// not apps, so a new app needs no new code.
-@MainActor
-enum CoworkerPageReader {
+nonisolated enum CoworkerPageReader {
     struct Result {
+        let window: AXUIElement, windowFrame: CGRect?, browser: CoworkerBrowserState
+        var title = "", selected = "", isSecure = false
+        /// What stood in each control and where it led, to notice a change before anything is pressed.
+        var values: [Int: String] = [:], urls: [Int: URL] = [:], fingerprint: [String] = []
         var text: [String] = [], elements: [CoworkerObservation.Element] = []
         var frames: [Int: CGRect] = [:], controls: [Int: AXUIElement] = [:], labels: [Int: String] = [:]
         /// Not everything in view, or not everything outside of it, could be read in time.
         var isPartial = false, isPartialBelow = false
     }
 
-    static func read(_ window: AXUIElement, page: AXUIElement?, focused: AXUIElement?, windowFrame: CGRect?) -> Result {
-        var result = Result()
+    /// Only where the window is and which page it shows, for a step that presses nothing.
+    static func address(of window: AXUIElement) -> Result {
+        let browser = CoworkerBrowserState.read(window)
+        var result = Result(window: window, windowFrame: CoworkerAX.frame(window), browser: browser)
+        result.fingerprint = browser.contentFingerprint()
+        return result
+    }
+
+    /// Nil when the app shows no window that can be read.
+    static func read(_ pid: pid_t) -> Result? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        guard let window = CoworkerAX.element(kAXFocusedWindowAttribute, app) else { return nil }
+        let focused = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
+        let browser = CoworkerBrowserState.read(window), page = browser.page, windowFrame = CoworkerAX.frame(window)
+        var result = Result(window: window, windowFrame: windowFrame, browser: browser)
+        if let focused, CoworkerAX.string(kAXSubroleAttribute, focused) == kAXSecureTextFieldSubrole { result.isSecure = true; return result }
+        result.title = CoworkerAX.string(kAXTitleAttribute, window) ?? ""
+        result.selected = focused.flatMap { CoworkerAX.string(kAXSelectedTextAttribute, $0) } ?? ""
         let deadline = Date().addingTimeInterval(0.65)
         /// `path` is the place in the document, so the numbers stay the same wherever the page is scrolled to.
         struct Stop { let node: AXUIElement, depth: Int, path: [Int]; var isBelow = false }
@@ -98,6 +118,9 @@ enum CoworkerPageReader {
             result.controls[id] = control.node
             result.labels[id] = control.label
         }
+        result.values = result.controls.compactMapValues { CoworkerAX.string(kAXValueAttribute, $0) }
+        result.urls = result.controls.compactMapValues { CoworkerAX.attribute(kAXURLAttribute, $0) as? URL }
+        result.fingerprint = browser.contentFingerprint()
         return result
     }
 }

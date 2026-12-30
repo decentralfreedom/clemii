@@ -62,6 +62,8 @@ The surface uses Liquid Glass on macOS 26 and the regular material before it, in
 
 On a web page Orbit also reads what lies above and below the visible part. The model gets a short list, one line for each control; the numbers stay those of the whole page. What lies further down is scrolled into view, and looked at again, before it is pressed, filled or asked about.
 
+Windows are read off the main thread, and the light in the ring is drawn by macOS itself, so the pill keeps moving while clemii reads, thinks and checks. Right before a press, the window, the control and the wish are checked once more.
+
 ### Before giving up
 
 When the first step of a request gets only words back, or nothing usable, Orbit asks the model on this Mac one small question about every control it read: which one does what was said, or none? "Stop these emails" may be the button `Unsubscribe`, also in another language. A control found this way is pressed under the same rules as any other, so sending, paying, deleting and signing out are still asked first. A question gets its answer and is never turned into a press. When nothing fits, the first answer stands. With ChatGPT as the model this second question is not asked.

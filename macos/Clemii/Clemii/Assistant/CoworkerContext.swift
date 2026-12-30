@@ -1,8 +1,14 @@
 import AppKit
 import ApplicationServices
 
-@MainActor
-enum CoworkerAX {
+/// Asking another app takes as long as that app takes. Off the main thread it never holds up the screen.
+nonisolated enum CoworkerAX {
+    private struct Box<Value>: @unchecked Sendable { let value: Value }
+    static func offMain<Value>(_ work: @escaping () -> Value) async -> Value {
+        let work = Box(value: work)
+        return await Task.detached(priority: .userInitiated) { Box(value: work.value()) }.value.value
+    }
+
     static func attribute(_ name: String, _ element: AXUIElement) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
@@ -91,7 +97,14 @@ final class CoworkerContext {
         self.textTargetFailure = textTargetFailure
     }
 
-    static func capture(from application: NSRunningApplication?) -> CoworkerContext {
+    /// The window as it is now, read without holding up the screen.
+    static func capture(from application: NSRunningApplication?) async -> CoworkerContext {
+        guard AXIsProcessTrusted(), let application, !application.isTerminated else { return build(from: application, nil) }
+        let pid = application.processIdentifier
+        return build(from: application, await CoworkerAX.offMain { CoworkerPageReader.read(pid) })
+    }
+
+    private static func build(from application: NSRunningApplication?, _ read: CoworkerPageReader.Result?) -> CoworkerContext {
         let name = application?.localizedName ?? "Your Mac"
         func empty(_ limitation: String) -> CoworkerContext {
             CoworkerContext(application: application, observation: .init(application: name, window: "",
@@ -100,15 +113,8 @@ final class CoworkerContext {
         }
         guard AXIsProcessTrusted() else { return empty(CoworkerError.missingContext.localizedDescription) }
         guard let application, !application.isTerminated else { return empty("No source app is selected.") }
-        let app = AXUIElementCreateApplication(application.processIdentifier)
-        AXUIElementSetMessagingTimeout(app, 0.08)
-        guard let window = CoworkerAX.element(kAXFocusedWindowAttribute, app) else {
-            return empty("This app has not exposed a readable window.")
-        }
-        let focused = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
-        if let focused, CoworkerAX.string(kAXSubroleAttribute, focused) == kAXSecureTextFieldSubrole {
-            return empty("A secure field is focused. Its contents are unavailable.")
-        }
+        guard let read else { return empty("This app has not exposed a readable window.") }
+        if read.isSecure { return empty("A secure field is focused. Its contents are unavailable.") }
         let target: (any AssistantDestination)?
         let targetFailure: CoworkerError
         do {
@@ -118,15 +124,13 @@ final class CoworkerContext {
             targetFailure = .unsupportedEditor
         }
         catch { target = nil; targetFailure = (error as? CoworkerError) ?? .unsupportedEditor }
-        let selected = target?.context.selectedText ?? focused.flatMap { CoworkerAX.string(kAXSelectedTextAttribute, $0) } ?? ""
-        let windowFrame = CoworkerAX.frame(window)
-        let browserState = CoworkerBrowserState.read(window)
-        let read = CoworkerPageReader.read(window, page: browserState.page, focused: focused, windowFrame: windowFrame)
+        let selected = target?.context.selectedText ?? read.selected
+        let windowFrame = read.windowFrame, browserState = read.browser
         var text = read.text
         let capturedText = (target as? CoworkerMailDraftTarget)?.capturedBody ?? (target as? CoworkerTextTarget)?.capturedText
         if let capturedText, !capturedText.isEmpty { text.insert(String(capturedText.prefix(7_000)), at: 0) }
         let mail = target as? CoworkerMailDraftTarget
-        let desktop = try? CoworkerDesktopControl(application: application, window: window, targets: read.controls, labels: read.labels,
+        let desktop = try? CoworkerDesktopControl(application: application, read: read,
                                                   pointer: CGEvent(source: nil)?.location ?? .zero)
         var available: [CoworkerReply.Action] = [.answer, .diagram, .meeting, .search, .openLink]
         if target != nil { available += [.write, .revise] }
@@ -139,7 +143,7 @@ final class CoworkerContext {
             if desktop?.availableActions.contains(.search) == true { available.append(.search) }
         }
         return CoworkerContext(application: application, observation: .init(application: name,
-            window: String((CoworkerAX.string(kAXTitleAttribute, window) ?? "").prefix(240)),
+            window: String(read.title.prefix(240)),
             selectedText: String(selected.prefix(3_000)), visibleText: String(text.joined(separator: "\n").prefix(7_000)),
             elements: read.elements, editable: target != nil,
             limitation: text.isEmpty ? "No readable page content. Images and hidden content are unavailable." : "Accessibility text only; images and hidden content are unavailable.",

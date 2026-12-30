@@ -222,7 +222,7 @@ private struct AIRoom: View {
             .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 18).accessibilityHint("Choose another model")
             .popover(isPresented: Binding { model.panel == .setupModel } set: { if !$0, model.panel == .setupModel { model.panel = nil } }, arrowEdge: .bottom) { ModelPanel(model: model, feature: nil) }
         case .allow:
-            if model.facts.hasAllRights { big("Continue") { model.nextAfterRights() } } else { big("Allow") { model.allow() } }
+            big(model.facts.hasAllRights ? "Continue" : "Allow") { model.allow() }
             quiet("Not Now") { model.nextAfterRights() }.opacity(model.facts.hasAllRights ? 0 : 1)
         case .voice:
             big("Continue") { CoworkerVoiceChoice.speaks = true; model.learn() }

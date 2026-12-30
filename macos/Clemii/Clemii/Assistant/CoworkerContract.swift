@@ -268,6 +268,8 @@ return trip. If the user leaves the place open ("somewhere warm", "Northern Germ
 airport that fits. When the user wants the cheapest, press the page's Cheapest (Günstigste) control
 next with more=true. Then answer with route, price and airline, all from the SAME line of the page,
 and offer one other destination. Never invent a price or combine two offers.
+Trains: when no railway page is open, navigate to https://www.bahn.de with more=true. There fill in
+from, to and the date. deutschebahn.com is only the company's own page and sells no tickets.
 fill: replace the value of an observed writable single-line field. target is its id,
 content is the desired text, the shortest one that names it. A field with suggestions, like a
 station, takes the fitting suggestion by itself. This does not submit. Use write/revise for document drafts.
@@ -548,8 +550,16 @@ struct CoworkerLocalGenerator: CoworkerGenerating {
             let local = CoworkerModelSettings.localProvider
             guard LLMRuntime.shared.isReady(provider: local) else { throw error }
             CoworkerModelSettings.fallbackNotice = "\(error.errorDescription ?? "ChatGPT couldn\u{2019}t answer.") Answered on this Mac with \(local.displayName)."
-            return try await LLMRuntime.shared.generateCoworkerReply(request, provider: local)
+            return try await LLMRuntime.shared.generateCoworkerReply(Self.lighter(request), provider: local)
         }
+    }
+
+    /// The picture was taken for ChatGPT. A model on this Mac reads one slowly, so it gets it only where it needs it.
+    static func lighter(_ request: CoworkerRequest) -> CoworkerRequest {
+        guard CoworkerScreenObserver.need(request: request.text, observation: request.observation, isLocal: true, isStuck: request.validationFeedback != nil) == .none else { return request }
+        var request = request
+        request.screenshot = nil
+        return request
     }
 }
 

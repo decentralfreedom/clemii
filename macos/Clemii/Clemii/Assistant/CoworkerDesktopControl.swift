@@ -80,15 +80,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private static let browsers = Set(["com.apple.safari", "com.google.chrome", "com.google.chrome.canary",
         "com.brave.browser", "com.microsoft.edgemac", "company.thebrowser.browser", "org.mozilla.firefox", "com.operasoftware.opera"])
 
-    init(application: NSRunningApplication, window: AXUIElement, targets: [Int: AXUIElement], labels: [Int: String], pointer: CGPoint) throws {
-        guard let frame = CoworkerAX.frame(window) else { throw CoworkerError.changedContext }
-        self.application = application; self.window = window; self.targets = targets; self.labels = labels
+    init(application: NSRunningApplication, read: CoworkerPageReader.Result, pointer: CGPoint) throws {
+        guard let frame = read.windowFrame else { throw CoworkerError.changedContext }
+        self.application = application; self.window = read.window; self.targets = read.controls; self.labels = read.labels
         self.pointer = pointer; self.windowFrame = frame
-        self.values = targets.compactMapValues { CoworkerAX.string(kAXValueAttribute, $0) }
-        self.urls = targets.compactMapValues { CoworkerAX.attribute(kAXURLAttribute, $0) as? URL }
-        let state = CoworkerBrowserState.read(window)
-        self.sourcePage = state.url
-        self.sourceContent = state.contentFingerprint()
+        (values, urls) = (read.values, read.urls)
+        (sourcePage, sourceContent) = (read.browser.url, read.fingerprint)
     }
 
     func frame(for reply: CoworkerReply) -> CGRect? {
@@ -221,8 +218,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier,
                   let current = CoworkerAX.element(kAXFocusedWindowAttribute, app), CFEqual(current, window),
                   CoworkerAX.frame(current) == windowFrame else { throw changed("6") }
-            let fresh = try CoworkerDesktopControl(application: application, window: current,
-                targets: [:], labels: [:], pointer: pointer)
+            let read = await CoworkerAX.offMain { CoworkerPageReader.address(of: current) }
+            let fresh = try CoworkerDesktopControl(application: application, read: read, pointer: pointer)
             // The native-resolved URL is now the authorized input for navigation.
             return try await fresh.perform(.init(message: "", action: .navigate, content: url.absoluteString,
                 target: 0, start: "", minutes: 0), request: url.absoluteString, onVerification: onVerification)
@@ -345,7 +342,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             var actions: CFArray?
             guard AXUIElementCopyActionNames(target, &actions) == .success,
                   (actions as? [String])?.contains(kAXPressAction) == true else { throw DesktopError.notPressed(label, "can't be pressed") }
-            let before = signature(), wasOn = CoworkerAX.isOn(target)
+            let before = await signature()
+            // Looking took a moment. The window, the control and the wish must still be the same.
+            try Task.checkCancellation()
+            try validate()
+            guard CoworkerCaution.isStill(label, now: CoworkerAX.label(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
+            let wasOn = CoworkerAX.isOn(target)
             let isChoice = CoworkerAX.string(kAXRoleAttribute, target) == kAXRadioButtonRole
             if isChoice, wasOn == true { return .init(message: "\u{201C}\(label)\u{201D} is already chosen.", verification: .verified) }
             // Even an error may come after the press went through, so it is never sent twice.
@@ -500,15 +502,17 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     }
 
     /// What can be read and pressed right now, so that an answer of the page can be noticed.
-    private func signature() -> Set<String> {
+    private func signature() async -> Set<String> { let window = window; return await CoworkerAX.offMain { Self.signature(of: window) } }
+    private nonisolated static func signature(of window: AXUIElement) -> Set<String> {
         let state = CoworkerBrowserState.read(window)
         var stack = [state.page ?? window], visited = Set<CFHashCode>(), found: Set<String> = ["url|" + (state.url?.absoluteString ?? "")]
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
         while let node = stack.popLast(), visited.count < 700, ContinuousClock.now < deadline {
             guard visited.insert(CFHash(node)).inserted else { continue }
-            let label = CoworkerAX.label(node), value = CoworkerAX.string(kAXValueAttribute, node) ?? CoworkerAX.isOn(node).map(String.init) ?? ""
-            if !label.isEmpty || !value.isEmpty { found.insert([CoworkerAX.string(kAXRoleAttribute, node) ?? "", String(label.prefix(80)), String(value.prefix(80))].joined(separator: "|")) }
-            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed()) }
+            guard let part = CoworkerAX.node(node) else { continue }
+            let value = part.value.isEmpty ? CoworkerAX.isOn(node).map(String.init) ?? "" : part.value
+            if !part.label.isEmpty || !value.isEmpty { found.insert([part.role, String(part.label.prefix(80)), String(value.prefix(80))].joined(separator: "|")) }
+            stack.append(contentsOf: part.children.prefix(350).reversed())
         }
         return found
     }
@@ -550,17 +554,20 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                     try? await Task.sleep(for: .milliseconds(500))
                     return true
                 }
-                let now = signature()
+                let now = await signature()
                 changed = changed || now.symmetricDifference(before).count > 1
                 // A banner that turns by itself is not the page still loading.
-                quiet = now.symmetricDifference(last).count <= 2 && CoworkerBrowserState.read(window).loaded != false && !isBusy ? quiet + 1 : 0
+                let isStill = now.symmetricDifference(last).count <= 2
+                quiet = isStill ? await isBusy() ? 0 : quiet + 1 : 0
                 last = now
                 if changed, quiet >= 4 { return true }
             }
             return changed
         }.value
     }
-    private var isBusy: Bool {
+    /// Still loading: the browser says so, or a sign for it stands on the page.
+    private func isBusy() async -> Bool { let window = window; return await CoworkerAX.offMain { CoworkerBrowserState.read(window).loaded == false || Self.isBusy(window) } }
+    private nonisolated static func isBusy(_ window: AXUIElement) -> Bool {
         guard let page = CoworkerBrowserState.read(window).page else { return false }
         var stack = [page], count = 0
         while let node = stack.popLast(), count < 500 {
@@ -632,17 +639,18 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier else {
                     reason = "focused_window_changed"; break
                 }
-                let state = CoworkerBrowserState.read(window)
+                let bound = window
+                let state = await CoworkerAX.offMain { CoworkerBrowserState.read(bound) }
                 lastState = state
                 let matches = state.url.map(predicate) ?? false
                 // Search suggestions and updated page titles are not new results.
-                lastContent = matches && state.documentReady ? state.contentFingerprint() : []
+                lastContent = matches && state.documentReady ? await CoworkerAX.offMain { state.contentFingerprint() } : []
                 if readiness.observe(documentReady: state.documentReady, urlMatches: matches,
                                      content: lastContent, elapsed: started.duration(to: .now),
-                                     requiresContentChange: state.url != sourcePage),
-                   // The address is right before the results are there. A sign that never goes away does not hold the step up.
-                   started.duration(to: .now) > .seconds(8) || !isBusy {
-                    return .init(message: "The requested page is open in this tab.", verification: .verified)
+                                     requiresContentChange: state.url != sourcePage) {
+                    // The address is right before the results are there. A sign that never goes away does not hold the step up.
+                    let isLate = started.duration(to: .now) > .seconds(8), isLoading = isLate ? false : await isBusy()
+                    if !isLoading { return .init(message: "The requested page is open in this tab.", verification: .verified) }
                 }
             }
             if let url = lastState?.url, url != sourcePage, lastState?.documentReady == true, reason == "deadline" {

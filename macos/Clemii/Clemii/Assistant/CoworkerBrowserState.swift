@@ -2,8 +2,7 @@ import AppKit
 import ApplicationServices
 
 /// Bounded public AX reads. Only one visible page is accepted as the current document.
-@MainActor
-struct CoworkerBrowserState {
+nonisolated struct CoworkerBrowserState {
     let url: URL?
     let tabCount: Int?
     var page: AXUIElement? = nil

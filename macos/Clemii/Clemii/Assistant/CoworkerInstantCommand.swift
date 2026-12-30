@@ -55,7 +55,7 @@ enum CoworkerInstantCommand {
                    ("Google Maps", "maps.google.com"), ("Google Calendar", "calendar.google.com"), ("Google Kalender", "calendar.google.com"), ("GitHub", "github.com"), ("ChatGPT", "chatgpt.com"), ("Claude", "claude.ai"),
                    ("Wikipedia", "www.wikipedia.org"), ("Reddit", "www.reddit.com"), ("LinkedIn", "www.linkedin.com"), ("Instagram", "www.instagram.com"), ("Facebook", "www.facebook.com"), ("TikTok", "www.tiktok.com"),
                    ("WhatsApp Web", "web.whatsapp.com"), ("Twitter", "x.com"), ("Netflix", "www.netflix.com"), ("Amazon", "www.amazon.de"), ("eBay", "www.ebay.de"), ("Spotify", "open.spotify.com"),
-                   ("Notion", "www.notion.so"), ("Figma", "www.figma.com"), ("Product Hunt", "www.producthunt.com"), ("Hacker News", "news.ycombinator.com"), ("clemii", "clemii.com")]
+                   ("Notion", "www.notion.so"), ("Figma", "www.figma.com"), ("Product Hunt", "www.producthunt.com"), ("Hacker News", "news.ycombinator.com"), ("Deutsche Bahn", "www.bahn.de"), ("Bahn", "www.bahn.de"), ("DB", "www.bahn.de"), ("clemii", "clemii.com")]
         return Dictionary(all.map { (folded($0.0), (name: $0.0, address: $0.1)) }, uniquingKeysWith: { first, _ in first })
     }()
 

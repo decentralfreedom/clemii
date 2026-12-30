@@ -37,6 +37,8 @@ struct AIPlaceMac {
     var size: (AIPart) -> Double
     var isComing: (AIPart) -> Bool
     var fetch: (AIPart) -> Void
+    /// Takes one picture and throws it away.
+    var firstLook: () async -> Void = {}
     /// Pretends that nothing was ever set up, and leaves the real settings alone.
     var isNew = false
 
@@ -93,7 +95,7 @@ struct AIPlaceMac {
             case .listening: AIModelLibrary.shared.download(.speech(Settings.shared.modelID))
             case .speaking: AIModelLibrary.shared.download(.voice)
             }
-        })
+        }, firstLook: { await CoworkerScreenObserver.firstLook() })
 
     /// A Mac where nothing is asked and nothing is downloaded, for pictures and journeys.
     static func pretended(isNew: Bool) -> AIPlaceMac {
@@ -322,7 +324,9 @@ final class AIPlaceModel {
                 look()
                 guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
             }
-            guard stage == .allow else { return }
+            // macOS asks a second time when the first picture is taken. Here it belongs, not in the middle of a task.
+            if mac.isAllowed(.screen) { await mac.firstLook() }
+            guard stage == .allow, !Task.isCancelled else { return }
             if window?.isVisible == true { NSApp.activate() }
             guard (try? await Task.sleep(for: .milliseconds(800))) != nil else { return }
             nextAfterRights()

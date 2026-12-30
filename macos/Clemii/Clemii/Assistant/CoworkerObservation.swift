@@ -3,7 +3,7 @@ import Foundation
 
 /// One window as clemii sees it: the same few kinds of controls in every app, never rules for one app.
 /// `CoworkerPageReader` fills it, `brief` says it to the model, `only` finds the one control meant by a name.
-struct CoworkerObservation: Codable, Sendable, Equatable {
+nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
     struct Element: Codable, Sendable, Equatable {
         let id: Int
         let role: String

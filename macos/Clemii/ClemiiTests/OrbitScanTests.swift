@@ -78,9 +78,9 @@ struct OrbitScanTests {
     }
 
     /// Counts and times only, never what stands in the windows.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SCAN"] == "1")) func howMuchIsRead() {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_SCAN"] == "1")) func howMuchIsRead() async {
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            let start = ContinuousClock.now, seen = CoworkerContext.capture(from: app).observation, time = start.duration(to: .now)
+            let start = ContinuousClock.now, seen = await CoworkerContext.capture(from: app).observation, time = start.duration(to: .now)
             print("SCAN \(app.bundleIdentifier ?? "?") controls \(seen.elements.count), unnamed \(seen.elements.count { $0.label.isEmpty }), for the model \(seen.shortlist(for: "").elements.count), partial \(seen.isPartial == true), text \(seen.visibleText.count), \(time.formatted(.units(allowed: [.milliseconds])))")
         }
     }
