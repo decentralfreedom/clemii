@@ -11,12 +11,15 @@ protocol CoworkerDesktopControlling {
     func confirm(_ reply: CoworkerReply)
     /// The text of the card a control stands in, like a fare with its price.
     func surroundings(of reply: CoworkerReply) -> String?
+    /// Scrolls until the control is in view.
+    func show(_ reply: CoworkerReply) async -> Bool
 }
 
 extension CoworkerDesktopControlling {
     var availableActions: [CoworkerReply.Action] { [.newTab, .press, .clickHere, .navigate, .fill, .submitSearch] }
     func confirm(_ reply: CoworkerReply) {}
     func surroundings(of reply: CoworkerReply) -> String? { nil }
+    func show(_ reply: CoworkerReply) async -> Bool { false }
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult {
         try await perform(reply, request: request)
     }
@@ -94,6 +97,19 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     }
 
     func confirm(_ reply: CoworkerReply) { confirmed = reply.target }
+
+    func show(_ reply: CoworkerReply) async -> Bool {
+        guard let target = targets[reply.target], AXUIElementPerformAction(target, "AXScrollToVisible" as CFString) == .success else { return false }
+        var last: CGRect?
+        for _ in 0..<12 {
+            do { try await Task.sleep(for: .milliseconds(60)) } catch { return false }
+            // In view and standing still: some pages scroll softly.
+            let frame = CoworkerAX.frame(target)
+            if let frame, frame == last, frame.intersects(windowFrame) { return true }
+            last = frame
+        }
+        return false
+    }
 
     func surroundings(of reply: CoworkerReply) -> String? {
         guard var node = targets[reply.target] else { return nil }

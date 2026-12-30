@@ -129,7 +129,11 @@ enum CoworkerCaution: Equatable {
 
     /// The control the yes was for, on a page read again. Of several alike it is the one at the same place among as many.
     static func same(_ id: Int, in then: CoworkerObservation, on now: CoworkerObservation) -> Int? {
-        guard now.pageURL == then.pageURL, prices(on: now) == prices(on: then), let element = then.elements.first(where: { $0.id == id }) else { return nil }
+        prices(on: now) == prices(on: then) ? place(of: id, in: then, on: now) : nil
+    }
+    /// The same control on the same page, read again after it was scrolled.
+    static func place(of id: Int, in then: CoworkerObservation, on now: CoworkerObservation) -> Int? {
+        guard now.pageURL == then.pageURL, let element = then.elements.first(where: { $0.id == id }) else { return nil }
         func alike(_ page: CoworkerObservation) -> [Int] { page.elements.filter { $0.role == element.role && $0.label == element.label && $0.url == element.url }.map(\.id) }
         let before = alike(then), after = alike(now)
         guard before.count == after.count, let place = before.firstIndex(of: id) else { return nil }

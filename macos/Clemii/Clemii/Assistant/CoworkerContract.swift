@@ -11,6 +11,8 @@ struct CoworkerObservation: Codable, Sendable, Equatable {
         let url: String?
         var value: String? = nil
         var subrole: String? = nil
+        /// Further up or down on the page. It is brought into view before it is used.
+        var offscreen: Bool? = nil
     }
     let application: String
     let window: String
@@ -25,20 +27,35 @@ struct CoworkerObservation: Codable, Sendable, Equatable {
     var availableActions: [CoworkerReply.Action]? = nil
     /// The window holds more than could be read in time. Then nobody can say that a name stands there once.
     var isPartial: Bool? = nil
+    /// The same for the part of the page that is not in view.
+    var isPartialBelow: Bool? = nil
 
-    static let mostControls = 300, mostForModel = 48
-    /// What the model gets to read. Every control costs it time, so a long page is cut to the fields,
-    /// what the request names, and then from the top. The numbers stay those of the whole window.
+    /// The one control meant by a name. What is in view comes first: that is what the person sees.
+    func only(_ found: [Element]) -> Element? {
+        guard isPartial != true else { return nil }
+        let inView = found.filter { $0.offscreen != true }
+        if !inView.isEmpty { return inView.count == 1 ? inView[0] : nil }
+        return found.count == 1 && isPartialBelow != true ? found[0] : nil
+    }
+
+    static let mostControls = 300, mostForModel = 48, mostBelow = 12
+    /// What the model gets to read. Every control costs it time, so a long page is cut to what the
+    /// request names, what is in view, and a few fields and buttons further down. The numbers stay
+    /// those of the whole page.
     func shortlist(for request: String) -> CoworkerObservation {
         func words(_ text: String) -> Set<String> {
             Set(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 })
         }
         let wanted = words(request)
-        func weight(_ element: Element) -> Int {
-            2 * words(element.label).intersection(wanted).count + ([kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole, "AXOption"].contains(element.role) ? 1 : 0)
-        }
-        let kept = elements.count <= Self.mostForModel ? elements
-            : elements.map { ($0, weight($0)) }.sorted { ($0.1, $1.0.id) > ($1.1, $0.0.id) }.prefix(Self.mostForModel).map(\.0).sorted { $0.id < $1.id }
+        let weighed = elements.map { element -> (element: Element, weight: Int) in
+            let isField = [kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole, "AXOption"].contains(element.role), isBelow = element.offscreen == true
+            let named = words(element.label).intersection(wanted).count
+            // A link nobody asked for, somewhere down the page, only costs time.
+            if isBelow, named == 0, !isField, element.role != kAXButtonRole || element.label.isEmpty { return (element, -1) }
+            return (element, 3 * named + (isBelow ? 0 : 2) + (isField ? 1 : 0))
+        }.filter { $0.weight >= 0 }.sorted { ($0.weight, $1.element.id) > ($1.weight, $0.element.id) }.map(\.element)
+        let below = Set(weighed.filter { $0.offscreen == true }.prefix(Self.mostBelow).map(\.id))
+        let kept = weighed.filter { $0.offscreen != true || below.contains($0.id) }.prefix(Self.mostForModel).sorted { $0.id < $1.id }
         return .init(application: application, window: window, selectedText: selectedText, visibleText: visibleText, elements: kept, editable: editable,
                      limitation: limitation, mailDraft: mailDraft, pageURL: pageURL, availableActions: availableActions)
     }
@@ -150,12 +167,12 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         func reply(on page: CoworkerObservation, more: Bool) -> CoworkerReply? {
             let fields = [kAXTextFieldRole, kAXComboBoxRole], wanted = CoworkerInstantCommand.folded(label)
             guard [.fill, .press].contains(action), !wanted.isEmpty, action == .press || !content.isEmpty else { return nil }
-            let controls = page.elements.filter { fields.contains($0.role) == (action == .fill) }.map { ($0.id, CoworkerInstantCommand.folded($0.label)) }
+            let controls = page.elements.filter { fields.contains($0.role) == (action == .fill) }.map { ($0, CoworkerInstantCommand.folded($0.label)) }
             let exact = controls.filter { $0.1 == wanted }
             // "Where from?" is still that field once it reads "Where from? Hamburg".
             let found = exact.isEmpty ? controls.filter { wanted.count > 3 && $0.1.hasPrefix(wanted) } : exact
-            guard found.count == 1, action == .fill || page.isPartial != true else { return nil }
-            return .init(message: "", action: action, content: action == .fill ? content : "", target: found[0].0, start: "", minutes: 0, more: more)
+            guard let one = page.only(found.map(\.0)) else { return nil }
+            return .init(message: "", action: action, content: action == .fill ? content : "", target: one.id, start: "", minutes: 0, more: more)
         }
     }
 
@@ -165,19 +182,23 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         let name = CoworkerInstantCommand.folded(String(quoted.1))
         guard let target = page.elements.first(where: { $0.id == target }), !name.isEmpty, !CoworkerInstantCommand.folded(target.label).contains(name) else { return nil }
         let meant = page.elements.filter { $0.role != kAXTextFieldRole && $0.role != kAXComboBoxRole && CoworkerInstantCommand.folded($0.label) == name }
-        return meant.count == 1 ? meant[0].id : nil
+        return page.only(meant)?.id
     }
 
     /// A search that names a field of this page is meant for this page, and the web is not asked.
     func onPage(_ page: CoworkerObservation) -> CoworkerReply {
         if let meant = named(on: page) {
-            var reply = CoworkerReply(message: message, action: action, content: content, target: meant, start: start, minutes: minutes, subject: subject, more: more)
-            reply.then = then
-            return reply
+            return aimed(at: meant)
         }
         guard action == .search, page.availableActions?.contains(.fill) == true,
               let field = page.elements.first(where: { $0.id == target }), [kAXTextFieldRole, kAXComboBoxRole].contains(field.role) else { return self }
         return .init(message: message, action: .fill, content: content, target: target, start: "", minutes: 0, more: true)
+    }
+
+    func aimed(at target: Int) -> CoworkerReply {
+        var reply = CoworkerReply(message: message, action: action, content: content, target: target, start: start, minutes: minutes, subject: subject, more: more)
+        reply.then = then
+        return reply
     }
 
     static let chosen = "chosen", notChosen = "not chosen"

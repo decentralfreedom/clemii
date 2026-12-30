@@ -271,12 +271,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
                 let foreseen = continuing && !isPlanHeld ? await nextPlanned() : nil
                 if let page = foreseen?.page { input = CoworkerRequest(text: input.text, observation: page.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage) }
-                let observation = foreseen?.page ?? observation
+                var observation = foreseen?.page ?? observation
                 #if DEBUG
                 input.diagnosticTrace = trace
                 #endif
                 let candidate = continuing ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
-                    .flatMap { input.observation.isPartial == true ? nil : CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
+                    .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
@@ -298,7 +298,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     guard operationID == operation else { return }
                     status = "Thinking"
                 }
-                let reply: CoworkerReply
+                var reply: CoworkerReply
                 #if DEBUG
                 trace?.encoded(.replay, CoworkerReplaySnapshot(input, provider: CoworkerModelSettings.provider))
                 trace?.event("routing", ["route": direct == nil ? "model" : "native_command", "screenshot_used": String(input.screenshot != nil)])
@@ -312,6 +312,20 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 try Task.checkCancellation()
                 guard operationID == operation else { return }
+                // What lies further down is shown first. Then everything after this, also a question, is about what the person sees.
+                if [.press, .fill, .submitSearch, .searchPage].contains(reply.action), observation.observation.elements.first(where: { $0.id == reply.target })?.offscreen == true,
+                   await observation.desktop?.show(reply) == true {
+                    let shown = contextCapture(observation.application)
+                    try Task.checkCancellation()
+                    guard operationID == operation else { return }
+                    guard let target = CoworkerCaution.place(of: reply.target, in: observation.observation, on: shown.observation) else {
+                        context = shown
+                        return submit(progress?.goal ?? request, continuing: true, feedback: "The page changed while it was scrolled. Look at it again.")
+                    }
+                    reply = reply.aimed(at: target)
+                    (observation, context) = (shown, shown)
+                    input = CoworkerRequest(text: input.text, observation: shown.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage)
+                }
                 if ![.answer, .diagram].contains(reply.action) {
                     try progress?.admit(reply, observation: input.observation)
                 }

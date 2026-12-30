@@ -27,9 +27,28 @@ struct OrbitScanTests {
     @Test func aNameIsLookedForAmongAllControls() {
         var all = buttons(120)
         all[2] = .init(id: 3, role: "AXButton", label: "Delete", url: nil)
-        #expect(CoworkerInstantCommand.control(named: "delete", in: all)?.id == 3)
+        #expect(CoworkerInstantCommand.control(named: "delete", on: page(all))?.id == 3)
         all[110] = .init(id: 111, role: "AXButton", label: "Delete", url: nil)
-        #expect(CoworkerInstantCommand.control(named: "delete", in: all) == nil)
+        #expect(CoworkerInstantCommand.control(named: "delete", on: page(all)) == nil)
+    }
+
+    /// What the person sees is meant. Only when it is not there, the rest of the page counts.
+    @Test func whatIsInViewComesFirst() {
+        func delete(_ id: Int, below: Bool) -> CoworkerObservation.Element { .init(id: id, role: "AXButton", label: "Delete", url: nil, offscreen: below ? true : nil) }
+        #expect(CoworkerInstantCommand.control(named: "Delete", on: page([delete(1, below: false), delete(2, below: true)]))?.id == 1)
+        #expect(CoworkerInstantCommand.control(named: "Delete", on: page([delete(2, below: true)]))?.id == 2)
+        #expect(CoworkerInstantCommand.control(named: "Delete", on: page([delete(1, below: true), delete(2, below: true)])) == nil)
+        var cut = page([delete(2, below: true)]); cut.isPartialBelow = true
+        #expect(CoworkerInstantCommand.control(named: "Delete", on: cut) == nil)
+    }
+
+    /// A long page costs the model at most twelve more controls, and no links nobody asked for.
+    @Test func theRestOfThePageStaysShort() {
+        let below = (11...80).map { CoworkerObservation.Element(id: $0, role: $0 % 2 == 0 ? "AXLink" : "AXButton", label: "Below \($0)", url: nil, offscreen: true) }
+        let kept = page(buttons(10) + below).shortlist(for: "press something").elements
+        #expect(kept.count == 22)
+        #expect(!kept.contains { $0.role == "AXLink" })
+        #expect(page(buttons(10) + below).shortlist(for: "open below 80").elements.contains { $0.id == 12 })
     }
 
     @Test func aWindowReadOnlyInPartPromisesNothing() {

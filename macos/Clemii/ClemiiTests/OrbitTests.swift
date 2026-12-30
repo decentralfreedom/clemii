@@ -45,7 +45,7 @@ import Testing
 
     @Test func pressesOnlyWhatIsThereOnce() {
         let page = [element(1, "Continue"), element(2, "Weiter"), element(3, "More"), element(4, "More"), element(5, "Jetzt kaufen"), element(6, "Name", role: "AXTextField")]
-        func pressed(_ sentence: String) -> Int? { Instant.pressing(sentence).flatMap { Instant.control(named: $0, in: page) }?.id }
+        func pressed(_ sentence: String) -> Int? { Instant.pressing(sentence).flatMap { Instant.control(named: $0, on: .init(application: "", window: "", selectedText: "", visibleText: "", elements: page, editable: false, limitation: nil)) }?.id }
         #expect(pressed("Click Continue") == 1)
         #expect(pressed("Klick auf Weiter.") == 2)
         #expect(pressed("Drück bitte auf den Knopf Weiter") == 2)
@@ -132,6 +132,19 @@ import Testing
         try await settle(controller)
         #expect(desk.pressed == [7])
         #expect(desk.confirmed == [7])
+    }
+
+    /// The person sees the button before the question is about it.
+    @Test func aButtonFurtherDownIsShownFirst() async throws {
+        let desk = Desk()
+        desk.elements = [element(1, "Cancel"), .init(id: 2, role: "AXButton", label: "Buy now", url: nil, offscreen: true)]
+        let controller = try await asking(desk)
+        defer { controller.dismiss() }
+        #expect(desk.shown == [2])
+        #expect(desk.pressed.isEmpty)
+        controller.submit("Yes")
+        try await settle(controller)
+        #expect(desk.pressed == [2])
     }
 
     @Test(arguments: ["No", "Nein, danke"]) func aNoPressesNothing(answer: String) async throws {
@@ -279,7 +292,7 @@ import Testing
 /// A page with one button that costs money, and a model that wants to press it.
 @MainActor private final class Desk: CoworkerGenerating, CoworkerDesktopControlling {
     var elements: [CoworkerObservation.Element] = [.init(id: 1, role: "AXButton", label: "Buy now", url: nil)], text = "Total 49 €"
-    var pressed: [Int] = [], confirmed: [Int] = []
+    var pressed: [Int] = [], confirmed: [Int] = [], shown: [Int] = []
     var context: CoworkerContext {
         .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: text, elements: elements, editable: false, limitation: nil), desktop: self)
     }
@@ -287,6 +300,11 @@ import Testing
         .init(message: "I\u{2019}ll buy it.", action: .press, content: "", target: request.observation.elements.first { $0.label == "Buy now" }!.id, start: "", minutes: 0)
     }
     func frame(for reply: CoworkerReply) -> CGRect? { nil }
+    func show(_ reply: CoworkerReply) async -> Bool {
+        shown.append(reply.target)
+        elements = elements.map { .init(id: $0.id, role: $0.role, label: $0.label, url: $0.url) }
+        return true
+    }
     func confirm(_ reply: CoworkerReply) { confirmed.append(reply.target) }
     func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult { pressed.append(reply.target); return .init(message: "Pressed", verification: .changed) }
 }

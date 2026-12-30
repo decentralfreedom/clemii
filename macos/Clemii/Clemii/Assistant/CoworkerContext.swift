@@ -122,63 +122,75 @@ final class CoworkerContext {
         let windowFrame = CoworkerAX.frame(window)
         let browserState = CoworkerBrowserState.read(window)
         let deadline = Date().addingTimeInterval(0.65)
-        var queue: [(AXUIElement, Int)] = []
+        /// `path` is the place in the document, so the numbers stay the same wherever the page is scrolled to.
+        struct Stop { let node: AXUIElement, depth: Int, path: [Int]; var isBelow = false }
+        struct Control { let node: AXUIElement, path: [Int], label: String, frame: CGRect?, element: CoworkerObservation.Element }
+        var queue: [Stop] = [], later: [Stop] = []
         // The active document gets the control budget before browser chrome.
         // A focused toolbar or many open tabs must not hide the page's search field.
-        if let page = browserState.page { queue.append((page, 0)) }
+        if let page = browserState.page { queue.append(.init(node: page, depth: 0, path: [0])) }
         if let focused {
-            queue.append((focused, 0))
+            queue.append(.init(node: focused, depth: 0, path: [1]))
             var ancestor = CoworkerAX.element(kAXParentAttribute, focused)
             for _ in 0..<20 {
                 guard let node = ancestor else { break }
-                if CoworkerAX.string(kAXRoleAttribute, node) == "AXWebArea" { queue.append((node, 0)); break }
+                if CoworkerAX.string(kAXRoleAttribute, node) == "AXWebArea" { queue.append(.init(node: node, depth: 0, path: [2])); break }
                 ancestor = CoworkerAX.element(kAXParentAttribute, node)
             }
         }
-        if browserState.page == nil { queue.append((window, 0)) }
+        if browserState.page == nil { queue.append(.init(node: window, depth: 0, path: [0])) }
         var visited = Set<CFHashCode>()
         var index = 0, text: [String] = [], seen = Set<String>(), count = 0
-        var elements: [CoworkerObservation.Element] = [], frames: [Int: CGRect] = [:]
-        var controls: [Int: AXUIElement] = [:], labels: [Int: String] = [:]
+        var found: [Control] = []
         // Every control in view counts: only then is "the one button with this name" true.
+        // On a web page what lies above and below follows, once everything in view was read.
         // The words for the model stay short, or it gets slow.
-        var isPartial = false
-        while index < queue.count {
-            guard index < 1_500, elements.count < CoworkerObservation.mostControls, Date() < deadline else { isPartial = true; break }
-            let (node, depth) = queue[index]
+        var isPartial = false, isPartialBelow = false
+        while true {
+            if index >= queue.count {
+                guard !later.isEmpty else { break }
+                queue = later; later = []; index = 0
+            }
+            let stop = queue[index], node = stop.node, depth = stop.depth
+            guard visited.count < 1_500, found.count < CoworkerObservation.mostControls, Date() < deadline else {
+                if stop.isBelow { isPartialBelow = true } else { isPartial = true }
+                break
+            }
             index += 1
-            guard visited.insert(CFHash(node)).inserted else { continue }
-            guard let part = CoworkerAX.node(node) else { continue }
-            if part.subrole == kAXSecureTextFieldSubrole || part.isHidden { continue }
+            guard !visited.contains(CFHash(node)), let part = CoworkerAX.node(node) else { continue }
             let role = part.role, frame = part.frame, title = part.label, value = part.value
-            if let frame, let windowFrame, !frame.isEmpty, !frame.intersects(windowFrame) { continue }
-            if index <= 220 {
+            if let frame, let windowFrame, !frame.isEmpty, !frame.intersects(windowFrame) {
+                // Beside the window is where pages hide things. Above and below is the rest of the page.
+                guard browserState.page != nil, frame.maxX > windowFrame.minX, frame.minX < windowFrame.maxX else { visited.insert(CFHash(node)); continue }
+                if !stop.isBelow { later.append(.init(node: node, depth: depth, path: stop.path, isBelow: true)); continue }
+            }
+            visited.insert(CFHash(node))
+            if part.subrole == kAXSecureTextFieldSubrole || part.isHidden { continue }
+            if !stop.isBelow, visited.count <= 220 {
                 for candidate in [title, value] where !candidate.isEmpty {
                     let bounded = String(candidate.prefix(min(2_000, max(0, 7_000 - count))))
                     if !bounded.isEmpty, seen.insert(bounded).inserted { text.append(bounded); count += bounded.count }
                 }
             }
             let isOption = role == kAXStaticTextRole && !title.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
-            if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role) {
-                let id = elements.count + 1
+            if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role),
+               !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {
                 let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
-                elements.append(.init(id: id, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
+                found.append(.init(node: node, path: stop.path, label: title, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
                     value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
-                    subrole: part.subrole))
-                if let frame { frames[id] = frame }
-                controls[id] = node
-                labels[id] = title
+                    subrole: part.subrole, offscreen: stop.isBelow ? true : nil)))
             }
             let children = part.children
-            if !children.isEmpty, depth >= 40 || children.count > 400 { isPartial = true }
+            if !children.isEmpty, depth >= 40 || children.count > 400 { if stop.isBelow { isPartialBelow = true } else { isPartial = true } }
             if depth < 40, !children.isEmpty {
                 // Walk each visible subtree in document order. Breadth-first queue
                 // allocation let broad sidebars consume the budget before nested
                 // header inputs (the observed search field was node 453 vs 16).
                 // Processing remains bounded by 1,500 nodes, depth 40 and 650 ms.
-                let descendants = children.prefix(400).map { ($0, depth + 1) }
-                if browserState.page != nil,
-                   CoworkerAX.string(kAXSubroleAttribute, node) == "AXLandmarkNavigation" {
+                let isNavigation = browserState.page != nil && part.subrole == "AXLandmarkNavigation"
+                let path = isNavigation ? [1_000_000] + stop.path : stop.path
+                let descendants = children.prefix(400).enumerated().map { Stop(node: $1, depth: depth + 1, path: path + [$0], isBelow: stop.isBelow) }
+                if isNavigation {
                     // Keep global navigation available, but give the page's main
                     // content a chance before a long sidebar exhausts the budget.
                     queue.append(contentsOf: descendants)
@@ -186,6 +198,15 @@ final class CoworkerContext {
                     queue.insert(contentsOf: descendants, at: index)
                 }
             }
+        }
+        var elements: [CoworkerObservation.Element] = [], frames: [Int: CGRect] = [:]
+        var controls: [Int: AXUIElement] = [:], labels: [Int: String] = [:]
+        for control in found.sorted(by: { $0.path.lexicographicallyPrecedes($1.path) }) {
+            let id = elements.count + 1, element = control.element
+            elements.append(.init(id: id, role: element.role, label: element.label, url: element.url, value: element.value, subrole: element.subrole, offscreen: element.offscreen))
+            if let frame = control.frame { frames[id] = frame }
+            controls[id] = control.node
+            labels[id] = control.label
         }
         let capturedText = (target as? CoworkerMailDraftTarget)?.capturedBody ?? (target as? CoworkerTextTarget)?.capturedText
         if let capturedText, !capturedText.isEmpty { text.insert(String(capturedText.prefix(7_000)), at: 0) }
@@ -208,7 +229,7 @@ final class CoworkerContext {
             elements: elements, editable: target != nil,
             limitation: text.isEmpty ? "No readable page content. Images and hidden content are unavailable." : "Accessibility text only; images and hidden content are unavailable.",
             mailDraft: mail.map { .init(subject: $0.capturedSubject, body: $0.capturedBody) },
-            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: isPartial ? true : nil),
+            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: isPartial ? true : nil, isPartialBelow: isPartialBelow ? true : nil),
             textTarget: target, targetFrames: frames,
             desktop: desktop, windowFrame: windowFrame, textTargetFailure: targetFailure)
     }
