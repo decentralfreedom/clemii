@@ -53,17 +53,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var operationID = UUID()
     private var conversationID = UUID()
 
-    /// EU AI Act Art. 50(1): a voice assistant says it is AI when a conversation starts
-    /// (Commission guidelines C(2026) 5054, para. 36: "a voice assistant that says at the
-    /// beginning of a session that it is powered by AI"). The cursor's AI label covers sight.
-    static let disclosedKey = "assistant.hasDisclosedAI"
-    static let spokenDisclosure = "This is clemii\u{2019}s AI assistant."
     private var lastInteraction = Date.distantPast
     private var panel: CompanionPanel?
     private var pointer: NSPanel?
     private let flight = OrbitFlight()
     private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
-    private let defaults: UserDefaults
     private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
     private var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
@@ -81,8 +75,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
          capture: ((NSRunningApplication?) -> CoworkerContext)? = nil,
          voiceEnabled: Bool? = nil,
          openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
-         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil, defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil) {
         self.moveAct = moveAct ?? { try await $0.perform(in: $1) }
         self.openApp = openApp ?? CoworkerInstantCommand.open
         self.generator = generator ?? CoworkerLocalGenerator()
@@ -377,7 +370,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     #if DEBUG
                     trace?.event("voice.started")
                     #endif
-                    do { try await speakReply(response) }
+                    do { try await voice.speak(response) }
                     catch is CancellationError { return }
                     catch {
                         voiceStatus = error.localizedDescription; expanded = true
@@ -408,7 +401,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 expanded = true
                 if voiceEnabled {
                     phase = .speaking
-                    do { try await speakReply(response) } catch { }
+                    do { try await voice.speak(response) } catch { }
                     guard operationID == operation else { return }
                     phase = Task.isCancelled ? .stopped : .ready
                 }
@@ -454,7 +447,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         if voiceEnabled {
             phase = .speaking
-            do { try await speakReply(response) } catch is CancellationError { return } catch { voiceStatus = error.localizedDescription }
+            do { try await voice.speak(response) } catch is CancellationError { return } catch { voiceStatus = error.localizedDescription }
             guard operationID == operation else { return }
             phase = .ready
         }
@@ -788,7 +781,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 if voiceEnabled, !Task.isCancelled {
                     phase = .speaking
-                    do { try await speakReply(outcome) }
+                    do { try await voice.speak(outcome) }
                     catch is CancellationError { }
                     catch {
                         voiceStatus = error.localizedDescription; expanded = true
@@ -832,7 +825,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 expanded = waitingForInput
                 if voiceEnabled, !cancelled {
                     phase = .speaking
-                    do { try await speakReply(response) }
+                    do { try await voice.speak(response) }
                     catch { /* The visible error remains available if speech fails. */ }
                     guard operationID == operation else { return }
                     phase = Task.isCancelled ? .stopped : .ready
@@ -883,7 +876,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         else if !response.isEmpty {
             task = Task { [weak self] in
                 guard let self else { return }
-                do { try await speakReply(response) } catch { voiceStatus = error.localizedDescription }
+                do { try await voice.speak(response) } catch { voiceStatus = error.localizedDescription }
             }
         }
     }
@@ -928,16 +921,6 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         // Fading the cursor does not end a conversation. Keep Escape available
         // until the user explicitly ends it, even while the surface is hidden.
         if history.isEmpty { removeMonitors() }
-    }
-
-    /// Speaks a reply, after the AI disclosure when it is the very first one on this Mac.
-    private func speakReply(_ text: String) async throws {
-        // Said once, the first time clemii ever speaks. From then on it is written in its place in the app.
-        if !defaults.bool(forKey: Self.disclosedKey) {
-            try await voice.speak(Self.spokenDisclosure)
-            defaults.set(true, forKey: Self.disclosedKey)
-        }
-        try await voice.speak(text)
     }
 
     func newConversation() {

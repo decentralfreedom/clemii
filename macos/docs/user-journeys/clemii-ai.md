@@ -47,7 +47,7 @@ Given Updraft is on, dictation into a quiet app or website goes in as spoken. In
 
 ### AI-008 - It says it is AI
 
-Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant" to sight and VoiceOver. The very first spoken reply on this Mac starts with "This is clemii's AI assistant.", and it is not said again: before each conversation, and before an error, it was only in the way. This meets EU AI Act Art. 50(1); see `docs/operations/ai-act.md`.
+Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant" to sight and VoiceOver. It is written, never spoken: the place is called clemii AI and is set up under that name before the first conversation, so a sentence before the answer was only in the way. This is how clemii meets EU AI Act Art. 50(1); see `docs/operations/ai-act.md`.
 
 ## Test ownership
 
@@ -60,5 +60,5 @@ Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant"
 | AI-005 | `ChatGPTConnectionTests`; live sign-in is manual |
 | AI-006 | `AssistantChatGPTTests`, `AIPlaceTests` (privacy line); live sign-in is manual |
 | AI-007 | `LiveWriteAppsTests`, `PermissionJourneyTests.testPersonasCanBeEditedAndQuietAppsAdded` |
-| AI-008 | `CoworkerTests` (spoken disclosure first, once per Mac) |
+| AI-008 | `CoworkerTests` (the first spoken words are the answer); the label in the pill is manual |
 | Smoothness | opt-in `AIPlaceSmoothTests` (`CLEMII_SMOOTH=1`), run alone |
