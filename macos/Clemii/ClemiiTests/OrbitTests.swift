@@ -426,6 +426,30 @@ import Testing
         #expect(!isPromise("I'll need a date. Which day?"))
     }
 
+    /// Says "I can't" to everything, and finds what it is told to find.
+    @MainActor private final class GivesUp: CoworkerGenerating {
+        let raw: String; var asked = 0
+        init(finds raw: String) { self.raw = raw }
+        func respond(to request: CoworkerRequest) async throws -> CoworkerReply { .init(message: "I can't do that.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
+        func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? { asked += 1; return CoworkerFinder.control(in: raw, on: request.observation) }
+    }
+
+    @Test func beforeGivingUpItLooksForTheRightControl() async throws {
+        let page = CoworkerObservation(application: "Safari", window: "News", selectedText: "", visibleText: "",
+                                       elements: [.init(id: 3, role: "AXButton", label: "Unsubscribe", url: nil), .init(id: 4, role: "AXTextField", label: "Email", url: nil)], editable: false, limitation: nil)
+        func ask(_ text: String, finds raw: String, history: [CoworkerTurn] = []) async throws -> (reply: CoworkerReply, asked: Int) {
+            let model = GivesUp(finds: raw)
+            return (try await model.validatedResponse(to: .init(text: text, observation: page, history: history, now: .now, timeZone: .current)), model.asked)
+        }
+        let found = try await ask("Stop these emails", finds: #"{"number":3}"#).reply
+        #expect(found.action == .press && found.target == 3)
+        // None, a number nobody offered, a field and nonsense all leave the first answer standing.
+        for raw in [#"{"number":0}"#, #"{"number":9}"#, #"{"number":4}"#, "Unsubscribe"] { #expect(try await ask("Stop these emails", finds: raw).reply.action == .answer, "\(raw)") }
+        for label in ["Cancel Plan", "Upgrade plan", "End my subscription"] { #expect(CoworkerCaution.asks(label), "\(label)") }
+        #expect(!CoworkerCaution.asks("Cancel"))
+        #expect(try await ask("What is this?", finds: #"{"number":3}"#).asked == 0, "A question gets its answer")
+    }
+
     @Test func aQuestionEndsWithAnAnswer() {
         for ask in ["Finde den günstigsten Flug morgen", "What does it cost?", "Wie wird das Wetter?", "Find me the cheapest train"] { #expect(CoworkerCaution.wantsAnswer(ask), "\(ask)") }
         for act in ["Öffne YouTube", "Search for cats", "Schreib eine E-Mail an Anna", "Buche einen Zug nach Bremen"] { #expect(!CoworkerCaution.wantsAnswer(act), "\(act)") }

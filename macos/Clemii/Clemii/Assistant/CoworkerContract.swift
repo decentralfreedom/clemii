@@ -517,10 +517,13 @@ enum CoworkerError: LocalizedError {
 protocol CoworkerGenerating {
     var supportsImages: Bool { get }
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply
+    /// The control that does what was said, looked for among all of them.
+    func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element?
 }
 
 extension CoworkerGenerating {
     var supportsImages: Bool { false }
+    func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? { nil }
 }
 
 /// Answers with the Assistant's chosen model. With a ChatGPT plan it falls back to a model on
@@ -528,6 +531,9 @@ extension CoworkerGenerating {
 @MainActor
 struct CoworkerLocalGenerator: CoworkerGenerating {
     var supportsImages: Bool { true }
+    func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? {
+        try await LLMRuntime.shared.findControl(for: request, provider: CoworkerModelSettings.provider)
+    }
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
         let provider = CoworkerModelSettings.provider
         guard provider == .chatGPT else {

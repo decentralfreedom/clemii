@@ -105,6 +105,7 @@ struct CoworkerReplayTests {
     private struct Model: CoworkerGenerating {
         let provider: LLMProvider
         var supportsImages: Bool { true }
+        func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? { try await LLMRuntime.shared.findControl(for: request, provider: provider) }
         func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
             let reply = try await LLMRuntime.shared.generateCoworkerReply(request, provider: provider)
             print("[model-only-replay] raw \(reply.action) \(reply.message) after: \(request.validationFeedback ?? "-")")

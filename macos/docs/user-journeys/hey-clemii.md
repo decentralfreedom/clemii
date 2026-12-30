@@ -60,6 +60,12 @@ Pressing Escape again while stopped dismisses the cursor immediately. Its native
 
 The surface uses Liquid Glass on macOS 26 and the regular material before it, in Light and Dark. Orange means one thing: this is moving, or this is set. Panels are nonactivating and stay on the display. Completed work fades three seconds after clemii has finished speaking; Stopped fades after 1.8 seconds. Reduce Motion stops the ring and the flight.
 
+On a web page Orbit also reads what lies above and below the visible part. The model gets a short list, one line for each control; the numbers stay those of the whole page. What lies further down is scrolled into view, and looked at again, before it is pressed, filled or asked about.
+
+### Before giving up
+
+When the first step of a request gets only words back, or nothing usable, Orbit asks the model on this Mac one small question about every control it read: which one does what was said, or none? "Stop these emails" may be the button `Unsubscribe`, also in another language. A control found this way is pressed under the same rules as any other, so sending, paying, deleting and signing out are still asked first. A question gets its answer and is never turned into a press. When nothing fits, the first answer stands. With ChatGPT as the model this second question is not asked.
+
 ### Checked sequences and visible waiting
 
 Structured generation uses fixed JSON formatting outside strings. Model-generated draft text retains spaces, Unicode and escaped paragraph breaks. This prevents the observed repeated-whitespace stall from consuming the full generation budget. Context JSON keeps URLs unescaped; the executor still validates every proposed URL. The shared runner's admission gate rejects any continuation after an unverified receipt, independently of the model or adapter. Coverage: `AssistantGrammarTests.nativeTokenMask`, `CoworkerOperationContractTests.promptURLSerialization`, `admissionAfterUncertainResult`.
@@ -134,6 +140,8 @@ Developer builds have an explicit, per-launch diagnostic recorder under `#if DEB
 | Stale recording UUID, cancelled generator, chord release, grounded links, escaped calendar content, strict action decoding | `CoworkerTests` |
 | One spoken goal continues with fresh evidence; visible elapsed stage and Escape before the next action | `testOneSpokenGoalContinuesAfterFreshObservation`, `testSequenceShowsElapsedWorkAndEscapeStopsNextStep` |
 | Goal retention, fresh IDs, uncertain dispatch stops, no-progress rejection, eight-action cap, cancellation, adapter contract | `CoworkerSequenceTests` |
+| Short page lines, reading below the visible part, room for what lies further down | `OrbitScanTests` |
+| Looking for the right control before giving up, and only offering what is on the page | `OrbitTests.beforeGivingUpItLooksForTheRightControl` |
 | Per-step debug inputs preserved within existing storage limits | `CoworkerDiagnosticsTests.stepEvidence` |
 | Screen permission is visible separately in native settings | `PermissionJourneyTests.testEverySettingOpensBesideItsLine` |
 | Safari sibling-tab semantics, contextual search routing and selective vision | `CoworkerSequenceTests.nativeTabSemantics`, `contextualSearchRouting`, `contextualVision` |

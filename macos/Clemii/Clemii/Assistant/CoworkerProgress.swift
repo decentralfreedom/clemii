@@ -103,7 +103,11 @@ extension CoworkerGenerating {
     func validatedResponse(to request: CoworkerRequest) async throws -> CoworkerReply {
         var input = request
         for attempt in 0...1 {
-            let generated = try await respond(to: input)
+            let generated: CoworkerReply
+            do { generated = try await respond(to: input) } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerFinder.isWorthAsking(after: nil, to: input) {
+                guard let control = try await find(for: input) else { throw CoworkerError.invalidResponse }
+                return CoworkerFinder.press(control)
+            }
             try Task.checkCancellation()
             input.onStage?(.validatingReply)
             let data = try JSONEncoder().encode(generated)
@@ -118,6 +122,7 @@ extension CoworkerGenerating {
                reply.content.count > maximum {
                 feedback = "Return the full revised draft within \(maximum) characters, preserving the supplied facts."
             }
+            if attempt == 0, CoworkerFinder.isWorthAsking(after: reply, to: input), let control = try await find(for: input) { return CoworkerFinder.press(control) }
             // Asked for by itself, "press Cheapest" may well find it chosen. Within a task it leads nowhere.
             if feedback == nil, attempt == 0, !input.checkpoints.isEmpty { feedback = reply.chosenAlready(on: input.observation) }
             if reply.isPromise, attempt == 0 { feedback = CoworkerReply.announced }

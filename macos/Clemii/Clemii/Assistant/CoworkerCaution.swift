@@ -47,7 +47,7 @@ enum CoworkerCaution: Equatable {
         let text = plain(label)
         func has(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
         let verbs = "send|delete|erase|remove|publish|pay|buy|purchase|donate|unsubscribe|subscribe|uninstall|transfer|checkout|senden|abschicken|absenden|löschen|entfernen|veröffentlichen|bezahlen|zahlen|kaufen|bestellen|überweisen|spenden|kündigen|abonnieren|abmelden|deinstallieren|posten"
-        if has("zahlungspflichtig|kostenpflichtig|\\b(?:place|complete|confirm|submit) (?:an |the |your |my )?order|\\border now\\b|\\bcheck out\\b|\\blog ?out\\b|\\bsign ?out\\b") { return true }
+        if has("zahlungspflichtig|kostenpflichtig|\\b(?:place|complete|confirm|submit) (?:an |the |your |my )?order|\\border now\\b|\\bcheck out\\b|\\blog ?out\\b|\\bsign ?out\\b|\\b(?:cancel|end|upgrade|change|start) (?:my |the |your )?(?:plan|subscription|membership|trial|order|booking)\\b") { return true }
         if has("^(?:book|book now|book it|buchen|post)$|\\b(?:jetzt|verbindlich|now) (?:\\w+ ){0,2}(?:buchen|reservieren)\\b|\\b(?:confirm|complete) (?:the |your |my )?(?:booking|reservation|purchase|payment)\\b|\\bbuchung (?:abschließen|bestätigen)\\b|\\breserve now\\b") { return true }
         // At the start it is what the control does; in a long text it is only mentioned.
         if has("^(?:jetzt |now |please |bitte )?(?:\(verbs))\\b") { return true }
