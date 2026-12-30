@@ -104,6 +104,24 @@ import Testing
             try image.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "panel-\(name).png"))
         }
     }
+
+    @Test func theWayBackIsTheButtonOfMeetings() throws {
+        let model = AIPlaceModel(mac: .pretended(isNew: true), defaults: UserDefaults(suiteName: "back.\(UUID())")!, isStill: { true })
+        var backs = 0
+        model.onBack = { backs += 1 }
+        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1040, height: 720), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = AIPlaceViewController(model: model)
+        window.setContentSize(NSSize(width: 1040, height: 720))
+        window.orderBack(nil)
+        defer { window.close() }
+        window.layoutIfNeeded()
+        func find(_ view: NSView) -> QuietButton? { (view as? QuietButton) ?? view.subviews.lazy.compactMap(find).first }
+        let button = try #require(window.contentView.flatMap(find))
+        #expect(button.alignmentRect(forFrame: button.frame).size == NSSize(width: 30, height: 30), "\(button.frame)")
+        button.performClick(nil)
+        #expect(backs == 1)
+    }
 }
 
 /// What the setup costs, step by step: CLEMII_SMOOTH=1. Runs by hand only.
@@ -174,6 +192,32 @@ import Testing
         try await step("into Updraft", 2) { center.navigate(to: .liveWrite()) }
         try await step("back again", 1.4) { center.navigate(to: .dashboard) }
         try await step("into Orbit again", 2.6) { center.navigate(to: .assistant) }
+        // The hand over the way back, with the real pointer, which returns to where it was.
+        func find(_ view: NSView) -> QuietButton? { view.isHidden ? nil : (view as? QuietButton) ?? view.subviews.lazy.compactMap(find).first }
+        let height = NSScreen.screens.first?.frame.height ?? 0, before = NSEvent.mouseLocation
+        NSApp.setActivationPolicy(.accessory)
+        // macOS shows the hand only in the active app.
+        print("PASSAGE wants to be in front: \(ProcessInfo.processInfo.processIdentifier)")
+        for _ in 0..<40 where !(NSApp.isActive && window.isKeyWindow) {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        // The first look after coming to the front finds the old pointer; it does not count.
+        for (name, place) in [("nothing yet", ClemiiDestination.meetings), ("clemii AI", .assistant), ("Meetings", .meetings), ("clemii AI", .assistant)] {
+            center.navigate(to: place)
+            try await Task.sleep(for: .seconds(1))
+            let button = try #require(find(center.view)), at = window.convertPoint(toScreen: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
+            for step in 0...8 {
+                CGWarpMouseCursorPosition(CGPoint(x: at.x + Double(80 - step * 10), y: height - at.y))
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            print("PASSAGE pointer in \(name): key \(window.isKeyWindow), there \(hypot(NSEvent.mouseLocation.x - at.x, NSEvent.mouseLocation.y - at.y) < 3), active \(NSApp.isActive), over \(window.contentView?.hitTest(window.contentView!.superview!.convert(button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil), from: nil)).map { String(describing: type(of: $0)).prefix(30) } ?? "-"), hand \(NSCursor.currentSystem?.hotSpot == NSCursor.pointingHand.hotSpot), \(button.toolTip ?? "")")
+        }
+        CGWarpMouseCursorPosition(CGPoint(x: before.x, y: height - before.y))
+        center.navigate(to: .assistant)
+        try await Task.sleep(for: .seconds(1))
         // Turning round halfway.
         center.navigate(to: .dashboard)
         try await Task.sleep(for: .seconds(0.25))

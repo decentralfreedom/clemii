@@ -1,4 +1,5 @@
 import AppKit
+import ClemiiMeetings
 
 enum ClemiiDestination: Hashable {
     case dashboard
@@ -86,7 +87,7 @@ final class ClemiiControlCenterViewController: NSViewController {
     private let navigationStack = NSStackView()
     private let detailHost = NSView()
     private let titleLabel = NSTextField(labelWithString: "Dashboard")
-    private let backButton = NSButton()
+    private let backButton = HandButton()
     private let contentHost = NSView(), header = NSVisualEffectView(), paper = NSBox()
     private let navigationScroll = NSScrollView()
     /// Meetings have the whole window: their list takes the place of the sidebar.

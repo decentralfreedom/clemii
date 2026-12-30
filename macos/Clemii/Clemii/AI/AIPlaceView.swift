@@ -1,4 +1,5 @@
 import AppKit
+import ClemiiMeetings
 import SwiftUI
 
 /// clemii AI as one place. Setting it up has the whole window; then the menu slides in and the
@@ -26,8 +27,6 @@ struct AIPlaceView: View {
                 AIRoom(model: model).frame(width: Self.room.width, height: Self.room.height).scaleEffect(scale).position(middle)
                 if hasMenu {
                     AIMenu(model: model).frame(width: Self.menu).transition(.move(edge: .leading).combined(with: .opacity))
-                } else {
-                    AIBackButton(model: model).padding(.leading, 14).padding(.top, 42)
                 }
             }
         }
@@ -53,17 +52,6 @@ struct AIPlaceView: View {
     }
 }
 
-private struct AIBackButton: View {
-    let model: AIPlaceModel
-    var body: some View {
-        Button { model.onBack() } label: {
-            Image(systemName: "chevron.backward").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary).frame(width: 30, height: 30).contentShape(.rect)
-        }
-        .buttonStyle(.plain).help("Back to clemii").accessibilityLabel("Back to clemii").shortcut(.back)
-        .accessibilityIdentifier("clemii.ai.back")
-    }
-}
-
 // MARK: - The menu
 
 /// Two places, and below them what can be set for the one you are in.
@@ -72,7 +60,7 @@ private struct AIMenu: View {
     var body: some View {
         let facts = model.facts, feature = model.feature
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) { AIBackButton(model: model); Text("clemii AI").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader) }.padding(.bottom, 14)
+            HStack(spacing: 4) { Color.clear.frame(width: 30, height: 30); Text("clemii AI").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader) }.padding(.bottom, 14)
             ForEach(AIFeature.allCases) { one in
                 let isHere = feature == one
                 Button { if !isHere { model.go(.room, one) } } label: {
@@ -311,11 +299,21 @@ final class AIPlaceViewController: NSViewController {
         let host = NSHostingView(rootView: AIPlaceView(model: model))
         // The window decides the size, not this page.
         host.sizingOptions = []
-        view = host
+        let ground = NSView()
+        host.autoresizingMask = [.width, .height]
+        ground.addSubview(host)
+        // The way back is the button of Meetings, in the same place: the hand over it, and a round ground.
+        let back = QuietButton("chevron.backward", "Back to clemii", target: self, action: #selector(goBack))
+        back.setAccessibilityIdentifier("clemii.ai.back")
+        ClemiiShortcuts.bind(back, to: .back)
+        ground.addSubview(back)
+        NSLayoutConstraint.activate([back.leadingAnchor.constraint(equalTo: ground.leadingAnchor, constant: 10), back.topAnchor.constraint(equalTo: ground.topAnchor, constant: 42)])
+        view = ground
         // The small windows and the controls in it follow.
-        model.onLook = { [weak host] isDark in host?.appearance = isDark ? NSAppearance(named: .darkAqua) : nil }
+        model.onLook = { [weak ground] isDark in ground?.appearance = isDark ? NSAppearance(named: .darkAqua) : nil }
         model.onLook(model.isDark)
     }
+    @objc private func goBack() { model.onBack() }
     override func viewDidAppear() {
         super.viewDidAppear()
         guard let window = view.window else { return }
