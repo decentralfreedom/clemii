@@ -23,9 +23,11 @@ struct AIPlaceView: View {
                 } else if hasMenu {
                     AirScene(isStrong: model.isListening, isPaused: !model.isSeen).frame(width: free.width).offset(x: left).transition(.opacity)
                 }
-                AIRoom(model: model).frame(width: Self.room.width, height: Self.room.height).scaleEffect(scale).position(middle)
-                if hasMenu {
-                    AIMenu(model: model).frame(width: Self.menu).transition(.move(edge: .leading).combined(with: .opacity))
+                AIRoom(model: model).frame(width: Self.room.width, height: Self.room.height).scaleEffect(scale * (model.isArrived ? 1 : 0.94)).opacity(model.isArrived ? 1 : 0).position(middle)
+                    // What was here the last time is gone at once, not faded out in front of the stars.
+                    .transaction { if !model.isArrived { $0.animation = nil } }
+                if !model.isArrived { EmptyView() } else if hasMenu {
+                    AIMenu(model: model).frame(width: Self.menu).transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: model.isArrived ? .move(edge: .leading).combined(with: .opacity) : .identity))
                 } else {
                     AIBackButton(model: model).padding(.leading, 14).padding(.top, 42)
                 }

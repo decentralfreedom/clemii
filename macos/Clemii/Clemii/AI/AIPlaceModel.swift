@@ -142,6 +142,8 @@ final class AIPlaceModel {
     private(set) var isListening = false
     /// The moment the flight into Orbit began.
     private(set) var flight = Date.distantPast
+    /// The words wait until the way in is open.
+    private(set) var isArrived = true
     /// Nothing moves while nobody can see it.
     var isSeen = true { didSet { if isSeen != oldValue { play() } } }
 
@@ -164,6 +166,7 @@ final class AIPlaceModel {
     private let isStill: () -> Bool
     @ObservationIgnored private var scene: Task<Void, Never>?
     @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var coming: Task<Void, Never>?
     @ObservationIgnored private var learning: Task<Void, Never>?
     @ObservationIgnored private var weights: [AIPart: Double] = [:]
     @ObservationIgnored private var here: [AIPart: Double] = [:]
@@ -216,11 +219,27 @@ final class AIPlaceModel {
     /// The download goes on; only the pictures stop.
     func leave() { timer?.invalidate(); timer = nil; scene?.cancel(); asking?.cancel(); panel = nil }
 
+    /// Coming in from the rest of clemii, every time: first the flight, then the words.
+    func arrive(_ wish: AIFeature? = nil) {
+        coming?.cancel()
+        isArrived = isStill()
+        open(wish)
+        guard !isArrived else { return }
+        if isInOrbit { flight = .now }
+        coming = Task { [weak self] in
+            // Left halfway, the words are there the next time.
+            try? await Task.sleep(for: .seconds(Passage.words))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.smooth(duration: 0.7)) { self.isArrived = true }
+        }
+    }
+
     func go(_ next: Stage, _ into: AIFeature? = nil) {
         asking?.cancel()
         let wasInOrbit = isInOrbit
         panel = nil
-        withAnimation(.smooth(duration: next == .learning || stage == .learning ? 1.1 : 0.6)) {
+        // Nobody sees the change of rooms before the way in has opened.
+        withAnimation(isArrived ? .smooth(duration: next == .learning || stage == .learning ? 1.1 : 0.6) : nil) {
             stage = next
             if let into { feature = into } else if next != .room { feature = .updraft }
         }

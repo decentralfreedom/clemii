@@ -100,6 +100,7 @@ final class ClemiiControlCenterViewController: NSViewController {
     private var dashboardRange: ActivityRange = .sevenDays
     private(set) var destination: ClemiiDestination = .dashboard
     /// clemii AI covers the whole window and brings its own menu.
+    private let passage = Passage(), aiRoom = Passage.Room()
     private lazy var aiPlace: AIPlaceViewController = {
         let isNew = ProcessInfo.processInfo.arguments.contains("--preview-assistant-setup-flow")
         // A preview keeps nothing for the real app.
@@ -230,16 +231,18 @@ final class ClemiiControlCenterViewController: NSViewController {
     private func goIntoAI(_ destination: ClemiiDestination) {
         let wish: AIFeature? = switch destination { case .assistant: .orbit; case .liveWrite: .updraft; default: nil }
         let isThere = aiPlace.parent != nil
-        aiPlace.model.open(wish)
+        if isThere || view.window?.isVisible != true { aiPlace.model.open(wish) } else { aiPlace.model.arrive(wish) }
         guard !isThere else { return }
         flush()
         addChild(aiPlace)
-        aiPlace.view.frame = view.bounds
+        aiRoom.frame = view.bounds
+        aiRoom.autoresizingMask = [.width, .height]
+        aiPlace.view.frame = aiRoom.bounds
         aiPlace.view.autoresizingMask = [.width, .height]
-        aiPlace.view.wantsLayer = true
-        view.addSubview(aiPlace.view)
+        aiRoom.addSubview(aiPlace.view)
+        view.addSubview(aiRoom)
         view.window?.makeFirstResponder(nil)
-        zoom(aiPlace.view, isComing: true) { [weak self] in
+        passage.move(aiRoom, isOpening: true, around: aiDoor, pages: [sidebar, detailHost]) { [weak self] in
             guard let self, Self.isAI(self.destination) else { return }
             // What is covered neither draws nor works.
             for view in [sidebar, detailHost] { view.isHidden = true }
@@ -250,31 +253,17 @@ final class ClemiiControlCenterViewController: NSViewController {
     }
     private func goOutOfAI() {
         for view in [sidebar, detailHost] { view.isHidden = false }
+        view.layoutSubtreeIfNeeded()
         aiPlace.removeFromParent()
-        zoom(aiPlace.view, isComing: false) { [weak self] in
-            if let self, !Self.isAI(destination) { aiPlace.view.removeFromSuperview() }
+        passage.move(aiRoom, isOpening: false, around: aiDoor, pages: [sidebar, detailHost]) { [weak self] in
+            if let self, !Self.isAI(destination) { aiRoom.removeFromSuperview() }
         }
     }
-    private func zoom(_ place: NSView, isComing: Bool, then: @escaping @MainActor () -> Void) {
-        guard let layer = place.layer, view.window?.isVisible == true else { return then() }
-        let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { MainActor.assumeIsolated { then() } }
-        func animate(_ path: String, _ from: Any, _ to: Any) {
-            let change = CABasicAnimation(keyPath: path)
-            (change.fromValue, change.toValue, change.duration) = (isComing ? from : to, isComing ? to : from, isStill ? 0.2 : 0.5)
-            change.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-            // It stays away until it is taken out, or it would flash once more.
-            (change.fillMode, change.isRemovedOnCompletion) = (.forwards, isComing)
-            layer.add(change, forKey: "zoom." + path)
-        }
-        animate("opacity", 0, 1)
-        if !isStill {
-            let x = layer.bounds.width * (0.5 - layer.anchorPoint.x), y = layer.bounds.height * (0.5 - layer.anchorPoint.y)
-            let far = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), 0.93, 0.93, 1), -x, -y, 0)
-            animate("transform", far, CATransform3DIdentity)
-        }
-        CATransaction.commit()
+    /// The sign of clemii AI in the sidebar. When it cannot be seen there, the middle of the window.
+    private var aiDoor: NSPoint {
+        guard let row = navigationRows[ClemiiDestination.ai.identity], !row.isHiddenOrHasHiddenAncestor else { return NSPoint(x: view.bounds.midX, y: view.bounds.midY) }
+        let at = view.convert(NSPoint(x: row.bounds.minX + 22, y: row.bounds.midY), from: row)
+        return view.bounds.contains(at) ? at : NSPoint(x: view.bounds.midX, y: view.bounds.midY)
     }
 
     // MARK: Going into Meetings

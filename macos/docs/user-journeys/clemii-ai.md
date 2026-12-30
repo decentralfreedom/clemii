@@ -19,7 +19,7 @@ This document defines the user-visible contract for clemii AI. It is a place of 
 
 ### AI-001 - Go in, look round, come back
 
-Given clemii AI is set up, when the user opens it, then the window zooms into the room they were in last. The menu switches between Orbit and Updraft, and the way back (also Command-[) leads to the page they came from.
+Given clemii AI is set up, when the user opens it, then a round opening grows out of the line `clemii AI` in the sidebar, with light round its edge, and shows the room they were in last. In Orbit stars fly past and brake; the menu and the words come once the way is open. Going back closes it into the same line. With Reduce Motion both are a short fade. Going into Meetings keeps its own, quieter movement. The menu switches between Orbit and Updraft, and the way back (also Command-[) leads to the page they came from.
 
 ### AI-002 - Set up once
 

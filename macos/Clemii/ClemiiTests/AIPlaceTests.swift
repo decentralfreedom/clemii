@@ -1,4 +1,5 @@
 import AppKit
+import ClemiiMeetings
 import SwiftUI
 import Testing
 @testable import Clemii
@@ -143,5 +144,44 @@ import Testing
         try await Task.sleep(for: .seconds(9))
         try await step("orbit at rest", 3) { }
         try await step("updraft", 5) { model.go(.room, .updraft) }
+    }
+}
+
+/// Going into clemii AI and back, in a real window, to be filmed or measured: CLEMII_PASSAGE=1. Runs by hand only.
+@Suite(.serialized) @MainActor struct PassageTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_PASSAGE"]?.isEmpty == false)) func inAndOut() async throws {
+        UserDefaults.standard.register(defaults: [AIPlaceModel.finishedKey: true])
+        let center = ClemiiControlCenterViewController(coordinator: nil, previewMode: true, meetings: Meetings(store: MeetingStore(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))))
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1100, height: 760), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        (window.isReleasedWhenClosed, window.titlebarAppearsTransparent, window.titleVisibility, window.level) = (false, true, .hidden, .floating)
+        window.contentViewController = center
+        window.setFrame(NSRect(x: 80, y: 80, width: 1100, height: 760), display: true)
+        window.orderFrontRegardless()
+        defer { window.close() }
+        print("PASSAGE at 80,\(Int((window.screen?.frame.height ?? 0) - 840)),1100,760")
+        let beat = SpeedTests.Beat()
+        defer { beat.stop() }
+        func step(_ name: String, _ seconds: Double, _ change: () -> Void) async throws {
+            beat.reset()
+            change()
+            print("PASSAGE \(name) began \(Date().timeIntervalSince1970)")
+            try await Task.sleep(for: .seconds(seconds))
+            print("PASSAGE \(name): longest \(Int(beat.longest * 1000)) ms, late \(Int(beat.held / seconds * 100)) %")
+        }
+        try await step("dashboard", 3) { }
+        try await step("into Orbit", 2.6) { center.navigate(to: .assistant) }
+        try await step("back", 1.4) { center.navigate(to: .dashboard) }
+        try await step("into Updraft", 2) { center.navigate(to: .liveWrite()) }
+        try await step("back again", 1.4) { center.navigate(to: .dashboard) }
+        try await step("into Orbit again", 2.6) { center.navigate(to: .assistant) }
+        // Turning round halfway.
+        center.navigate(to: .dashboard)
+        try await Task.sleep(for: .seconds(0.25))
+        center.navigate(to: .assistant)
+        try await Task.sleep(for: .seconds(0.25))
+        center.navigate(to: .dashboard)
+        try await Task.sleep(for: .seconds(1.2))
+        #expect(center.view.subviews.allSatisfy { !($0 is Passage.Room) }, "nothing of clemii AI stays over the page")
+        #expect(center.view.subviews.allSatisfy { !$0.isHidden })
     }
 }
