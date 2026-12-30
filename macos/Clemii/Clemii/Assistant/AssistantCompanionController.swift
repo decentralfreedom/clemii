@@ -25,7 +25,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, quick: Quick?, asked = ContinuousClock.now }
     @Published private(set) var question: Question?
     private var questionTimer: Task<Void, Never>?
-    private var recoveries = 0, detours = 0
+    private var recoveries = 0, refills = 0, detours = 0
     /// Steps the last answer already named, and whether more is left after them.
     private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// A list of suggestions is open. The rest of the plan waits until one is chosen.
@@ -232,7 +232,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         interrupt(goesOn: continuing)
         if !continuing || feedback != nil { planned = ([], false); isPlanHeld = false }
-        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; detours = 0; chosen = nil; agreed = [] }
+        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; refills = 0; detours = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
         lastInteraction = Date()
@@ -296,7 +296,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #if DEBUG
                 input.diagnosticTrace = trace
                 #endif
-                let trip = foreseen == nil ? OrbitTrip.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
+                let trip = foreseen == nil ? OrbitSkills.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
                 let candidate = trip ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
@@ -909,6 +909,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     // The same goal continues against a new binding. Never reuse native handles
                     // from the preceding screen, and never replay an uncertain mutation.
                     try progress?.checkBudget()
+                    refills = 0
                     (phase, status) = (.thinking, "Checking the next step")
                     context = await contextCapture(nextApplication)
                     guard operationID == operation else { return }
@@ -946,9 +947,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #endif
                 guard operationID == operation else { return }
                 // The page was still being built. Filling a field sets all of it, so once more does no harm.
-                if case CoworkerError.changedContext = error, proposal.action == .fill, !Task.isCancelled, recoveries < 2,
+                if case CoworkerError.changedContext = error, proposal.action == .fill, !Task.isCancelled, refills < 2,
                    let field = bound.observation.elements.first(where: { $0.id == proposal.target }), !field.label.isEmpty {
-                    recoveries += 1
+                    refills += 1
                     mutationInFlight = false
                     progress?.takeBack()
                     planned = ([.init(action: .fill, label: field.label, content: proposal.content)] + planned.steps, planned.more || proposal.more)

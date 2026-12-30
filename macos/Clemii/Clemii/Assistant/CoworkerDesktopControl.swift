@@ -499,7 +499,21 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     /// Web inputs need ordinary text input events. A reported AXValue setter can
     /// succeed without updating a controlled HTML input. Use the shared, verified
     /// native paste transaction up front, never as a retry after an uncertain write.
+    /// A page may put a new field in place of the old one the moment it gets the cursor. Until the text is sent
+    /// nothing has happened, so getting ready is repeated until the page stands still. The text is sent only once.
     private func fillPageField(_ field: AXUIElement, text: String) async throws -> Bool {
+        for attempt in 0..<5 {
+            do { return try await fillOnce(field, text: text) } catch let error where !(error is CancellationError) && attempt < 4 {
+                // The user went somewhere else: that is not the page being slow.
+                try validate()
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        throw changed("13")
+    }
+
+    /// Throws only before anything was sent.
+    private func fillOnce(_ field: AXUIElement, text: String) async throws -> Bool {
         let access = CoworkerNativeTextAccess(field: field)
         let original = try access.text()
         let selection = NSRange(location: 0, length: original.utf16.count)

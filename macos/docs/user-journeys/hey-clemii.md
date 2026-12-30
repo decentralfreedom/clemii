@@ -36,11 +36,13 @@ Orbit presses what only leads further. Before it presses something that sends, p
 - Card numbers, security codes, IBANs, PINs and passwords are never filled in.
 - A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
 
-### A train with conditions
+### Conditions
 
-The day, "there by" or "from" a time, and fastest, cheapest, earliest or latest are read from the words by fixed rules. Without a day it is today, or tomorrow when the time is over. On the list of trains at bahn.de Orbit sets day and time through the page's own address, compares the trains shown by calculating, and answers with the day, both times, changes and price. When none fits it says so. Who asked to book is asked about that one train first. A date said another way is left to the model. Coverage: `OrbitTripTests`.
+`OrbitConditions` reads the day, times, a price, no changes, the number of people and what counts (fastest, cheapest, earliest, latest) from any request by fixed rules. A day or time said in a way it does not know is left to the model, never guessed. When something is compared, the answer names every condition that could not be seen on the page. Coverage: `OrbitTripTests`.
 
-A field that was still being built by its page is filled again, at most twice.
+A skill (`OrbitSkill`) adds what is special about one kind of page. Trains are the first: on the list at bahn.de Orbit sets day and time through the page's own address, compares the trains shown by calculating, and answers with day, both times, changes and price. When none fits it says so. Who asked to book is asked about that one train first; for several people it only answers, because it searched for one.
+
+A field that its page replaces while it gets the cursor is tried again until the page stands still. The text is sent only once.
 
 ### Commands of the menu bar
 

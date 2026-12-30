@@ -139,8 +139,19 @@ extension CoworkerGenerating {
             if let feedback {
                 guard attempt == 0 else { throw CoworkerError.invalidResponse }
                 input.validationFeedback = feedback
-            } else { return reply }
+            } else { return reply.honest(about: input) }
         }
         throw CoworkerError.invalidResponse
+    }
+}
+
+extension CoworkerReply {
+    /// No condition may disappear quietly. What could not be seen on the page is said.
+    @MainActor func honest(about request: CoworkerRequest) -> CoworkerReply {
+        guard action == .answer, !more, request.observation.pageURL != nil else { return self }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = request.timeZone
+        guard let open = OrbitConditions.read(request.text, now: request.now, calendar: calendar).unchecked(in: message, on: request.observation, calendar) else { return self }
+        return .init(message: message + " " + open, action: action, content: content, target: target, start: start, minutes: minutes)
     }
 }
