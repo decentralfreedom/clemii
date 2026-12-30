@@ -22,7 +22,11 @@ enum CoworkerBrowserDebugCheck {
                 report["page_found"] = state.page != nil
                 report["document_ready"] = state.documentReady
                 report["document_loaded"] = state.loaded
+                let reading = ContinuousClock.now
                 let observed = CoworkerContext.capture(from: safari).observation
+                report["read_ms"] = Int(reading.duration(to: .now) / .milliseconds(1))
+                report["partial"] = observed.isPartial == true
+                report["for_model"] = observed.shortlist(for: "").elements.count
                 report["fields"] = observed.elements.filter { ["AXTextField", "AXComboBox"].contains($0.role) }.map {
                     ["role": $0.role, "subrole": $0.subrole ?? "", "label": $0.label]
                 }

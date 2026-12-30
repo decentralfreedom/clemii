@@ -1,5 +1,6 @@
 import ApplicationServices
 import Combine
+import ApplicationServices
 import Foundation
 
 struct CoworkerObservation: Codable, Sendable, Equatable {
@@ -22,6 +23,25 @@ struct CoworkerObservation: Codable, Sendable, Equatable {
     var pageURL: String? = nil
     /// Native executor capabilities for this observation. Nil is legacy/fixture input.
     var availableActions: [CoworkerReply.Action]? = nil
+    /// The window holds more than could be read in time. Then nobody can say that a name stands there once.
+    var isPartial: Bool? = nil
+
+    static let mostControls = 300, mostForModel = 48
+    /// What the model gets to read. Every control costs it time, so a long page is cut to the fields,
+    /// what the request names, and then from the top. The numbers stay those of the whole window.
+    func shortlist(for request: String) -> CoworkerObservation {
+        func words(_ text: String) -> Set<String> {
+            Set(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 })
+        }
+        let wanted = words(request)
+        func weight(_ element: Element) -> Int {
+            2 * words(element.label).intersection(wanted).count + ([kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole, "AXOption"].contains(element.role) ? 1 : 0)
+        }
+        let kept = elements.count <= Self.mostForModel ? elements
+            : elements.map { ($0, weight($0)) }.sorted { ($0.1, $1.0.id) > ($1.1, $0.0.id) }.prefix(Self.mostForModel).map(\.0).sorted { $0.id < $1.id }
+        return .init(application: application, window: window, selectedText: selectedText, visibleText: visibleText, elements: kept, editable: editable,
+                     limitation: limitation, mailDraft: mailDraft, pageURL: pageURL, availableActions: availableActions)
+    }
     struct MailDraft: Codable, Sendable, Equatable {
         let subject: String
         let body: String
@@ -97,7 +117,7 @@ struct CoworkerRequest: Sendable {
         // one native response to double-escape an observed URL and fail grounding.
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try? encoder.encode(Payload(request: text, current_time: formatter.string(from: now),
-            timezone: timeZone.identifier, upcoming_dates: dates, screen_context: observation, has_screenshot: screenshot != nil, conversation: Array(history.suffix(4)), completed_steps: checkpoints,
+            timezone: timeZone.identifier, upcoming_dates: dates, screen_context: observation.shortlist(for: text), has_screenshot: screenshot != nil, conversation: Array(history.suffix(4)), completed_steps: checkpoints,
             maximum_draft_characters: maximumDraftCharacters, validation_feedback: validationFeedback))
         return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -134,7 +154,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
             let exact = controls.filter { $0.1 == wanted }
             // "Where from?" is still that field once it reads "Where from? Hamburg".
             let found = exact.isEmpty ? controls.filter { wanted.count > 3 && $0.1.hasPrefix(wanted) } : exact
-            guard found.count == 1 else { return nil }
+            guard found.count == 1, action == .fill || page.isPartial != true else { return nil }
             return .init(message: "", action: action, content: action == .fill ? content : "", target: found[0].0, start: "", minutes: 0, more: more)
         }
     }

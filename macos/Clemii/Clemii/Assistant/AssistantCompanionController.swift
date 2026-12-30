@@ -276,7 +276,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 input.diagnosticTrace = trace
                 #endif
                 let candidate = continuing ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
-                    .flatMap { CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
+                    .flatMap { input.observation.isPartial == true ? nil : CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply

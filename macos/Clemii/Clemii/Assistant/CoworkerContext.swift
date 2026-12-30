@@ -22,9 +22,28 @@ enum CoworkerAX {
     }
     /// A suggestion in a list: plain text to the Mac, but it can be pressed.
     static func isOption(_ node: AXUIElement, role: String) -> Bool {
-        guard role == kAXStaticTextRole, !label(node).isEmpty else { return false }
+        guard role == kAXStaticTextRole else { return false }
         var names: CFArray?
         return AXUIElementCopyActionNames(node, &names) == .success && (names as? [String])?.contains(kAXPressAction) == true
+    }
+    /// Everything about one element in one question to the app, instead of one question for each part.
+    struct Node {
+        var role = "", subrole: String?, label = "", value = "", isHidden = false, frame: CGRect?, children: [AXUIElement] = []
+    }
+    private static let parts = [kAXRoleAttribute, kAXSubroleAttribute, "AXHidden", kAXPositionAttribute, kAXSizeAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                                kAXHelpAttribute, "AXPlaceholderValue", kAXValueAttribute, kAXChildrenAttribute] as CFArray
+    static func node(_ element: AXUIElement) -> Node? {
+        var found: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, parts, [], &found) == .success, let all = found as? [AnyObject], all.count == 11 else { return nil }
+        func text(_ index: Int) -> String? { all[index] as? String }
+        func measure<T>(_ index: Int, _ type: AXValueType, _ into: inout T) -> Bool {
+            guard CFGetTypeID(all[index]) == AXValueGetTypeID() else { return false }
+            return AXValueGetValue(all[index] as! AXValue, type, &into)
+        }
+        var point = CGPoint.zero, size = CGSize.zero
+        let isPlaced = measure(3, .cgPoint, &point) && measure(4, .cgSize, &size)
+        return Node(role: text(0) ?? "", subrole: text(1), label: (5...8).lazy.compactMap(text).first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? "",
+                    value: text(9) ?? "", isHidden: all[2] as? Bool == true, frame: isPlaced ? CGRect(origin: point, size: size) : nil, children: all[10] as? [AXUIElement] ?? [])
     }
     static func element(_ name: String, _ element: AXUIElement) -> AXUIElement? {
         guard let value = attribute(name, element), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
@@ -121,38 +140,43 @@ final class CoworkerContext {
         var index = 0, text: [String] = [], seen = Set<String>(), count = 0
         var elements: [CoworkerObservation.Element] = [], frames: [Int: CGRect] = [:]
         var controls: [Int: AXUIElement] = [:], labels: [Int: String] = [:]
-        while index < queue.count, index < 220, Date() < deadline {
+        // Every control in view counts: only then is "the one button with this name" true.
+        // The words for the model stay short, or it gets slow.
+        var isPartial = false
+        while index < queue.count {
+            guard index < 1_500, elements.count < CoworkerObservation.mostControls, Date() < deadline else { isPartial = true; break }
             let (node, depth) = queue[index]
             index += 1
             guard visited.insert(CFHash(node)).inserted else { continue }
-            if CoworkerAX.string(kAXSubroleAttribute, node) == kAXSecureTextFieldSubrole { continue }
-            if (CoworkerAX.attribute("AXHidden", node) as? Bool) == true { continue }
-            let role = CoworkerAX.string(kAXRoleAttribute, node) ?? ""
-            let frame = CoworkerAX.frame(node)
+            guard let part = CoworkerAX.node(node) else { continue }
+            if part.subrole == kAXSecureTextFieldSubrole || part.isHidden { continue }
+            let role = part.role, frame = part.frame, title = part.label, value = part.value
             if let frame, let windowFrame, !frame.isEmpty, !frame.intersects(windowFrame) { continue }
-            let title = CoworkerAX.label(node)
-            let value = CoworkerAX.string(kAXValueAttribute, node) ?? ""
-            for candidate in [title, value] where !candidate.isEmpty {
-                let bounded = String(candidate.prefix(min(2_000, max(0, 7_000 - count))))
-                if !bounded.isEmpty, seen.insert(bounded).inserted { text.append(bounded); count += bounded.count }
+            if index <= 220 {
+                for candidate in [title, value] where !candidate.isEmpty {
+                    let bounded = String(candidate.prefix(min(2_000, max(0, 7_000 - count))))
+                    if !bounded.isEmpty, seen.insert(bounded).inserted { text.append(bounded); count += bounded.count }
+                }
             }
-            let isOption = role == kAXStaticTextRole && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
-            if elements.count < 48, isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role) {
+            let isOption = role == kAXStaticTextRole && !title.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
+            if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role) {
                 let id = elements.count + 1
-                let url = (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString
+                let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
                 elements.append(.init(id: id, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
                     value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
-                    subrole: CoworkerAX.string(kAXSubroleAttribute, node)))
+                    subrole: part.subrole))
                 if let frame { frames[id] = frame }
                 controls[id] = node
                 labels[id] = title
             }
-            if depth < 16, let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] {
+            let children = part.children
+            if !children.isEmpty, depth >= 40 || children.count > 400 { isPartial = true }
+            if depth < 40, !children.isEmpty {
                 // Walk each visible subtree in document order. Breadth-first queue
                 // allocation let broad sidebars consume the budget before nested
                 // header inputs (the observed search field was node 453 vs 16).
-                // Processing remains bounded by 220 nodes, depth 16 and 650 ms.
-                let descendants = children.prefix(220).map { ($0, depth + 1) }
+                // Processing remains bounded by 1,500 nodes, depth 40 and 650 ms.
+                let descendants = children.prefix(400).map { ($0, depth + 1) }
                 if browserState.page != nil,
                    CoworkerAX.string(kAXSubroleAttribute, node) == "AXLandmarkNavigation" {
                     // Keep global navigation available, but give the page's main
@@ -184,7 +208,7 @@ final class CoworkerContext {
             elements: elements, editable: target != nil,
             limitation: text.isEmpty ? "No readable page content. Images and hidden content are unavailable." : "Accessibility text only; images and hidden content are unavailable.",
             mailDraft: mail.map { .init(subject: $0.capturedSubject, body: $0.capturedBody) },
-            pageURL: browserState.url?.absoluteString, availableActions: available),
+            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: isPartial ? true : nil),
             textTarget: target, targetFrames: frames,
             desktop: desktop, windowFrame: windowFrame, textTargetFailure: targetFailure)
     }
