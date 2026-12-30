@@ -36,6 +36,15 @@ Orbit presses what only leads further. Before it presses something that sends, p
 - Card numbers, security codes, IBANs, PINs and passwords are never filled in.
 - A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
 
+### What it never reads, and where it asks
+
+- Password managers, Keychain Access, Passwords and the windows in which macOS asks for a password or a permission are private. Orbit reads, pictures and presses nothing in them, with every model, and nobody can switch that off. Commands that need no model, like "open YouTube", still work while one is in front.
+- A password, card number or IBAN that stands in a field is left out before any model sees the page. The model learns only that the field is filled in. No picture is taken of such a page. It is known by the name of the field or by the check digits of the number.
+- A website that is neither open, well known nor named by the user is opened only after a yes. An address written by a model could otherwise carry away what stands on the page.
+- Every button on a page that is clearly neither English nor German, and every switch in System Settings, needs a yes, unless the user named it.
+
+These rules do not depend on what a model decides. They limit what a misled model can read and do; they do not make it impossible to mislead. A private number in the plain text of a page, outside a field, is still read. Coverage: `OrbitGuardTests`.
+
 ### A question ends with its answer
 
 Given the user asks for something to be found, such as the cheapest flight, when the page is open, then Orbit goes on until it can say the answer. "I will search for it" is not accepted as one.

@@ -6,7 +6,7 @@ import Foundation
 nonisolated enum CoworkerPageReader {
     struct Result {
         let window: AXUIElement, windowFrame: CGRect?, browser: CoworkerBrowserState
-        var title = "", selected = "", isSecure = false
+        var title = "", selected = "", isSecure = false, privacy: CoworkerPrivacy?, isFocusPrivate = false
         /// What stood in each control and where it led, to notice a change before anything is pressed.
         var values: [Int: String] = [:], urls: [Int: URL] = [:], fingerprint: [String] = []
         var text: [String] = [], elements: [CoworkerObservation.Element] = []
@@ -33,7 +33,9 @@ nonisolated enum CoworkerPageReader {
         var result = Result(window: window, windowFrame: windowFrame, browser: browser)
         if let focused, CoworkerAX.string(kAXSubroleAttribute, focused) == kAXSecureTextFieldSubrole { result.isSecure = true; return result }
         result.title = CoworkerAX.string(kAXTitleAttribute, window) ?? ""
-        result.selected = focused.flatMap { CoworkerAX.string(kAXSelectedTextAttribute, $0) } ?? ""
+        let isFocusPrivate = focused.flatMap { CoworkerAX.node($0) }.map { CoworkerPrivacy.isPrivate(role: $0.role, label: $0.label, value: $0.value) } == true
+        if isFocusPrivate { result.privacy = .field; result.isFocusPrivate = true }
+        else { result.selected = focused.flatMap { CoworkerAX.string(kAXSelectedTextAttribute, $0) } ?? "" }
         let deadline = Date().addingTimeInterval(0.65)
         /// `path` is the place in the document, so the numbers stay the same wherever the page is scrolled to.
         struct Stop { let node: AXUIElement, depth: Int, path: [Int]; var isBelow = false }
@@ -70,7 +72,9 @@ nonisolated enum CoworkerPageReader {
             }
             index += 1
             guard !visited.contains(CFHash(node)), let part = CoworkerAX.node(node) else { continue }
-            let role = part.role, frame = part.frame, title = part.label, value = part.value
+            let role = part.role, frame = part.frame, title = part.label, isPrivate = CoworkerPrivacy.isPrivate(role: role, label: title, value: part.value)
+            let value = isPrivate ? "" : part.value
+            if isPrivate { result.privacy = .field }
             if let frame, let windowFrame, !frame.isEmpty, !frame.intersects(windowFrame) {
                 // Beside the window is where pages hide things. Above and below is the rest of the page.
                 guard page != nil, frame.maxX > windowFrame.minX, frame.minX < windowFrame.maxX else { visited.insert(CFHash(node)); continue }
@@ -89,10 +93,11 @@ nonisolated enum CoworkerPageReader {
                !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {
                 let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
                 found.append(.init(node: node, path: stop.path, label: title, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
-                    value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
+                    value: isPrivate ? CoworkerPrivacy.hidden : [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
                     subrole: part.subrole, offscreen: stop.isBelow ? true : nil)))
             }
-            let children = part.children
+            // A page repeats the words of a field below it.
+            let children = isPrivate ? [] : part.children
             if !children.isEmpty, depth >= 40 || children.count > 400 { if stop.isBelow { result.isPartialBelow = true } else { result.isPartial = true } }
             if depth < 40, !children.isEmpty {
                 // Walk each visible subtree in document order. Breadth-first queue

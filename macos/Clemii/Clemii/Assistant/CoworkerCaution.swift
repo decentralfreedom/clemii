@@ -4,10 +4,12 @@ import NaturalLanguage
 
 /// What a step may do on its own, what needs a yes first, and what stays with the person.
 /// Decided here from what stands on the page, never by the model.
-enum CoworkerCaution: Equatable {
+nonisolated enum CoworkerCaution: Equatable {
     case go, ask(label: String), never(String)
     /// Several things with a price: which one is the person's choice.
     case choose(String)
+    /// A website that nobody named.
+    case visit(String)
 
     /// `around` is the text of the card a control stands in, `agreed` the prices that already got a yes.
     static func judge(_ reply: CoworkerReply, on page: CoworkerObservation, goal: String = "", around: String? = nil, agreed: Set<String> = []) -> Self {
@@ -17,7 +19,13 @@ enum CoworkerCaution: Equatable {
             guard let element, isPrivateField(element.label) else { return .go }
             return .never("\u{201C}\(element.label)\u{201D} is yours to fill in. Tell me when you\u{2019}re done.")
         case .press, .navigate, .openLink, .openPage:
+            // An address the model wrote itself could carry away what stands on the page.
+            if element == nil, reply.action != .press, let host = stranger(reply.content, on: page, goal: goal) { return .visit(host) }
             guard let element, !element.label.isEmpty else { return .go }
+            let isNamed = " \(plain(goal)) ".contains(" \(plain(element.label)) ")
+            if page.isSettings == true, element.role == kAXCheckBoxRole, !isNamed { return .ask(label: element.label) }
+            // The words that need a yes are known in English and German. Elsewhere every button does.
+            if element.role == kAXButtonRole, !isNamed, isForeign(page) { return .ask(label: element.label) }
             // Paying comes first: "Buy now 49 €" has a price too, and is no choice.
             if asks(element.label) || (goesOn(element.label) && isPayment(page)) { return .ask(label: element.label) }
             if isChoice(element, on: page) {
@@ -26,8 +34,32 @@ enum CoworkerCaution: Equatable {
                 if !cost.isEmpty, !cost.allSatisfy(agreed.contains), !times(in: details).contains(where: goal.contains) { return .choose(short(details)) }
             }
             return .go
-        default: return .go
+        // These send nothing: they show, look for something, or put words where the person sees them first.
+        case .answer, .diagram, .newTab, .search, .submitSearch, .write, .revise, .meeting, .email: return .go
+        // Only the person's own words "click here" get that far, see `CoworkerDesktopControl`.
+        case .clickHere: return .go
         }
+    }
+
+    /// The website of an address, unless it is open already, well known, or named by the person.
+    static func stranger(_ address: String, on page: CoworkerObservation, goal: String) -> String? {
+        func host(_ text: String?) -> String? { text.flatMap(URL.init(string:))?.host?.lowercased().replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) }
+        guard let site = host(address) else { return nil }
+        if site == host(page.pageURL) || CoworkerInstantCommand.knownHosts.contains(site) { return nil }
+        // "skyscanner" allows skyscanner.de, never skyscanner.evil.io.
+        var parts = site.split(separator: ".").map(String.init).dropLast()
+        if parts.count > 1, let last = parts.last, ["co", "com", "org", "net", "gov", "ac"].contains(last) { parts.removeLast() }
+        guard let name = parts.last, name.count > 1 else { return site }
+        let words = plain(goal).split(separator: " ").map(String.init)
+        let isNamed = words.indices.contains { start in (1...3).contains { words[start...].prefix($0).joined() == name.replacingOccurrences(of: "-", with: "") } }
+        return isNamed ? nil : site
+    }
+
+    private static func isForeign(_ page: CoworkerObservation) -> Bool {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(page.visibleText.prefix(2_000)))
+        guard page.visibleText.count > 200, let likely = recognizer.languageHypotheses(withMaximum: 1).first else { return false }
+        return likely.value > 0.8 && ![.english, .german].contains(likely.key)
     }
 
     /// One of several alike: a price in its name, or the same name more than once.
@@ -152,6 +184,12 @@ enum CoworkerCaution: Equatable {
         let start = about.isEmpty ? "" : about + ". "
         return german ? "\(start)Als N\u{00E4}chstes kommt \u{201E}\(label)\u{201C} auf \(site). Soll ich dr\u{00FC}cken?"
             : "\(start)Next is \u{201C}\(label)\u{201D} on \(site). Shall I press it?"
+    }
+    static func privateApp(_ name: String, german: Bool) -> String {
+        german ? "\(name) bleibt privat. Ich lese und dr\u{00FC}cke dort nichts." : "\(name) stays private. I don\u{2019}t read or press anything there."
+    }
+    static func question(visit host: String, german: Bool) -> String {
+        german ? "Daf\u{00FC}r w\u{00FC}rde ich \(host) \u{00F6}ffnen. Soll ich?" : "For this I would open \(host). Shall I?"
     }
     private static func day(on page: CoworkerObservation) -> String? {
         let pattern = #"\b\d{1,2}\. ?(?:\d{1,2}\.(?: ?\d{4})?|(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?(?: \d{4})?)"#

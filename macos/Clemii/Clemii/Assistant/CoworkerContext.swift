@@ -100,6 +100,10 @@ final class CoworkerContext {
     /// The window as it is now, read without holding up the screen.
     static func capture(from application: NSRunningApplication?) async -> CoworkerContext {
         guard AXIsProcessTrusted(), let application, !application.isTerminated else { return build(from: application, nil) }
+        if CoworkerPrivacy.isPrivate(application.bundleIdentifier) {
+            return CoworkerContext(application: application, observation: .init(application: application.localizedName ?? "This app", window: "", selectedText: "", visibleText: "",
+                elements: [], editable: false, limitation: "This app is private.", privacy: .app))
+        }
         let pid = application.processIdentifier
         return build(from: application, await CoworkerAX.offMain { CoworkerPageReader.read(pid) })
     }
@@ -118,6 +122,7 @@ final class CoworkerContext {
         let target: (any AssistantDestination)?
         let targetFailure: CoworkerError
         do {
+            guard !read.isFocusPrivate else { throw CoworkerError.unsupportedEditor }
             target = application.bundleIdentifier == "com.apple.mail"
                 ? try CoworkerMailDraftTarget(application: application)
                 : try CoworkerTextTarget(application: application)
@@ -148,7 +153,8 @@ final class CoworkerContext {
             elements: read.elements, editable: target != nil,
             limitation: text.isEmpty ? "No readable page content. Images and hidden content are unavailable." : "Accessibility text only; images and hidden content are unavailable.",
             mailDraft: mail.map { .init(subject: $0.capturedSubject, body: $0.capturedBody) },
-            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: read.isPartial ? true : nil, isPartialBelow: read.isPartialBelow ? true : nil),
+            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: read.isPartial ? true : nil, isPartialBelow: read.isPartialBelow ? true : nil,
+            privacy: read.privacy, isSettings: application.bundleIdentifier == "com.apple.systempreferences" ? true : nil),
             textTarget: target, targetFrames: read.frames,
             desktop: desktop, windowFrame: windowFrame, textTargetFailure: targetFailure)
     }

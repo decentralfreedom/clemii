@@ -286,6 +286,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
+                if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
                 let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
                     : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)
                 // Where it only helps, nobody is asked for a permission and nothing fails without it.
@@ -370,6 +371,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         await ask(about: reply, CoworkerCaution.question(label: label, chosen: chosen?.isEmpty == true ? nil : chosen, on: page, german: CoworkerCaution.isGerman(goal)), choice: nil, in: observation, operation: operation)
                     case .choose(let what):
                         await ask(about: reply, CoworkerCaution.question(choice: what, on: page, german: CoworkerCaution.isGerman(goal)), choice: what, in: observation, operation: operation)
+                    case .visit(let host):
+                        await ask(about: reply, CoworkerCaution.question(visit: host, german: CoworkerCaution.isGerman(goal)), choice: nil, in: observation, operation: operation)
                     case .never(let why): pending = nil; throw CoworkerCautionError.yours(why)
                     }
                     return
@@ -493,6 +496,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     private func goAhead(with asked: Question, on fresh: CoworkerContext) {
         var reply = asked.reply
+        if reply.target == 0 {
+            // The yes was for this one address, not for something on the page.
+            (context, pending, pendingContext) = (fresh, reply, fresh)
+            show()
+            return applyPending(saidYes: true)
+        }
         guard let target = CoworkerCaution.same(reply.target, in: asked.context.observation, on: fresh.observation) else {
             context = fresh
             return submit(progress?.goal ?? lastRequest, continuing: true, feedback: "The page changed before the user could say yes. Look at it again.")

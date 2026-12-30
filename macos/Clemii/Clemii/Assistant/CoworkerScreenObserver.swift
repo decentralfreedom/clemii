@@ -13,6 +13,8 @@ enum CoworkerScreenObserver {
     /// both each time. A model on this Mac reads a picture slowly, so it gets one where the text is thin or a
     /// step did not work.
     static func need(request: String, observation: CoworkerObservation, isLocal: Bool, isStuck: Bool) -> Need {
+        // A picture would show what was left out of the text.
+        if observation.privacy != nil { return .none }
         if isUseful(request: request, observation: observation) { return .required }
         let isThin = observation.elements.count < 4 && observation.visibleText.count < 200
         return !isLocal || isStuck || isThin ? .helps : .none

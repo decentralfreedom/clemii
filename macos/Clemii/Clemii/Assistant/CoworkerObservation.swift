@@ -41,6 +41,10 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
     var isPartial: Bool? = nil
     /// The same for the part of the page that is not in view.
     var isPartialBelow: Bool? = nil
+    /// Something here was left out because it is private. Then no picture is taken either.
+    var privacy: CoworkerPrivacy? = nil
+    /// System Settings: a switch there changes the Mac.
+    var isSettings: Bool? = nil
 
     /// The one control meant by a name. What is in view comes first: that is what the person sees.
     func only(_ found: [Element]) -> Element? {

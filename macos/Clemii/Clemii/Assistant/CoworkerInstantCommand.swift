@@ -59,6 +59,8 @@ enum CoworkerInstantCommand {
         return Dictionary(all.map { (folded($0.0), (name: $0.0, address: $0.1)) }, uniquingKeysWith: { first, _ in first })
     }()
 
+    nonisolated static let knownHosts = Set(sites.values.map { $0.address.hasPrefix("www.") ? String($0.address.dropFirst(4)) : $0.address })
+
     /// "YouTube", "clemii.com", "heise Punkt de"
     nonisolated static func site(named name: String) -> App? {
         func page(_ name: String, _ host: String) -> App? { URL(string: "https://" + host).map { .init(name: name, bundleIdentifier: "", url: $0) } }
