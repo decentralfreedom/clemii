@@ -43,7 +43,7 @@ import Testing
         #expect(read("Letzter Zug spätestens um 18 Uhr da").rank == .latest && read("Zug morgen spätestens um 18 Uhr da").rank == nil)
         #expect(!read("What does this mail say about tomorrow?").isSearch)
     }
-    @Test(arguments: ["Zug morgen um halb sechs", "Zug nächste Woche", "Zug am 35. Januar"])
+    @Test(arguments: ["Zug morgen um halb sechs", "Zug nächste Woche", "Zug am 35. Januar", "Zug morgen oder übermorgen", "train tomorrow or day after", "Zug Freitag oder Samstag vor 18 Uhr"])
     func admitsWhatItDoesNotKnow(text: String) { #expect(read(text).isUnsure && wish(text) == nil) }
     @Test(arguments: ["Find the cheapest flight tomorrow", "Zug nach Bremen"])
     func leavesTheRestToOthers(text: String) { #expect(wish(text) == nil) }

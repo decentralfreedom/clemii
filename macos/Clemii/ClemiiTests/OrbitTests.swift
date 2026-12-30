@@ -569,14 +569,14 @@ import Testing
 /// Show Me: clemii points, the person clicks.
 @MainActor struct OrbitShowMeTests {
     private final class Guide: CoworkerGenerating, CoworkerDesktopControlling {
-        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false, stumbles = 0
+        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false, stumbles = 0, lastWords = "That was all."
         var context: CoworkerContext {
             .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: "Total 49 €. Step \(asked) \(pressed)", elements: [.init(id: 1, role: action == .press || action == .write ? "AXButton" : "AXTextField", label: isForgetful ? "Add a note" : "Buy now", url: nil)], editable: true, limitation: nil), desktop: self)
         }
         func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
             asked += 1
             if isForgetful { return .init(message: "Next step.", action: .press, content: "", target: 1, start: "", minutes: 0) }
-            return asked > 2 ? .init(message: "That was all.", action: .answer, content: "", target: 0, start: "", minutes: 0)
+            return asked > 2 ? .init(message: lastWords, action: .answer, content: "", target: 0, start: "", minutes: 0)
                 : .init(message: "Next step.", action: action, content: [.fill, .searchPage, .write].contains(action) ? "Kiel" : "", target: action == .write ? 0 : 1, start: "", minutes: 0, more: true)
         }
         func frame(for reply: CoworkerReply) -> CGRect? { nil }
@@ -667,6 +667,12 @@ import Testing
         let controller = await run(guide, "Fill in Kiel", .withMe)
         defer { controller.dismiss() }
         #expect(guide.stumbles == 0 && guide.pressed >= 1 && controller.outcome != .failed, "\(guide.pressed) \(controller.status) \(controller.response)")
+    }
+    @Test func keepsTheAnswerAndSaysWhatIsOpen() async {
+        let guide = Guide(); guide.action = .fill; guide.lastWords = "The cheapest is 49 €."
+        let controller = await run(guide, "Find the cheapest one without a change, there by 18:00", .withMe)
+        defer { controller.dismiss() }
+        #expect(controller.response.hasPrefix("The cheapest is 49 €. Please check yourself:") && controller.response.contains("18:00"), "\(controller.response)")
     }
     @Test func givesUpWhenItNeverStandsStill() async {
         let guide = Guide(); guide.action = .fill; guide.stumbles = 9

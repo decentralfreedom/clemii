@@ -370,6 +370,13 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
         case .press:
             guard let target = targets[reply.target], let label = labels[reply.target], !label.isEmpty else { throw DesktopError.unavailableControl }
+            #if DEBUG
+            // A second lock for test runs, apart from everything Orbit decides itself.
+            if ProcessInfo.processInfo.environment["CLEMII_ALWAYS_NO"] != nil,
+               label.range(of: #"\b(?:buy|book|order|pay|checkout|purchase|reserve|send|submit order|sign up|subscribe|delete|kaufen|buchen|bestell\w*|bezahl\w*|zahlungspflichtig|reservier\w*|senden|absenden|abonnier\w*|löschen|warenkorb|cart|basket)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                throw DesktopError.notPressed(label, "is locked during tests")
+            }
+            #endif
             // The question was asked before. This is the lock behind it.
             guard confirmed == reply.target || !CoworkerCaution.asks(label) else { throw DesktopError.notPressed(label, "needs your yes first") }
             guard CoworkerCaution.isStill(label, now: CoworkerAX.label(target)) else { throw DesktopError.notPressed(label, "is no longer there") }

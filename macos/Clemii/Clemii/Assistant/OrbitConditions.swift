@@ -90,6 +90,10 @@ nonisolated struct OrbitConditions: Equatable {
             result.day = later(ahead == 0 && isOver ? 7 : ahead)
         } else if result.by != nil || result.from != nil || result.until != nil { result.day = isOver ? later(1) : today }
 
+        // Two days at once are not one of them.
+        let day = "(?:heute|morgen|übermorgen|today|tomorrow|(?:the )?day after(?: tomorrow)?|" + days.joined(separator: "|") + ")"
+        if has("\\b\(day) (?:oder|or|bis|to|und|and|/) (?:am |on )?\(day)\\b") { result.isUnsure = true; result.day = nil }
+
         // What it may cost, and what counts
         if let price = groups(#"\b(?:unter|under|below|max(?:imal|imum)?|höchstens|less than|up to|at most|bis(?: zu)?|für|for)\s*(?:€|eur |euro )?\s*(\d{1,5})(?:[.,](\d{2}))?\s*(€|eur\b|euros?\b)"#)
             ?? groups(#"\b(?:unter|under|below|max(?:imal|imum)?|höchstens|less than|up to|at most)\s*(?:€|eur |euro )\s*(\d{1,5})(?:[.,](\d{2}))?"#) {
@@ -145,6 +149,9 @@ nonisolated protocol OrbitSkill {
 nonisolated enum OrbitSkills {
     static let all: [any OrbitSkill.Type] = [OrbitTrip.self]
     static func next(for request: String, on page: CoworkerObservation, now: Date, calendar: Calendar) -> CoworkerReply? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CLEMII_NO_SKILLS"] != nil { return nil }
+        #endif
         for skill in all { if let reply = skill.next(for: request, on: page, now: now, calendar: calendar) { return reply } }
         return nil
     }

@@ -370,6 +370,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     // A model's terminal prose cannot certify that the remaining goal was
                     // completed. Report only a native receipt, then return control by voice.
                     response = "The last confirmed step was: \(last.result) What would you like next?"
+                } else if direct == nil {
+                    // Only now: the note names numbers that are not on the page.
+                    response = reply.honest(about: .init(text: progress?.goal ?? request, observation: input.observation, history: [], now: input.now, timeZone: input.timeZone)).message
                 }
                 pending = reply.action == .answer ? nil : reply
                 pendingContext = observation

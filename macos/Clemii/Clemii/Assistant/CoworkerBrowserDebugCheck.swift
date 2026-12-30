@@ -32,7 +32,7 @@ enum CoworkerBrowserDebugCheck {
             var report: [String: Any] = ["accessibility": AXIsProcessTrusted()]
             let started = ContinuousClock.now
             do {
-                guard AXIsProcessTrusted(), let safari = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").first else {
+                guard AXIsProcessTrusted(), let safari = NSRunningApplication.runningApplications(withBundleIdentifier: ProcessInfo.processInfo.environment["CLEMII_TARGET_APP"] ?? "com.apple.Safari").first else {
                     throw CoworkerError.missingContext
                 }
                 let app = AXUIElementCreateApplication(safari.processIdentifier)
@@ -73,7 +73,7 @@ enum CoworkerBrowserDebugCheck {
                             // A choice may be taken here to see the whole way. The last step always gets a no.
                             guard let asked = controller.question else { break }
                             report["questions"] = (report["questions"] as? [String] ?? []) + [controller.response]
-                            controller.answer(asked.choice != nil)
+                            controller.answer(asked.choice != nil && ProcessInfo.processInfo.environment["CLEMII_ALWAYS_NO"] == nil)
                         }
                         report["status"] = controller.status
                         report["response"] = controller.response
