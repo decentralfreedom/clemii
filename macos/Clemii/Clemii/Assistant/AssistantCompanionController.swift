@@ -22,7 +22,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var pending: CoworkerReply?
     /// Something that cannot be taken back waits for a yes. Silence means no.
-    struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, asked = ContinuousClock.now }
+    struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, quick: Quick?, asked = ContinuousClock.now }
     @Published private(set) var question: Question?
     private var questionTimer: Task<Void, Never>?
     private var recoveries = 0
@@ -62,6 +62,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private let mode: () -> OrbitMode
     private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
     private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
+    private let menu: (String, NSRunningApplication) async -> OrbitMenu.Command?
+    private let chooseMenu: (OrbitMenu.Command, NSRunningApplication) async throws -> Bool
     private var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
     private var globalMonitor: Any?
@@ -79,7 +81,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
          voiceEnabled: Bool? = nil,
          openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
          moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil,
-         mode: @escaping () -> OrbitMode = { .current }) {
+         mode: @escaping () -> OrbitMode = { .current },
+         menu: @escaping (String, NSRunningApplication) async -> OrbitMenu.Command? = { await OrbitMenu.command(for: $0, in: $1) },
+         chooseMenu: @escaping (OrbitMenu.Command, NSRunningApplication) async throws -> Bool = { try await OrbitMenu.choose($0, in: $1) }) {
+        (self.menu, self.chooseMenu) = (menu, chooseMenu)
         self.mode = mode
         self.moveAct = moveAct ?? { try await $0.perform(in: $1) }
         self.openApp = openApp ?? CoworkerInstantCommand.open
@@ -276,6 +281,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 var input = input
                 if !continuing, let quick = await quick(for: request) {
                     guard operationID == operation else { return }
+                    if let label = quick.asks {
+                        let page = observation.observation, german = CoworkerCaution.isGerman(request)
+                        return await ask(about: .init(message: "", action: .press, content: "", target: 0, start: "", minutes: 0),
+                                         CoworkerCaution.question(menu: label, app: page.application, german: german), choice: nil, in: observation, operation: operation, quick: quick)
+                    }
                     return try await perform(quick, for: request, operation: operation)
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
@@ -459,9 +469,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     // MARK: Asking first
 
-    private func ask(about reply: CoworkerReply, _ words: String, choice: String?, in context: CoworkerContext, operation: UUID) async {
+    private func ask(about reply: CoworkerReply, _ words: String, choice: String?, in context: CoworkerContext, operation: UUID, quick: Quick? = nil) async {
         pending = nil
-        question = Question(reply: reply, context: context, choice: choice, around: choice == nil ? nil : context.desktop?.surroundings(of: reply))
+        question = Question(reply: reply, context: context, choice: choice, around: choice == nil ? nil : context.desktop?.surroundings(of: reply), quick: quick)
         response = words
         (status, outcome, phase, waitingForInput, expanded) = ("Shall I?", nil, .ready, true, true)
         if let frame = context.desktop?.frame(for: reply) { point(at: frame) }
@@ -496,6 +506,19 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             return
         }
         progress?.waited(asked.asked.duration(to: .now))
+        if let quick = asked.quick {
+            let operation = operationID, request = lastRequest
+            (phase, status) = (.acting, quick.label)
+            task = Task { [weak self] in
+                do { try await self?.perform(quick, for: request, operation: operation) }
+                catch {
+                    guard let self, operationID == operation, !Task.isCancelled else { return }
+                    (phase, outcome, status, response) = (.ready, .failed, "Let's adjust that", error.localizedDescription)
+                    expanded = true
+                }
+            }
+            return
+        }
         // The yes was for what stood there. The same page, the same prices, the same control, or it is asked again.
         phase = .thinking; status = "Checking the page"
         let operation = operationID
@@ -535,10 +558,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     // MARK: Without a model
 
     /// What is decided by the words alone and can be undone by saying the opposite.
-    private struct Quick { let label: String, run: () async throws -> (response: String, worked: Bool) }
+    struct Quick { let label: String, asks: String?, run: () async throws -> (response: String, worked: Bool) }
     private var lastScroll: (amount: Double, at: Date)?
 
-    private func quick(for request: String) async -> Quick? {
+    /// `early`: the key is still held. Then only what can be undone by saying the opposite, never a menu command.
+    private func quick(for request: String, early: Bool = false) async -> Quick? {
         if var move = OrbitMove.named(request) {
             if case .again(let part) = move {
                 // "More" means something only right after a scroll.
@@ -546,7 +570,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 move = .scroll(lastScroll.amount * part)
             }
             let act = moveAct, application = sourceApplication
-            return Quick(label: move.label) { [weak self] in
+            return Quick(label: move.label, asks: nil) { [weak self] in
                 let worked: Bool
                 // The end of a page is an answer and no failure.
                 do { worked = try await act(move, application) } catch let OrbitMove.Failure.atTheEdge(text) { return (text, true) }
@@ -554,11 +578,20 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 return ("", worked)
             }
         }
-        guard let app = await CoworkerInstantCommand.app(for: request) else { return nil }
+        guard let app = await CoworkerInstantCommand.app(for: request) else { return early ? nil : await menuCommand(for: request) }
         let act = openApp
-        return Quick(label: "Opening \(app.name)") {
+        return Quick(label: "Opening \(app.name)", asks: nil) {
             let isOpen = try await act(app)
             return (isOpen ? "\(app.name) is open." : "I asked your Mac to open \(app.name). Have a look.", isOpen)
+        }
+    }
+
+    private func menuCommand(for request: String) async -> Quick? {
+        guard mode() == .withMe, let application = sourceApplication, let command = await menu(request, application) else { return nil }
+        let choose = chooseMenu, name = "\u{201C}\(command.title)\u{201D}"
+        return Quick(label: "Choosing \(name)", asks: command.asks ? command.title : nil) {
+            let worked = try await choose(command, application)
+            return (worked ? "" : "I chose \(name) in the menu. Have a look.", worked)
         }
     }
 
@@ -599,7 +632,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         defer { lastHeard = text }
         guard !text.isEmpty, text == lastHeard, OrbitMove.named(text) != nil || CoworkerInstantCommand.opening(text) != nil else { return }
         Task { [weak self] in
-            guard let self, let quick = await quick(for: text), recordingTurnID == sessionID, phase == .listening, early == nil else { return }
+            guard let self, let quick = await quick(for: text, early: true), recordingTurnID == sessionID, phase == .listening, early == nil else { return }
             #if DEBUG
             diagnosticTrace?.event("early.started", ["what": quick.label])
             #endif

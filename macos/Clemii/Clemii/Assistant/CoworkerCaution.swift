@@ -198,6 +198,9 @@ nonisolated enum CoworkerCaution: Equatable {
     static func privateApp(_ name: String, german: Bool) -> String {
         german ? "\(name) bleibt privat. Ich lese und dr\u{00FC}cke dort nichts." : "\(name) stays private. I don\u{2019}t read or press anything there."
     }
+    static func question(menu title: String, app: String, german: Bool) -> String {
+        german ? "Das ist \u{201E}\(title)\u{201C} in \(app). Soll ich?" : "That is \u{201C}\(title)\u{201D} in \(app). Shall I?"
+    }
     static func question(visit host: String, german: Bool) -> String {
         german ? "Daf\u{00FC}r w\u{00FC}rde ich \(host) \u{00F6}ffnen. Soll ich?" : "For this I would open \(host). Shall I?"
     }

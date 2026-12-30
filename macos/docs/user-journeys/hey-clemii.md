@@ -36,6 +36,10 @@ Orbit presses what only leads further. Before it presses something that sends, p
 - Card numbers, security codes, IBANs, PINs and passwords are never filled in.
 - A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
 
+### Commands of the menu bar
+
+Who says the name of a menu command as it stands in the app, like "New Private Window" or "Als PDF exportieren", gets exactly that command, in every app and without a model. The whole request has to be the name, and two different commands with one name are no answer. History, bookmarks, windows, services and recent documents are not read. What deletes, sends, clears or resets needs a yes. A command never starts while the key is still held, never in a private app and not in Show Me. The title and whether it is possible are read again right before it is chosen. When nothing visible came of it, Orbit says so. Coverage: `OrbitMenuTests`.
+
 ### With Me and Show Me
 
 The mode is chosen in clemii AI under Orbit.
