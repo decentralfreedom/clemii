@@ -110,15 +110,17 @@ final class CoworkerContext {
 
     private static func build(from application: NSRunningApplication?, _ read: CoworkerPageReader.Result?) -> CoworkerContext {
         let name = application?.localizedName ?? "Your Mac"
-        func empty(_ limitation: String) -> CoworkerContext {
+        func empty(_ limitation: String, _ privacy: CoworkerPrivacy? = nil) -> CoworkerContext {
             CoworkerContext(application: application, observation: .init(application: name, window: "",
-                selectedText: "", visibleText: "", elements: [], editable: false, limitation: limitation),
+                selectedText: "", visibleText: "", elements: [], editable: false, limitation: limitation, privacy: privacy),
                 textTargetFailure: AXIsProcessTrusted() ? .unsupportedEditor : .missingContext)
         }
         guard AXIsProcessTrusted() else { return empty(CoworkerError.missingContext.localizedDescription) }
         guard let application, !application.isTerminated else { return empty("No source app is selected.") }
         guard let read else { return empty("This app has not exposed a readable window.") }
-        if read.isSecure { return empty("A secure field is focused. Its contents are unavailable.") }
+        if read.isSecure {
+            return empty("A secure field is focused. Its contents are unavailable.", .field)
+        }
         let target: (any AssistantDestination)?
         let targetFailure: CoworkerError
         do {

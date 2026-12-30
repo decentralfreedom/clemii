@@ -30,6 +30,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// A list of suggestions is open. The rest of the plan waits until one is chosen.
     private var isPlanHeld = false
+    /// Looked at again only because the request named more steps. The same control once more would be a mistake then.
+    private var halfway: String?
     /// What already got a yes in this run.
     private var chosen: String?, agreed = Set<String>()
     @Published var expanded = false
@@ -56,7 +58,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var lastInteraction = Date.distantPast
     private var panel: CompanionPanel?
     private var pointer: NSPanel?
-    private let flight = OrbitFlight()
+    private let flight = OrbitFlight(), spot = OrbitSpot()
+    private let mode: () -> OrbitMode
     private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
     private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
     private var mutationInFlight = false
@@ -75,7 +78,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
          capture: ((NSRunningApplication?) async -> CoworkerContext)? = nil,
          voiceEnabled: Bool? = nil,
          openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
-         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil) {
+         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil,
+         mode: @escaping () -> OrbitMode = { .current }) {
+        self.mode = mode
         self.moveAct = moveAct ?? { try await $0.perform(in: $1) }
         self.openApp = openApp ?? CoworkerInstantCommand.open
         self.generator = generator ?? CoworkerLocalGenerator()
@@ -220,7 +225,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             if CoworkerCaution.isNo(request) { return answer(false) }
             question = nil
         }
-        interrupt()
+        interrupt(goesOn: continuing)
         if !continuing || feedback != nil { planned = ([], false); isPlanHeld = false }
         if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; chosen = nil; agreed = [] }
         outcome = nil
@@ -274,13 +279,14 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     return try await perform(quick, for: request, operation: operation)
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
-                let foreseen = continuing && !isPlanHeld ? await nextPlanned() : nil
+                if !continuing { planned.steps = CoworkerCaution.clicks(in: request); halfway = nil }
+                let foreseen = !isPlanHeld ? await nextPlanned() : nil
                 if let page = foreseen?.page { input = CoworkerRequest(text: input.text, observation: page.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage) }
                 var observation = foreseen?.page ?? observation
                 #if DEBUG
                 input.diagnosticTrace = trace
                 #endif
-                let candidate = continuing ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let candidate = continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
@@ -312,6 +318,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 if let direct { reply = direct }
                 else {
                     reply = try await generator.validatedResponse(to: input)
+                    if let halfway, reply.action == .press, input.observation.elements.first(where: { $0.id == reply.target })?.label == halfway { throw CoworkerProgressError.noProgress }
                     let picks = reply.action == .press && input.observation.elements.first { $0.id == reply.target }?.role == "AXOption"
                     if !(isPlanHeld && picks) { planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false) }
                     isPlanHeld = false
@@ -332,7 +339,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     (observation, context) = (shown, shown)
                     input = CoworkerRequest(text: input.text, observation: shown.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage)
                 }
-                if ![.answer, .diagram].contains(reply.action) {
+                // In Show Me a text is shown, not typed.
+                if mode().isYours(reply.action), [.write, .revise].contains(reply.action) { reply = .init(message: reply.content, action: .answer, content: "", target: 0, start: "", minutes: 0) }
+                if mode().isYours(reply.action) { try progress?.checkBudget() }
+                else if ![.answer, .diagram].contains(reply.action) {
                     try progress?.admit(reply, observation: input.observation)
                 }
                 #if DEBUG
@@ -362,6 +372,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         artifact: String(reply.content.prefix(3_000)), outcome: "Proposed only; no action performed."))
                 }
                 history = Array(history.suffix(4))
+                if mode().isYours(reply.action) { return try await pointOut(reply, in: observation, operation: operation) }
                 if ![.answer, .diagram].contains(reply.action) {
                     let page = observation.observation, goal = progress?.goal ?? request
                     let isChoice = page.elements.first { $0.id == reply.target }.map { CoworkerCaution.isChoice($0, on: page) } == true
@@ -377,6 +388,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     }
                     return
                 }
+                goHome()
                 waitingForInput = unverifiedCompletion || reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
                 expanded = reply.action == .diagram || !voiceEnabled
                 if voiceEnabled {
@@ -408,6 +420,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #endif
                 guard operationID == operation, !Task.isCancelled else { return }
                 deadline?.cancel()
+                goHome()
                 phase = .ready
                 outcome = .failed
                 status = "Let's adjust that"
@@ -477,7 +490,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         diagnosticTrace?.event("question.answered", ["yes": String(yes)])
         #endif
         guard yes else {
-            (phase, outcome, status, response) = (.ready, nil, "Left as it is", CoworkerCaution.isGerman(progress?.goal ?? lastRequest) ? "Okay, ich habe nichts gedr\u{00FC}ckt." : "Okay, I didn\u{2019}t press it.")
+            (phase, outcome, status, response) = (.ready, nil, "Left as it is", CoworkerCaution.isGerman(progress?.goal ?? lastRequest) ? "Okay, dann nicht." : "Okay, I left it.")
             progress = nil
             show(); scheduleHide()
             return
@@ -500,7 +513,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             // The yes was for this one address, not for something on the page.
             (context, pending, pendingContext) = (fresh, reply, fresh)
             show()
-            return applyPending(saidYes: true)
+            return applyPending() // Opening a website is the way there, never the end.
         }
         guard let target = CoworkerCaution.same(reply.target, in: asked.context.observation, on: fresh.observation) else {
             context = fresh
@@ -658,17 +671,77 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
+    private func isThereMore(after proposal: CoworkerReply, on page: CoworkerObservation, saidYes: Bool, isCertain: Bool) -> Bool {
+        let role = page.elements.first { $0.id == proposal.target }?.role ?? "", goal = progress?.goal ?? lastRequest
+        // Named clicks are over with the last one.
+        let clicks = CoworkerCaution.clicks(in: goal).count
+        if clicks > 0 { return (progress?.checkpoints.count ?? 0) + 1 < clicks }
+        let isSwitch = [kAXRadioButtonRole, kAXCheckBoxRole].contains(role)
+        let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (role == "AXOption" || ((!isCertain || isSwitch) && progress?.checkpoints.isEmpty == false)))
+        // Who asked for something wants to hear it, not that a page is open.
+        let isOwed = CoworkerCaution.wantsAnswer(goal) && !saidYes && [.press, .navigate, .openPage, .search, .submitSearch, .searchPage].contains(proposal.action)
+        // Small models forget the second half of "A and then B".
+        let isHalf = (progress?.checkpoints.count ?? 0) + 1 < CoworkerCaution.steps(in: goal).count
+        halfway = isHalf && !proposal.more ? page.elements.first { $0.id == proposal.target }?.label : nil
+        return proposal.more || isHalf || !planned.steps.isEmpty || isOwed || (isMiddle && !CoworkerCaution.isOnlyTyping(goal))
+    }
+
+    /// Show Me: the light falls on what is next, and the person does it. Their own click is the yes.
+    private func pointOut(_ reply: CoworkerReply, in shown: CoworkerContext, operation: UUID) async throws {
+        guard let desktop = shown.desktop else { throw CoworkerError.missingContext }
+        let page = shown.observation, label = page.elements.first { $0.id == reply.target }?.label ?? ""
+        pending = nil
+        (status, response, phase, waitingForInput, expanded) = (OrbitMode.words(for: reply, label: label, german: CoworkerCaution.isGerman(progress?.goal ?? lastRequest)), "", .ready, true, false)
+        hideTask?.cancel()
+        #if DEBUG
+        diagnosticTrace?.event("shown", ["action": reply.action.rawValue, "words": status])
+        #endif
+        let speaking = voiceEnabled ? Task { [voice, status] in _ = try? await voice.speak(status) } : nil
+        defer { speaking?.cancel() }
+        isPointing = true
+        defer { isPointing = false }
+        let began = ContinuousClock.now
+        let isDone = try await desktop.follow(reply) { [weak self] frame in
+            guard let self, operationID == operation else { return }
+            if let frame = frame.flatMap(onScreen) { spot.light(frame, dims: true) } else { spot.hide() }
+        }
+        try Task.checkCancellation()
+        guard operationID == operation else { return }
+        spot.hide()
+        progress?.waited(began.duration(to: .now))
+        waitingForInput = false
+        guard isDone else {
+            (status, planned) = ("Whenever you\u{2019}re ready", ([], false))
+            return scheduleHide()
+        }
+        let goesOn = isThereMore(after: reply, on: page, saidYes: false, isCertain: true)
+        // Not "pressed": something else may have been clicked. The next look at the page tells.
+        progress?.record(reply.action, result: "I pointed at \u{201C}\(label)\u{201D}. The user did a step and the page went on.")
+        guard goesOn else {
+            (status, outcome) = ("Done", .worked)
+            return scheduleHide()
+        }
+        (phase, status) = (.thinking, "Checking the next step")
+        context = await contextCapture(shown.application)
+        guard operationID == operation else { return }
+        submit(progress?.goal ?? lastRequest, continuing: true)
+    }
+
     func applyPending(saidYes: Bool = false) {
         guard let proposal = pending, let bound = pendingContext, !mutationInFlight else { return }
-        interrupt()
+        // Whatever led here: in Show Me nothing is ever clicked or typed for you.
+        guard !mode().isYours(proposal.action) else { pending = nil; return }
+        interrupt(goesOn: true)
         waitingForInput = false
         expanded = false
         phase = .acting
-        status = actionLabel(proposal)
+        let name = bound.observation.elements.first { $0.id == proposal.target }?.label ?? ""
+        status = proposal.action == .press && !name.isEmpty ? "Pressing \u{201C}\(name.prefix(40))\u{201D}" : actionLabel(proposal)
         response = ""
         pending = nil // An already-dispatched operation can never be clicked twice.
         if let frame = bound.textTarget?.targetFrame, [.write, .revise].contains(proposal.action) { point(at: frame) }
         else if let frame = bound.desktop?.frame(for: proposal), [.press, .clickHere, .fill, .submitSearch, .searchPage].contains(proposal.action) { point(at: frame) }
+        else { goHome() }
         let operation = operationID
         #if DEBUG
         let trace = diagnosticTrace
@@ -771,16 +844,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 guard operationID == operation else { return }
                 // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
                 // model says. One more look decides. What the person just said yes to is the end of it.
-                let role = bound.observation.elements.first { $0.id == proposal.target }?.role ?? ""
-                let isSwitch = [kAXRadioButtonRole, kAXCheckBoxRole].contains(role)
-                let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (role == "AXOption" || ((!isCertain || isSwitch) && progress?.checkpoints.isEmpty == false)))
                 if proposal.action == .fill, !isCertain { isPlanHeld = true }
-                let goal = progress?.goal ?? lastRequest
-                // Who asked for something wants to hear it, not that a page is open.
-                let isOwed = CoworkerCaution.wantsAnswer(goal) && !saidYes && [.press, .navigate, .openPage, .search, .submitSearch, .searchPage].contains(proposal.action)
-                let goesOn = verified && (proposal.more || !planned.steps.isEmpty || isOwed || (isMiddle && !CoworkerCaution.isOnlyTyping(goal)))
+                let goesOn = verified && isThereMore(after: proposal, on: bound.observation, saidYes: saidYes, isCertain: isCertain)
                 if !verified || (!isCertain && !goesOn) { waitingForInput = true }
-                flight.goHome()
+                if goesOn { spot.hide() } else { goHome() }
                 self.outcome = verified && isCertain ? .worked : .unchecked
                 let completionStatus = waitingForInput ? "Have a look" : ([.write, .revise].contains(proposal.action) ? "Draft updated" : "Done")
                 status = Task.isCancelled ? "Stopped" : completionStatus
@@ -800,7 +867,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     // The same goal continues against a new binding. Never reuse native handles
                     // from the preceding screen, and never replay an uncertain mutation.
                     try progress?.checkBudget()
-                    status = "Checking the next step"
+                    (phase, status) = (.thinking, "Checking the next step")
                     context = await contextCapture(nextApplication)
                     guard operationID == operation else { return }
                     sourceApplication = nextApplication
@@ -847,7 +914,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let mayHaveEdited = mutationInFlight
                 let cancelled = error is CancellationError || Task.isCancelled
                 mutationInFlight = false
-                flight.goHome()
+                goHome()
                 self.outcome = cancelled ? nil : .failed
                 phase = cancelled ? .stopped : .ready
                 status = cancelled ? "Stopped" : "Let's check the destination"
@@ -950,7 +1017,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         hideTask?.cancel(); hideTask = nil
         panel?.orderOut(nil)
         pointer?.orderOut(nil)
-        flight.goHome()
+        goHome()
         // Fading the cursor does not end a conversation. Keep Escape available
         // until the user explicitly ends it, even while the surface is hidden.
         if history.isEmpty { removeMonitors() }
@@ -979,13 +1046,17 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         expanded = false
     }
 
-    private func interrupt() {
+    private func interrupt(goesOn: Bool = false) {
         task?.cancel(); deadline?.cancel(); hideTask?.cancel()
         task = nil; deadline = nil; hideTask = nil
         voice.stop()
-        flight.goHome()
+        // On its way through a task the pointer goes from step to step, not back and forth.
+        if goesOn { spot.hide() } else { goHome() }
         operationID = UUID()
     }
+    /// It waits for the person's own click.
+    private(set) var isPointing = false
+    private func goHome() { flight.goHome(); spot.hide() }
 
     private func scheduleHide() {
         hideTask?.cancel()
@@ -1052,8 +1123,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     /// clemii's pointer flies from the ring to what it is about to touch. Yours stays yours.
     private func point(at frame: CGRect) {
-        guard let desktop = NSScreen.screens.first, let pill = pointer?.frame else { return }
-        flight.fly(from: NSPoint(x: pill.minX + 36, y: pill.midY), to: NSRect(x: frame.minX, y: desktop.frame.maxY - frame.maxY, width: frame.width, height: frame.height))
+        guard let target = onScreen(frame), let pill = pointer?.frame else { return }
+        spot.light(target, dims: false)
+        flight.fly(from: NSPoint(x: pill.minX + 36, y: pill.midY), to: target)
+    }
+    /// Accessibility counts from the top, windows count from the bottom.
+    private func onScreen(_ frame: CGRect) -> NSRect? {
+        NSScreen.screens.first.map { NSRect(x: frame.minX, y: $0.frame.maxY - frame.maxY, width: frame.width, height: frame.height) }
     }
 
     private func installMonitors() {

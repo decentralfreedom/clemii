@@ -36,6 +36,17 @@ Orbit presses what only leads further. Before it presses something that sends, p
 - Card numbers, security codes, IBANs, PINs and passwords are never filled in.
 - A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
 
+### With Me and Show Me
+
+The mode is chosen in clemii AI under Orbit.
+
+- With Me, the default: clemii does it. A ring lies around the control before it is used, and the blue pointer goes from step to step without returning in between.
+- Show Me: clemii points and the person clicks and types. The next control is lit, the rest of the screen is darker, and the pill says what to do in a few words. Opening apps and pages, scrolling and tabs stay with clemii. A text is shown instead of typed. The person's own click is the yes, so nothing is asked twice.
+- Orbit goes on after a click or a key that had an effect, not when a page changes by itself. After two minutes without one it ends quietly. Escape ends it at any time.
+- The rule that nothing is clicked in Show Me is checked again right before every action, whatever led there.
+
+Named clicks, like "Click Continue and then click Done", are done in that order without a model and end with the last one. When a request names more steps than were done, Orbit looks again, but never clicks the same control again only for that reason. Coverage: `OrbitShowMeTests`.
+
 ### What it never reads, and where it asks
 
 - Password managers, Keychain Access, Passwords and the windows in which macOS asks for a password or a permission are private. Orbit reads, pictures and presses nothing in them, with every model, and nobody can switch that off. Commands that need no model, like "open YouTube", still work while one is in front.

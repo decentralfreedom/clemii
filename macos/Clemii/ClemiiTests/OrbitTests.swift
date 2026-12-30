@@ -565,3 +565,81 @@ import Testing
         #expect(CoworkerScreenObserver.need(request: "What is in this picture?", observation: page(10), isLocal: true, isStuck: false) == .required)
     }
 }
+
+/// Show Me: clemii points, the person clicks.
+@MainActor struct OrbitShowMeTests {
+    private final class Guide: CoworkerGenerating, CoworkerDesktopControlling {
+        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, isDone = true, asked = 0, isForgetful = false
+        var context: CoworkerContext {
+            .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: "Total 49 €. Step \(asked) \(pressed)", elements: [.init(id: 1, role: action == .press || action == .write ? "AXButton" : "AXTextField", label: isForgetful ? "Add a note" : "Buy now", url: nil)], editable: true, limitation: nil), desktop: self)
+        }
+        func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
+            asked += 1
+            if isForgetful { return .init(message: "Next step.", action: .press, content: "", target: 1, start: "", minutes: 0) }
+            return asked > 2 ? .init(message: "That was all.", action: .answer, content: "", target: 0, start: "", minutes: 0)
+                : .init(message: "Next step.", action: action, content: [.fill, .searchPage, .write].contains(action) ? "Kiel" : "", target: action == .write ? 0 : 1, start: "", minutes: 0, more: true)
+        }
+        func frame(for reply: CoworkerReply) -> CGRect? { nil }
+        func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool { pointedAt.append(reply.target); return isDone }
+        func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult { pressed += 1; return .init(message: "", verification: .verified) }
+    }
+    private func run(_ guide: Guide, _ request: String, _ mode: OrbitMode = .showMe) async -> AssistantCompanionController {
+        let controller = AssistantCompanionController(generator: guide, capture: { _ in guide.context }, voiceEnabled: false, mode: { mode })
+        controller.submit(request)
+        for _ in 0..<300 where controller.isWorking || controller.isPointing { try? await Task.sleep(for: .milliseconds(20)) }
+        return controller
+    }
+
+    @Test(arguments: [CoworkerReply.Action.press, .fill, .submitSearch, .searchPage])
+    func neverClicksOrTypes(action: CoworkerReply.Action) async {
+        let guide = Guide(); guide.action = action
+        let controller = await run(guide, "Get me two of these")
+        defer { controller.dismiss() }
+        #expect(guide.pressed == 0)
+        #expect(guide.pointedAt == [1, 1], "\(controller.status) \(controller.response). It goes on to the next step after the person's own click")
+        #expect(controller.question == nil, "The click itself is the yes")
+    }
+    @Test func neverClicksWithoutAModelEither() async {
+        let guide = Guide(); guide.asked = 2
+        let controller = await run(guide, "Click Buy now")
+        defer { controller.dismiss() }
+        #expect(guide.pressed == 0 && guide.pointedAt == [1])
+    }
+    @Test func showsATextInsteadOfTypingIt() async {
+        let guide = Guide(); guide.action = .write
+        let controller = await run(guide, "Write a line about the sea")
+        defer { controller.dismiss() }
+        #expect(guide.pressed == 0 && guide.pointedAt.isEmpty && controller.response == "Kiel")
+    }
+    @Test func endsQuietlyWhenNothingHappens() async {
+        let guide = Guide(); guide.isDone = false
+        let controller = await run(guide, "Get me two of these")
+        defer { controller.dismiss() }
+        #expect(guide.pointedAt == [1] && controller.outcome == nil && guide.pressed == 0)
+    }
+    @Test(arguments: [("Click A and then click B", 2), ("Klick auf A, dann auf B", 2), ("Open YouTube and click Search, then type cats", 3), ("Find a hotel and a flight", 1), ("Click Then", 1), ("Klick auf Weiter", 1)])
+    func countsTheStepsThatWereNamed(request: String, count: Int) { #expect(CoworkerCaution.steps(in: request).count == count) }
+    @Test func namedClicksNeedNoModel() {
+        #expect(CoworkerCaution.clicks(in: "Click Add gift wrap and then click Add a note").map(\.label) == ["Add gift wrap", "Add a note"])
+        #expect(CoworkerCaution.clicks(in: "Klick auf Weiter, dann klick auf Fertig.").map(\.label) == ["Weiter", "Fertig"])
+        #expect(CoworkerCaution.clicks(in: "Click Search and then find the cheapest one").isEmpty && CoworkerCaution.clicks(in: "Click Next").isEmpty)
+    }
+    @Test func namedClicksEndWithTheLastOne() async {
+        let guide = Guide(); guide.isForgetful = true
+        let controller = await run(guide, "Click Add a note and then click Add a note", .withMe)
+        defer { controller.dismiss() }
+        #expect(guide.pressed == 2 && guide.asked == 0, "\(guide.pressed) \(guide.asked) \(controller.status)")
+    }
+    @Test func neverRepeatsAClickBecauseMoreWasNamed() async {
+        let guide = Guide(); guide.isForgetful = true
+        let controller = await run(guide, "Get this and then get that", .withMe)
+        defer { controller.dismiss() }
+        #expect(guide.pressed == 1 && guide.asked == 2, "\(guide.pressed) \(guide.asked) \(controller.status)")
+    }
+    @Test func saysWhatIsYoursToDo() {
+        func reply(_ action: CoworkerReply.Action, _ content: String = "") -> CoworkerReply { .init(message: "", action: action, content: content, target: 1, start: "", minutes: 0) }
+        #expect(OrbitMode.words(for: reply(.press), label: "Weiter", german: true) == "Klick auf “Weiter”")
+        #expect(OrbitMode.words(for: reply(.fill, "Kiel"), label: "City", german: false) == "Type “Kiel”")
+        #expect(OrbitMode.words(for: reply(.fill, "4111"), label: "Card number", german: false) == "Fill in “Card number”")
+    }
+}

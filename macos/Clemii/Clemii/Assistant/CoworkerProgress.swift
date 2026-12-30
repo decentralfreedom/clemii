@@ -13,7 +13,7 @@ enum CoworkerStage: String, Sendable {
     var label: String {
         switch self {
         case .preparingModel: "Getting ready"
-        case .readingContext: "Looking at this window"
+        case .readingContext: "Reading this window"
         case .preparingActions, .choosingAction, .validatingReply: "Thinking"
         case .checkingResult: "Checking the result"
         }

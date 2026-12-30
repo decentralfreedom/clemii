@@ -116,7 +116,7 @@ struct AIPlaceMac {
 @MainActor @Observable
 final class AIPlaceModel {
     enum Stage: String { case welcome, allow, voice, learning, room }
-    enum Panel: Hashable { case setupModel, orbitModel, updraftModel, voice, rights, personas, quiet }
+    enum Panel: Hashable { case setupModel, orbitModel, updraftModel, mode, voice, rights, personas, quiet }
     /// What Orbit shows it can do. The first needs no model at all.
     enum Example { case instant, search }
 
@@ -126,7 +126,7 @@ final class AIPlaceModel {
         var isOn: [AIFeature: Bool] = [:], isReady: [AIFeature: Bool] = [:], engine: [AIFeature: String] = [:]
         /// Updraft's one next step, when there is one.
         var need: String?, needsAction: String?, coming: Double?
-        var speaks = true, voice = CoworkerVoiceChoice.heart, persona = "", quiet = 0, privacy = ""
+        var mode = OrbitMode.withMe, speaks = true, voice = CoworkerVoiceChoice.heart, persona = "", quiet = 0, privacy = ""
         var hasAllRights: Bool { allowed.count == AIRight.allCases.count }
     }
 
@@ -264,7 +264,7 @@ final class AIPlaceModel {
         var now = Facts()
         let settings = Settings.shared, writing = LiveWriteStatus.current()
         now.allowed = Set(AIRight.allCases.filter(mac.isAllowed))
-        (now.speaks, now.voice) = (CoworkerVoiceChoice.speaks, .current)
+        (now.mode, now.speaks, now.voice) = (.current, CoworkerVoiceChoice.speaks, .current)
         now.isOn = [.orbit: settings.assistantEnabled, .updraft: settings.liveWriteEnabled]
         now.isReady = [.orbit: now.hasAllRights && missing.isEmpty, .updraft: !mac.isNew && writing.isOn && writing.tone == .ready]
         now.engine = [.orbit: Self.short(CoworkerModelSettings.provider), .updraft: Self.short(settings.llmProvider)]

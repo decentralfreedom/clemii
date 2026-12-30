@@ -79,6 +79,7 @@ private struct AIMenu: View {
             }
             Text(feature.rawValue).font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).padding(.leading, 11).padding(.top, 26).padding(.bottom, 2)
             if feature == .orbit {
+                row("Mode", facts.mode.name, .mode) { ModePanel(model: model) }
                 row("Voice", facts.speaks ? facts.voice.name : "Off", .voice) { VoicePanel(model: model) }
                 row("Model", facts.engine[.orbit] ?? "", .orbitModel) { ModelPanel(model: model, feature: .orbit) }
                 row("Permissions", facts.hasAllRights ? "All set" : "Missing", .rights, needsYou: !facts.hasAllRights) { RightsPanel(model: model) }

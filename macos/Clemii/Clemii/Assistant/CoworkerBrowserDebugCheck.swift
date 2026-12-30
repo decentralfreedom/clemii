@@ -59,7 +59,7 @@ enum CoworkerBrowserDebugCheck {
                     let goal = ProcessInfo.processInfo.environment["CLEMII_BROWSER_GOAL"] ?? "Open a new tab, go to https://www.youtube.com/, search for David Guetta and open the first music video."
                     if args.contains("--test-browser-agent") {
                         CoworkerDiagnostics.shared.enabled = true
-                        let controller = AssistantCompanionController(voiceEnabled: false)
+                        let controller = AssistantCompanionController(voiceEnabled: false, mode: { ProcessInfo.processInfo.environment["CLEMII_ORBIT_MODE"].flatMap(OrbitMode.init) ?? .withMe })
                         defer { controller.dismiss() }
                         let stalls = CoworkerStallMeter { controller.status }
                         defer { report["stalls"] = stalls.stop(); report["stalls_total_ms"] = stalls.total }
@@ -68,7 +68,8 @@ enum CoworkerBrowserDebugCheck {
                         controller.receiveTranscript(goal, sessionID: turn)
                         for _ in 0..<1200 {
                             try await Task.sleep(for: .milliseconds(200))
-                            guard [.ready, .stopped].contains(controller.phase) else { continue }
+                            if controller.status != (report["path"] as? [String])?.last { report["path"] = (report["path"] as? [String] ?? []) + [controller.status] }
+                            guard [.ready, .stopped].contains(controller.phase), !controller.isPointing else { continue }
                             // A choice may be taken here to see the whole way. The last step always gets a no.
                             guard let asked = controller.question else { break }
                             report["questions"] = (report["questions"] as? [String] ?? []) + [controller.response]

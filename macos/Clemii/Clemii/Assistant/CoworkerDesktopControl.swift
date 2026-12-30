@@ -13,6 +13,8 @@ protocol CoworkerDesktopControlling {
     func surroundings(of reply: CoworkerReply) -> String?
     /// Scrolls until the control is in view.
     func show(_ reply: CoworkerReply) async -> Bool
+    /// Waits until the person did this step. `moved` tells where the control is now, or nil while it is out of sight.
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool
 }
 
 extension CoworkerDesktopControlling {
@@ -20,6 +22,7 @@ extension CoworkerDesktopControlling {
     func confirm(_ reply: CoworkerReply) {}
     func surroundings(of reply: CoworkerReply) -> String? { nil }
     func show(_ reply: CoworkerReply) async -> Bool { false }
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool { false }
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult {
         try await perform(reply, request: request)
     }
@@ -94,6 +97,42 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     }
 
     func confirm(_ reply: CoworkerReply) { confirmed = reply.target }
+
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool {
+        guard let target = targets[reply.target] else { throw DesktopError.unavailableControl }
+        let began = ContinuousClock.now, before = await signature(), text = CoworkerAX.string(kAXValueAttribute, target) ?? ""
+        let isField = [.fill, .searchPage].contains(reply.action)
+        if reply.action == .fill, !text.isEmpty, text == reply.content { return true }
+        var last = before, place: CGRect?
+        moved(frame(for: reply))
+        while began.duration(to: .now) < .seconds(120) {
+            try await Task.sleep(for: .milliseconds(200))
+            let app = AXUIElementCreateApplication(application.processIdentifier), waited = began.duration(to: .now) / .seconds(1)
+            guard !application.isTerminated else { return false }
+            let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier
+            // A page that changes by itself is no answer. A click or a key is, once something came of it.
+            let click = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseUp)
+            let key = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+            let hasActed = min(click, key) < waited
+            if isFront, hasActed, let current = CoworkerAX.element(kAXFocusedWindowAttribute, app), !CFEqual(current, window) { return true }
+            let now = isFront ? frame(for: reply) : nil
+            if now != place { place = now; moved(now) }
+            guard isFront, hasActed else { continue }
+            if isField, reply.action == .fill {
+                // Not at the first letter: after a pause, with something new in the field. What a password field holds is not read.
+                if CoworkerAX.string(kAXSubroleAttribute, target) == kAXSecureTextFieldSubrole { if key < waited, key > 4 { return true } }
+                else if let value = CoworkerAX.string(kAXValueAttribute, target), !value.isEmpty, value != text, min(click, key) > 1.2 { return true }
+                continue
+            }
+            if isField, key >= waited || key < 0.4 { continue }
+            let state = await signature()
+            if state != before, state == last, min(click, key) > 0.4 { return true }
+            last = state
+            // A click in the right place that shows nothing new still was the click.
+            if click < waited, click > 2.5, let now, let pointer = CGEvent(source: nil)?.location, now.contains(pointer) { return true }
+        }
+        return false
+    }
 
     func show(_ reply: CoworkerReply) async -> Bool {
         guard let target = targets[reply.target], AXUIElementPerformAction(target, "AXScrollToVisible" as CFString) == .success else { return false }

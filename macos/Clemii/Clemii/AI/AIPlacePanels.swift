@@ -157,6 +157,19 @@ struct ModelPanel: View {
     private func remove(_ item: LocalAIModel, effect: String) { AIPlaceView.confirmRemoval(of: item, effect: effect, model: model) }
 }
 
+// MARK: - Mode
+
+struct ModePanel: View {
+    let model: AIPlaceModel
+    var body: some View {
+        AIPanel(title: "Mode", detail: "Who does the clicking.") {
+            ForEach(OrbitMode.allCases) { mode in
+                AIChoice(title: mode.name, line: mode.line, isChosen: model.facts.mode == mode) { OrbitMode.current = mode; model.look() }
+            }
+        }
+    }
+}
+
 // MARK: - Voice
 
 /// Plays the short samples that come with the app, so a voice is heard before it is fetched.

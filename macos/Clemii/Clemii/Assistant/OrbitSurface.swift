@@ -207,6 +207,51 @@ struct OrbitGlass<S: Shape>: ViewModifier {
     }
 }
 
+/// The light on the one thing that counts now: a ring around it, and in Show Me the rest of the screen a little darker.
+@MainActor
+final class OrbitSpot {
+    private lazy var window: NSPanel = {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.setUpAsOrbit()
+        panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue - 1) // The pill stays bright above it.
+        panel.ignoresMouseEvents = true
+        let view = NSView()
+        view.wantsLayer = true
+        view.setAccessibilityElement(false)
+        for layer in [shade, ring] { view.layer?.addSublayer(layer) }
+        panel.contentView = view
+        return panel
+    }()
+    private let shade = CAShapeLayer(), ring = CAShapeLayer()
+    private(set) var isOn = false
+
+    func light(_ target: NSRect, dims: Bool) {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(target) }) else { return hide() }
+        let area = NSRect(origin: .zero, size: screen.frame.size)
+        let hole = target.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY).insetBy(dx: -7, dy: -7).intersection(area.insetBy(dx: 2, dy: 2))
+        guard !hole.isEmpty else { return hide() }
+        window.setFrame(screen.frame, display: false)
+        let shape = CGPath(roundedRect: hole, cornerWidth: min(12, hole.width / 2, hole.height / 2), cornerHeight: min(12, hole.width / 2, hole.height / 2), transform: nil)
+        let rest = CGMutablePath()
+        rest.addRect(area); rest.addPath(shape)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        (shade.path, shade.fillRule, shade.fillColor, shade.isHidden) = (rest, .evenOdd, NSColor.black.withAlphaComponent(0.34).cgColor, !dims)
+        (ring.path, ring.fillColor, ring.strokeColor, ring.lineWidth) = (shape, nil, NSColor.systemBlue.cgColor, 3)
+        CATransaction.commit()
+        if !isOn { window.alphaValue = 0 }
+        isOn = true
+        window.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.25; window.animator().alphaValue = 1 }
+    }
+    func hide() {
+        guard isOn else { return }
+        isOn = false
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.18; window.animator().alphaValue = 0 } completionHandler: { [weak self] in
+            MainActor.assumeIsolated { if let self, !self.isOn { self.window.orderOut(nil) } }
+        }
+    }
+}
+
 /// The pointer on its way over the screen. It can never catch a click that is meant for what lies below.
 @MainActor
 final class OrbitFlight {

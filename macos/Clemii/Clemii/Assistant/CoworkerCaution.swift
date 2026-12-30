@@ -136,6 +136,16 @@ nonisolated enum CoworkerCaution: Equatable {
     }
 
     /// "Find the cheapest flight" ends with the flight, "open YouTube" with the page.
+    /// What was named one after the other: "Click A and then B" are two steps.
+    static func steps(in request: String) -> [String] {
+        let next = #"(?i)[,.;]?\s+(?:and then|then|after that|afterwards|und dann|dann|und danach|danach|anschließend|(?:and|und)(?=\s+(?:click|press|select|open|klicke?|drücke?|wähle?|öffne)\b))\b[,:]?\s+(?=\S)"#
+        return request.replacingOccurrences(of: next, with: "\n", options: .regularExpression).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+    /// Steps that are all clicks on something named need no model.
+    static func clicks(in request: String) -> [CoworkerReply.Next] {
+        let steps = steps(in: request), names = steps.compactMap(CoworkerInstantCommand.pressing)
+        return names.count > 1 && names.count == steps.count ? names.map { .init(action: .press, label: $0, content: "") } : []
+    }
     static func wantsAnswer(_ request: String) -> Bool {
         plain(request).range(of: "^(?:hey clemii )?(?:please |bitte )?(?:what|which|who|when|where|how|was|welche[rsnm]?|wer|wann|wo|wie|tell me|sag mir|nenne?|compare|vergleiche?)\\b|\\b(?:cheapest|lowest|günstigste[rsnm]?|billigste[rsnm]?|niedrigste[rsnm]?|how much|wie viel)\\b", options: .regularExpression) != nil
     }

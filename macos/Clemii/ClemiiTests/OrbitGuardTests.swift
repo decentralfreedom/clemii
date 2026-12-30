@@ -68,4 +68,15 @@ import Testing
         for isLocal in [true, false] { #expect(CoworkerScreenObserver.need(request: "What is in this picture?", observation: private_, isLocal: isLocal, isStuck: true) == .none) }
         #expect(CoworkerScreenObserver.need(request: "Book it", observation: page(), isLocal: false, isStuck: false) == .helps)
     }
+
+    /// Recorded steps from this Mac, never part of the repository: a folder of 000.replay and 000.reply.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLEMII_JUDGE"] != nil)) func asksNothingNewOnTheWay() throws {
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["CLEMII_JUDGE"]))
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "replay" {
+            let input = try decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: file)).input(screenshot: nil)
+            let reply = try decoder.decode(CoworkerReply.self, from: Data(contentsOf: file.deletingPathExtension().appendingPathExtension("reply")))
+            print("[judge] \(reply.action.rawValue) \(CoworkerCaution.judge(reply, on: input.observation, goal: input.text))")
+        }
+    }
 }
