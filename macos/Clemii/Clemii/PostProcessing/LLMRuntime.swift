@@ -855,11 +855,11 @@ final class LLMRuntime {
         request.onStage?(.readingContext)
         let prompt = request.prompt
         #if DEBUG
-        let schema = request.evaluationSchema ?? CoworkerReply.schema(for: request)
+        let schema = request.evaluationSchema ?? CoworkerReply.schema(for: request, isLocal: true)
         let instructions = request.evaluationInstructions ?? CoworkerReply.instructions(for: request.observation)
         let thinking = request.evaluationThinking
         #else
-        let schema = CoworkerReply.schema(for: request)
+        let schema = CoworkerReply.schema(for: request, isLocal: true)
         let instructions = CoworkerReply.instructions(for: request.observation)
         let thinking = false
         #endif
@@ -879,9 +879,9 @@ final class LLMRuntime {
         #endif
         // The words name every action, so they are always the same. The grammar allows only today's.
         #if DEBUG
-        let system = instructions + "\nOutput schema:\n" + (request.evaluationSchema ?? CoworkerReply.schema)
+        let system = instructions + "\nOutput schema:\n" + (request.evaluationSchema ?? CoworkerReply.localSchema)
         #else
-        let system = instructions + "\nOutput schema:\n" + CoworkerReply.schema
+        let system = instructions + "\nOutput schema:\n" + CoworkerReply.localSchema
         #endif
         let raw: String = try await container.perform { context in
             // A stopped turn can have waited behind another container operation.
@@ -1003,8 +1003,8 @@ final class LLMRuntime {
     func readAhead(for observation: CoworkerObservation, provider: LLMProvider) {
         guard let model = QwenModel(provider: provider) else { return }
         switch qwenStates[model] ?? .notDownloaded { case .warm, .downloaded: break; default: return }
-        let system = CoworkerReply.instructions(for: observation) + "\nOutput schema:\n" + CoworkerReply.schema
-        let schema = CoworkerReply.schema(for: .init(text: "-", observation: observation, history: [], now: .now, timeZone: .current))
+        let system = CoworkerReply.instructions(for: observation) + "\nOutput schema:\n" + CoworkerReply.localSchema
+        let schema = CoworkerReply.schema(for: .init(text: "-", observation: observation, history: [], now: .now, timeZone: .current), isLocal: true)
         let remembered = rememberedPrompt
         Task {
             guard let container = try? await requireQwenContainer(model) else { return }

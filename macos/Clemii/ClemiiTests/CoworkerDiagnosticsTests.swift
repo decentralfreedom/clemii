@@ -123,6 +123,23 @@ struct CoworkerReplayTests {
         print("[model-only-replay] \(reply)")
     }
 
+    /// Every recorded step in the folders, one line for each: what was chosen, and how long it took.
+    @Test("What the model chooses for each recorded step", .enabled(if: ProcessInfo.processInfo.environment["CLEMII_REPLAY_LIST"] != nil))
+    func choices() async throws {
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        for folder in try #require(ProcessInfo.processInfo.environment["CLEMII_REPLAY_DIRECTORY"]).split(separator: ":") {
+            for file in try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: String(folder)), includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path }) where file.pathExtension == "json" {
+                let snapshot = try decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: file))
+                guard !snapshot.hasScreenshot, let provider = LLMProvider(rawValue: snapshot.provider) else { continue }
+                let input = try snapshot.input(screenshot: nil), began = Date()
+                var reply: CoworkerReply?
+                do { reply = try await Model(provider: provider).validatedResponse(to: input) } catch { print("[choice-error] \(error)") }
+                let label = input.observation.elements.first { $0.id == reply?.target }?.label ?? "-"
+                print("[choice] \(folder.split(separator: "/").last ?? "")/\(file.lastPathComponent) | \(reply?.action.rawValue ?? "none") | \(label.prefix(50)) | \(reply?.action == .answer ? reply!.message : String(reply?.content.prefix(70) ?? "")) | more \(reply?.more == true) | then \(reply?.then.map { "\($0.action.rawValue) \($0.label)=\($0.content)" } ?? []) | \(input.prompt.count) | \(String(format: "%.1f", Date().timeIntervalSince(began)))")
+            }
+        }
+    }
+
     /// Every recorded step in a folder, read whole and read with the instructions remembered.
     @Test("Remembering the instructions changes the time and not the answer", .enabled(if: ProcessInfo.processInfo.environment["CLEMII_REPLAY_COMPARE"] != nil))
     func remembering() async throws {

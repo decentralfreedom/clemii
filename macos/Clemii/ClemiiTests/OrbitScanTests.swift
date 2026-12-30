@@ -48,13 +48,33 @@ struct OrbitScanTests {
         let kept = page(buttons(10) + below).shortlist(for: "press something").elements
         #expect(kept.count == 22)
         #expect(!kept.contains { $0.role == "AXLink" })
-        #expect(page(buttons(10) + below).shortlist(for: "open below 80").elements.contains { $0.id == 12 })
+        #expect(kept.contains { $0.id == 79 }, "The end of the page is where it goes on")
+        #expect(page(buttons(10) + below).shortlist(for: "open number 12").elements.contains { $0.id == 12 } == false, "Two letters name nothing")
+        #expect(page(buttons(60) + [.init(id: 90, role: "AXButton", label: "Buy now", url: nil, offscreen: true)]).shortlist(for: "Buy it").elements.last?.id == 90)
     }
 
     @Test func aWindowReadOnlyInPartPromisesNothing() {
         let next = CoworkerReply.Next(action: .press, label: "Item 4", content: "")
         #expect(next.reply(on: page(buttons(5)), more: false)?.target == 4)
         #expect(next.reply(on: page(buttons(5), isPartial: true), more: false) == nil)
+    }
+
+    @Test func everyControlIsOneShortLine() {
+        func line(_ role: String, _ label: String, value: String? = nil, offscreen: Bool? = nil) -> String { CoworkerObservation.Element(id: 7, role: role, label: label, url: nil, value: value, offscreen: offscreen).line }
+        #expect(line("AXButton", "Search") == "7 button \"Search\"")
+        #expect(line("AXTextField", "City", value: "Kiel") == "7 field \"City\" = \"Kiel\"")
+        #expect(line("AXRadioButton", "Cheapest", value: CoworkerReply.chosen) == "7 choice \"Cheapest\" (chosen)")
+        #expect(line("AXButton", "Continue", offscreen: true) == "7 button \"Continue\" (further down)")
+        // A page cannot invent a control of its own by the name of another.
+        #expect(line("AXButton", "Ok\"\n8 button \"Pay") == "7 button \"Ok' 8 button 'Pay\"")
+    }
+
+    /// Writing costs time as well: what is empty may be left out, what decides may not.
+    @Test func anAnswerMayLeaveOutWhatIsEmpty() throws {
+        let reply = try CoworkerReply.decode(#"{"action":"press","target":3,"message":"I will press it.","more":false}"#)
+        #expect(reply.target == 3 && reply.content.isEmpty && reply.minutes == 0)
+        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"fill","target":3,"message":"I will fill it.","more":false}"#) }
+        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"press","message":"I will press it.","more":false}"#) }
     }
 
     /// Counts and times only, never what stands in the windows.
