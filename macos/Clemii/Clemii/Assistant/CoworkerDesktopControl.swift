@@ -7,10 +7,16 @@ protocol CoworkerDesktopControlling {
     func frame(for reply: CoworkerReply) -> CGRect?
     func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult
+    /// The person said yes to this one control.
+    func confirm(_ reply: CoworkerReply)
+    /// The text of the card a control stands in, like a fare with its price.
+    func surroundings(of reply: CoworkerReply) -> String?
 }
 
 extension CoworkerDesktopControlling {
     var availableActions: [CoworkerReply.Action] { [.newTab, .press, .clickHere, .navigate, .fill, .submitSearch] }
+    func confirm(_ reply: CoworkerReply) {}
+    func surroundings(of reply: CoworkerReply) -> String? { nil }
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult {
         try await perform(reply, request: request)
     }
@@ -67,6 +73,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private let urls: [Int: URL]
     private let sourcePage: URL?
     private let sourceContent: [String]
+    private var confirmed: Int?
     private static let browsers = Set(["com.apple.safari", "com.google.chrome", "com.google.chrome.canary",
         "com.brave.browser", "com.microsoft.edgemac", "company.thebrowser.browser", "org.mozilla.firefox", "com.operasoftware.opera"])
 
@@ -86,6 +93,37 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return targets[reply.target].flatMap { CoworkerAX.frame($0) }
     }
 
+    func confirm(_ reply: CoworkerReply) { confirmed = reply.target }
+
+    func surroundings(of reply: CoworkerReply) -> String? {
+        guard var node = targets[reply.target] else { return nil }
+        let own = CoworkerAX.frame(node)
+        for _ in 0..<6 {
+            guard let parent = CoworkerAX.element(kAXParentAttribute, node) else { return nil }
+            node = parent
+            var stack = [node], words: [String] = [], column: [String] = [], row: [String] = [], count = 0
+            while let item = stack.popLast(), count < 160 {
+                count += 1
+                if CoworkerAX.string(kAXRoleAttribute, item) == kAXStaticTextRole, let text = CoworkerAX.string(kAXValueAttribute, item), !text.isEmpty {
+                    words.append(text)
+                    if let own, let frame = CoworkerAX.frame(item) {
+                        if frame.maxX > own.minX, frame.minX < own.maxX, frame.minY < own.maxY { column.append(text) }
+                        if frame.maxY > own.minY, frame.minY < own.maxY { row.append(text) }
+                    }
+                }
+                if let children = CoworkerAX.attribute(kAXChildrenAttribute, item) as? [AXUIElement] { stack.append(contentsOf: children.prefix(40).reversed()) }
+            }
+            let text = words.joined(separator: " "), prices = CoworkerCaution.prices(in: text)
+            // More than two prices: that is no longer one card but the list of them. Then it is what
+            // stands above the control or next to it.
+            if prices.count > 2 {
+                return [column, row].map { $0.joined(separator: " ") }.first { (1...2).contains(CoworkerCaution.prices(in: $0).count) }
+            }
+            if !prices.isEmpty { return text }
+        }
+        return nil
+    }
+
     var availableActions: [CoworkerReply.Action] {
         var actions: [CoworkerReply.Action] = [.newTab, .clickHere]
         if Self.browsers.contains(application.bundleIdentifier?.lowercased() ?? "") {
@@ -93,7 +131,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if CoworkerReply.bundledBrowserOperationsEnabled { actions.append(.openPage) }
         }
         if targets.contains(where: { id, target in
-            guard let label = labels[id], !label.isEmpty, Self.isAllowedLabel(label) else { return false }
+            guard let label = labels[id], !label.isEmpty else { return false }
             var names: CFArray?
             return AXUIElementCopyActionNames(target, &names) == .success && (names as? [String])?.contains(kAXPressAction) == true
         }) { actions.append(.press) }
@@ -117,15 +155,24 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return actions
     }
 
+    private func changed(_ place: String) -> CoworkerError {
+        #if DEBUG
+        let app = AXUIElementCreateApplication(application.processIdentifier), front = NSWorkspace.shared.frontmostApplication
+        let window = CoworkerAX.element(kAXFocusedWindowAttribute, app)
+        FileHandle.standardError.write(Data("CHANGED \(place) front=\(front?.bundleIdentifier ?? "-") sameWindow=\(window.map { CFEqual($0, self.window) } ?? false) sameFrame=\(CoworkerAX.frame(self.window) == windowFrame) url=\(CoworkerBrowserState.read(self.window).url?.absoluteString ?? "-")\n".utf8))
+        #endif
+        return .changedContext
+    }
+
     private func validate() throws {
         guard AXIsProcessTrusted(), !application.isTerminated,
               let current = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)),
-              CFEqual(current, window), CoworkerAX.frame(window) == windowFrame else { throw CoworkerError.changedContext }
+              CFEqual(current, window), CoworkerAX.frame(window) == windowFrame else { throw changed("2") }
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         guard pid == application.processIdentifier || pid == ProcessInfo.processInfo.processIdentifier else {
-            throw CoworkerError.changedContext
+            throw changed("3")
         }
-        if let sourcePage, CoworkerBrowserState.read(window).url != sourcePage { throw CoworkerError.changedContext }
+        if let sourcePage, CoworkerBrowserState.read(window).url != sourcePage { throw changed("4") }
     }
 
     private func activate(_ app: NSRunningApplication) async throws {
@@ -135,7 +182,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw CoworkerError.changedContext
+        throw changed("5")
     }
 
     func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult {
@@ -157,7 +204,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let app = AXUIElementCreateApplication(application.processIdentifier)
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier,
                   let current = CoworkerAX.element(kAXFocusedWindowAttribute, app), CFEqual(current, window),
-                  CoworkerAX.frame(current) == windowFrame else { throw CoworkerError.changedContext }
+                  CoworkerAX.frame(current) == windowFrame else { throw changed("6") }
             let fresh = try CoworkerDesktopControl(application: application, window: current,
                 targets: [:], labels: [:], pointer: pointer)
             // The native-resolved URL is now the authorized input for navigation.
@@ -221,7 +268,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             }
             try validate()
             try Task.checkCancellation()
-            guard CoworkerAX.element(kAXFocusedUIElementAttribute, app).map({ CFEqual($0, field) }) == true else { throw CoworkerError.changedContext }
+            guard Self.isFocused(field, in: app) else { throw changed("7") }
             try Self.key(36, flags: [], to: application.processIdentifier)
             onVerification()
             return await verifyPage {
@@ -235,9 +282,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             try validate()
             let field = try boundField(reply.target)
             if reply.action == .fill {
-                let verified = try await fillPageField(field, text: reply.content)
-                return .init(message: verified ? "Filled the field and checked its value." : "The field change couldn't be verified. Please check it.",
-                             verification: verified ? .verified : .unverified)
+                guard try await fillPageField(field, text: reply.content) else {
+                    return .init(message: "The field change couldn't be verified. Please check it.", verification: .unverified)
+                }
+                return await chooseSuggestion(for: field, text: reply.content, name: labels[reply.target] ?? "the field")
             }
             guard isSearchField(field, id: reply.target), CoworkerBrowserState.insidePage(field, window: window) else { throw DesktopError.unavailableControl }
             let value: String
@@ -255,10 +303,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 value = original
             }
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  CoworkerAX.string(kAXValueAttribute, field) == value else { throw CoworkerError.changedContext }
+                  CoworkerAX.string(kAXValueAttribute, field) == value else { throw changed("8") }
             try await focusField(field)
             let app = AXUIElementCreateApplication(application.processIdentifier)
-            guard CoworkerAX.element(kAXFocusedUIElementAttribute, app).map({ CFEqual($0, field) }) == true else { throw CoworkerError.changedContext }
+            guard Self.isFocused(field, in: app) else { throw changed("9") }
             try validate()
             try Task.checkCancellation()
             try Self.key(36, flags: [], to: application.processIdentifier)
@@ -266,11 +314,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             return await verifyPage { CoworkerSiteSearch.arrived(from: self.sourcePage, query: value, at: $0) }
 
         case .press:
-            guard let target = targets[reply.target], let label = labels[reply.target], !label.isEmpty,
-                  Self.isAllowedLabel(label),
-                  CoworkerAX.label(target) == label,
-                  CoworkerAX.attribute(kAXEnabledAttribute, target) as? Bool != false,
-                  let frame = CoworkerAX.frame(target), frame.intersects(windowFrame) else { throw DesktopError.unavailableControl }
+            guard let target = targets[reply.target], let label = labels[reply.target], !label.isEmpty else { throw DesktopError.unavailableControl }
+            // The question was asked before. This is the lock behind it.
+            guard confirmed == reply.target || !CoworkerCaution.asks(label) else { throw DesktopError.notPressed(label, "needs your yes first") }
+            guard CoworkerAX.label(target) == label else { throw DesktopError.notPressed(label, "is no longer there") }
+            guard CoworkerAX.attribute(kAXEnabledAttribute, target) as? Bool != false else { throw DesktopError.notPressed(label, "is greyed out") }
+            guard let frame = CoworkerAX.frame(target), frame.intersects(windowFrame) else { throw DesktopError.notPressed(label, "is not in the window") }
             try await activate(application)
             try validate()
             try Task.checkCancellation()
@@ -279,23 +328,26 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let searchQuery = queryForSearchButton(target, label: label)
             var actions: CFArray?
             guard AXUIElementCopyActionNames(target, &actions) == .success,
-                  (actions as? [String])?.contains(kAXPressAction) == true,
-                  AXUIElementPerformAction(target, kAXPressAction as CFString) == .success else { throw DesktopError.unavailableControl }
+                  (actions as? [String])?.contains(kAXPressAction) == true else { throw DesktopError.notPressed(label, "can't be pressed") }
+            let before = signature()
+            // Even an error may come after the press went through, so it is never sent twice.
+            let sent = AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
             onVerification()
             if let url = urls[reply.target] { return await verifyPage { CoworkerLinkPolicy.arrived(at: url, actual: $0) } }
             if let searchQuery {
                 return await verifyPage { CoworkerSiteSearch.arrived(from: self.sourcePage, query: searchQuery, at: $0) }
             }
             if [kAXCheckBoxRole, kAXRadioButtonRole].contains(CoworkerAX.string(kAXRoleAttribute, target) ?? ""),
-               let before = values[reply.target], let after = CoworkerAX.string(kAXValueAttribute, target), before != after {
+               let old = values[reply.target], let new = CoworkerAX.string(kAXValueAttribute, target), old != new {
                 return .init(message: "Changed \(label) and checked its value.", verification: .verified)
             }
-            return .init(message: "I pressed \(label). Have a look.", verification: .unverified)
+            if await answered(to: before) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
+            return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
 
         case .clickHere:
             guard CoworkerDirectCommand.reply(to: request)?.action == .clickHere,
                   windowFrame.contains(pointer), let now = CGEvent(source: nil)?.location,
-                  hypot(now.x - pointer.x, now.y - pointer.y) < 6 else { throw CoworkerError.changedContext }
+                  hypot(now.x - pointer.x, now.y - pointer.y) < 6 else { throw changed("10") }
             try await activate(application)
             try validate()
             try Task.checkCancellation()
@@ -303,7 +355,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let app = AXUIElementCreateApplication(application.processIdentifier)
             if AXUIElementCopyElementAtPosition(app, Float(pointer.x), Float(pointer.y), &element) == .success, let element {
                 let label = CoworkerAX.label(element)
-                guard Self.isAllowedLabel(label), CoworkerAX.string(kAXSubroleAttribute, element) != kAXSecureTextFieldSubrole else {
+                guard !CoworkerCaution.asks(label), CoworkerAX.string(kAXSubroleAttribute, element) != kAXSecureTextFieldSubrole else {
                     throw DesktopError.unavailableControl
                 }
             }
@@ -343,6 +395,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             !Set(label.components(separatedBy: CharacterSet.letters.inverted)).isDisjoint(with: ["search", "suche", "suchen"])
     }
 
+    /// While suggestions are open the Mac names the marked suggestion, and the field still has the keyboard.
+    private static func isFocused(_ field: AXUIElement, in app: AXUIElement) -> Bool {
+        CoworkerAX.element(kAXFocusedUIElementAttribute, app).map { CFEqual($0, field) } == true
+            || (CoworkerAX.string(kAXRoleAttribute, field) == kAXComboBoxRole && CoworkerAX.attribute(kAXFocusedAttribute, field) as? Bool == true)
+    }
+
     private func focusField(_ field: AXUIElement) async throws {
         try validate()
         try Task.checkCancellation()
@@ -353,7 +411,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         for _ in 0..<20 {
             try Task.checkCancellation()
             try validate()
-            if CoworkerAX.element(kAXFocusedUIElementAttribute, app).map({ CFEqual($0, field) }) == true { return }
+            if Self.isFocused(field, in: app) { return }
             try await Task.sleep(for: .milliseconds(25))
         }
         throw DesktopError.unavailableControl
@@ -378,7 +436,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         let original = try access.text()
         let selection = NSRange(location: 0, length: original.utf16.count)
         try await focusField(field)
-        guard try access.text() == original else { throw CoworkerError.changedContext }
+        guard try access.text() == original else { throw changed("11") }
         try access.select(selection)
         let expected = try CoworkerTextSnapshot(text: original, selection: selection)
         for _ in 0..<20 {
@@ -391,8 +449,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         let result = try await CoworkerPaste().perform(proposal, application: application, access: access,
             original: original, range: selection) {
                 try self.validate()
-                guard CoworkerAX.element(kAXFocusedUIElementAttribute, app).map({ CFEqual($0, field) }) == true else {
-                    throw CoworkerError.changedContext
+                guard Self.isFocused(field, in: app) else {
+                    throw changed("12")
                 }
             }
         return result == .verified
@@ -414,6 +472,87 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             return false
+        }.value
+    }
+
+    /// What can be read and pressed right now, so that an answer of the page can be noticed.
+    private func signature() -> Set<String> {
+        let state = CoworkerBrowserState.read(window)
+        var stack = [state.page ?? window], visited = Set<CFHashCode>(), found: Set<String> = ["url|" + (state.url?.absoluteString ?? "")]
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
+        while let node = stack.popLast(), visited.count < 700, ContinuousClock.now < deadline {
+            guard visited.insert(CFHash(node)).inserted else { continue }
+            let label = CoworkerAX.label(node), value = CoworkerAX.string(kAXValueAttribute, node) ?? ""
+            if !label.isEmpty || !value.isEmpty { found.insert([CoworkerAX.string(kAXRoleAttribute, node) ?? "", String(label.prefix(80)), String(value.prefix(80))].joined(separator: "|")) }
+            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed()) }
+        }
+        return found
+    }
+
+    /// True once the page did something about the press. It then waits until the page is quiet, so the
+    /// next look does not meet a half-loaded one. That is no proof that the right thing happened.
+    private func answered(to before: Set<String>) async -> Bool {
+        await Task { @MainActor in
+            let started = ContinuousClock.now
+            var last = before, changed = false, quiet = 0
+            while started.duration(to: .now) < (changed ? .seconds(12) : .seconds(3)) {
+                try? await Task.sleep(for: .milliseconds(200))
+                let now = signature()
+                changed = changed || now.symmetricDifference(before).count > 1
+                // A banner that turns by itself is not the page still loading.
+                quiet = now.symmetricDifference(last).count <= 2 && CoworkerBrowserState.read(window).loaded != false && !isBusy ? quiet + 1 : 0
+                last = now
+                if changed, quiet >= 4 { return true }
+            }
+            return changed
+        }.value
+    }
+    private var isBusy: Bool {
+        guard let page = CoworkerBrowserState.read(window).page else { return false }
+        var stack = [page], count = 0
+        while let node = stack.popLast(), count < 400 {
+            count += 1
+            if CoworkerAX.attribute("AXElementBusy", node) as? Bool == true || CoworkerAX.string(kAXRoleAttribute, node) == kAXBusyIndicatorRole { return true }
+            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(200)) }
+        }
+        return false
+    }
+
+    /// The suggestions of a list that is open below a field.
+    private func suggestions() -> [(label: String, element: AXUIElement)] {
+        guard let page = CoworkerBrowserState.read(window).page else { return [] }
+        var stack = [(page, false)], found: [(String, AXUIElement)] = [], count = 0
+        while let (node, inList) = stack.popLast(), count < 700, found.count < 20 {
+            count += 1
+            let role = CoworkerAX.string(kAXRoleAttribute, node) ?? ""
+            if inList, CoworkerAX.isOption(node, role: role) { found.append((CoworkerAX.label(node), node)); continue }
+            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed().map { ($0, inList || role == kAXListRole) }) }
+        }
+        return found
+    }
+
+    /// A field with suggestions counts as filled once one of them is taken, like a station or an address.
+    private func chooseSuggestion(for field: AXUIElement, text: String, name: String) async -> CoworkerActionResult {
+        func isOpen() -> Bool { CoworkerAX.attribute(kAXExpandedAttribute, field) as? Bool == true }
+        let plain = CoworkerActionResult(message: "Filled \u{201C}\(name)\u{201D} with \(text).", verification: .verified)
+        return await Task { @MainActor in
+            for _ in 0..<5 where !isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
+            guard isOpen() else { return plain }
+            let wanted = CoworkerInstantCommand.folded(text)
+            var fitting: [(label: String, element: AXUIElement)] = [], exact: (label: String, element: AXUIElement)?
+            for _ in 0..<20 {
+                fitting = suggestions().filter { CoworkerInstantCommand.folded($0.label).hasPrefix(wanted) }
+                exact = fitting.first { CoworkerInstantCommand.folded($0.label) == wanted } ?? (fitting.count == 1 ? fitting[0] : nil)
+                if exact != nil || fitting.count > 1 { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let exact, (try? validate()) != nil, !Task.isCancelled, AXUIElementPerformAction(exact.element, kAXPressAction as CFString) == .success else {
+                return fitting.isEmpty ? plain : .init(message: "Typed \(text) into \u{201C}\(name)\u{201D}. Its suggestions are open: press the right one next.", verification: .verified)
+            }
+            for _ in 0..<15 where isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
+            let chosen = exact.label.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            let holds = CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, field) ?? "").hasPrefix(wanted)
+            return .init(message: holds ? "Chose \(chosen) for \u{201C}\(name)\u{201D}." : "I chose \(chosen) for \u{201C}\(name)\u{201D}, but can't see it there.", verification: holds ? .verified : .unverified)
         }.value
     }
 
@@ -445,6 +584,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                     return .init(message: "The requested page is open in this tab.", verification: .verified)
                 }
             }
+            if let url = lastState?.url, url != sourcePage, lastState?.documentReady == true, reason == "deadline" {
+                return .init(message: "Another page opened than the link said. Have a look.", verification: .changed)
+            }
             var result = CoworkerActionResult(message: "The browser action was sent, but I couldn't verify the destination. Please check the page.", verification: .unverified)
             #if DEBUG
             result.diagnostics = ["reason": reason, "observed_url": lastState?.url?.absoluteString ?? "missing",
@@ -468,16 +610,6 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             event.postToPid(pid)
         }
     }
-
-    static func isAllowedLabel(_ label: String) -> Bool {
-        let text = label.lowercased(), words = Set(text.components(separatedBy: CharacterSet.letters.inverted))
-        return words.isDisjoint(with: neverPressed) && !["place order", "order now", "log out", "sign out"].contains(where: text.contains)
-    }
-    /// Sending, paying, booking, deleting and publishing stay with you, in both languages.
-    private static let neverPressed: Set = [
-        "send", "delete", "trash", "purchase", "pay", "buy", "publish", "erase", "book", "checkout", "remove", "transfer", "unsubscribe", "donate", "uninstall",
-        "senden", "abschicken", "absenden", "löschen", "papierkorb", "entfernen", "kaufen", "bezahlen", "zahlen", "bestellen", "zahlungspflichtig", "buchen",
-        "veröffentlichen", "überweisen", "kündigen", "spenden", "abmelden", "deinstallieren", "post", "posten"]
 }
 
 enum CoworkerSiteSearch {
@@ -503,11 +635,13 @@ enum CoworkerSiteSearch {
     }
 }
 
-private enum DesktopError: LocalizedError {
-    case unavailableControl, browserUnavailable
+/// All of these are raised before anything is sent, so another way may be tried.
+enum DesktopError: LocalizedError {
+    case unavailableControl, browserUnavailable, notPressed(String, String)
     var errorDescription: String? {
         switch self {
-        case .unavailableControl: "I can't safely press that control. Point at the control and tell me what you want to change."
+        case .unavailableControl: "I couldn't get hold of that part of the page. Tell me in other words what you'd like to change."
+        case .notPressed(let label, let reason): "I didn\u{2019}t press \u{201C}\(label)\u{201D}: it \(reason)."
         case .browserUnavailable: "I couldn't find a supported browser. Open Safari or Chrome and ask me again."
         }
     }

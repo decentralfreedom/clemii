@@ -6,11 +6,11 @@ import Testing
 @MainActor
 struct CoworkerSequenceTests {
     private func wait(_ condition: () -> Bool) async throws {
-        for _ in 0..<250 {
+        for _ in 0..<600 {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(20))
         }
-        Issue.record("Sequence did not settle within five seconds")
+        Issue.record("Sequence did not settle within twelve seconds")
     }
 
     @Test("One goal advances using new observations, new IDs and verified checkpoints")
@@ -84,16 +84,16 @@ struct CoworkerSequenceTests {
         #expect(controller.response == CoworkerProgressError.noProgress.localizedDescription)
     }
 
-    @Test("Bounded runs never dispatch a ninth action")
+    @Test("A run ends after sixteen steps")
     func boundedRun() async throws {
         let fixture = SequenceFixture()
-        fixture.maximumActions = 20
+        fixture.maximumActions = 30
         let controller = fixture.controller()
         defer { controller.dismiss() }
         controller.submit("Keep navigating")
         try await wait { controller.waitingForInput }
-        #expect(fixture.actions.count == 8)
-        #expect(fixture.requests.count == 8)
+        #expect(fixture.actions.count == 16)
+        #expect(fixture.requests.count == 16)
         #expect(controller.response == CoworkerProgressError.limit.localizedDescription)
     }
 

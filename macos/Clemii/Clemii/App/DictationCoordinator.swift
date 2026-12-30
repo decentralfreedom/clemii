@@ -107,6 +107,8 @@ final class DictationCoordinator {
     var onAssistantCaptureState: ((UUID, String) -> Void)?
     var onAssistantLevel: ((Float) -> Void)?
     var onAssistantTranscript: ((UUID, String) -> Void)?
+    /// What is understood while the key is still held.
+    var onAssistantHeard: ((UUID, String) -> Void)?
     var canOpenAssistant: Bool { !vocabularySampleActive && transcribeTask == nil && recorder.state != .recording }
 
     /// Whether nothing is being recorded, transcribed, polished or inserted, and no
@@ -813,6 +815,7 @@ final class DictationCoordinator {
             try recorder.start()
             recordingStartedAt = Date()
             speechRounds = SpeechRoundRunner(transcriber: transcriber, language: Settings.shared.language, recorder: recorder)
+            if let assistantTarget { speechRounds?.onHeard = { [weak self] in self?.onAssistantHeard?(assistantTarget, $0) } }
             speechRounds?.start()
             // Go straight to "Listening" — the first audible buffer typically arrives
             // <100 ms after `engine.start()` on built-in / wired mics, and showing an

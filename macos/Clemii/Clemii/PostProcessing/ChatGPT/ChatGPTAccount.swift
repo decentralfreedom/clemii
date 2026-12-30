@@ -218,9 +218,9 @@ extension ChatGPTAccount {
                 """
             case .assistant:
                 return """
-                Assistant will send OpenAI what you ask, text it reads from the app you\u{2019}re working in, and, when it helps, a screenshot of that window. Your conversation stays in clemii.
+                Orbit will send OpenAI what you ask, text it reads from the app you\u{2019}re working in, and a screenshot of that window. Your conversation stays in clemii.
 
-                \(account) If ChatGPT can\u{2019}t answer, Assistant uses a model on this Mac when one is installed. You can switch back at any time.
+                \(account) If ChatGPT can\u{2019}t answer, Orbit uses a model on this Mac when one is installed. You can switch back at any time.
                 """
             }
         }

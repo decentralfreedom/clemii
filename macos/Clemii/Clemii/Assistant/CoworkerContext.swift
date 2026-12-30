@@ -15,6 +15,12 @@ enum CoworkerAX {
         }
         return ""
     }
+    /// A suggestion in a list: plain text to the Mac, but it can be pressed.
+    static func isOption(_ node: AXUIElement, role: String) -> Bool {
+        guard role == kAXStaticTextRole, !label(node).isEmpty else { return false }
+        var names: CFArray?
+        return AXUIElementCopyActionNames(node, &names) == .success && (names as? [String])?.contains(kAXPressAction) == true
+    }
     static func element(_ name: String, _ element: AXUIElement) -> AXUIElement? {
         guard let value = attribute(name, element), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)
@@ -125,10 +131,11 @@ final class CoworkerContext {
                 let bounded = String(candidate.prefix(min(2_000, max(0, 7_000 - count))))
                 if !bounded.isEmpty, seen.insert(bounded).inserted { text.append(bounded); count += bounded.count }
             }
-            if elements.count < 48, ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role) {
+            let isOption = role == kAXStaticTextRole && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
+            if elements.count < 48, isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role) {
                 let id = elements.count + 1
                 let url = (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString
-                elements.append(.init(id: id, role: role, label: String(title.prefix(160)), url: url,
+                elements.append(.init(id: id, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
                     value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : nil,
                     subrole: CoworkerAX.string(kAXSubroleAttribute, node)))
                 if let frame { frames[id] = frame }

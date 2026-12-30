@@ -21,6 +21,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published private(set) var notice: String?
     @Published private(set) var level: Float = 0
     @Published private(set) var pending: CoworkerReply?
+    /// Something that cannot be taken back waits for a yes. Silence means no.
+    struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, asked = ContinuousClock.now }
+    @Published private(set) var question: Question?
+    private var questionTimer: Task<Void, Never>?
+    private var recoveries = 0
+    /// What already got a yes in this run.
+    private var chosen: String?, agreed = Set<String>()
     @Published var expanded = false
     @Published private(set) var waitingForInput = false
     @Published var voiceEnabled: Bool
@@ -53,6 +60,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var pointer: NSPanel?
     private let flight = OrbitFlight()
     private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
+    private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
     private var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
     private var globalMonitor: Any?
@@ -68,7 +76,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
          voice: (any CoworkerSpeaking)? = nil,
          capture: ((NSRunningApplication?) -> CoworkerContext)? = nil,
          voiceEnabled: Bool? = nil,
-         openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil) {
+         openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
+         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil) {
+        self.moveAct = moveAct ?? { try await $0.perform(in: $1) }
         self.openApp = openApp ?? CoworkerInstantCommand.open
         self.generator = generator ?? CoworkerLocalGenerator()
         self.voice = voice ?? CoworkerVoice.shared
@@ -142,6 +152,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         diagnosticTrace = CoworkerDiagnostics.shared.begin(id: id, application: application)
         #endif
         recordingTurnID = id
+        (early, lastHeard) = (nil, "")
         expanded = false
         waitingForInput = false
         panel?.orderOut(nil)
@@ -192,22 +203,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         diagnosticTrace?.event("transcription.completed", ["characters": String(text.count)])
         #endif
         recordingTurnID = nil
+        if settleEarly(text, sessionID: sessionID) { return }
         submit(text)
     }
 
-    func submit(_ text: String, continuing: Bool = false) {
+    func submit(_ text: String, continuing: Bool = false, feedback: String? = nil) {
         guard !mutationInFlight else { return }
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty, request.utf8.count <= 4_000 else { status = "Try a shorter request."; phase = .ready; return }
-        let affirmation = request.lowercased().trimmingCharacters(in: .punctuationCharacters)
-        if !continuing, let pending, pending.action != .diagram,
-           ["yes", "yes please", "do it", "insert it", "apply it", "go ahead", "ja", "mach das"].contains(affirmation) {
-            pendingContext = context ?? contextCapture(sourceApplication)
-            applyPending()
-            return
+        if !continuing, question != nil {
+            if CoworkerCaution.isYes(request) { return answer(true) }
+            if CoworkerCaution.isNo(request) { return answer(false) }
+            question = nil
         }
         interrupt()
-        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request }
+        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
         lastInteraction = Date()
@@ -224,6 +234,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         var input = CoworkerRequest(text: request, observation: observation.observation,
                                    history: progress?.conversation ?? history, now: Date(), timeZone: .current)
         input.checkpoints = progress?.checkpoints ?? []
+        input.validationFeedback = feedback
         #if DEBUG
         input.diagnosticTrace = diagnosticTrace
         diagnosticTrace?.beginStep(input.checkpoints.count)
@@ -243,24 +254,28 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             do {
                 try progress?.checkBudget()
                 var input = input
-                if !continuing, let app = await CoworkerInstantCommand.app(for: request) {
+                if !continuing, let quick = await quick(for: request) {
                     guard operationID == operation else { return }
-                    return try await open(app, for: request, operation: operation)
+                    return try await perform(quick, for: request, operation: operation)
                 }
-                let candidate = continuing ? nil : CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
+                let candidate = continuing ? nil : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, in: input.observation.elements) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) }
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
-                if direct == nil, generator.supportsImages, CoworkerScreenObserver.isUseful(request: request, observation: input.observation) {
+                let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
+                    : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)
+                // Where it only helps, nobody is asked for a permission and nothing fails without it.
+                if need == .required || (need == .helps && PermissionsChecker.isScreenRecordingGranted) {
                     #if DEBUG
                     trace?.event("screen.capture_started")
                     #endif
                     status = "Looking at this window"
-                    input.screenshot = try await CoworkerScreenObserver.capture(observation)
+                    do { input.screenshot = try await CoworkerScreenObserver.capture(observation) } catch { if need == .required { throw error } }
                     #if DEBUG
-                    trace?.artifact(.screenshot, input.screenshot!)
+                    if let picture = input.screenshot { trace?.artifact(.screenshot, picture) }
                     trace?.event("screen.capture_completed", ["bytes": String(input.screenshot?.count ?? 0)])
                     #endif
                     try Task.checkCancellation()
@@ -288,6 +303,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 notice = CoworkerModelSettings.fallbackNotice
                 CoworkerModelSettings.fallbackNotice = nil
                 let unverifiedCompletion = continuing && reply.action == .answer && !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
+                    && !CoworkerCaution.isRead(reply.message, from: input.observation)
                 if unverifiedCompletion, let last = progress?.checkpoints.last {
                     // A model's terminal prose cannot certify that the remaining goal was
                     // completed. Report only a native receipt, then return control by voice.
@@ -306,7 +322,16 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 history = Array(history.suffix(4))
                 if ![.answer, .diagram].contains(reply.action) {
-                    applyPending()
+                    let page = observation.observation, goal = progress?.goal ?? request
+                    let isChoice = page.elements.first { $0.id == reply.target }.map { CoworkerCaution.isChoice($0, on: page) } == true
+                    switch CoworkerCaution.judge(reply, on: page, goal: goal, around: isChoice ? observation.desktop?.surroundings(of: reply) : nil, agreed: agreed) {
+                    case .go: applyPending()
+                    case .ask(let label):
+                        await ask(about: reply, CoworkerCaution.question(label: label, chosen: chosen?.isEmpty == true ? nil : chosen, on: page, german: CoworkerCaution.isGerman(goal)), choice: nil, in: observation, operation: operation)
+                    case .choose(let what):
+                        await ask(about: reply, CoworkerCaution.question(choice: what, on: page, german: CoworkerCaution.isGerman(goal)), choice: what, in: observation, operation: operation)
+                    case .never(let why): pending = nil; throw CoworkerCautionError.yours(why)
+                    }
                     return
                 }
                 waitingForInput = unverifiedCompletion || reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
@@ -356,25 +381,180 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
-    /// Quick and quiet: what is open is seen, so nothing has to be said about it.
-    private func open(_ app: CoworkerInstantCommand.App, for request: String, operation: UUID) async throws {
+    // MARK: Asking first
+
+    private func ask(about reply: CoworkerReply, _ words: String, choice: String?, in context: CoworkerContext, operation: UUID) async {
+        pending = nil
+        question = Question(reply: reply, context: context, choice: choice, around: choice == nil ? nil : context.desktop?.surroundings(of: reply))
+        response = words
+        (status, outcome, phase, waitingForInput, expanded) = ("Shall I?", nil, .ready, true, true)
+        if let frame = context.desktop?.frame(for: reply) { point(at: frame) }
         #if DEBUG
-        diagnosticTrace?.event("routing", ["route": "instant", "app": app.bundleIdentifier])
+        diagnosticTrace?.event("question.asked", ["choice": String(choice != nil)])
+        #endif
+        questionTimer?.cancel()
+        questionTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            if self?.question != nil, self?.phase != .listening, self?.phase != .transcribing { self?.answer(false) }
+        }
+        if voiceEnabled {
+            phase = .speaking
+            do { try await speakReply(response) } catch is CancellationError { return } catch { voiceStatus = error.localizedDescription }
+            guard operationID == operation else { return }
+            phase = .ready
+        }
+    }
+
+    func answer(_ yes: Bool) {
+        guard let asked = question, !mutationInFlight else { return }
+        question = nil; questionTimer?.cancel()
+        interrupt()
+        (waitingForInput, expanded) = (false, false)
+        #if DEBUG
+        diagnosticTrace?.event("question.answered", ["yes": String(yes)])
+        #endif
+        guard yes else {
+            (phase, outcome, status, response) = (.ready, nil, "Left as it is", CoworkerCaution.isGerman(progress?.goal ?? lastRequest) ? "Okay, ich habe nichts gedr\u{00FC}ckt." : "Okay, I didn\u{2019}t press it.")
+            progress = nil
+            show(); scheduleHide()
+            return
+        }
+        progress?.waited(asked.asked.duration(to: .now))
+        // The yes was for what stood there. The same page, the same prices, the same control, or it is asked again.
+        let fresh = contextCapture(asked.context.application)
+        var reply = asked.reply
+        guard let target = CoworkerCaution.same(reply.target, in: asked.context.observation, on: fresh.observation) else {
+            context = fresh
+            return submit(progress?.goal ?? lastRequest, continuing: true, feedback: "The page changed before the user could say yes. Look at it again.")
+        }
+        reply = CoworkerReply(message: reply.message, action: reply.action, content: reply.content, target: target, start: reply.start, minutes: reply.minutes, subject: reply.subject, more: reply.more)
+        // Alike in name is not enough: the card around it must still say the same.
+        if asked.around != fresh.desktop?.surroundings(of: reply), asked.around != nil {
+            context = fresh
+            return submit(progress?.goal ?? lastRequest, continuing: true, feedback: "The page changed before the user could say yes. Look at it again.")
+        }
+        if let choice = asked.choice { chosen = [chosen, CoworkerCaution.prices(in: choice).isEmpty ? nil : choice].compactMap { $0 }.joined(separator: "; "); agreed.formUnion(CoworkerCaution.prices(in: choice)) }
+        else { fresh.desktop?.confirm(reply) }
+        (context, pending, pendingContext) = (fresh, reply, fresh)
+        show()
+        applyPending(saidYes: asked.choice == nil)
+    }
+
+    // MARK: Without a model
+
+    /// What is decided by the words alone and can be undone by saying the opposite.
+    private struct Quick { let label: String, run: () async throws -> (response: String, worked: Bool) }
+    private var lastScroll: (amount: Double, at: Date)?
+
+    private func quick(for request: String) async -> Quick? {
+        if var move = OrbitMove.named(request) {
+            if case .again(let part) = move {
+                // "More" means something only right after a scroll.
+                guard let lastScroll, Date().timeIntervalSince(lastScroll.at) < 20 else { return nil }
+                move = .scroll(lastScroll.amount * part)
+            }
+            let act = moveAct, application = sourceApplication
+            return Quick(label: move.label) { [weak self] in
+                let worked: Bool
+                // The end of a page is an answer and no failure.
+                do { worked = try await act(move, application) } catch let OrbitMove.Failure.atTheEdge(text) { return (text, true) }
+                if case .scroll(let amount) = move { self?.lastScroll = (amount, Date()) }
+                return ("", worked)
+            }
+        }
+        guard let app = await CoworkerInstantCommand.app(for: request) else { return nil }
+        let act = openApp
+        return Quick(label: "Opening \(app.name)") {
+            let isOpen = try await act(app)
+            return (isOpen ? "\(app.name) is open." : "I asked your Mac to open \(app.name). Have a look.", isOpen)
+        }
+    }
+
+    /// Quick and quiet: what is done is seen, so nothing has to be said about it.
+    private func perform(_ quick: Quick, for request: String, operation: UUID) async throws {
+        #if DEBUG
+        diagnosticTrace?.event("routing", ["route": "instant", "what": quick.label])
         #endif
         deadline?.cancel()
         phase = .acting
-        status = "Opening \(app.name)"
-        let isOpen = try await openApp(app)
+        status = quick.label
+        let result = try await quick.run()
         try Task.checkCancellation()
         guard operationID == operation else { return }
-        response = isOpen ? "\(app.name) is open." : "I asked your Mac to open \(app.name). Have a look."
-        history = Array((history + [.init(request: request, response: response, artifact: "", outcome: response)]).suffix(4))
-        (phase, outcome) = (.ready, isOpen ? .worked : .unchecked)
-        status = isOpen ? "\(app.name) is open" : "Have a look"
+        finish(result, for: request)
+    }
+    private func finish(_ result: (response: String, worked: Bool), for request: String) {
+        response = result.response
+        history = Array((history + [.init(request: request, response: response, artifact: "", outcome: result.worked ? "Done." : "Sent, not checked.")]).suffix(4))
+        (phase, outcome) = (.ready, result.worked ? .worked : .unchecked)
+        status = result.worked ? (result.response.isEmpty || result.response.count > 40 ? "Done" : result.response) : "Have a look"
         scheduleHide()
         #if DEBUG
         diagnosticTrace?.finish("instant")
         #endif
+    }
+
+    // MARK: While you still speak
+
+    /// What was heard and done before the key was let go.
+    private var early: (words: String, turn: UUID, work: Task<(response: String, worked: Bool), Error>)?
+    private var lastHeard = ""
+
+    /// Heard twice the same is a pause. A command that can be undone then needs no waiting for the key.
+    func receivePartial(_ text: String, sessionID: UUID) {
+        guard recordingTurnID == sessionID, phase == .listening, early == nil, question == nil else { return }
+        defer { lastHeard = text }
+        guard !text.isEmpty, text == lastHeard, OrbitMove.named(text) != nil || CoworkerInstantCommand.opening(text) != nil else { return }
+        Task { [weak self] in
+            guard let self, let quick = await quick(for: text), recordingTurnID == sessionID, phase == .listening, early == nil else { return }
+            #if DEBUG
+            diagnosticTrace?.event("early.started", ["what": quick.label])
+            #endif
+            heard = text
+            early = (text, sessionID, Task { try await quick.run() })
+        }
+    }
+
+    /// True if the whole request was already done. What was said after it is left for the usual way.
+    private func settleEarly(_ text: String, sessionID: UUID) -> Bool {
+        guard let done = early, done.turn == sessionID else { return false }
+        early = nil
+        let first = CoworkerInstantCommand.folded(done.words), all = CoworkerInstantCommand.folded(text)
+        if all == first {
+            interrupt()
+            heard = text; lastRequest = text; pending = nil
+            phase = .acting
+            let operation = operationID
+            task = Task { [weak self] in
+                let result: Result<(response: String, worked: Bool), Error>
+                do { result = .success(try await done.work.value) } catch { result = .failure(error) }
+                guard let self, operationID == operation, !Task.isCancelled else { return }
+                switch result {
+                case .success(let value): finish(value, for: text)
+                case .failure(let error):
+                    (phase, outcome, status, response, expanded, waitingForInput) = (.ready, .failed, "That didn\u{2019}t work", error.localizedDescription, true, true)
+                }
+            }
+            return true
+        }
+        // The rest belongs to what is in front now.
+        let rest = Self.rest(of: text, after: done.words)
+        Task { [weak self] in
+            _ = try? await done.work.value
+            guard let self, phase == .transcribing || phase == .listening else { return }
+            if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier { sourceApplication = front }
+            context = nil
+            submit(rest)
+        }
+        return true
+    }
+    /// "Open YouTube, and search for cats" after "Open YouTube" is "search for cats".
+    static func rest(of text: String, after done: String) -> String {
+        let count = done.split(whereSeparator: \.isWhitespace).count, words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard words.count > count, CoworkerInstantCommand.folded(words.prefix(count).joined()) == CoworkerInstantCommand.folded(done) else { return text }
+        var rest = Array(words.dropFirst(count))
+        while let first = rest.first, ["and", "then", "und", "dann"].contains(CoworkerInstantCommand.folded(first)) { rest.removeFirst() }
+        return rest.isEmpty ? text : rest.joined(separator: " ")
     }
 
     /// Cold tokenizer/grammar preparation is distinct from deciding an action. Once
@@ -398,7 +578,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
-    func applyPending() {
+    func applyPending(saidYes: Bool = false) {
         guard let proposal = pending, let bound = pendingContext, !mutationInFlight else { return }
         interrupt()
         waitingForInput = false
@@ -426,7 +606,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.event("action.started", ["action": proposal.action.rawValue])
                 #endif
                 let outcome: String
-                var verified = true
+                var verified = true, isCertain = true
                 var nextApplication = bound.application
                 switch proposal.action {
                 case .write, .revise:
@@ -467,7 +647,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     #if DEBUG
                     trace?.event("browser.verification", result.diagnostics)
                     #endif
-                    verified = result.canContinue
+                    (verified, isCertain) = (result.canContinue, result.verification == .verified)
                     if let pid = result.applicationPID { nextApplication = NSRunningApplication(processIdentifier: pid) }
                     mutationInFlight = false
                 case .search:
@@ -481,7 +661,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         #if DEBUG
                         trace?.event("browser.verification", result.diagnostics)
                         #endif
-                        verified = result.canContinue
+                        (verified, isCertain) = (result.canContinue, result.verification == .verified)
                         break
                     }
                     var components = URLComponents(string: "https://www.google.com/search")!
@@ -502,14 +682,19 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     outcome = ""
                 }
                 guard operationID == operation else { return }
-                if !verified { waitingForInput = true }
+                // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
+                // model says. One more look decides. What the person just said yes to is the end of it.
+                let isChoice = bound.observation.elements.first { $0.id == proposal.target }?.role == "AXOption"
+                let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (isChoice || (!isCertain && progress?.checkpoints.isEmpty == false)))
+                let goesOn = verified && (proposal.more || (isMiddle && !CoworkerCaution.isOnlyTyping(progress?.goal ?? lastRequest)))
+                if !verified || (!isCertain && !goesOn) { waitingForInput = true }
                 flight.goHome()
-                self.outcome = verified ? .worked : .unchecked
+                self.outcome = verified && isCertain ? .worked : .unchecked
                 let completionStatus = waitingForInput ? "Have a look" : ([.write, .revise].contains(proposal.action) ? "Draft updated" : "Done")
                 status = Task.isCancelled ? "Stopped" : completionStatus
                 response = outcome
                 #if DEBUG
-                trace?.event("action.completed", ["outcome": outcome, "verified": String(verified), "more": String(proposal.more)])
+                trace?.event("action.completed", ["outcome": outcome, "verified": String(verified), "more": String(goesOn)])
                 #endif
                 phase = Task.isCancelled ? .stopped : .ready
                 if conversationID == conversation {
@@ -519,7 +704,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         history.append(.init(request: previous.request, response: previous.response, artifact: previous.artifact, outcome: results))
                     }
                 }
-                if proposal.more, verified, !Task.isCancelled {
+                if goesOn, !Task.isCancelled {
                     // The same goal continues against a new binding. Never reuse native handles
                     // from the preceding screen, and never replay an uncertain mutation.
                     try progress?.checkBudget()
@@ -558,6 +743,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.finish(error is CancellationError ? "cancelled" : "failed")
                 #endif
                 guard operationID == operation else { return }
+                // Nothing was sent yet: look again, say why, and let another way be found.
+                if error is DesktopError, !Task.isCancelled, recoveries < 2, let progress, CoworkerDirectCommand.reply(to: progress.goal) == nil {
+                    recoveries += 1
+                    mutationInFlight = false
+                    context = contextCapture(bound.application)
+                    return submit(progress.goal, continuing: true, feedback: "The step \(proposal.action.rawValue) was not carried out. \(error.localizedDescription) Choose another way on the current page, or ask one question.")
+                }
                 let mayHaveEdited = mutationInFlight
                 let cancelled = error is CancellationError || Task.isCancelled
                 mutationInFlight = false
@@ -645,7 +837,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         recordingTurnID = nil
         expanded = false
         waitingForInput = false
-        pending = nil
+        pending = nil; question = nil; questionTimer?.cancel()
         panel?.orderOut(nil)
         if mutationInFlight { task?.cancel(); voice.stop(); status = "Checking the last edit"; return }
         interrupt()
@@ -689,7 +881,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         conversationID = UUID()
         history = []
         lastEdit = nil
-        pending = nil
+        pending = nil; question = nil; questionTimer?.cancel()
         pendingContext = nil
         context = nil
         progress = nil
@@ -889,7 +1081,8 @@ private struct CompanionCard: View {
     }
     var body: some View {
         OrbitCard(speech: controller.spokenText, answer: controller.waitingForInput || controller.expanded ? controller.response : "", steps: steps, notice: controller.notice,
-                  hint: "Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer. Press Esc to stop.")
+                  hint: "Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer. Press Esc to stop.",
+                  answers: controller.question == nil ? nil : { controller.answer($0) })
     }
 }
 

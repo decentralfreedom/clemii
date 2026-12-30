@@ -22,7 +22,23 @@ The surface is one still pill of the Mac's own glass near where the request bega
 
 ### Without a model
 
-What is meant exactly as it is said needs no model: opening an app or a well-known website by its name, or a website by its address, in English and German (`Open Notes`, `Einstellungen öffnen`, `Öffne YouTube`, `Open clemii.com`; an app comes before a website of the same name, an address is never guessed), and pressing a control whose name is on the page exactly once (`Click Continue`, `Klick auf Weiter`). Anything with a second step, a negation, no match or several matches goes to the model. An app counts as open only once it is in front. A press through this way is never called done. Controls that send, pay, book, delete or publish are never pressed, in both languages. Coverage: `OrbitTests`.
+What is meant exactly as it is said needs no model: opening an app or a well-known website by its name, or a website by its address, in English and German (`Open Notes`, `Einstellungen öffnen`, `Öffne YouTube`, `Open clemii.com`; an app comes before a website of the same name, an address is never guessed), and pressing a control whose name is on the page exactly once (`Click Continue`, `Klick auf Weiter`). Anything with a second step, a negation, no match or several matches goes to the model. An app counts as open only once it is in front. A press through this way is never called done. Moving around needs no model either: scroll (`Scroll down a little`, `Ganz nach unten`, and right after it `Noch ein bisschen`), next and previous tab, zoom, back, forward, reload, and `Type hello` into a field that has the keyboard. Scrolling moves the scroll bar of the window, zoom and reload go through the menu of the app, so neither the pointer nor the keyboard layout matters. The top and the end of a page are said, they are no failure.
+
+Opening and moving start while the key is still held, once the same sentence was heard twice in a row. They use the recognition that already listens during dictation. Nothing is pressed or typed early. What is said after it goes on as a request of its own, for the window that is then in front. Coverage: `OrbitTests`, `OrbitMoveTests`.
+
+### Asking first
+
+Orbit presses what only leads further. Before it presses something that sends, pays, books, deletes, publishes or signs out, it asks once, with the name of the button, the website and what was chosen. On a page about paying, a plain `Continue` or `Weiter` asks too. Where several things have a price, such as trains or fares, which one is the person's choice, unless the request named its time. The rule lives in `CoworkerCaution` and reads the page, never the model's opinion.
+
+- Only a whole yes counts (`Ja, bitte`, `Yes`, or the **Yes** button). `Yes, but the later one` is a new request.
+- No answer within 60 seconds means no. Escape and a new request drop the question.
+- After the yes the page is read again. Same address, same prices, same button at the same place, or it is asked anew. The button is pressed once.
+- Card numbers, security codes, IBANs, PINs and passwords are never filled in.
+- A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
+
+### What the model sees
+
+Always the text and the controls of the window. ChatGPT also gets a picture of that window each time, a model on this Mac only when the text is thin or a step did not work. Without the Screen Recording permission it goes on with the text alone.
 
 All conversational input is voice. clemii asks necessary follow-up questions aloud; the label becomes **Your turn**. Hold Control + Fn to answer or refine the task, for example “make it warmer” or “actually at eleven.” The question cue fades after eight seconds; the bounded conversation remains available for the next spoken turn. No typed input or keyboard button appears. A small read-only speech bubble shows the sentence currently playing and closes with playback. Requested captions, diagrams, and actionable errors can disclose a small secondary surface. Captions are available through the cursor's context menu; settings stay outside the conversation.
 

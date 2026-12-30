@@ -272,7 +272,7 @@ final class AIPlaceModel {
     /// What is said about privacy has to be true for what was chosen.
     static func privacy(updraft: Bool, orbit: Bool, in feature: AIFeature) -> String {
         switch feature {
-        case .orbit where orbit: "What you ask, and when it helps a picture of the window, goes to OpenAI."
+        case .orbit where orbit: "What you ask, with the text and a picture of the window you are in, goes to OpenAI."
         case .updraft where updraft: "What you dictate goes to OpenAI."
         default: "Everything stays on this Mac."
         }

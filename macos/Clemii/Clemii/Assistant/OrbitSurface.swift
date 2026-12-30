@@ -102,6 +102,8 @@ struct OrbitPill<Stop: View>: View {
 /// What clemii says or shows, on its own small sheet of the same glass.
 struct OrbitCard: View {
     let speech: String, answer: String, steps: [String], notice: String?, hint: String
+    /// Only where something waits for a yes.
+    var answers: ((Bool) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !speech.isEmpty {
@@ -116,6 +118,13 @@ struct OrbitCard: View {
                 }
             }
             if let notice { Text(notice).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("clemii.companion.notice") }
+            if let answers {
+                HStack(spacing: 8) {
+                    Button { answers(false) } label: { Text("Not Now").frame(maxWidth: .infinity) }.accessibilityIdentifier("clemii.companion.no")
+                    Button { answers(true) } label: { Text("Yes").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).accessibilityIdentifier("clemii.companion.yes")
+                }
+                .controlSize(.large)
+            }
             if speech.isEmpty { Text(hint).font(.system(size: 12)).foregroundStyle(.secondary) }
         }
         .padding(18).frame(width: 340, alignment: .leading)

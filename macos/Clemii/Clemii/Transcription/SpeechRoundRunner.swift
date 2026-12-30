@@ -24,6 +24,8 @@ final class SpeechRoundRunner {
     private var inFlight: Task<Void, Never>?
     private var heardSpeech = false
     private(set) var completedRounds = 0
+    /// Everything understood so far, after each round.
+    var onHeard: ((String) -> Void)?
 
     /// Nil for speech engines without token timings (Whisper) or when switched off.
     init?(transcriber: Transcriber, language: String, recorder: AudioRecorder) {
@@ -60,6 +62,7 @@ final class SpeechRoundRunner {
             if let words {
                 self.rounds.accept(round: words, window: window)
                 self.completedRounds += 1
+                if self.ticker?.isCancelled == false { self.onHeard?((self.rounds.committed + (self.rounds.lastRound?.words ?? [])).map(\.text).joined(separator: " ")) }
             }
             self.inFlight = nil
         }

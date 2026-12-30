@@ -31,11 +31,11 @@ struct CoworkerProgress: Sendable {
     let goal: String
     let conversation: [CoworkerTurn]
     private(set) var checkpoints: [Checkpoint] = []
-    private let started = ContinuousClock.now
+    private var started = ContinuousClock.now
     private var proposals = Set<Data>()
     let limit: Int
 
-    init(goal: String, conversation: [CoworkerTurn], limit: Int = 8) {
+    init(goal: String, conversation: [CoworkerTurn], limit: Int = 16) {
         self.goal = goal
         self.conversation = conversation
         self.limit = limit
@@ -64,8 +64,11 @@ struct CoworkerProgress: Sendable {
         checkpoints.append(.init(action: action, result: String(result.prefix(600)), verified: verified))
     }
 
+    /// Waiting for an answer is not working time.
+    mutating func waited(_ time: Duration) { started += time }
+
     func checkBudget() throws {
-        guard checkpoints.count < limit, started.duration(to: .now) < .seconds(180) else {
+        guard checkpoints.count < limit, started.duration(to: .now) < .seconds(300) else {
             throw CoworkerProgressError.limit
         }
     }
@@ -84,14 +87,15 @@ enum CoworkerProgressError: LocalizedError {
 
 /// A native result. The model proposes actions; only the executor creates this value.
 struct CoworkerActionResult: Sendable, Equatable {
-    enum Verification: String, Sendable { case verified, unverified }
+    /// `changed`: the page answered, so the next look can go on from there. Whether it was the right answer is not known.
+    enum Verification: String, Sendable { case verified, changed, unverified }
     let message: String
     let verification: Verification
     var applicationPID: Int32? = nil
     #if DEBUG
     var diagnostics: [String: String] = [:]
     #endif
-    var canContinue: Bool { verification == .verified }
+    var canContinue: Bool { verification != .unverified }
 }
 
 extension CoworkerGenerating {

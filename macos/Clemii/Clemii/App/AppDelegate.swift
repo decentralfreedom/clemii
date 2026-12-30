@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.onAssistantTranscript = { [weak self] id, text in
             self?.assistantWindowController.receiveTranscript(text, sessionID: id)
         }
+        coordinator.onAssistantHeard = { [weak self] id, text in self?.assistantWindowController.receivePartial(text, sessionID: id) }
         assistantWindowController.onSettings = { [weak self] in
             self?.showClemii(destination: .assistant)
         }
@@ -244,6 +245,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         TypingActivityMonitor.shared.stopAndFlush()
+        // Everything is saved. A model that is still loading must not meet its own library being taken down,
+        // so this runs first on the way out and leaves the rest to the Mac.
+        atexit { _exit(0) }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }

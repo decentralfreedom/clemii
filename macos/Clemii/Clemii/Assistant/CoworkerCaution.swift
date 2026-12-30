@@ -1,0 +1,150 @@
+import Foundation
+import NaturalLanguage
+
+/// What a step may do on its own, what needs a yes first, and what stays with the person.
+/// Decided here from what stands on the page, never by the model.
+enum CoworkerCaution: Equatable {
+    case go, ask(label: String), never(String)
+    /// Several things with a price: which one is the person's choice.
+    case choose(String)
+
+    /// `around` is the text of the card a control stands in, `agreed` the prices that already got a yes.
+    static func judge(_ reply: CoworkerReply, on page: CoworkerObservation, goal: String = "", around: String? = nil, agreed: Set<String> = []) -> Self {
+        let element = page.elements.first { $0.id == reply.target }
+        switch reply.action {
+        case .fill, .searchPage:
+            guard let element, isPrivateField(element.label) else { return .go }
+            return .never("\u{201C}\(element.label)\u{201D} is yours to fill in. Tell me when you\u{2019}re done.")
+        case .press, .navigate, .openLink, .openPage:
+            guard let element, !element.label.isEmpty else { return .go }
+            // Paying comes first: "Buy now 49 €" has a price too, and is no choice.
+            if asks(element.label) || (goesOn(element.label) && isPayment(page)) { return .ask(label: element.label) }
+            if isChoice(element, on: page) {
+                let details = prices(in: element.label).isEmpty ? around ?? "" : element.label, cost = prices(in: details)
+                if cost.isEmpty, !prices(on: page).isEmpty, plain(element.label).range(of: "^(?:auswählen|wählen|select|choose|nehmen)\\b", options: .regularExpression) != nil { return .choose(element.label) }
+                if !cost.isEmpty, !cost.allSatisfy(agreed.contains), !times(in: details).contains(where: goal.contains) { return .choose(short(details)) }
+            }
+            return .go
+        default: return .go
+        }
+    }
+
+    /// One of several alike: a price in its name, or the same name more than once.
+    static func isChoice(_ element: CoworkerObservation.Element, on page: CoworkerObservation) -> Bool {
+        !prices(in: element.label).isEmpty || page.elements.filter { $0.role == element.role && $0.label == element.label }.count > 1
+    }
+    private static func times(in text: String) -> [String] { text.matches(of: /\b\d{1,2}:\d{2}\b/).map { String($0.output) } }
+    /// "Weiter, Auswahl: München Hbf nach Bremen Hbf, …" says more without its first words.
+    private static func short(_ details: String) -> String {
+        let text = details.replacingOccurrences(of: "^(?:weiter|continue|select|auswählen|next)[, ]+(?:auswahl: ?|selection: ?)?", with: "", options: [.regularExpression, .caseInsensitive])
+        return String(text.replacingOccurrences(of: "\u{00A0}", with: " ").prefix(140)).trimmingCharacters(in: CharacterSet(charactersIn: " .,"))
+    }
+
+    /// Sending, paying, booking, deleting and publishing, in English and German. Whole phrases count:
+    /// "Reise buchen" leads to a search, "Jetzt buchen" may cost money.
+    static func asks(_ label: String) -> Bool {
+        let text = plain(label)
+        func has(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        let verbs = "send|delete|erase|remove|publish|pay|buy|purchase|donate|unsubscribe|subscribe|uninstall|transfer|checkout|senden|abschicken|absenden|löschen|entfernen|veröffentlichen|bezahlen|zahlen|kaufen|bestellen|überweisen|spenden|kündigen|abonnieren|abmelden|deinstallieren|posten"
+        if has("zahlungspflichtig|kostenpflichtig|\\b(?:place|complete|confirm|submit) (?:an |the |your |my )?order|\\border now\\b|\\bcheck out\\b|\\blog ?out\\b|\\bsign ?out\\b") { return true }
+        if has("^(?:book|book now|book it|buchen|post)$|\\b(?:jetzt|verbindlich|now) (?:\\w+ ){0,2}(?:buchen|reservieren)\\b|\\b(?:confirm|complete) (?:the |your |my )?(?:booking|reservation|purchase|payment)\\b|\\bbuchung (?:abschließen|bestätigen)\\b|\\breserve now\\b") { return true }
+        // At the start it is what the control does; in a long text it is only mentioned.
+        if has("^(?:jetzt |now |please |bitte )?(?:\(verbs))\\b") { return true }
+        return text.split(separator: " ").count <= 5 && has("\\b(?:\(verbs)|papierkorb|trash)\\b")
+    }
+
+    /// On a page about paying, the plain button may be the one that pays.
+    private static func goesOn(_ label: String) -> Bool {
+        plain(label).range(of: "^(?:weiter|continue|next|confirm|bestätigen|ok|okay|submit|fertig|done|agree|accept|zustimmen|akzeptieren|abschließen|finish|proceed)\\b", options: .regularExpression) != nil
+    }
+    static func isPayment(_ page: CoworkerObservation) -> Bool {
+        let address = page.pageURL.flatMap(URL.init(string:)).map { ($0.path + "#" + ($0.fragment ?? "")).lowercased() } ?? ""
+        return address.range(of: "checkout|payment|zahlung|bezahl|/kasse|/cart/pay", options: .regularExpression) != nil
+            || page.visibleText.lowercased().range(of: "zahlungsart|zahlungsmittel|zahlungspflichtig|kreditkartennummer|kartennummer|card number|payment method|\\bcvc\\b|\\bcvv\\b", options: .regularExpression) != nil
+    }
+
+    static func isPrivateField(_ label: String) -> Bool {
+        plain(label).range(of: "karten ?nummer|card ?number|credit ?card|kreditkarte|\\bcvc\\b|\\bcvv\\b|prüfziffer|sicherheitscode|security code|\\biban\\b|kontonummer|account number|passwor[dt]|passcode|\\bpin\\b|\\btan\\b|einmalcode|one time code", options: .regularExpression) != nil
+    }
+
+    private static func plain(_ label: String) -> String {
+        label.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    // MARK: The answer
+
+    /// Only the whole sentence counts. "Yes, but the later one" is a new request.
+    static func isYes(_ answer: String) -> Bool {
+        ["yes", "yes please", "yeah", "yep", "sure", "ok", "okay", "do it", "go ahead", "confirm", "yes do it", "yes go ahead", "book it", "yes book it", "buy it", "yes buy it", "send it", "yes send it",
+         "ja", "ja bitte", "ja gerne", "gerne", "klar", "ja klar", "jawohl", "passt", "ja passt", "mach das", "ja mach das", "mach es", "ja mach es", "mach", "ja mach", "buch das", "ja buch das", "buch es", "ja buch es", "buchen", "ja buchen",
+         "ja kaufen", "ja senden", "okay mach das", "ok mach das"].contains(plain(answer))
+    }
+    static func isNo(_ answer: String) -> Bool {
+        ["no", "nope", "no thanks", "no thank you", "stop", "cancel", "dont", "don t", "not now", "leave it", "nein", "nein danke", "nee", "nicht", "jetzt nicht", "abbrechen", "stopp", "lass es", "lass das", "doch nicht", "nein lass"].contains(plain(answer))
+    }
+
+    /// "Type Bremen here" ends with the typing. Everything else goes on after a field is filled.
+    static func isOnlyTyping(_ request: String) -> Bool {
+        plain(request).range(of: "^(?:hey clemii )?(?:please |bitte )?(?:type|enter|fill|write|put|tippe?|schreibe?|trage?|gib|fülle?)\\b", options: .regularExpression) != nil
+    }
+
+    /// Every price on the page. Between question and yes none may change.
+    static func prices(on page: CoworkerObservation) -> [String] { prices(in: page.visibleText) }
+    static func prices(in text: String) -> [String] {
+        // Pages keep a price together with spaces that do not break.
+        let text = text.replacingOccurrences(of: "[\\u00A0\\u202F\\u2009]", with: " ", options: .regularExpression)
+        let pattern = #"(?:[€$£] ?\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})?|\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})? ?(?:€|EUR\b|\$|£))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var seen = Set<String>()
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            .compactMap { Range($0.range, in: text).map { String(text[$0])} }.filter { seen.insert($0).inserted }
+    }
+
+    static func isGerman(_ text: String) -> Bool {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = [.english, .german]
+        recognizer.processString(text)
+        return recognizer.dominantLanguage == .german
+    }
+
+    /// The control the yes was for, on a page read again. Of several alike it is the one at the same place among as many.
+    static func same(_ id: Int, in then: CoworkerObservation, on now: CoworkerObservation) -> Int? {
+        guard now.pageURL == then.pageURL, prices(on: now) == prices(on: then), let element = then.elements.first(where: { $0.id == id }) else { return nil }
+        func alike(_ page: CoworkerObservation) -> [Int] { page.elements.filter { $0.role == element.role && $0.label == element.label && $0.url == element.url }.map(\.id) }
+        let before = alike(then), after = alike(now)
+        guard before.count == after.count, let place = before.firstIndex(of: id) else { return nil }
+        return after[place]
+    }
+
+    /// Says only what stood on the page. The day is named when the page shows exactly one.
+    static func question(choice: String, on page: CoworkerObservation, german: Bool) -> String {
+        let day = day(on: page).map { " (\($0))" } ?? ""
+        return german ? "\(choice)\(day). Soll ich das nehmen?" : "\(choice)\(day). Shall I take this one?"
+    }
+    static func question(label: String, chosen: String?, on page: CoworkerObservation, german: Bool) -> String {
+        let site = page.pageURL.flatMap(URL.init(string:))?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? page.application
+        let prices = prices(on: page), seen = prices.count == 1 && chosen?.contains(prices[0]) != true ? prices[0] : nil
+        let about = [chosen, seen].compactMap { $0 }.joined(separator: ", ")
+        let start = about.isEmpty ? "" : about + ". "
+        return german ? "\(start)Als N\u{00E4}chstes kommt \u{201E}\(label)\u{201C} auf \(site). Soll ich dr\u{00FC}cken?"
+            : "\(start)Next is \u{201C}\(label)\u{201D} on \(site). Shall I press it?"
+    }
+    private static func day(on page: CoworkerObservation) -> String? {
+        let pattern = #"\b\d{1,2}\. ?(?:\d{1,2}\.(?: ?\d{4})?|(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?(?: \d{4})?)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let text = page.visibleText.replacingOccurrences(of: "\u{00A0}", with: " ")
+        let found = Set(regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } })
+        return found.count == 1 ? found.first : nil
+    }
+
+    /// A reading of the page: every number in it stands there. Anything else could be a claim of something done.
+    static func isRead(_ message: String, from page: CoworkerObservation) -> Bool {
+        let numbers = message.matches(of: /\d+(?:[:.,]\d+)*/).map { String($0.output) }.filter { $0.count > 1 }
+        return !numbers.isEmpty && numbers.allSatisfy(page.visibleText.contains)
+    }
+}
+
+enum CoworkerCautionError: LocalizedError {
+    case yours(String)
+    var errorDescription: String? { if case .yours(let text) = self { text } else { nil } }
+}

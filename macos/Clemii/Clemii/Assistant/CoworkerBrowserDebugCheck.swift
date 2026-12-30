@@ -26,6 +26,9 @@ enum CoworkerBrowserDebugCheck {
                 report["fields"] = observed.elements.filter { ["AXTextField", "AXComboBox"].contains($0.role) }.map {
                     ["role": $0.role, "subrole": $0.subrole ?? "", "label": $0.label]
                 }
+                report["page"] = observed.pageURL
+                report["controls"] = observed.elements.map { "\($0.id) \($0.role) \($0.label.prefix(80))" }
+                report["text"] = observed.visibleText
                 if !args.contains("--inspect-browser") {
                     safari.activate()
                     try await Task.sleep(for: .milliseconds(400))
@@ -39,7 +42,11 @@ enum CoworkerBrowserDebugCheck {
                         controller.receiveTranscript(goal, sessionID: turn)
                         for _ in 0..<1200 {
                             try await Task.sleep(for: .milliseconds(200))
-                            if [.ready, .stopped].contains(controller.phase) { break }
+                            guard [.ready, .stopped].contains(controller.phase) else { continue }
+                            // A choice may be taken here to see the whole way. The last step always gets a no.
+                            guard let asked = controller.question else { break }
+                            report["questions"] = (report["questions"] as? [String] ?? []) + [controller.response]
+                            controller.answer(asked.choice != nil)
                         }
                         report["status"] = controller.status
                         report["response"] = controller.response

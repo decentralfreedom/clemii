@@ -312,8 +312,8 @@ struct CoworkerTests {
         #expect(CoworkerDirectCommand.reply(to: "Don't open a new tab") == nil)
         #expect(CoworkerDirectCommand.reply(to: "Explain what open a new tab means") == nil)
         #expect(CoworkerDirectCommand.reply(to: "Read this page: open a new tab") == nil)
-        #expect(!CoworkerDesktopControl.isAllowedLabel("Send message"))
-        #expect(CoworkerDesktopControl.isAllowedLabel("Preferences"))
+        #expect(CoworkerCaution.asks("Send message"))
+        #expect(!CoworkerCaution.asks("Preferences"))
     }
 
     @Test("New Tab invokes the executor without generation or an Apply step")

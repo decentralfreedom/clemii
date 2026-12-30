@@ -99,10 +99,10 @@ enum CoworkerInstantCommand {
 
     /// What can be pressed and carries exactly this name, once.
     static func control(named name: String, in elements: [CoworkerObservation.Element]) -> CoworkerObservation.Element? {
-        let wanted = folded(name), roles: Set = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXTab", "AXDisclosureTriangle"]
+        let wanted = folded(name), roles: Set = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXTab", "AXDisclosureTriangle", "AXOption"]
         guard !wanted.isEmpty else { return nil }
         let found = elements.filter { folded($0.label) == wanted }
-        return found.count == 1 && roles.contains(found[0].role) && CoworkerDesktopControl.isAllowedLabel(found[0].label) ? found[0] : nil
+        return found.count == 1 && roles.contains(found[0].role) ? found[0] : nil
     }
 
     // MARK: Doing it

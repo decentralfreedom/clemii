@@ -7,6 +7,17 @@ import ScreenCaptureKit
 enum CoworkerScreenObserver {
     private static var requestedPermission = false
 
+    enum Need { case none, helps, required }
+
+    /// The text of a window says exactly what can be pressed, a picture shows what no text says. ChatGPT gets
+    /// both each time. A model on this Mac reads a picture slowly, so it gets one where the text is thin or a
+    /// step did not work.
+    static func need(request: String, observation: CoworkerObservation, isLocal: Bool, isStuck: Bool) -> Need {
+        if isUseful(request: request, observation: observation) { return .required }
+        let isThin = observation.elements.count < 4 && observation.visibleText.count < 200
+        return !isLocal || isStuck || isThin ? .helps : .none
+    }
+
     static func isUseful(request: String, observation: CoworkerObservation) -> Bool {
         let words = Set(request.lowercased().components(separatedBy: CharacterSet.letters.inverted))
         let explicitlyVisual: Set<String> = ["screen", "image", "picture", "chart", "graph", "diagram", "premiere", "bildschirm", "bild"]

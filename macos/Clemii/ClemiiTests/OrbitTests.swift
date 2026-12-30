@@ -50,13 +50,124 @@ import Testing
         #expect(pressed("Klick auf Weiter.") == 2)
         #expect(pressed("Drück bitte auf den Knopf Weiter") == 2)
         #expect(pressed("Click More") == nil, "Two could be meant")
-        #expect(pressed("Klick auf jetzt kaufen") == nil, "Buying stays with you")
+        #expect(pressed("Klick auf jetzt kaufen") == 5, "Found, and then asked about")
         #expect(pressed("Click Name") == nil)
         #expect(pressed("Click Continue and then More") == nil)
     }
 
-    @Test(arguments: ["Buchen", "Jetzt kaufen", "Zahlungspflichtig bestellen", "Abschicken", "Book now", "Place order", "Konto löschen", "Remove", "Veröffentlichen"])
-    func neverPressesWhatCannotBeTakenBack(label: String) { #expect(!CoworkerDesktopControl.isAllowedLabel(label)) }
+    @Test(arguments: ["Buchen", "Jetzt kaufen", "Jetzt kaufen 49 €", "Zahlungspflichtig bestellen", "Abschicken", "Book now", "Confirm booking", "Place order", "Send", "Send message", "Konto löschen", "Remove", "Veröffentlichen", "In den Papierkorb", "Sign out"])
+    func asksBeforeWhatCannotBeTakenBack(label: String) {
+        #expect(CoworkerCaution.asks(label))
+        // The same with a price, a match in the request or an agreed price: still a question.
+        let page = observation([element(1, label)], text: "München 49 €")
+        #expect(CoworkerCaution.judge(press(1), on: page, goal: label + " 09:04", agreed: ["49 €"]) == .ask(label: label))
+    }
+
+    @Test(arguments: ["Reise buchen", "Suchen", "Weiter", "Auswählen", "Preferences", "Continue", "Verbindung suchen"])
+    func pressesWhatOnlyLeadsFurther(label: String) { #expect(CoworkerCaution.judge(press(1), on: observation([element(1, label)])) == .go) }
+
+    @Test func aPlainButtonAsksWhereYouPay() {
+        #expect(CoworkerCaution.judge(press(1), on: observation([element(1, "Weiter")], text: "Zahlungsart wählen")) == .ask(label: "Weiter"))
+        #expect(CoworkerCaution.judge(press(1), on: observation([element(1, "Continue")], url: "https://shop.example/checkout")) == .ask(label: "Continue"))
+    }
+
+    @Test func whatHasAPriceIsYourChoice() {
+        let early = "Weiter, Auswahl: München Hbf nach Bremen Hbf, Abfahrt 04:12, Preis ab 119,99 €", page = observation([element(1, early), element(2, "Auswählen"), element(3, "Auswählen")])
+        #expect(CoworkerCaution.judge(press(1), on: page, goal: "Buche mir einen Zug") == .choose("München Hbf nach Bremen Hbf, Abfahrt 04:12, Preis ab 119,99 €"))
+        #expect(CoworkerCaution.judge(press(1), on: page, goal: "Nimm den Zug um 04:12") == .go, "You named it")
+        #expect(CoworkerCaution.judge(press(2), on: page, around: "Super Sparpreis 119,99 €") == .choose("Super Sparpreis 119,99 €"))
+        #expect(CoworkerCaution.judge(press(2), on: page, around: "Super Sparpreis 119,99 €", agreed: ["119,99 €"]) == .go)
+        #expect(CoworkerCaution.judge(press(2), on: page, around: "Flexpreis 189,90 €", agreed: ["119,99 €"]) == .choose("Flexpreis 189,90 €"))
+    }
+
+    /// Written the way bahn.de writes it.
+    @Test func aPriceIsSeenWithTheSpacesPagesUse() {
+        #expect(CoworkerCaution.prices(in: "Preis ab 135,99\u{00A0}€, 1.249,00\u{202F}€, $20") == ["135,99 €", "1.249,00 €", "$20"])
+        #expect(CoworkerCaution.judge(press(1), on: observation([element(1, "Weiter, Auswahl: Abfahrt 04:12, Preis ab 135,99\u{00A0}€")]), goal: "Buche mir einen Zug") == .choose("Abfahrt 04:12, Preis ab 135,99 €"))
+    }
+
+    @Test func amongAlikeTheOneAtTheSamePlaceIsMeant() {
+        func page(_ first: Int, _ count: Int = 3, price: String = "49 €") -> CoworkerObservation { observation((0..<count).map { element(first + $0, "Auswählen") }, text: price) }
+        #expect(CoworkerCaution.same(2, in: page(1), on: page(11)) == 12)
+        #expect(CoworkerCaution.same(2, in: page(1), on: page(11, 2)) == nil)
+        #expect(CoworkerCaution.same(2, in: page(1), on: page(11, price: "59 €")) == nil)
+    }
+
+    @Test(arguments: ["Kartennummer", "Card number", "CVC", "IBAN", "Passwort"]) func neverFillsWhatIsPrivate(label: String) {
+        let page = observation([element(1, label, role: "AXTextField")])
+        guard case .never = CoworkerCaution.judge(.init(message: "", action: .fill, content: "1", target: 1, start: "", minutes: 0), on: page) else { Issue.record("\(label) was filled"); return }
+    }
+
+    @Test func onlyAWholeYesIsAYes() {
+        for yes in ["Ja", "Ja, bitte.", "Yes!", "Mach das"] { #expect(CoworkerCaution.isYes(yes), "\(yes)") }
+        for other in ["Ja, aber den späteren", "Yes, but not now", "Nein", "Ja nein", "Buche mir einen Zug", ""] { #expect(!CoworkerCaution.isYes(other), "\(other)") }
+    }
+
+    @Test func theQuestionSaysWhatItIsAbout() {
+        let page = observation([], text: "München 30. Dez. 2026", url: "https://www.bahn.de/x")
+        #expect(CoworkerCaution.question(choice: "Abfahrt 04:12, 119,99 €", on: page, german: true) == "Abfahrt 04:12, 119,99 € (30. Dez. 2026). Soll ich das nehmen?")
+        #expect(CoworkerCaution.question(label: "Buy", chosen: "09:04, 49 €", on: page, german: false) == "09:04, 49 €. Next is “Buy” on bahn.de. Shall I press it?")
+    }
+
+    // MARK: The answer reaches the right button, once
+
+    private func asking(_ desk: Desk) async throws -> AssistantCompanionController {
+        let controller = AssistantCompanionController(generator: desk, capture: { _ in desk.context }, voiceEnabled: false)
+        controller.submit("Buy the ticket")
+        for _ in 0..<200 where controller.question == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(controller.question != nil)
+        #expect(desk.pressed.isEmpty, "Nothing before the yes")
+        return controller
+    }
+    private func settle(_ controller: AssistantCompanionController) async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<200 where controller.phase != .ready && controller.phase != .stopped { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func aYesPressesTheSameButtonOnceEvenWhenItMoved() async throws {
+        let desk = Desk(), controller = try await asking(desk)
+        defer { controller.dismiss() }
+        desk.elements = [element(1, "Cancel"), element(7, "Buy now")]
+        controller.submit("Yes, please")
+        try await settle(controller)
+        #expect(desk.pressed == [7])
+        #expect(desk.confirmed == [7])
+    }
+
+    @Test(arguments: ["No", "Nein, danke"]) func aNoPressesNothing(answer: String) async throws {
+        let desk = Desk(), controller = try await asking(desk)
+        defer { controller.dismiss() }
+        controller.submit(answer)
+        try await settle(controller)
+        #expect(desk.pressed.isEmpty && controller.question == nil)
+        controller.submit("Yes")
+        try await settle(controller)
+        #expect(desk.confirmed.isEmpty, "A late yes belongs to nothing")
+    }
+
+    @Test func escapeDropsTheQuestion() async throws {
+        let desk = Desk(), controller = try await asking(desk)
+        controller.stop()
+        #expect(controller.question == nil)
+        controller.answer(true)
+        try await settle(controller)
+        #expect(desk.pressed.isEmpty)
+    }
+
+    @Test func anotherPriceIsAskedAgain() async throws {
+        let desk = Desk(), controller = try await asking(desk)
+        defer { controller.dismiss() }
+        desk.text = "Total 89 €"
+        controller.submit("Yes")
+        for _ in 0..<200 where controller.question == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(desk.pressed.isEmpty)
+        #expect(controller.response.contains("89 €"))
+    }
+
+    private func press(_ id: Int) -> CoworkerReply { .init(message: "", action: .press, content: "", target: id, start: "", minutes: 0) }
+    private func observation(_ elements: [CoworkerObservation.Element], text: String = "", url: String? = nil) -> CoworkerObservation {
+        .init(application: "Any", window: "", selectedText: "", visibleText: text, elements: elements, editable: false, limitation: nil, pageURL: url)
+    }
 
     @Test func opensWithoutAskingTheModel() async throws {
         let model = Unasked()
@@ -163,4 +274,108 @@ import Testing
 @MainActor private final class Unasked: CoworkerGenerating {
     var count = 0
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply { count += 1; throw CancellationError() }
+}
+
+/// A page with one button that costs money, and a model that wants to press it.
+@MainActor private final class Desk: CoworkerGenerating, CoworkerDesktopControlling {
+    var elements: [CoworkerObservation.Element] = [.init(id: 1, role: "AXButton", label: "Buy now", url: nil)], text = "Total 49 €"
+    var pressed: [Int] = [], confirmed: [Int] = []
+    var context: CoworkerContext {
+        .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: text, elements: elements, editable: false, limitation: nil), desktop: self)
+    }
+    func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
+        .init(message: "I\u{2019}ll buy it.", action: .press, content: "", target: request.observation.elements.first { $0.label == "Buy now" }!.id, start: "", minutes: 0)
+    }
+    func frame(for reply: CoworkerReply) -> CGRect? { nil }
+    func confirm(_ reply: CoworkerReply) { confirmed.append(reply.target) }
+    func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult { pressed.append(reply.target); return .init(message: "Pressed", verification: .changed) }
+}
+
+@MainActor struct OrbitMoveTests {
+    @Test(arguments: [("Scroll down", OrbitMove.scroll(0.6)), ("scroll down a little", .scroll(0.25)), ("Scroll up a lot.", .scroll(-1.7)), ("Scroll", .scroll(0.6)), ("Scroll mal runter", .scroll(0.6)), ("Bitte ein bisschen nach oben scrollen", .scroll(-0.25)),
+                      ("Runterscrollen", .scroll(0.6)), ("Scroll weiter runter", .scroll(0.6)), ("Page down", .scroll(0.85)), ("Eine Seite hoch", .scroll(-0.85)), ("Scroll to the top", .top), ("Ganz nach unten", .bottom), ("Scroll ganz nach oben", .top), ("Scroll to the end of the page", .bottom),
+                      ("A little more", .again(0.5)), ("Nochmal", .again(1)), ("Noch ein bisschen", .again(0.5)), ("Next tab", .nextTab), ("Nächster Tab", .nextTab), ("Go to the previous tab", .previousTab), ("Geh zum vorherigen Tab", .previousTab),
+                      ("Zoom in", .zoomIn), ("Zoom out please", .zoomOut), ("Mach die Schrift größer", .zoomIn), ("Rauszoomen", .zoomOut), ("Go back", .back), ("Zurück", .back), ("Geh eine Seite zurück", .back), ("Go forward", .forward), ("Reload the page", .reload), ("Seite neu laden", .reload), ("Hey clemii, scroll down", .scroll(0.6))])
+    func understands(_ sentence: String, _ move: OrbitMove) { #expect(OrbitMove.named(sentence) == move) }
+
+    @Test(arguments: ["Scroll down and click Buy", "Don't scroll", "Nicht scrollen", "Scroll down to the prices", "Go back to the inbox", "Explain how to zoom in", "Next", "Weiter", "Close the tab", "Zurück zur Suche", "Reload my card", "Mehr Infos", ""])
+    func leavesTheRestToTheModel(_ sentence: String) { #expect(OrbitMove.named(sentence) == nil) }
+
+    @Test func typesOnlyWhatIsText() {
+        #expect(OrbitMove.typing("Type hello world") == "hello world")
+        #expect(OrbitMove.typing("Tippe Hallo Welt ein") == "Hallo Welt")
+        #expect(OrbitMove.typing("Gib München ein") == nil || OrbitMove.typing("Gib München ein") == "München")
+        #expect(OrbitMove.typing("Type exactly: the end") == "the end")
+        for task in ["Type a reply to Anna", "Tippe eine Antwort ein", "Type hello into the search field", "Tippe auf Weiter", "Schreib eine Mail an Anna", "Write a poem"] { #expect(OrbitMove.typing(task) == nil, "\(task)") }
+    }
+
+    private final class Never: CoworkerGenerating {
+        var requests: [String] = []
+        func respond(to request: CoworkerRequest) async throws -> CoworkerReply { requests.append(request.text); return .init(message: "Okay.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
+    }
+    private func controller(_ model: Never, _ moves: @escaping (OrbitMove) -> Void) -> AssistantCompanionController {
+        .init(generator: model, capture: { _ in CoworkerContext(application: nil, observation: .init(application: "Any", window: "", selectedText: "", visibleText: "", elements: [], editable: false, limitation: nil)) },
+              voiceEnabled: false, openApp: { _ in moves(.reload); return true }, moveAct: { move, _ in moves(move); return true })
+    }
+    private func wait(_ done: () -> Bool) async throws { for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(10)) } }
+
+    @Test func moreScrollsAgainWithoutAModel() async throws {
+        let model = Never(); var moves: [OrbitMove] = []
+        let orbit = controller(model) { moves.append($0) }
+        defer { orbit.dismiss() }
+        orbit.submit("Scroll up"); try await wait { orbit.outcome == .worked }
+        orbit.submit("A little more"); try await wait { moves.count == 2 && orbit.outcome == .worked }
+        #expect(moves == [.scroll(-0.6), .scroll(-0.3)] && model.requests.isEmpty)
+    }
+
+    /// Heard twice the same while the key is held: done before the key is let go, and only once.
+    @Test func startsWhileYouStillSpeak() async throws {
+        let model = Never(); var moves: [OrbitMove] = []
+        let orbit = controller(model) { moves.append($0) }
+        defer { orbit.dismiss() }
+        let turn = try #require(orbit.beginListening(from: nil))
+        orbit.receivePartial("Scroll", sessionID: turn)
+        orbit.receivePartial("Scroll down", sessionID: turn)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(moves.isEmpty, "You may still be speaking")
+        orbit.receivePartial("Scroll down", sessionID: turn)
+        try await wait { !moves.isEmpty }
+        #expect(moves == [.scroll(0.6)] && orbit.phase == .listening)
+        orbit.captureState("transcribing", turnID: turn)
+        orbit.receiveTranscript("Scroll down.", sessionID: turn)
+        try await wait { orbit.outcome == .worked }
+        #expect(moves.count == 1 && model.requests.isEmpty)
+    }
+
+    @Test func whatFollowsIsStillDone() async throws {
+        let model = Never(); var moves: [OrbitMove] = []
+        let orbit = controller(model) { moves.append($0) }
+        defer { orbit.dismiss() }
+        let turn = try #require(orbit.beginListening(from: nil))
+        for _ in 0..<2 { orbit.receivePartial("Scroll down", sessionID: turn) }
+        try await wait { !moves.isEmpty }
+        orbit.receiveTranscript("Scroll down and read me the prices", sessionID: turn)
+        try await wait { !model.requests.isEmpty }
+        #expect(model.requests == ["read me the prices"] && moves.count == 1)
+    }
+
+    /// Pressing is not among what starts early.
+    @Test func nothingIsPressedEarly() async throws {
+        let model = Never(); var moves: [OrbitMove] = []
+        let orbit = controller(model) { moves.append($0) }
+        defer { orbit.dismiss() }
+        let turn = try #require(orbit.beginListening(from: nil))
+        for _ in 0..<3 { orbit.receivePartial("Click Buy now", sessionID: turn) }
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(moves.isEmpty && model.requests.isEmpty)
+    }
+
+    @Test func theModelGetsTextAndPicture() {
+        func page(_ count: Int) -> CoworkerObservation { .init(application: "Any", window: "", selectedText: "", visibleText: String(repeating: "text ", count: count * 20), elements: (0..<count).map { .init(id: $0, role: "AXButton", label: "B\($0)", url: nil) }, editable: false, limitation: nil) }
+        func need(_ count: Int, local: Bool = true, stuck: Bool = false) -> CoworkerScreenObserver.Need { CoworkerScreenObserver.need(request: "Book a train", observation: page(count), isLocal: local, isStuck: stuck) }
+        #expect(need(10, local: false) == .helps)
+        #expect(need(10) == .none)
+        #expect(need(1) == .helps && need(10, stuck: true) == .helps)
+        #expect(CoworkerScreenObserver.need(request: "What is in this picture?", observation: page(10), isLocal: true, isStuck: false) == .required)
+    }
 }
