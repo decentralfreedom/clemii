@@ -221,6 +221,9 @@ struct KeyboardShortcutRegistryTests {
         ]),
     ]
 
+    /// Watches whether the person did the step Show Me points at. No key does anything there, so there is none to list.
+    private static let observers = ["global key monitor": "Assistant/CoworkerDesktopControl.swift"]
+
     @Test("No key is bound in code outside the registry")
     func noUnregisteredBindings() throws {
         let root = URL(fileURLWithPath: #filePath)
@@ -252,7 +255,7 @@ struct KeyboardShortcutRegistryTests {
                     violations.append("\(relative):\(number + 1) \(rule.name)")
                 }
                 for handler in Self.handlerOwners
-                where line.range(of: handler.pattern, options: .regularExpression) != nil && handler.owners[relative] == nil {
+                where line.range(of: handler.pattern, options: .regularExpression) != nil && handler.owners[relative] == nil && Self.observers[handler.name] != relative {
                     violations.append("\(relative):\(number + 1) \(handler.name), not in the registry")
                 }
             }
