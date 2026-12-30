@@ -28,6 +28,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var recoveries = 0
     /// Steps the last answer already named, and whether more is left after them.
     private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
+    /// A list of suggestions is open. The rest of the plan waits until one is chosen.
+    private var isPlanHeld = false
     /// What already got a yes in this run.
     private var chosen: String?, agreed = Set<String>()
     @Published var expanded = false
@@ -224,7 +226,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
             question = nil
         }
         interrupt()
-        if !continuing || feedback != nil { planned = ([], false) }
+        if !continuing || feedback != nil { planned = ([], false); isPlanHeld = false }
         if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
@@ -267,7 +269,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     return try await perform(quick, for: request, operation: operation)
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
-                let foreseen = continuing ? await nextPlanned() : nil
+                let foreseen = continuing && !isPlanHeld ? await nextPlanned() : nil
                 if let page = foreseen?.page { input = CoworkerRequest(text: input.text, observation: page.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage) }
                 let observation = foreseen?.page ?? observation
                 #if DEBUG
@@ -304,7 +306,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 if let direct { reply = direct }
                 else {
                     reply = try await generator.validatedResponse(to: input)
-                    planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false)
+                    let picks = reply.action == .press && input.observation.elements.first { $0.id == reply.target }?.role == "AXOption"
+                    if !(isPlanHeld && picks) { planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false) }
+                    isPlanHeld = false
                 }
                 try Task.checkCancellation()
                 guard operationID == operation else { return }
@@ -729,8 +733,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 guard operationID == operation else { return }
                 // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
                 // model says. One more look decides. What the person just said yes to is the end of it.
-                let isChoice = bound.observation.elements.first { $0.id == proposal.target }?.role == "AXOption"
-                let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (isChoice || (!isCertain && progress?.checkpoints.isEmpty == false)))
+                let role = bound.observation.elements.first { $0.id == proposal.target }?.role ?? ""
+                let isSwitch = [kAXRadioButtonRole, kAXCheckBoxRole].contains(role)
+                let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (role == "AXOption" || ((!isCertain || isSwitch) && progress?.checkpoints.isEmpty == false)))
+                if proposal.action == .fill, !isCertain { isPlanHeld = true }
                 let goal = progress?.goal ?? lastRequest
                 // Who asked for something wants to hear it, not that a page is open.
                 let isOwed = CoworkerCaution.wantsAnswer(goal) && !saidYes && [.press, .navigate, .openPage, .search, .submitSearch, .searchPage].contains(proposal.action)

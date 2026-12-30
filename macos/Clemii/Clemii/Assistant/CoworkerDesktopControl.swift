@@ -547,10 +547,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private var isBusy: Bool {
         guard let page = CoworkerBrowserState.read(window).page else { return false }
         var stack = [page], count = 0
-        while let node = stack.popLast(), count < 400 {
+        while let node = stack.popLast(), count < 500 {
             count += 1
-            if CoworkerAX.attribute("AXElementBusy", node) as? Bool == true || CoworkerAX.string(kAXRoleAttribute, node) == kAXBusyIndicatorRole { return true }
-            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(200)) }
+            if CoworkerAX.attribute("AXElementBusy", node) as? Bool == true { return true }
+            if CoworkerLoading.isSign(role: CoworkerAX.string(kAXRoleAttribute, node) ?? "", label: CoworkerAX.label(node),
+                                      hasValue: CoworkerAX.attribute(kAXValueAttribute, node) != nil) { return true }
+            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(200).reversed()) }
         }
         return false
     }
@@ -577,14 +579,18 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             guard isOpen() else { return plain }
             let wanted = CoworkerInstantCommand.folded(text)
             var fitting: [(label: String, element: AXUIElement)] = [], exact: (label: String, element: AXUIElement)?
-            for _ in 0..<20 {
+            // The list fills while it is open. Only one that stays the same for a moment is all there.
+            var last: [String] = [], quiet = 0
+            for _ in 0..<25 {
                 fitting = suggestions().filter { CoworkerInstantCommand.folded($0.label).hasPrefix(wanted) }
-                exact = fitting.first { CoworkerInstantCommand.folded($0.label) == wanted } ?? (fitting.count == 1 ? fitting[0] : nil)
-                if exact != nil || fitting.count > 1 { break }
+                quiet = !fitting.isEmpty && fitting.map(\.label) == last ? quiet + 1 : 0
+                last = fitting.map(\.label)
+                if quiet >= 2 { break }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            exact = CoworkerSuggestion.pick(text, from: last).map { fitting[$0] }
             guard let exact, (try? validate()) != nil, !Task.isCancelled, AXUIElementPerformAction(exact.element, kAXPressAction as CFString) == .success else {
-                return fitting.isEmpty ? plain : .init(message: "Typed \(text) into \u{201C}\(name)\u{201D}. Its suggestions are open: press the right one next.", verification: .verified)
+                return fitting.isEmpty ? plain : .init(message: "Typed \(text) into \u{201C}\(name)\u{201D}. Its suggestions are open: press the right one next.", verification: .changed)
             }
             for _ in 0..<15 where isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
             let chosen = exact.label.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
@@ -617,7 +623,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 lastContent = matches && state.documentReady ? state.contentFingerprint() : []
                 if readiness.observe(documentReady: state.documentReady, urlMatches: matches,
                                      content: lastContent, elapsed: started.duration(to: .now),
-                                     requiresContentChange: state.url != sourcePage) {
+                                     requiresContentChange: state.url != sourcePage),
+                   // The address is right before the results are there. A sign that never goes away does not hold the step up.
+                   started.duration(to: .now) > .seconds(8) || !isBusy {
                     return .init(message: "The requested page is open in this tab.", verification: .verified)
                 }
             }
@@ -681,5 +689,30 @@ enum DesktopError: LocalizedError {
         case .notPressed(let label, let reason): "I didn\u{2019}t press \u{201C}\(label)\u{201D}: it \(reason)."
         case .browserUnavailable: "I couldn't find a supported browser. Open Safari or Chrome and ask me again."
         }
+    }
+}
+
+/// Which suggestion of an open list is the one that was typed.
+enum CoworkerSuggestion {
+    /// "BREMEN. Press right for favourites" is "BREMEN". Several that only begin alike are not decided here.
+    static func pick(_ text: String, from labels: [String]) -> Int? {
+        let wanted = CoworkerInstantCommand.folded(text)
+        let names = labels.map { CoworkerInstantCommand.folded($0.components(separatedBy: ". ")[0]) }
+        if let same = names.firstIndex(of: wanted) { return same }
+        return labels.count == 1 ? 0 : nil
+    }
+}
+
+/// What a page shows while its content is still on the way.
+enum CoworkerLoading {
+    /// Without spaces and accents, as names are compared everywhere.
+    private static let words: Set<String> = ["loading", "loadingresults", "fetchingresults", "pleasewait", "wirdgeladen", "ladt", "laden", "bittewarten"]
+
+    /// A bar with a value measures something, such as storage. One without only turns.
+    static func isSign(role: String, label: String, hasValue: Bool) -> Bool {
+        if role == kAXBusyIndicatorRole { return true }
+        if role == kAXProgressIndicatorRole { return !hasValue }
+        guard [kAXGroupRole, kAXStaticTextRole, kAXImageRole].contains(role), label.count < 30 else { return false }
+        return words.contains(CoworkerInstantCommand.folded(label))
     }
 }

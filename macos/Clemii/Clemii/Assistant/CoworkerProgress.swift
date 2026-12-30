@@ -118,6 +118,8 @@ extension CoworkerGenerating {
                reply.content.count > maximum {
                 feedback = "Return the full revised draft within \(maximum) characters, preserving the supplied facts."
             }
+            // Asked for by itself, "press Cheapest" may well find it chosen. Within a task it leads nowhere.
+            if feedback == nil, attempt == 0, !input.checkpoints.isEmpty { feedback = reply.chosenAlready(on: input.observation) }
             if reply.isPromise, attempt == 0 { feedback = CoworkerReply.announced }
             if feedback == nil, let mismatch = CoworkerFacts.feedback(for: reply, to: input) {
                 guard attempt == 0 else {

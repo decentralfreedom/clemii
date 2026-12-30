@@ -139,11 +139,33 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         }
     }
 
+    /// The one control the message names in quotes, when the number belongs to another.
+    private func named(on page: CoworkerObservation) -> Int? {
+        guard action == .press, let quoted = message.firstMatch(of: /['\x{2018}\x{201C}"]([^'\x{2019}\x{201D}"]{2,80})['\x{2019}\x{201D}"]/) else { return nil }
+        let name = CoworkerInstantCommand.folded(String(quoted.1))
+        guard let target = page.elements.first(where: { $0.id == target }), !name.isEmpty, !CoworkerInstantCommand.folded(target.label).contains(name) else { return nil }
+        let meant = page.elements.filter { $0.role != kAXTextFieldRole && $0.role != kAXComboBoxRole && CoworkerInstantCommand.folded($0.label) == name }
+        return meant.count == 1 ? meant[0].id : nil
+    }
+
     /// A search that names a field of this page is meant for this page, and the web is not asked.
     func onPage(_ page: CoworkerObservation) -> CoworkerReply {
+        if let meant = named(on: page) {
+            var reply = CoworkerReply(message: message, action: action, content: content, target: meant, start: start, minutes: minutes, subject: subject, more: more)
+            reply.then = then
+            return reply
+        }
         guard action == .search, page.availableActions?.contains(.fill) == true,
               let field = page.elements.first(where: { $0.id == target }), [kAXTextFieldRole, kAXComboBoxRole].contains(field.role) else { return self }
         return .init(message: message, action: .fill, content: content, target: target, start: "", minutes: 0, more: true)
+    }
+
+    static let chosen = "chosen", notChosen = "not chosen"
+
+    /// Choosing what is already chosen does nothing: what it shows is on the page now.
+    func chosenAlready(on page: CoworkerObservation) -> String? {
+        guard action == .press, let control = page.elements.first(where: { $0.id == target }), control.role == kAXRadioButtonRole, control.value == Self.chosen else { return nil }
+        return "\u{201C}\(control.label.prefix(80))\u{201D} is already chosen, and screen_context shows its results. Do not press it again. If they hold what was asked for, answer with it now. Otherwise take the next step."
     }
 
     static let announced = "You only announced the work. Do it now: choose the action that takes the next step, such as press, or navigate with the full address in content. Use answer only when nothing is left to do."

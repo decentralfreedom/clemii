@@ -141,7 +141,7 @@ final class CoworkerContext {
                 let id = elements.count + 1
                 let url = (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString
                 elements.append(.init(id: id, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
-                    value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : nil,
+                    value: [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
                     subrole: CoworkerAX.string(kAXSubroleAttribute, node)))
                 if let frame { frames[id] = frame }
                 controls[id] = node

@@ -352,6 +352,46 @@ import Testing
         #expect(try CoworkerReply.decode(raw).then.count == 1)
     }
 
+    @Test func theWordsAndTheNumberMeanTheSameControl() {
+        let page = CoworkerObservation(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [
+            .init(id: 1, role: "AXButton", label: "Was bedeutet das?", url: nil), .init(id: 2, role: "AXButton", label: "Suchen", url: nil),
+            .init(id: 3, role: "AXButton", label: "Wählen", url: nil), .init(id: 4, role: "AXButton", label: "Wählen", url: nil)], editable: false, limitation: nil)
+        func target(_ message: String, _ id: Int) -> Int { CoworkerReply(message: message, action: .press, content: "", target: id, start: "", minutes: 0).onPage(page).target }
+        #expect(target("I will press the 'Suchen' button.", 1) == 2)
+        #expect(target("I will press the 'Suchen' button.", 2) == 2)
+        #expect(target("I will press 'Wählen'.", 1) == 1, "two alike are not guessed")
+        #expect(target("I will search.", 1) == 1)
+    }
+
+    @Test func aPageThatStillLoadsIsRecognised() {
+        func sign(_ role: String, _ label: String, _ hasValue: Bool = false) -> Bool { CoworkerLoading.isSign(role: role, label: label, hasValue: hasValue) }
+        #expect(sign("AXGroup", "Loading"))
+        #expect(sign("AXStaticText", "Wird geladen\u{2026}"))
+        #expect(sign("AXStaticText", "L\u{E4}dt..."))
+        #expect(sign("AXProgressIndicator", ""))
+        #expect(!sign("AXProgressIndicator", "Storage", true))
+        #expect(!sign("AXGroup", "progress"), "the steps of a booking stay on the page")
+        #expect(!sign("AXButton", "Laden"))
+        #expect(!sign("AXStaticText", "Loading and unloading in the city centre"))
+    }
+
+    @Test func whatIsChosenIsNotChosenAgain() {
+        let page = CoworkerObservation(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [
+            .init(id: 1, role: "AXRadioButton", label: "Best", url: nil, value: CoworkerReply.notChosen), .init(id: 2, role: "AXRadioButton", label: "Cheapest", url: nil, value: CoworkerReply.chosen),
+            .init(id: 3, role: "AXCheckBox", label: "Nonstop", url: nil, value: CoworkerReply.chosen)], editable: false, limitation: nil)
+        func press(_ id: Int) -> String? { CoworkerReply(message: "", action: .press, content: "", target: id, start: "", minutes: 0).chosenAlready(on: page) }
+        #expect(press(2)?.contains("Cheapest") == true)
+        #expect(press(1) == nil)
+        #expect(press(3) == nil, "a checkbox can be switched off again")
+    }
+
+    @Test func aSuggestionIsPickedByItsName() {
+        #expect(CoworkerSuggestion.pick("Bremen", from: ["Bremen Hbf", "BREMEN. Die Favoriten sind erreichbar", "Bremen Flughafen"]) == 1)
+        #expect(CoworkerSuggestion.pick("Bremen", from: ["Bremen Hbf", "Bremen Flughafen"]) == nil)
+        #expect(CoworkerSuggestion.pick("Bremen", from: ["Bremen Hbf"]) == 0)
+        #expect(CoworkerSuggestion.pick("Bremen", from: []) == nil)
+    }
+
     @Test func aSearchOnThisPageStaysHere() {
         let page = CoworkerObservation(application: "Safari", window: "YouTube", selectedText: "", visibleText: "", elements: [.init(id: 2, role: "AXComboBox", label: "Search", url: nil)],
                                        editable: false, limitation: nil, availableActions: [.search, .fill])
