@@ -99,6 +99,15 @@ import Testing
         let reply = try #require(next(request, page("2026-12-31T06:00:00", "D")))
         #expect(reply.message.contains(expected), "\(reply.message)")
     }
+    @Test func aTrainWithoutAWordAboutChangesIsDirect() throws {
+        let shown = """
+        Abfahrt 05:57. Ankunft 07:25. | Dauer: 1 Stunde 28 Minuten ab 29,60 €
+        Abfahrt 06:33. Ankunft 07:45. | Dauer: 1 Stunde 12 Minuten ab 29,60 €
+        Abfahrt 06:46. Ankunft 07:55. | Dauer: 1 Stunde 9 Minuten
+        """
+        let reply = try #require(next("günstigster Zug morgen ohne Umstieg unter 50 Euro", page("2026-12-31T06:00:00", "D", shown)))
+        #expect(reply.message.contains("06:33") && reply.message.contains("without a change"), "\(reply.message)")
+    }
     @Test func stopsWhereTheNextDayBegins() {
         let text = list + "\nAbfahrt 00:20. Ankunft 05:00. | Dauer: 4 Stunden 40 Minuten|1 Umstieg ab 9,99 €"
         #expect(OrbitTrip.offers(in: text).count == 4)

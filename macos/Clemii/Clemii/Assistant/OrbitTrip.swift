@@ -30,7 +30,8 @@ nonisolated struct OrbitTrip: OrbitSkill, Equatable {
             guard minutes > 0 else { continue }
             // From here on the list goes on with the next day.
             if let last = offers.last, leaves < last.leaves - 720 { break }
-            let changes = line.firstMatch(of: /(\d+) Umstiege?/).flatMap { Int($0.1) } ?? (line.contains("Direkt") ? 0 : nil)
+            // The page writes nothing at all where nobody has to change.
+            let changes = line.contains("Umstieg") ? line.firstMatch(of: /(\d+) Umstiege?/).flatMap { Int($0.1) } : 0
             offers.append(.init(leaves: leaves, arrives: c * 60 + d, minutes: minutes, changes: changes, cents: CoworkerFacts.amounts(in: line).min()))
         }
         return offers
