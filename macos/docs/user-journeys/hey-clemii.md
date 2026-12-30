@@ -38,7 +38,7 @@ Orbit presses what only leads further. Before it presses something that sends, p
 
 ### Commands of the menu bar
 
-Who says the name of a menu command as it stands in the app, like "New Private Window" or "Als PDF exportieren", gets exactly that command, in every app and without a model. The whole request has to be the name, and two different commands with one name are no answer. History, bookmarks, windows, services and recent documents are not read. What deletes, sends, clears or resets needs a yes. A command never starts while the key is still held, never in a private app and not in Show Me. The title and whether it is possible are read again right before it is chosen. When nothing visible came of it, Orbit says so. Coverage: `OrbitMenuTests`.
+Who says the name of a menu command as it stands in the app, like "New Private Window" or "Als PDF exportieren", gets exactly that command, in every app and without a model. The whole request has to be the name, and two different commands with one name, or a grey one, are no answer: the request then goes the usual way. History, bookmarks, windows, services, recent documents and Apple's Writing Tools are left out, so "Summarize" stays with Orbit. What deletes, sends, clears or resets needs a yes, which counts only for the window and the selection it was asked about. A command never starts while the key is still held, never in a private app and not in Show Me. The title and whether it is possible are read again right before it is chosen. When nothing visible came of it, Orbit says so. Coverage: `OrbitMenuTests`.
 
 ### With Me and Show Me
 
@@ -46,7 +46,7 @@ The mode is chosen in clemii AI under Orbit.
 
 - With Me, the default: clemii does it. A ring lies around the control before it is used, and the blue pointer goes from step to step without returning in between.
 - Show Me: clemii points and the person clicks and types. The next control is lit, the rest of the screen is darker, and the pill says what to do in a few words. Opening apps and pages, scrolling and tabs stay with clemii. A text is shown instead of typed. The person's own click is the yes, so nothing is asked twice.
-- Orbit goes on after a click or a key that had an effect, not when a page changes by itself. After two minutes without one it ends quietly. Escape ends it at any time.
+- Orbit goes on after a click on the lit control, Return or Space on it, or a changed field. A click somewhere else is no step: Orbit looks where the person is now, up to three times. A page that changes by itself counts for nothing. After two minutes without one it ends quietly. Escape ends it at any time.
 - The rule that nothing is clicked in Show Me is checked again right before every action, whatever led there.
 
 Named clicks, like "Click Continue and then click Done", are done in that order without a model and end with the last one. When a request names more steps than were done, Orbit looks again, but never clicks the same control again only for that reason. Coverage: `OrbitShowMeTests`.

@@ -25,7 +25,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, quick: Quick?, asked = ContinuousClock.now }
     @Published private(set) var question: Question?
     private var questionTimer: Task<Void, Never>?
-    private var recoveries = 0
+    private var recoveries = 0, detours = 0
     /// Steps the last answer already named, and whether more is left after them.
     private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// A list of suggestions is open. The rest of the plan waits until one is chosen.
@@ -232,7 +232,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         interrupt(goesOn: continuing)
         if !continuing || feedback != nil { planned = ([], false); isPlanHeld = false }
-        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; chosen = nil; agreed = [] }
+        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; detours = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
         lastInteraction = Date()
@@ -734,7 +734,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         isPointing = true
         defer { isPointing = false }
         let began = ContinuousClock.now
-        let isDone = try await desktop.follow(reply) { [weak self] frame in
+        let result = try await desktop.follow(reply) { [weak self] frame in
             guard let self, operationID == operation else { return }
             if let frame = frame.flatMap(onScreen) { spot.light(frame, dims: true) } else { spot.hide() }
         }
@@ -743,13 +743,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         spot.hide()
         progress?.waited(began.duration(to: .now))
         waitingForInput = false
-        guard isDone else {
+        if result == .elsewhere, detours < 3 {
+            // Something else was done. It is no step of the task: look where the person is now.
+            detours += 1
+            if !CoworkerCaution.clicks(in: progress?.goal ?? "").isEmpty { planned.steps.insert(.init(action: .press, label: label, content: ""), at: 0) }
+            (phase, status) = (.thinking, "Checking the next step")
+            context = await contextCapture(shown.application)
+            guard operationID == operation else { return }
+            return submit(progress?.goal ?? lastRequest, continuing: true)
+        }
+        guard result == .done else {
             (status, planned) = ("Whenever you\u{2019}re ready", ([], false))
             return scheduleHide()
         }
         let goesOn = isThereMore(after: reply, on: page, saidYes: false, isCertain: true)
-        // Not "pressed": something else may have been clicked. The next look at the page tells.
-        progress?.record(reply.action, result: "I pointed at \u{201C}\(label)\u{201D}. The user did a step and the page went on.")
+        progress?.record(reply.action, result: "I pointed at \u{201C}\(label)\u{201D}. The user did it.")
         guard goesOn else {
             (status, outcome) = ("Done", .worked)
             return scheduleHide()

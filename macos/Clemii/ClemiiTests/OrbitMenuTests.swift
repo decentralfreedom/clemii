@@ -7,9 +7,9 @@ import Testing
                                                  .init(title: "Sort", path: [4, 0, 1]), .init(title: "Sort", path: [5, 0, 1])]
     private func found(_ request: String) -> String? { OrbitMenu.name(in: request).flatMap { OrbitMenu.match($0, in: commands) }?.title }
 
-    @Test(arguments: [("New private window", "New Private Window"), ("Please choose New Private Window.", "New Private Window"), ("Als PDF exportieren, bitte", "Als PDF exportieren …"), ("Paste", "Paste")])
+    @Test(arguments: [("New private window", "New Private Window"), ("Please choose New Private Window.", "New Private Window"), ("Als PDF exportieren, bitte", "Als PDF exportieren …")])
     func findsACommandByItsName(request: String, title: String) { #expect(found(request) == title) }
-    @Test(arguments: ["Open a new private window and look for shoes", "Private window", "Sort", "Export the second page for Anna", "", "ok"])
+    @Test(arguments: ["Paste", "Open a new private window and look for shoes", "Private window", "Sort", "Export the second page for Anna", "", "ok"])
     func guessesNothing(request: String) { #expect(found(request) == nil) }
 
     @Test(arguments: ["Delete", "Move to Trash", "Papierkorb leeren …", "Send", "Clear History…", "Empty Trash…", "Revert to Saved", "Zurücksetzen"])

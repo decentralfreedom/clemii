@@ -14,7 +14,7 @@ protocol CoworkerDesktopControlling {
     /// Scrolls until the control is in view.
     func show(_ reply: CoworkerReply) async -> Bool
     /// Waits until the person did this step. `moved` tells where the control is now, or nil while it is out of sight.
-    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> OrbitFollow.Result
 }
 
 extension CoworkerDesktopControlling {
@@ -22,7 +22,7 @@ extension CoworkerDesktopControlling {
     func confirm(_ reply: CoworkerReply) {}
     func surroundings(of reply: CoworkerReply) -> String? { nil }
     func show(_ reply: CoworkerReply) async -> Bool { false }
-    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool { false }
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> OrbitFollow.Result { .nothing }
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult {
         try await perform(reply, request: request)
     }
@@ -98,40 +98,43 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
     func confirm(_ reply: CoworkerReply) { confirmed = reply.target }
 
-    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool {
+    func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> OrbitFollow.Result {
         guard let target = targets[reply.target] else { throw DesktopError.unavailableControl }
-        let began = ContinuousClock.now, before = await signature(), text = CoworkerAX.string(kAXValueAttribute, target) ?? ""
-        let isField = [.fill, .searchPage].contains(reply.action)
-        if reply.action == .fill, !text.isEmpty, text == reply.content { return true }
-        var last = before, place: CGRect?
-        moved(frame(for: reply))
-        while began.duration(to: .now) < .seconds(120) {
-            try await Task.sleep(for: .milliseconds(200))
-            let app = AXUIElementCreateApplication(application.processIdentifier), waited = began.duration(to: .now) / .seconds(1)
-            guard !application.isTerminated else { return false }
-            let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier
-            // A page that changes by itself is no answer. A click or a key is, once something came of it.
-            let click = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseUp)
-            let key = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
-            let hasActed = min(click, key) < waited
-            if isFront, hasActed, let current = CoworkerAX.element(kAXFocusedWindowAttribute, app), !CFEqual(current, window) { return true }
-            let now = isFront ? frame(for: reply) : nil
-            if now != place { place = now; moved(now) }
-            guard isFront, hasActed else { continue }
-            if isField, reply.action == .fill {
-                // Not at the first letter: after a pause, with something new in the field. What a password field holds is not read.
-                if CoworkerAX.string(kAXSubroleAttribute, target) == kAXSecureTextFieldSubrole { if key < waited, key > 4 { return true } }
-                else if let value = CoworkerAX.string(kAXValueAttribute, target), !value.isEmpty, value != text, min(click, key) > 1.2 { return true }
-                continue
-            }
-            if isField, key >= waited || key < 0.4 { continue }
-            let state = await signature()
-            if state != before, state == last, min(click, key) > 0.4 { return true }
-            last = state
-            // A click in the right place that shows nothing new still was the click.
-            if click < waited, click > 2.5, let now, let pointer = CGEvent(source: nil)?.location, now.contains(pointer) { return true }
+        // What stands in a password field is not read, only that keys were pressed in it.
+        let isSecret = CoworkerAX.string(kAXSubroleAttribute, target) == kAXSecureTextFieldSubrole
+        func value() -> String { isSecret ? "" : CoworkerAX.string(kAXValueAttribute, target) ?? "" }
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        func hasFocus() -> Bool { CoworkerAX.element(kAXFocusedUIElementAttribute, app).map { CFEqual($0, target) } == true }
+        let text = value(), before = await signature(), began = ContinuousClock.now
+        if reply.action == .fill, !text.isEmpty, text == reply.content { return .done }
+        var state = OrbitFollow(action: reply.action), last = before, place = frame(for: reply)
+        moved(place)
+        // Only what goes to other apps arrives here, so nothing that is done to clemii itself counts.
+        var inputs: [(isKey: Bool, code: UInt16, at: CGPoint)] = []
+        let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .keyDown]) { event in
+            inputs.append((event.type == .keyDown, event.type == .keyDown ? event.keyCode : 0, event.cgEvent?.location ?? .zero))
         }
-        return false
+        defer { if let monitor { NSEvent.removeMonitor(monitor) } }
+        while began.duration(to: .now) < .seconds(120) {
+            try await Task.sleep(for: .milliseconds(150))
+            guard !application.isTerminated else { return .nothing }
+            let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier
+            let seen = inputs; inputs = []
+            guard isFront else { if place != nil { place = nil; moved(nil) }; continue }
+            for input in seen {
+                if input.isKey { state.key([36, 76].contains(input.code) ? .enter : input.code == 49 ? .space : .other, inTarget: hasFocus()) }
+                else { state.click(inside: place?.insetBy(dx: -4, dy: -4).contains(input.at) == true) }
+            }
+            let window = CoworkerAX.element(kAXFocusedWindowAttribute, app)
+            let isOther = window.map { !CFEqual($0, self.window) } ?? false
+            let now = isOther ? nil : frame(for: reply)
+            if now != place { place = now; moved(now) }
+            guard state.hasActed else { continue }
+            let page = isOther ? [] : await signature()
+            if let result = state.result(changed: isOther || page != before, settled: isOther || page == last, value: value() == text || value().isEmpty ? .same : .new, isSecret: isSecret) { return result }
+            last = page
+        }
+        return .nothing
     }
 
     func show(_ reply: CoworkerReply) async -> Bool {

@@ -8,7 +8,8 @@ nonisolated enum OrbitMode: String, CaseIterable, Identifiable, Sendable {
     var line: String { self == .withMe ? "clemii does it. You watch." : "clemii points. You click." }
 
     static var current: Self {
-        get { UserDefaults.standard.string(forKey: "assistant.mode").flatMap(Self.init(rawValue:)) ?? .withMe }
+        // Tests share the settings of the real app. They say themselves which mode they mean.
+        get { TestHost.isActive ? .withMe : UserDefaults.standard.string(forKey: "assistant.mode").flatMap(Self.init(rawValue:)) ?? .withMe }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "assistant.mode") }
     }
 

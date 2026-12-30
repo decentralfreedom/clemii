@@ -569,7 +569,7 @@ import Testing
 /// Show Me: clemii points, the person clicks.
 @MainActor struct OrbitShowMeTests {
     private final class Guide: CoworkerGenerating, CoworkerDesktopControlling {
-        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, isDone = true, asked = 0, isForgetful = false
+        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false
         var context: CoworkerContext {
             .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: "Total 49 €. Step \(asked) \(pressed)", elements: [.init(id: 1, role: action == .press || action == .write ? "AXButton" : "AXTextField", label: isForgetful ? "Add a note" : "Buy now", url: nil)], editable: true, limitation: nil), desktop: self)
         }
@@ -580,7 +580,7 @@ import Testing
                 : .init(message: "Next step.", action: action, content: [.fill, .searchPage, .write].contains(action) ? "Kiel" : "", target: action == .write ? 0 : 1, start: "", minutes: 0, more: true)
         }
         func frame(for reply: CoworkerReply) -> CGRect? { nil }
-        func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> Bool { pointedAt.append(reply.target); return isDone }
+        func follow(_ reply: CoworkerReply, moved: @escaping @MainActor (CGRect?) -> Void) async throws -> OrbitFollow.Result { pointedAt.append(reply.target); return result }
         func perform(_ reply: CoworkerReply, request: String) async throws -> CoworkerActionResult { pressed += 1; return .init(message: "", verification: .verified) }
     }
     private func run(_ guide: Guide, _ request: String, _ mode: OrbitMode = .showMe) async -> AssistantCompanionController {
@@ -612,7 +612,7 @@ import Testing
         #expect(guide.pressed == 0 && guide.pointedAt.isEmpty && controller.response == "Kiel")
     }
     @Test func endsQuietlyWhenNothingHappens() async {
-        let guide = Guide(); guide.isDone = false
+        let guide = Guide(); guide.result = .nothing
         let controller = await run(guide, "Get me two of these")
         defer { controller.dismiss() }
         #expect(guide.pointedAt == [1] && controller.outcome == nil && guide.pressed == 0)
@@ -635,6 +635,29 @@ import Testing
         let controller = await run(guide, "Get this and then get that", .withMe)
         defer { controller.dismiss() }
         #expect(guide.pressed == 1 && guide.asked == 2, "\(guide.pressed) \(guide.asked) \(controller.status)")
+    }
+    @Test func somethingElseIsNoStepAndNeverDone() async {
+        let guide = Guide(); guide.result = .elsewhere
+        let controller = await run(guide, "Click Buy now and then click Buy now")
+        defer { controller.dismiss() }
+        #expect(guide.pointedAt.count == 4 && controller.outcome == nil && guide.pressed == 0, "\(guide.pointedAt) \(controller.status)")
+    }
+    @Test func onlyTheStepThatWasShownCounts() {
+        let start = ContinuousClock.now
+        func after(_ action: CoworkerReply.Action, _ act: (inout OrbitFollow) -> Void, changed: Bool = true, value: OrbitFollow.Value = .same, secret: Bool = false, _ seconds: Double = 5) -> OrbitFollow.Result? {
+            var state = OrbitFollow(action: action); act(&state)
+            return state.result(changed: changed, settled: true, value: value, isSecret: secret, at: start + .seconds(seconds))
+        }
+        #expect(after(.press, { $0.click(inside: true, at: start) }) == .done)
+        #expect(after(.press, { $0.click(inside: true, at: start) }, changed: false) == .done)
+        #expect(after(.press, { $0.click(inside: false, at: start) }) == .elsewhere)
+        #expect(after(.press, { $0.click(inside: false, at: start) }, changed: false) == nil)
+        #expect(after(.press, { $0.key(.space, inTarget: true, at: start) }) == .done && after(.press, { $0.key(.space, inTarget: false, at: start) }) == .elsewhere)
+        #expect(after(.fill, { $0.key(.other, inTarget: true, at: start) }, value: .new, 0.3) == nil, "Not at the first letter")
+        #expect(after(.fill, { $0.key(.other, inTarget: true, at: start) }, value: .new) == .done)
+        #expect(after(.fill, { $0.click(inside: true, at: start) }, changed: false) == nil, "A click into the field is not yet the text")
+        #expect(after(.fill, { $0.key(.other, inTarget: true, at: start) }, secret: true) == .done)
+        #expect(after(.searchPage, { $0.key(.other, inTarget: true, at: start) }, value: .new) == nil && after(.searchPage, { $0.key(.enter, inTarget: true, at: start) }, value: .new) == .done)
     }
     @Test func saysWhatIsYoursToDo() {
         func reply(_ action: CoworkerReply.Action, _ content: String = "") -> CoworkerReply { .init(message: "", action: action, content: content, target: 1, start: "", minutes: 0) }
