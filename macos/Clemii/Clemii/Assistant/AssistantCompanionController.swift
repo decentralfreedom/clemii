@@ -48,18 +48,18 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private var hideTask: Task<Void, Never>?
     private var operationID = UUID()
     private var conversationID = UUID()
-    /// The conversation whose first spoken reply already said that clemii is an AI assistant.
-    private var disclosedConversation: UUID?
 
     /// EU AI Act Art. 50(1): a voice assistant says it is AI when a conversation starts
     /// (Commission guidelines C(2026) 5054, para. 36: "a voice assistant that says at the
     /// beginning of a session that it is powered by AI"). The cursor's AI label covers sight.
+    static let disclosedKey = "assistant.hasDisclosedAI"
     static let spokenDisclosure = "This is clemii\u{2019}s AI assistant."
     private var lastInteraction = Date.distantPast
     private var panel: CompanionPanel?
     private var pointer: NSPanel?
     private let flight = OrbitFlight()
     private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
+    private let defaults: UserDefaults
     private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
     private var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
@@ -77,7 +77,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
          capture: ((NSRunningApplication?) -> CoworkerContext)? = nil,
          voiceEnabled: Bool? = nil,
          openApp: ((CoworkerInstantCommand.App) async throws -> Bool)? = nil,
-         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil) {
+         moveAct: ((OrbitMove, NSRunningApplication?) async throws -> Bool)? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.moveAct = moveAct ?? { try await $0.perform(in: $1) }
         self.openApp = openApp ?? CoworkerInstantCommand.open
         self.generator = generator ?? CoworkerLocalGenerator()
@@ -680,6 +681,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 case .meeting:
                     try CoworkerCalendarDraft.open(proposal)
                     outcome = "Opened a calendar draft for review. No invitation has been sent."
+                case .email:
+                    mutationInFlight = true
+                    let result = try await CoworkerEmail.open(subject: proposal.subject, body: proposal.content)
+                    mutationInFlight = false
+                    if conversationID == conversation { lastEdit = result.draft }
+                    outcome = result.isOpen ? "Your draft is open. Add who gets it, then send it yourself." : "I opened a draft in \(result.application?.localizedName ?? "your mail app"), but can't read it there. Have a look."
+                    verified = result.isOpen
                 case .diagram, .answer:
                     outcome = ""
                 }
@@ -688,7 +696,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 // model says. One more look decides. What the person just said yes to is the end of it.
                 let isChoice = bound.observation.elements.first { $0.id == proposal.target }?.role == "AXOption"
                 let isMiddle = proposal.action == .fill || (proposal.action == .press && !saidYes && (isChoice || (!isCertain && progress?.checkpoints.isEmpty == false)))
-                let goesOn = verified && (proposal.more || (isMiddle && !CoworkerCaution.isOnlyTyping(progress?.goal ?? lastRequest)))
+                let goal = progress?.goal ?? lastRequest
+                // Who asked for something wants to hear it, not that a page is open.
+                let isOwed = CoworkerCaution.wantsAnswer(goal) && !saidYes && [.press, .navigate, .openPage, .search, .submitSearch, .searchPage].contains(proposal.action)
+                let goesOn = verified && (proposal.more || isOwed || (isMiddle && !CoworkerCaution.isOnlyTyping(goal)))
                 if !verified || (!isCertain && !goesOn) { waitingForInput = true }
                 flight.goHome()
                 self.outcome = verified && isCertain ? .worked : .unchecked
@@ -797,6 +808,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         case .search: return "Opening search"
         case .openLink: return "Opening the link"
         case .meeting: return "Preparing a calendar draft"
+        case .email: return "Writing your email"
         case .diagram: return "Diagram"
         case .answer: return ""
         }
@@ -863,11 +875,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         if history.isEmpty { removeMonitors() }
     }
 
-    /// Speaks a reply, after the AI disclosure when this is the conversation's first one.
+    /// Speaks a reply, after the AI disclosure when it is the very first one on this Mac.
     private func speakReply(_ text: String) async throws {
-        if disclosedConversation != conversationID {
-            disclosedConversation = conversationID
+        // Said once, the first time clemii ever speaks. From then on it is written in its place in the app.
+        if !defaults.bool(forKey: Self.disclosedKey) {
             try await voice.speak(Self.spokenDisclosure)
+            defaults.set(true, forKey: Self.disclosedKey)
         }
         try await voice.speak(text)
     }

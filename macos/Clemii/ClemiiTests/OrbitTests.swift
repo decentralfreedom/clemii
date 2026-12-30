@@ -304,6 +304,62 @@ import Testing
     @Test(arguments: [("Hey clemii, scroll down", "Scroll down"), ("Hey Clay me, YouTube öffnen", "YouTube öffnen"), ("Hey claimi öffne Safari.", "Öffne Safari."), ("Clemii, zurück", "Zurück"), ("Claim me a seat", "Claim me a seat"), ("Hey Anna, wie geht es", "Hey Anna, wie geht es"), ("Hey clemii", "Hey clemii")])
     func knowsItsNameHoweverItIsWritten(_ said: String, _ meant: String) { #expect(CoworkerInstantCommand.withoutName(said) == meant) }
 
+    @Test func aPriceIsOnlySaidWithItsOwnOffer() {
+        let page = CoworkerObservation(application: "Safari", window: "Hamburg to Palma | Google Flights", selectedText: "",
+            visibleText: "Cheapest from 130 euros\nFrom 197 euros. 1 stop flight with Iberia.\nFrom 219 euros. Nonstop flight with Ryanair.", elements: [], editable: false, limitation: nil)
+        func feedback(_ message: String) -> String? {
+            CoworkerFacts.feedback(for: .init(message: message, action: .answer, content: "", target: 0, start: "", minutes: 0),
+                                   to: .init(text: "Find the cheapest flight", observation: page, history: [], now: .now, timeZone: .current))
+        }
+        #expect(feedback("The cheapest flight is 130 euros with Iberia.") != nil)
+        #expect(feedback("It costs €99 with Ryanair.") != nil)
+        #expect(feedback("Hamburg to Palma costs €197 with Iberia.") == nil)
+        #expect(feedback("Hamburg to Palma starts at 130 euros.") == nil)
+        #expect(feedback("Which day would you like?") == nil)
+        #expect(CoworkerFacts.amounts(in: "1.249,00 €, €1,249, 1249 euros") == [124_900])
+    }
+
+    @Test func sortingIsNoChoice() {
+        func tab(_ label: String) -> CoworkerObservation.Element { .init(id: 1, role: "AXRadioButton", label: label, url: nil) }
+        #expect(CoworkerCaution.isSorting(tab("Cheapest from 130 euros")))
+        #expect(CoworkerCaution.isSorting(tab("Am günstigsten ab 130 Euro")))
+        #expect(!CoworkerCaution.isSorting(tab("Flexpreis 189,90 €")))
+        #expect(!CoworkerCaution.isSorting(.init(id: 1, role: "AXButton", label: "Cheapest ticket, buy for 49 €", url: nil)))
+    }
+
+    @Test func aControlMayFinishLoadingButNotBecomeAnother() {
+        #expect(CoworkerCaution.isStill("Cheapest from Fetching results 130 euros", now: "Cheapest from 130 euros"))
+        #expect(!CoworkerCaution.isStill("Cheapest from 130 euros", now: "Cheapest from 90 euros"))
+        #expect(!CoworkerCaution.isStill("Delete draft cancel", now: "Delete"))
+        #expect(!CoworkerCaution.isStill("Next", now: "Next and pay"))
+        #expect(!CoworkerCaution.isStill("Next", now: ""))
+    }
+
+    @Test func aPromiseIsNoAnswer() {
+        func isPromise(_ message: String) -> Bool { CoworkerReply(message: message, action: .answer, content: "", target: 0, start: "", minutes: 0).isPromise }
+        #expect(isPromise("I will search for the cheapest flights."))
+        #expect(isPromise("I\u{2019}ll look it up."))
+        #expect(!isPromise("The cheapest flight is \u{20AC}130."))
+        #expect(!isPromise("I'll need a date. Which day?"))
+    }
+
+    @Test func aQuestionEndsWithAnAnswer() {
+        for ask in ["Finde den günstigsten Flug morgen", "What does it cost?", "Wie wird das Wetter?", "Find me the cheapest train"] { #expect(CoworkerCaution.wantsAnswer(ask), "\(ask)") }
+        for act in ["Öffne YouTube", "Search for cats", "Schreib eine E-Mail an Anna", "Buche einen Zug nach Bremen"] { #expect(!CoworkerCaution.wantsAnswer(act), "\(act)") }
+    }
+
+    @Test func announcedWorkIsAskedForAgain() {
+        let promise = #"{"action":"answer","target":0,"content":"","subject":"","start":"","minutes":0,"message":"I will search.","more":true}"#
+        #expect(throws: CoworkerError.self) { try CoworkerReply.decode(promise) }
+        #expect(CoworkerReply.feedback(forUnusable: promise).contains("only announced"))
+        #expect(CoworkerReply.feedback(forUnusable: "{}").contains("schema"))
+    }
+
+    @Test func anEmailIsOnlyADraft() throws {
+        let link = try #require(CoworkerEmail.link(subject: "Termin & Ort + Zeit", body: "Hallo Anna,\n\npasst 9 Uhr?"))
+        #expect(link.absoluteString == "mailto:?subject=Termin%20%26%20Ort%20%2B%20Zeit&body=Hallo%20Anna%2C%0D%0A%0D%0Apasst%209%20Uhr%3F")
+    }
+
     @Test func typesOnlyWhatIsText() {
         #expect(OrbitMove.typing("Type hello world") == "hello world")
         #expect(OrbitMove.typing("Tippe Hallo Welt ein") == "Hallo Welt")

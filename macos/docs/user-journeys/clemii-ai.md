@@ -39,7 +39,7 @@ The switch in the room changes the feature in place. A missing part shows `Finis
 
 ### AI-006 - Orbit with a ChatGPT plan
 
-Orbit has its own model and its own consent, which names the request, text from the current app and, when it helps, a picture of that window. Updraft's consent never covers this. Apple Intelligence is not offered here. When ChatGPT cannot answer, the model on this Mac does and says so. Disconnecting withdraws both.
+Orbit has its own model and its own consent, which names the request, text from the current app and a picture of that window. Updraft's consent never covers this. Apple Intelligence is not offered here. When ChatGPT cannot answer, the model on this Mac does and says so. Disconnecting withdraws both.
 
 ### AI-007 - Updraft stays quiet where text is a command, code, a prompt or a secret
 
@@ -47,7 +47,7 @@ Given Updraft is on, dictation into a quiet app or website goes in as spoken. In
 
 ### AI-008 - It says it is AI
 
-Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant" to sight and VoiceOver. The first spoken reply of each conversation starts with "This is clemii's AI assistant." This meets EU AI Act Art. 50(1); see `docs/operations/ai-act.md`.
+Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant" to sight and VoiceOver. The very first spoken reply on this Mac starts with "This is clemii's AI assistant.", and it is not said again: before each conversation, and before an error, it was only in the way. This meets EU AI Act Art. 50(1); see `docs/operations/ai-act.md`.
 
 ## Test ownership
 
@@ -60,5 +60,5 @@ Orbit's pill always shows `AI`; its button reads "Talk to clemii's AI assistant"
 | AI-005 | `ChatGPTConnectionTests`; live sign-in is manual |
 | AI-006 | `AssistantChatGPTTests`, `AIPlaceTests` (privacy line); live sign-in is manual |
 | AI-007 | `LiveWriteAppsTests`, `PermissionJourneyTests.testPersonasCanBeEditedAndQuietAppsAdded` |
-| AI-008 | `CoworkerTests` (spoken disclosure first, once per conversation) |
+| AI-008 | `CoworkerTests` (spoken disclosure first, once per Mac) |
 | Smoothness | opt-in `AIPlaceSmoothTests` (`CLEMII_SMOOTH=1`), run alone |

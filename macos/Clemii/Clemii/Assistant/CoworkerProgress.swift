@@ -118,6 +118,13 @@ extension CoworkerGenerating {
                reply.content.count > maximum {
                 feedback = "Return the full revised draft within \(maximum) characters, preserving the supplied facts."
             }
+            if reply.isPromise, attempt == 0 { feedback = CoworkerReply.announced }
+            if feedback == nil, let mismatch = CoworkerFacts.feedback(for: reply, to: input) {
+                guard attempt == 0 else {
+                    return .init(message: CoworkerFacts.unsure, action: .answer, content: "", target: 0, start: "", minutes: 0)
+                }
+                feedback = mismatch
+            }
             if let feedback {
                 guard attempt == 0 else { throw CoworkerError.invalidResponse }
                 input.validationFeedback = feedback

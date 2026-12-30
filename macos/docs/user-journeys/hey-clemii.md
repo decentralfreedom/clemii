@@ -36,6 +36,18 @@ Orbit presses what only leads further. Before it presses something that sends, p
 - Card numbers, security codes, IBANs, PINs and passwords are never filled in.
 - A step that was not carried out is told to the model with its reason, at most twice in one request. What may have been sent is never sent again.
 
+### A question ends with its answer
+
+Given the user asks for something to be found, such as the cheapest flight, when the page is open, then Orbit goes on until it can say the answer. "I will search for it" is not accepted as one.
+
+A price is only said when it stands on the page, together with a name from the same line. If the two do not fit twice in a row, Orbit says that it cannot match them and leaves the page open.
+
+Sorting offers by price takes none of them, so it needs no yes. Where a page ignores a press on such a tab, and the tab can be read as unchanged, Orbit moves the keyboard there and uses the space bar.
+
+### A new email
+
+Given the user asks for an email from any app, then Orbit opens one new draft with subject and text in the user's language. It names no recipient and never sends. When Mail is the mail app, "shorter" changes that same draft; elsewhere Orbit says that it cannot read it.
+
 ### What the model sees
 
 Always the text and the controls of the window. ChatGPT also gets a picture of that window each time, a model on this Mac only when the text is thin or a step did not work. Without the Screen Recording permission it goes on with the text alone.

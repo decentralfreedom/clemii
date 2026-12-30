@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import NaturalLanguage
 
@@ -31,7 +32,7 @@ enum CoworkerCaution: Equatable {
 
     /// One of several alike: a price in its name, or the same name more than once.
     static func isChoice(_ element: CoworkerObservation.Element, on page: CoworkerObservation) -> Bool {
-        !prices(in: element.label).isEmpty || page.elements.filter { $0.role == element.role && $0.label == element.label }.count > 1
+        !isSorting(element) && !prices(in: element.label).isEmpty || page.elements.filter { $0.role == element.role && $0.label == element.label }.count > 1
     }
     private static func times(in text: String) -> [String] { text.matches(of: /\b\d{1,2}:\d{2}\b/).map { String($0.output) } }
     /// "Weiter, Auswahl: München Hbf nach Bremen Hbf, …" says more without its first words.
@@ -88,12 +89,31 @@ enum CoworkerCaution: Equatable {
         plain(request).range(of: "^(?:hey clemii )?(?:please |bitte )?(?:type|enter|fill|write|put|tippe?|schreibe?|trage?|gib|fülle?)\\b", options: .regularExpression) != nil
     }
 
+    /// The same control after its page finished loading: "Cheapest, fetching results, 130 €" becomes "Cheapest, 130 €".
+    /// It may lose words, never gain one, change its price or become something that needs a yes.
+    static func isStill(_ label: String, now: String) -> Bool {
+        if now == label { return true }
+        let (old, new) = (plain(label).split(separator: " "), plain(now).split(separator: " "))
+        return !new.isEmpty && old.first == new.first && Set(new).isSubset(of: old) && prices(in: label) == prices(in: now) && !asks(now)
+    }
+
+    /// "Cheapest from 130 €" puts the offers in order. It takes none of them.
+    static func isSorting(_ element: CoworkerObservation.Element) -> Bool {
+        [kAXRadioButtonRole, "AXTab"].contains(element.role)
+            && plain(element.label).range(of: "^(?:am |the )?(?:cheapest|best|fastest|quickest|günstigste|beste|schnellste|billigste)", options: .regularExpression) != nil
+    }
+
+    /// "Find the cheapest flight" ends with the flight, "open YouTube" with the page.
+    static func wantsAnswer(_ request: String) -> Bool {
+        plain(request).range(of: "^(?:hey clemii )?(?:please |bitte )?(?:what|which|who|when|where|how|was|welche[rsnm]?|wer|wann|wo|wie|tell me|sag mir|nenne?|compare|vergleiche?)\\b|\\b(?:cheapest|lowest|günstigste[rsnm]?|billigste[rsnm]?|niedrigste[rsnm]?|how much|wie viel)\\b", options: .regularExpression) != nil
+    }
+
     /// Every price on the page. Between question and yes none may change.
     static func prices(on page: CoworkerObservation) -> [String] { prices(in: page.visibleText) }
     static func prices(in text: String) -> [String] {
         // Pages keep a price together with spaces that do not break.
         let text = text.replacingOccurrences(of: "[\\u00A0\\u202F\\u2009]", with: " ", options: .regularExpression)
-        let pattern = #"(?:[€$£] ?\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})?|\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})? ?(?:€|EUR\b|\$|£))"#
+        let pattern = #"(?:[€$£] ?\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})?|\d{1,3}(?:[.,\u00A0 ]?\d{3})*(?:[.,]\d{2})? ?(?:€|EUR\b|[Ee]uros?\b|\$|£))"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         var seen = Set<String>()
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text))

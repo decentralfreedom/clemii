@@ -104,7 +104,7 @@ struct CoworkerRequest: Sendable {
 
 struct CoworkerReply: Codable, Sendable, Equatable {
     enum Action: String, Codable, Sendable {
-        case answer, write, revise, search, openLink, meeting, diagram, newTab, press, clickHere, navigate, fill, submitSearch, openPage, searchPage
+        case answer, write, revise, search, openLink, meeting, diagram, newTab, press, clickHere, navigate, fill, submitSearch, openPage, searchPage, email
     }
     let message: String
     let action: Action
@@ -116,6 +116,22 @@ struct CoworkerReply: Codable, Sendable, Equatable {
     var subject: String = ""
     /// Continue the same user request after native verification and a fresh observation.
     var more: Bool = false
+
+    static let announced = "You only announced the work. Do it now: choose the action that takes the next step, such as press, or navigate with the full address in content. Use answer only when nothing is left to do."
+    /// "I will search for the cheapest flights" is no answer, however finished the model says it is.
+    var isPromise: Bool {
+        action == .answer && !message.contains("?") && message.range(of: #"^(?:I will|I'll|I\x{2019}ll|I am going to|I'm going to|Let me|Ich werde)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// What to tell a model whose answer cannot be used. "I will search for it" is the usual one:
+    /// it announces the work instead of doing it.
+    static func feedback(forUnusable raw: String) -> String {
+        struct Shape: Decodable { let action: Action; let more: Bool? }
+        if let shape = raw.data(using: .utf8).flatMap({ try? JSONDecoder().decode(Shape.self, from: $0) }), shape.action == .answer, shape.more == true {
+            return announced
+        }
+        return "Your last response did not fit the schema. Return every field, with content filled for the action you choose."
+    }
 
     static func decode(_ raw: String) throws -> Self {
         guard raw.utf8.count < 20_000, let data = raw.data(using: .utf8),
@@ -130,7 +146,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
             throw CoworkerError.invalidResponse
         }
         let referencedLink = [.openLink, .navigate, .openPage].contains(reply.action) && reply.target > 0
-        if !referencedLink && [.write, .revise, .search, .openLink, .meeting, .diagram, .navigate, .fill, .openPage, .searchPage].contains(reply.action) && reply.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !referencedLink && [.write, .revise, .search, .openLink, .meeting, .diagram, .navigate, .fill, .openPage, .searchPage, .email].contains(reply.action) && reply.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw CoworkerError.invalidResponse
         }
         if reply.action == .meeting {
@@ -138,7 +154,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
                 throw CoworkerError.invalidResponse
             }
         }
-        if reply.more && [.answer, .diagram, .meeting].contains(reply.action) { throw CoworkerError.invalidResponse }
+        if reply.more && [.answer, .diagram, .meeting, .email].contains(reply.action) { throw CoworkerError.invalidResponse }
         return reply
     }
 
@@ -213,6 +229,14 @@ Never fabricate result URLs, video IDs, or claim an unseen page is the first res
 Navigate to the requested site before searching its observed field. A site search is
 not a Google web search. To open a search RESULT, choose navigate with that AXLink's
 exact URL and id. A Search button submits a query; it never opens the first result.
+Never say a website is unavailable before you navigated to it. Do not use a web search to
+find a service the user named: go to it. Flights: navigate to
+https://www.google.com/travel/flights?q=one%20way%20flights%20from%20HAM%20to%20PMI%20on%202026-12-31
+with the user's airports as three-letter codes and the resolved date; leave out "one way" for a
+return trip. If the user leaves the place open ("somewhere warm", "Northern Germany"), choose one
+airport that fits. When the user wants the cheapest, press the page's Cheapest (Günstigste) control
+next with more=true. Then answer with route, price and airline, all from the SAME line of the page,
+and offer one other destination. Never invent a price or combine two offers.
 fill: replace the value of an observed writable single-line field. target is its id,
 content is the desired text, the shortest one that names it. A field with suggestions, like a
 station, takes the fitting suggestion by itself. This does not submit. Use write/revise for document drafts.
@@ -238,13 +262,18 @@ WITH timezone offset, for example "2026-11-05T15:30:00-03:00". minutes is its du
 Use upcoming_dates to resolve the requested day, and timezone/current_time for its zone.
 Ask for duration if it is unknown. This creates a calendar draft for the
 user to review, not an invitation or a confirmed booking. Do not claim availability.
+email: open a NEW email draft with subject and complete body, from any app, in one step.
+Use it whenever the user wants an email written and screen_context.mailDraft is absent.
+Write the body in the language the user speaks. Never ask who gets it: the user adds the
+recipient and sends it. To answer an email that is open, press its Reply control instead
+(Antworten in German) with more=true, then write once the draft is open.
 diagram: only when a visual is requested or useful. content has 2-6 short labels separated
 by newlines for a simple flow diagram. This is not a 3D rendering capability.
 For unused fields set target=0, start="", minutes=0, subject="". Set subject only for mailDraft. Never invent contact addresses or result URLs.
 For multiple steps, propose ONE next action. Set more=true if the original request needs
 another step afterward. clemii checks the action, reads the screen again, and asks you for
 the next step with completed_steps. Never repeat a completed step. Set more=false when
-this action finishes the request. For answer, diagram, or meeting, always set more=false.
+this action finishes the request. For answer, diagram, meeting or email, always set more=false.
 Use fresh screen_context to choose the next control; old element IDs are not reusable.
 "Most viral" requires a metric and scope. Ask a brief question when unclear. Never
 claim a global ranking or playback from a partial search page or a video thumbnail.
@@ -313,6 +342,7 @@ remaining requested action. If the required result is absent, ask rather than se
         .clickHere: "clickHere: click the user's pointed location only for an explicit click-here request. Never guess coordinates.",
         .openLink: "openLink: open a link in the default browser. Use target=observed link id and empty content, or target=0 and content=user-supplied URL. Ends the run; prefer navigate for sequences.",
         .meeting: "meeting: prepare a calendar draft, never send an invitation. content=title, start=ISO8601 with timezone, minutes=known duration. Resolve dates with upcoming_dates; ask if duration is missing.",
+        .email: "email: open ONE new email draft. subject=short subject, content=complete body in the user's language. Never sends. The user adds the recipient.",
         .diagram: "diagram: show a simple flow with 2-6 newline-separated labels in content. No 3D capability."
     ]
 
@@ -351,7 +381,7 @@ remaining requested action. If the required result is absent, ask rather than se
     }
 
     static let schema = #"""
-    {"type":"object","additionalProperties":false,"required":["action","target","content","subject","start","minutes","message","more"],"properties":{"action":{"type":"string","enum":["answer","write","revise","search","openLink","meeting","diagram","newTab","press","clickHere","navigate","fill","submitSearch","openPage","searchPage"]},"target":{"type":"integer","minimum":0,"description":"Exact CURRENT element id for a field, control or observed link, including navigation to that link. Use 0 only when no observed element is involved."},"content":{"type":"string"},"subject":{"type":"string"},"start":{"type":"string"},"minutes":{"type":"integer","minimum":0,"maximum":480},"message":{"type":"string","description":"Briefly describe this operation in future tense. Do not claim it has already succeeded."},"more":{"type":"boolean","description":"Does the user still need ANOTHER operation AFTER this one? False for the final requested operation. True only for unfinished user-requested work, never just to verify or report this operation."}}}
+    {"type":"object","additionalProperties":false,"required":["action","target","content","subject","start","minutes","message","more"],"properties":{"action":{"type":"string","enum":["answer","write","revise","search","openLink","meeting","diagram","newTab","press","clickHere","navigate","fill","submitSearch","openPage","searchPage","email"]},"target":{"type":"integer","minimum":0,"description":"Exact CURRENT element id for a field, control or observed link, including navigation to that link. Use 0 only when no observed element is involved."},"content":{"type":"string"},"subject":{"type":"string"},"start":{"type":"string"},"minutes":{"type":"integer","minimum":0,"maximum":480},"message":{"type":"string","description":"Briefly describe this operation in future tense. Do not claim it has already succeeded."},"more":{"type":"boolean","description":"Does the user still need ANOTHER operation AFTER this one? False for the final requested operation. True only for unfinished user-requested work, never just to verify or report this operation."}}}
     """#
 
     static func schema(for request: CoworkerRequest) -> String {

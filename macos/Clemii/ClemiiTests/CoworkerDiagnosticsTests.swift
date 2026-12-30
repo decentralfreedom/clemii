@@ -101,6 +101,17 @@ struct CoworkerDiagnosticsTests {
        .enabled(if: ProcessInfo.processInfo.environment["CLEMII_REPLAY_DIRECTORY"] != nil))
 @MainActor
 struct CoworkerReplayTests {
+    /// The same checks the app puts between the model and the person.
+    private struct Model: CoworkerGenerating {
+        let provider: LLMProvider
+        var supportsImages: Bool { true }
+        func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
+            let reply = try await LLMRuntime.shared.generateCoworkerReply(request, provider: provider)
+            print("[model-only-replay] raw \(reply.action) \(reply.message) after: \(request.validationFeedback ?? "-")")
+            return reply
+        }
+    }
+
     @Test("Replay a recorded model request without any desktop action")
     func modelOnly() async throws {
         let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["CLEMII_REPLAY_DIRECTORY"]))
@@ -108,7 +119,7 @@ struct CoworkerReplayTests {
         let snapshot = try decoder.decode(CoworkerReplaySnapshot.self, from: Data(contentsOf: root.appendingPathComponent("replay.json")))
         let image = snapshot.hasScreenshot ? try Data(contentsOf: root.appendingPathComponent("model-screen.png")) : nil
         let provider = try #require(LLMProvider(rawValue: snapshot.provider))
-        let reply = try await LLMRuntime.shared.generateCoworkerReply(snapshot.input(screenshot: image), provider: provider)
+        let reply = try await Model(provider: provider).validatedResponse(to: snapshot.input(screenshot: image))
         print("[model-only-replay] \(reply)")
     }
 }

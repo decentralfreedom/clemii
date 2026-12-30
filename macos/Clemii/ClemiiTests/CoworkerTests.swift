@@ -84,12 +84,12 @@ struct CoworkerTests {
         let voice = RecordingCoworkerVoice()
         let generator = ConversationCoworkerGenerator()
         let controller = AssistantCompanionController(generator: generator, voice: voice,
-            capture: { _ in CoworkerContext(application: nil, observation: observation) }, voiceEnabled: true)
+            capture: { _ in CoworkerContext(application: nil, observation: observation) }, voiceEnabled: true, defaults: try fresh())
         defer { controller.dismiss() }
         let first = try #require(controller.beginListening(from: nil))
         controller.receiveTranscript("Help me reply", sessionID: first)
         try await eventually { controller.waitingForInput }
-        // EU AI Act Art. 50(1): the conversation's first spoken reply starts with the AI disclosure.
+        // EU AI Act Art. 50(1): the very first spoken reply starts with the AI disclosure.
         #expect(voice.spoken == [AssistantCompanionController.spokenDisclosure, "What tone would you like?"])
         #expect(!controller.expanded)
         let second = try #require(controller.beginListening(from: nil))
@@ -99,7 +99,22 @@ struct CoworkerTests {
         #expect(generator.requests.last?.text == "Warm and brief")
         #expect(voice.spoken.last == "Understood. Warm and brief.")
         #expect(voice.spoken.filter { $0 == AssistantCompanionController.spokenDisclosure }.count == 1,
-                "the disclosure is said once per conversation, not before every reply")
+                "the disclosure is said once, not before every reply")
+    }
+
+    private func fresh() throws -> UserDefaults { try #require(UserDefaults(suiteName: "CoworkerTests.\(UUID().uuidString)")) }
+
+    @Test("Who already heard that this is an AI does not hear it again, not even before an error")
+    func disclosedOnlyOnce() async throws {
+        let voice = RecordingCoworkerVoice(), defaults = try fresh()
+        defaults.set(true, forKey: AssistantCompanionController.disclosedKey)
+        let controller = AssistantCompanionController(generator: WritingCoworkerGenerator(), voice: voice,
+            capture: { _ in CoworkerContext(application: nil, observation: observation, textTargetFailure: .unsupportedEditor) },
+            voiceEnabled: true, defaults: defaults)
+        defer { controller.dismiss() }
+        controller.submit("Write a reply")
+        try await eventually { !voice.spoken.isEmpty }
+        #expect(voice.spoken == [CoworkerError.unsupportedEditor.localizedDescription])
     }
 
     @Test("Escape clears conversation state and the next voice turn starts with fresh context")
@@ -216,7 +231,7 @@ struct CoworkerTests {
         let voice = RecordingCoworkerVoice()
         let controller = AssistantCompanionController(generator: WritingCoworkerGenerator(), voice: voice,
             capture: { _ in CoworkerContext(application: nil, observation: observation, textTargetFailure: .unsupportedEditor) },
-            voiceEnabled: true)
+            voiceEnabled: true, defaults: try fresh())
         defer { controller.dismiss() }
         let id = try #require(controller.beginListening(from: nil))
         controller.receiveTranscript("Write a reply", sessionID: id)

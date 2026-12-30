@@ -317,7 +317,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             guard let target = targets[reply.target], let label = labels[reply.target], !label.isEmpty else { throw DesktopError.unavailableControl }
             // The question was asked before. This is the lock behind it.
             guard confirmed == reply.target || !CoworkerCaution.asks(label) else { throw DesktopError.notPressed(label, "needs your yes first") }
-            guard CoworkerAX.label(target) == label else { throw DesktopError.notPressed(label, "is no longer there") }
+            guard CoworkerCaution.isStill(label, now: CoworkerAX.label(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
             guard CoworkerAX.attribute(kAXEnabledAttribute, target) as? Bool != false else { throw DesktopError.notPressed(label, "is greyed out") }
             guard let frame = CoworkerAX.frame(target), frame.intersects(windowFrame) else { throw DesktopError.notPressed(label, "is not in the window") }
             try await activate(application)
@@ -329,7 +329,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             var actions: CFArray?
             guard AXUIElementCopyActionNames(target, &actions) == .success,
                   (actions as? [String])?.contains(kAXPressAction) == true else { throw DesktopError.notPressed(label, "can't be pressed") }
-            let before = signature()
+            let before = signature(), wasOn = CoworkerAX.isOn(target)
+            let isChoice = CoworkerAX.string(kAXRoleAttribute, target) == kAXRadioButtonRole
+            if isChoice, wasOn == true { return .init(message: "\u{201C}\(label)\u{201D} is already chosen.", verification: .verified) }
             // Even an error may come after the press went through, so it is never sent twice.
             let sent = AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
             onVerification()
@@ -337,9 +339,15 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if let searchQuery {
                 return await verifyPage { CoworkerSiteSearch.arrived(from: self.sourcePage, query: searchQuery, at: $0) }
             }
-            if [kAXCheckBoxRole, kAXRadioButtonRole].contains(CoworkerAX.string(kAXRoleAttribute, target) ?? ""),
-               let old = values[reply.target], let new = CoworkerAX.string(kAXValueAttribute, target), old != new {
-                return .init(message: "Changed \(label) and checked its value.", verification: .verified)
+            if let wasOn {
+                var isDone = await turns(target, from: wasOn)
+                // Some pages take no notice of a press from outside. Choosing one of several twice is still choosing it once,
+                // and it can be read that the first press did nothing.
+                if !isDone, isChoice, await pressSpace(on: target) { isDone = await turns(target, from: wasOn) }
+                if isDone {
+                    _ = await answered(to: before)
+                    return .init(message: "Changed \u{201C}\(label)\u{201D}.", verification: .verified)
+                }
             }
             if await answered(to: before) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
             return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
@@ -482,11 +490,35 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
         while let node = stack.popLast(), visited.count < 700, ContinuousClock.now < deadline {
             guard visited.insert(CFHash(node)).inserted else { continue }
-            let label = CoworkerAX.label(node), value = CoworkerAX.string(kAXValueAttribute, node) ?? ""
+            let label = CoworkerAX.label(node), value = CoworkerAX.string(kAXValueAttribute, node) ?? CoworkerAX.isOn(node).map(String.init) ?? ""
             if !label.isEmpty || !value.isEmpty { found.insert([CoworkerAX.string(kAXRoleAttribute, node) ?? "", String(label.prefix(80)), String(value.prefix(80))].joined(separator: "|")) }
             if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed()) }
         }
         return found
+    }
+
+    private func turns(_ target: AXUIElement, from old: Bool) async -> Bool {
+        for _ in 0..<12 {
+            if let now = CoworkerAX.isOn(target), now != old { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    /// The way of someone without a mouse: go to the control, then the space bar. Only while the keyboard is on that control.
+    private func pressSpace(on target: AXUIElement) async -> Bool {
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        guard AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+              let source = CGEventSource(stateID: .privateState) else { return false }
+        try? await Task.sleep(for: .milliseconds(100))
+        guard !Task.isCancelled, (try? validate()) != nil,
+              CoworkerAX.element(kAXFocusedUIElementAttribute, app).map({ CFEqual($0, target) }) == true else { return false }
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: isDown) else { return false }
+            event.setIntegerValueField(.eventSourceUserData, value: MailAssistantDestination.pasteEventMarker)
+            event.post(tap: .cghidEventTap)
+        }
+        return true
     }
 
     /// True once the page did something about the press. It then waits until the page is quiet, so the
@@ -497,6 +529,11 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             var last = before, changed = false, quiet = 0
             while started.duration(to: .now) < (changed ? .seconds(12) : .seconds(3)) {
                 try? await Task.sleep(for: .milliseconds(200))
+                // A reply or a panel comes in a window of its own.
+                if let front = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)), !CFEqual(front, window) {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    return true
+                }
                 let now = signature()
                 changed = changed || now.symmetricDifference(before).count > 1
                 // A banner that turns by itself is not the page still loading.

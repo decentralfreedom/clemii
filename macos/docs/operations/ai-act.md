@@ -51,7 +51,7 @@ with its deadline.
 - **Art. 50(1):**
   - The companion shows a persistent **AI** label next to its status.
   - Its microphone control says "Talk to clemii's AI assistant", for VoiceOver too (Art. 50(5)).
-  - The first spoken reply of each conversation starts with "This is clemii's AI assistant", as the guidelines' example of a voice assistant (para. 36).
+  - The first spoken reply on a Mac starts with "This is clemii's AI assistant", as the guidelines' example of a voice assistant (para. 36). It is said once, at the first interaction (Art. 50(5)); from then on the AI label is always in view.
   - The draft window's subtitle says "clemii's AI assistant".
   - Covered by `CoworkerTests`.
 

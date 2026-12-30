@@ -942,7 +942,13 @@ final class LLMRuntime {
             print("[coworker-live] synthetic fixture raw reply: \(raw)")
         }
         #endif
-        let decoded = try CoworkerReply.decode(raw)
+        let decoded: CoworkerReply
+        do { decoded = try CoworkerReply.decode(raw) } catch {
+            guard request.validationFeedback == nil else { throw error }
+            var repair = request
+            repair.validationFeedback = CoworkerReply.feedback(forUnusable: raw)
+            return try await generateCoworkerReply(repair, provider: provider)
+        }
         let normalized = request.observation.mailDraft == nil ? decoded : CoworkerMailDraftPolicy.normalize(decoded)
         let reply = CoworkerMeetingDates.resolve(normalized, for: request)
         #if DEBUG
@@ -992,8 +998,16 @@ final class LLMRuntime {
             raw = try await send(image: nil)
         }
         try Task.checkCancellation()
-        guard let json = ChatGPTResponses.jsonObject(in: raw) else { throw CoworkerError.invalidResponse }
-        return try CoworkerReply.decode(json)
+        let json = ChatGPTResponses.jsonObject(in: raw)
+        do {
+            guard let json else { throw CoworkerError.invalidResponse }
+            return try CoworkerReply.decode(json)
+        } catch {
+            guard request.validationFeedback == nil else { throw error }
+            var repair = request
+            repair.validationFeedback = CoworkerReply.feedback(forUnusable: json ?? "")
+            return try await generateChatGPTCoworkerReply(repair)
+        }
     }
 
     /// Shared with the opt-in native model conformance test. Callers supply a

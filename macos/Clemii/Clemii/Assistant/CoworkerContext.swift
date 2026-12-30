@@ -9,6 +9,11 @@ enum CoworkerAX {
         return value
     }
     static func string(_ name: String, _ element: AXUIElement) -> String? { attribute(name, element) as? String }
+    /// A switch, a tick or one of several: the Mac gives these as a number, never as text.
+    static func isOn(_ element: AXUIElement) -> Bool? {
+        guard [kAXCheckBoxRole, kAXRadioButtonRole].contains(string(kAXRoleAttribute, element) ?? "") else { return nil }
+        return (attribute(kAXValueAttribute, element) as? NSNumber)?.boolValue
+    }
     static func label(_ element: AXUIElement) -> String {
         for key in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute, "AXPlaceholderValue"] {
             if let value = string(key, element), !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return value }
@@ -165,6 +170,7 @@ final class CoworkerContext {
                                                   pointer: CGEvent(source: nil)?.location ?? .zero)
         var available: [CoworkerReply.Action] = [.answer, .diagram, .meeting, .search, .openLink]
         if target != nil { available += [.write, .revise] }
+        if mail == nil { available.append(.email) }
         available += desktop?.availableActions ?? []
         // One URL-opening operation per surface. Native navigation verifies the active
         // tab; the external-browser alias would bypass that verification.
