@@ -7,10 +7,10 @@ import Foundation
 /// at once is easy for it, in a browser as in any app. The answer is a list of ordinary steps: each is looked up by
 /// name, judged by `CoworkerCaution` and checked like any other. Values the person never said are dropped.
 enum CoworkerForm {
-    static let instructions = "A user says what they want done in a window. Take the request apart: one entry for EACH thing in it that a field, switch or menu of the window can hold, in the order it was said, to the very end. said: the words of the user for this one thing. number: the ONE control it belongs to. value: for a field the shortest value, only 3 for three guests and only 80 for under 80 euros; for a switch on or off; for a menu the wanted choice, such as price, lowest first for cheapest first. A thing belongs to one control only. Nothing for controls the user said nothing about. Never make up a value."
+    static let instructions = "A user says what they want done in a window. Take the request apart: one entry for EACH thing in it that a field, switch or menu of the window can hold, in the order it was said, to the very end. said: the words of the user for this one thing. number: the ONE control it belongs to. value: for a field the shortest value, only 3 for three guests and only 80 for under 80 euros; for a date YYYY-MM-DD and for a time HH:MM; for a switch on or off; for a menu the wanted choice, such as price, lowest first for cheapest first. A thing belongs to one control only. Nothing for controls the user said nothing about. Never make up a value."
     /// No lengths in here: they make the grammar huge, and preparing it once took 38 seconds. The code cuts instead.
     static let schema = #"{"type":"object","properties":{"values":{"type":"array","items":{"type":"object","properties":{"said":{"type":"string"},"number":{"type":"integer"},"value":{"type":"string"}},"required":["said","number","value"],"additionalProperties":false}}},"required":["values"],"additionalProperties":false}"#
-    private static let fields: Set = [kAXTextFieldRole, kAXComboBoxRole]
+    private static let fields: Set = [kAXTextFieldRole, kAXComboBoxRole, CoworkerDateField.date, CoworkerDateField.time]
 
     static func controls(on page: CoworkerObservation) -> [CoworkerObservation.Element] {
         page.elements.filter { !$0.label.isEmpty && $0.value != CoworkerPrivacy.hidden && (fields.contains($0.role) || [kAXCheckBoxRole, kAXPopUpButtonRole].contains($0.role)) }
@@ -74,6 +74,10 @@ enum CoworkerForm {
     static func isSaid(_ value: String, in request: String) -> Bool {
         if value.range(of: #"^\d{4}-\d{2}-\d{2}$|^\d{1,2}\.\d{1,2}\.\d{4}$|^\d{1,2}/\d{1,2}/\d{4}$"#, options: .regularExpression) != nil { return true }
         let said = Set(words(request))
+        // "after 8" is 08:00 and "4 pm" is 16:00.
+        if let time = CoworkerDateField.numbers(value, role: CoworkerDateField.time), value.count == 5 {
+            return time[1] == 0 && !said.isDisjoint(with: ["\(time[0])", String(format: "%02d", time[0]), "\(time[0] - 12)"]) || request.contains(value) || request.contains(value.drop { $0 == "0" })
+        }
         return words(value).allSatisfy { word in said.contains(word) || numbers[word]?.contains(where: said.contains) == true || (word.count > 3 && said.contains { $0.hasPrefix(word) || word.hasPrefix($0) && $0.count > 3 }) }
     }
 

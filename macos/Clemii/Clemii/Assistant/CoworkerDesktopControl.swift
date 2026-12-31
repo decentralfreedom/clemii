@@ -73,6 +73,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private let window: AXUIElement
     private let targets: [Int: AXUIElement]
     private let labels: [Int: String]
+    /// Days and times made of several numbers, and which of the two each one is.
+    private let dates: [Int: String]
     private let pointer: CGPoint
     private let windowFrame: CGRect
     private let values: [Int: String]
@@ -86,6 +88,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     init(application: NSRunningApplication, read: CoworkerPageReader.Result, pointer: CGPoint) throws {
         guard let frame = read.windowFrame else { throw CoworkerError.changedContext }
         self.application = application; self.window = read.window; self.targets = read.controls; self.labels = read.labels
+        dates = Dictionary(uniqueKeysWithValues: read.elements.filter { CoworkerDateField.roles.contains($0.role) }.map { ($0.id, $0.role) })
         self.pointer = pointer; self.windowFrame = frame
         (values, urls) = (read.values, read.urls)
         (sourcePage, sourceContent) = (read.browser.url, read.fingerprint)
@@ -203,7 +206,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         if fields.contains(where: { _, field in
             var settable = DarwinBoolean(false)
             return AXUIElementIsAttributeSettable(field, kAXValueAttribute as CFString, &settable) == .success && settable.boolValue
-        }) || targets.values.contains(where: { CoworkerAX.string(kAXRoleAttribute, $0) == kAXPopUpButtonRole }) { actions.append(.fill) }
+        }) || targets.values.contains(where: { CoworkerAX.string(kAXRoleAttribute, $0) == kAXPopUpButtonRole }) || !dates.isEmpty { actions.append(.fill) }
         if fields.contains(where: { id, field in isSearchField(field, id: id) && !(values[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             actions.append(.submitSearch)
         }
@@ -336,6 +339,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             try await activate(application)
             try validate()
             if reply.action == .fill, let menu = boundMenu(reply.target) { return try await choose(reply.content, in: menu.element, name: menu.label) }
+            if reply.action == .fill, let node = targets[reply.target], let role = dates[reply.target] {
+                let name = labels[reply.target] ?? "the date"
+                guard CoworkerDateField.group(node, role: role)?.label == name, CoworkerBrowserState.insidePage(node, window: window) else { throw DesktopError.unavailableControl }
+                guard let set = try await CoworkerDateField.set(node, role: role, to: reply.content) else { return .init(message: "I couldn\u{2019}t set \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
+                return .init(message: "Set \u{201C}\(name)\u{201D} to \(set).", verification: .verified)
+            }
             let field = try boundField(reply.target)
             if reply.action == .fill {
                 guard try await fillPageField(field, text: reply.content) else {

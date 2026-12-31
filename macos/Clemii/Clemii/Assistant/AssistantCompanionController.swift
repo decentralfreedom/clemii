@@ -398,6 +398,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         progress?.recalled = way.id
                     }
                 }
+                // A shortcut knows the page better than what the model foresaw from the page before.
+                let now = continuing && !isPlanHeld && !planned.steps.isEmpty ? OrbitSkills.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
+                if now != nil { planned = ([], false) }
                 let foreseen = !isPlanHeld ? await nextPlanned() : nil
                 if let page = foreseen?.page { input = input.on(page.observation) }
                 var observation = foreseen?.page ?? observation

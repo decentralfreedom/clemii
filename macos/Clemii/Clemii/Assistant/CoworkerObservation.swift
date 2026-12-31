@@ -15,12 +15,12 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
         var offscreen: Bool? = nil
 
         private static let kinds = ["AXLink": "link", kAXButtonRole: "button", kAXTextFieldRole: "field", kAXComboBoxRole: "field", kAXTextAreaRole: "text", kAXCheckBoxRole: "switch",
-                                    kAXRadioButtonRole: "choice", kAXPopUpButtonRole: "menu", kAXMenuButtonRole: "menu", kAXMenuItemRole: "item", "AXOption": "suggestion"]
+                                    kAXRadioButtonRole: "choice", kAXPopUpButtonRole: "menu", kAXMenuButtonRole: "menu", kAXMenuItemRole: "item", "AXOption": "suggestion", CoworkerDateField.date: "date", CoworkerDateField.time: "time"]
         /// Quotes are left out of names, so a page cannot end its own line and start another.
         var line: String {
             func flat(_ text: String) -> String { text.replacingOccurrences(of: "\"", with: "'").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             var line = "\(id) \(subrole == "AXSearchField" ? "search field" : Self.kinds[role] ?? role) \"\(flat(label))\""
-            if let value, !value.isEmpty { line += [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole].contains(role) ? " = \"\(flat(value))\"" : " (\(value))" }
+            if let value, !value.isEmpty { line += [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole, CoworkerDateField.date, CoworkerDateField.time].contains(role) ? " = \"\(flat(value))\"" : " (\(value))" }
             // A link without a name still says where it goes.
             if label.isEmpty, let url { line += " " + url.prefix(80) }
             return offscreen == true ? line + " (further down)" : line
@@ -67,7 +67,7 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
         }
         let wanted = words(request)
         let weighed = elements.map { element -> (element: Element, weight: Int) in
-            let isField = [kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole, "AXOption"].contains(element.role), isBelow = element.offscreen == true
+            let isField = [kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole, "AXOption", CoworkerDateField.date, CoworkerDateField.time].contains(element.role), isBelow = element.offscreen == true
             let named = words(element.label).intersection(wanted).count
             // A link nobody asked for, somewhere down the page, only costs time.
             if isBelow, named == 0, !isField, element.role != kAXButtonRole || element.label.isEmpty { return (element, -1) }

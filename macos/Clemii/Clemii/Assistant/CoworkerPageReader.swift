@@ -93,6 +93,9 @@ nonisolated enum CoworkerPageReader {
                     if !bounded.isEmpty, seen.insert(bounded).inserted { result.text.append(bounded); count += bounded.count }
                 }
             }
+            if role == kAXIncrementorRole, !isPrivate, let day = CoworkerDateField.group(around: node), !found.contains(where: { CFEqual($0.node, day.node) && $0.element.role == day.role }) {
+                found.append(.init(node: day.node, path: stop.path, label: day.label, frame: CoworkerAX.frame(day.node), element: .init(id: 0, role: day.role, label: String(day.label.prefix(160)), url: nil, value: day.value, offscreen: stop.isBelow ? true : nil)))
+            }
             let isOption = role == kAXStaticTextRole && !title.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
             if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role),
                !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {

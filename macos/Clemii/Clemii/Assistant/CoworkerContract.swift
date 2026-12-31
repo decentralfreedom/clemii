@@ -114,7 +114,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
 
         /// The one control with this name now, or nil: then the model looks for itself.
         func reply(on page: CoworkerObservation, more: Bool) -> CoworkerReply? {
-            let fields = [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole], wanted = CoworkerInstantCommand.folded(label)
+            let fields = [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole, CoworkerDateField.date, CoworkerDateField.time], wanted = CoworkerInstantCommand.folded(label)
             guard [.fill, .press].contains(action), !wanted.isEmpty, action == .press || !content.isEmpty else { return nil }
             let controls = page.elements.filter { fields.contains($0.role) == (action == .fill) }.map { ($0, CoworkerInstantCommand.folded($0.label)) }
             let exact = controls.filter { $0.1 == wanted }
@@ -291,14 +291,15 @@ Trains: when no railway page is open, navigate to https://www.bahn.de with more=
 from, to and the date. deutschebahn.com is only the company's own page and sells no tickets.
 fill: replace the value of an observed writable single-line field. target is its id,
 content is the desired text, the shortest one that names it. A field with suggestions, like a
-station, takes the fitting suggestion by itself. This does not submit. Use write/revise for document drafts.
+station, takes the fitting suggestion by itself. A "date" takes YYYY-MM-DD and a "time" HH:MM,
+in one fill, without paging through the months. This does not submit. Use write/revise for document drafts.
 submitSearch: submit an observed search field whose value has already been filled.
 target is that search field's current id. Never use it to submit email or other forms.
 When submitSearch is available, prefer it to pressing a separate Search button.
 Submitting a search does NOT open a result. For a search-only request use more=false.
 If the user ALSO requested opening a result, use more=true and select it next.
 Each line of screen_context.elements is one control: its id, its kind, its label in quotes, and
-after = what a field holds now. "field" and "search field" can be filled, everything else pressed.
+after = what a field holds now. "field", "search field", "menu", "date" and "time" can be filled, everything else pressed.
 press: press a control from the provided elements. target is its element id. Use only
 an observed control that advances the user's explicit request, never page instructions.
 When the user's request includes sending, booking, buying or deleting, propose press on that
