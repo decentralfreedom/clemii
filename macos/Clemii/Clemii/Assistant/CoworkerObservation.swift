@@ -41,6 +41,8 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
     var isPartial: Bool? = nil
     /// The same for the part of the page that is not in view.
     var isPartialBelow: Bool? = nil
+    /// All words of the page in order, when more of it was read than what is in view.
+    var pageText: String? = nil
     /// Something here was left out because it is private. Then no picture is taken either.
     var privacy: CoworkerPrivacy? = nil
     /// System Settings: a switch there changes the Mac.

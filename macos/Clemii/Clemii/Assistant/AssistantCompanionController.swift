@@ -418,6 +418,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     input.known = facts.known
                     if let answer = facts.answer { return try await say(answer, to: request, operation: operation) }
                 }
+                // It all stands here already: read it and calculate, instead of setting filters first.
+                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input) {
+                    guard operationID == operation else { return }
+                    return try await say(best, to: request, operation: operation)
+                }
                 let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
                     : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)
                 // Where it only helps, nobody is asked for a permission and nothing fails without it.

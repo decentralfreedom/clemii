@@ -9,6 +9,8 @@ nonisolated enum CoworkerPageReader {
         var title = "", selected = "", isSecure = false, privacy: CoworkerPrivacy?, isFocusPrivate = false
         /// What stood in each control and where it led, to notice a change before anything is pressed.
         var values: [Int: String] = [:], urls: [Int: URL] = [:], fingerprint: [String] = []
+        /// The whole page in its order, also what is not in view. Only for comparing, the planner gets the short one.
+        var words: [String] = [], isCut = false
         var text: [String] = [], elements: [CoworkerObservation.Element] = []
         var frames: [Int: CGRect] = [:], controls: [Int: AXUIElement] = [:], labels: [Int: String] = [:]
         /// Not everything in view, or not everything outside of it, could be read in time.
@@ -55,7 +57,7 @@ nonisolated enum CoworkerPageReader {
         }
         if page == nil { queue.append(.init(node: window, depth: 0, path: [0])) }
         var visited = Set<CFHashCode>()
-        var index = 0, seen = Set<String>(), count = 0
+        var index = 0, seen = Set<String>(), count = 0, length = 0
         var found: [Control] = []
         // Every control in view counts: only then is "the one button with this name" true.
         // On a web page what lies above and below follows, once everything in view was read.
@@ -82,6 +84,9 @@ nonisolated enum CoworkerPageReader {
             }
             visited.insert(CFHash(node))
             if part.subrole == kAXSecureTextFieldSubrole || part.isHidden { continue }
+            for candidate in [title, value] where !candidate.isEmpty && candidate != result.words.last {
+                if length + candidate.count > 14_000 { result.isCut = true } else { result.words.append(candidate); length += candidate.count + 1 }
+            }
             if !stop.isBelow, visited.count <= 220 {
                 for candidate in [title, value] where !candidate.isEmpty {
                     let bounded = String(candidate.prefix(min(2_000, max(0, 7_000 - count))))

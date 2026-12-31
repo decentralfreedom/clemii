@@ -20,6 +20,19 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
     """
     static let schema = #"{"type":"object","properties":{"here":{"type":"boolean"},"place":{"type":"string","maxLength":60},"address":{"type":"string","maxLength":120},"settings":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":120}},"facts":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":200}}},"required":["here","place","address","settings","facts"],"additionalProperties":false}"#
 
+    static let searching = "You know how to search the web. For the task, give the words that find the best website or service to do it on, not the result itself: 3 to 7 words, in the language of the task. Leave out names of persons, addresses, and the user's own numbers."
+    static let searchingSchema = #"{"type":"object","properties":{"words":{"type":"string","maxLength":80}},"required":["words"],"additionalProperties":false}"#
+    /// What to search for first, when nobody could name a place for sure.
+    var words = ""
+    static func search(_ raw: String) -> OrbitBriefing? {
+        struct Answer: Decodable { let words: String }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(raw.utf8)) else { return nil }
+        let words = answer.words.split(whereSeparator: \.isWhitespace).prefix(8).joined(separator: " ")
+        guard words.count > 5, !words.contains("{") else { return nil }
+        return .init(words: words)
+    }
+    private enum CodingKeys: String, CodingKey { case here, place, address, settings, facts }
+
     static func question(_ request: String, window: CoworkerObservation, known: [String], now: Date, calendar: Calendar) -> String {
         let place = OrbitMemory.place(of: window) ?? "a private window"
         return "Open now: \(place)\nToday: \(now.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()))\n"
@@ -30,10 +43,10 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
     static func isWanted(for request: String, on page: CoworkerObservation, now: Date, calendar: Calendar) -> Bool {
         guard page.privacy == nil, CoworkerReader.direction(request) != nil || OrbitConditions.read(request, now: now, calendar: calendar).isSearch else { return false }
         let said = request.lowercased()
-        if said.range(of: #"\b(?:here|this|these|hier|diese[rsnm]?|file|files|datei|dateien|folder|ordner)\b|https?:|\b[a-z0-9-]+\.(?:com|de|org|net|io|eu)\b"#, options: .regularExpression) != nil { return false }
+        if said.range(of: #"\b(?:here|this|these|hier|diese[rsnm]?|which one|of them|davon|von denen|file|files|datei|dateien|folder|ordner)\b|https?:|\b[a-z0-9-]+\.(?:com|de|org|net|io|eu)\b"#, options: .regularExpression) != nil { return false }
         // The thing itself already stands in this window: "headphones" in a shop for headphones.
         let common: Set = ["cheapest", "fastest", "highest", "lowest", "under", "from", "with", "tomorrow", "find", "best", "rating", "after", "before", "what", "which", "where", "around", "radius", "europe", "somewhere", "something",
-                           "günstigste", "günstigsten", "günstigster", "schnellste", "schnellster", "unter", "morgen", "mindestens", "suche", "finde", "welche", "welcher", "besten", "beste", "nach", "over", "least", "next", "week", "free"]
+                           "günstigste", "günstigsten", "günstigster", "schnellste", "schnellster", "unter", "morgen", "mindestens", "suche", "finde", "welche", "welcher", "besten", "beste", "nach", "over", "least", "next", "week", "free", "does", "have", "that", "cost", "costs", "kostet", "gibt", "there"]
         let words = Set(said.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 && !common.contains($0) && $0.rangeOfCharacter(from: .decimalDigits) == nil })
         let shown = (page.window + " " + page.visibleText + " " + page.elements.map(\.label).joined(separator: " ")).lowercased()
         // Places a person names stand on many pages. The first thing named is what it is about.
@@ -58,6 +71,7 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
     var known: [String] {
         var known = facts
         if !here, !address.isEmpty { known.append("Best place for this: \(place), \(address). Open it first, then work there.") }
+        if !words.isEmpty { known.append("Start with this web search and open the result that fits best: \(words)") }
         if !settings.isEmpty { known.append("Set there: \(settings.joined(separator: "; "))") }
         return known
     }
@@ -76,8 +90,9 @@ extension LLMRuntime {
                 raw = ChatGPTResponses.jsonObject(in: raw) ?? ""
                 return OrbitBriefing.read(raw, for: request)
             }
-            guard let model = QwenModel(provider: provider) else { return nil }
-            return OrbitBriefing.read(try await fillInForm(instructions: OrbitBriefing.instructions, text: question, schema: OrbitBriefing.schema, model: model), for: request)
+            // A small model makes up websites and facts. It only says what to look for, and the browser shows what there is.
+            guard let raw = try await askSmall(OrbitBriefing.searching, question, schema: OrbitBriefing.searchingSchema, provider: provider) else { return nil }
+            return OrbitBriefing.search(raw)
         } catch {
             try Task.checkCancellation()
             return nil

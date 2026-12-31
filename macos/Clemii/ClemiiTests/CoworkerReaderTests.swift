@@ -25,9 +25,18 @@ import Testing
         #expect(CoworkerReader.best(in: rated, for: request("Which has the best rating under €100?", shop)) == "Forte Air: 4.7, €74.", "The limit is calculated, not believed")
         #expect(CoworkerReader.best(in: rated, for: request("Which has the best rating under €20?", shop))?.hasPrefix("None of the 3") == true)
     }
+    @Test func comparesTheWholePageRightAway() {
+        var page = request("", "Aria One: \u{20AC}129, 4.8 stars").observation
+        page.pageText = "Aria One: \u{20AC}129, 4.8 stars\nEcho Studio: \u{20AC}249, 4.9 stars"
+        let raw = items([("Aria One", "4.8", "\u{20AC}129", true), ("Echo Studio", "4.9", "\u{20AC}249", true)])
+        #expect(CoworkerReader.best(in: raw, for: .init(text: "Which has the best rating?", observation: page, history: [], now: Date(), timeZone: .current)) == "Echo Studio: 4.9, \u{20AC}249.", "The winner stands further down")
+        func can(_ text: String) -> Bool { CoworkerReader.canCompare(text, on: request("", "Headphones\n" + shop).observation, now: Date(), calendar: .current) }
+        #expect(can("Find the cheapest headphones with free shipping") && can("Which one has the best rating and what does it cost?"))
+        #expect(!can("Show the cheapest headphones first") && !can("cheapest headphones tomorrow") && !can("cheapest flight from Hamburg to Palma") && !can("Buy the cheapest headphones") && !can("What is this?"))
+    }
     @Test func believesOnlyWhatIsThere() {
-        let raw = items([("Zeta", "€1", "€1", true), ("Duet Mini", "€9", "€9", true), ("Aria One", "€129", "€129", true)])
-        #expect(CoworkerReader.best(in: raw, for: request("cheapest", shop)) == nil, "One real item is no comparison")
+        let raw = items([("Zeta", "€1", "€1", true), ("Duet Mini", "€59", "€59", true), ("Aria One", "€129", "€129", true)])
+        #expect(CoworkerReader.best(in: raw, for: request("cheapest", shop)) == nil, "One that is not there spoils the comparison")
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €59."}"#, on: request("", shop).observation) == "It costs €59.")
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €61."}"#, on: request("", shop).observation) == nil)
         #expect(CoworkerReader.answer(in: #"{"found":false,"answer":"x"}"#, on: request("", shop).observation) == nil)

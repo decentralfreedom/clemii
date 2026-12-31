@@ -7,8 +7,8 @@ import Foundation
 /// at once is easy for it, in a browser as in any app. The answer is a list of ordinary steps: each is looked up by
 /// name, judged by `CoworkerCaution` and checked like any other. Values the person never said are dropped.
 enum CoworkerForm {
-    static let instructions = "A user says what they want. You get the fields, switches and menus of one window. For EVERY one the user gave information for, return its number and the value. Go through the whole request, also the end of it. Field: the shortest value, in the user's words, without extra words. Switch: on or off. Menu: the wanted choice, for example \"price, lowest first\" for the cheapest. Leave out everything the user said nothing about. Never make up a value."
-    static let schema = #"{"type":"object","properties":{"values":{"type":"array","maxItems":12,"items":{"type":"object","properties":{"number":{"type":"integer"},"value":{"type":"string","maxLength":200}},"required":["number","value"],"additionalProperties":false}}},"required":["values"],"additionalProperties":false}"#
+    static let instructions = "A user says what they want done in a window. Take the request apart: one entry for EACH thing in it that a field, switch or menu of the window can hold, in the order it was said, to the very end. said: the words of the user for this one thing. number: the ONE control it belongs to. value: always in quotes. For a field the shortest value, such as \"3\" for \"three guests\"; for a switch \"on\" or \"off\"; for a menu the wanted choice, such as \"price, lowest first\" for \"cheapest first\". A thing belongs to one control only. Nothing for controls the user said nothing about. Never make up a value."
+    static let schema = #"{"type":"object","properties":{"values":{"type":"array","maxItems":12,"items":{"type":"object","properties":{"said":{"type":"string","maxLength":120},"number":{"type":"integer"},"value":{"type":"string","maxLength":200}},"required":["said","number","value"],"additionalProperties":false}}},"required":["values"],"additionalProperties":false}"#
     private static let fields: Set = [kAXTextFieldRole, kAXComboBoxRole]
 
     static func controls(on page: CoworkerObservation) -> [CoworkerObservation.Element] {
@@ -26,12 +26,18 @@ enum CoworkerForm {
     }
 
     static func steps(in raw: String, for request: CoworkerRequest) -> [CoworkerReply.Next] {
-        struct Answer: Decodable { struct Value: Decodable { let number: Int, value: String }; let values: [Value] }
+        struct Answer: Decodable { struct Value: Decodable { var said: String?; let number: Int, value: String }; let values: [Value] }
         guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(raw.utf8)) else { return [] }
         let controls = controls(on: request.observation)
-        var seen = Set<Int>()
+        var seen = Set<Int>(), used = Set<String>()
+        // The same words said once cannot belong to two controls. A broken value is none.
+        let values = answer.values.filter { entry in
+            guard entry.value.rangeOfCharacter(from: CharacterSet(charactersIn: "{}[]")) == nil else { return false }
+            let words = CoworkerInstantCommand.folded(entry.said ?? "")
+            return words.isEmpty || used.insert(words).inserted
+        }
         return controls.compactMap { control in
-            guard let value = answer.values.first(where: { $0.number == control.id })?.value.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty, seen.insert(control.id).inserted else { return nil }
+            guard let value = values.first(where: { $0.number == control.id })?.value.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty, seen.insert(control.id).inserted else { return nil }
             switch control.role {
             case kAXCheckBoxRole:
                 let isOn = control.value == CoworkerReply.chosen, wanted = CoworkerInstantCommand.folded(value)
@@ -52,7 +58,7 @@ enum CoworkerForm {
     /// Every word and number of a value has to come from the person. A date may be worked out from "tomorrow".
     static func isSaid(_ value: String, in request: String) -> Bool {
         if value.range(of: #"^\d{4}-\d{2}-\d{2}$|^\d{1,2}\.\d{1,2}\.\d{4}$|^\d{1,2}/\d{1,2}/\d{4}$"#, options: .regularExpression) != nil { return true }
-        let numbers = ["1": ["one", "a", "ein", "eine", "einen", "einer"], "2": ["two", "zwei"], "3": ["three", "drei"], "4": ["four", "vier"], "5": ["five", "funf", "fünf"], "6": ["six", "sechs"], "7": ["seven", "sieben"], "8": ["eight", "acht"], "9": ["nine", "neun"], "10": ["ten", "zehn"]]
+        let numbers = ["1": ["one", "a", "ein", "eine", "einen", "einer"], "2": ["two", "zwei", "zweit"], "3": ["three", "drei", "dritt"], "4": ["four", "vier", "viert"], "5": ["five", "funf", "fünf"], "6": ["six", "sechs"], "7": ["seven", "sieben"], "8": ["eight", "acht"], "9": ["nine", "neun"], "10": ["ten", "zehn"]]
         let said = Set(words(request))
         return words(value).allSatisfy { word in said.contains(word) || numbers[word]?.contains(where: said.contains) == true || (word.count > 3 && said.contains { $0.hasPrefix(word) || word.hasPrefix($0) && $0.count > 3 }) }
     }
@@ -85,9 +91,8 @@ enum CoworkerForm {
 extension LLMRuntime {
     /// Empty when nothing fits, and also when it could not be asked: the model's own plan stands then.
     func fillForm(for request: CoworkerRequest, provider: LLMProvider) async throws -> [CoworkerReply.Next] {
-        guard let model = QwenModel(provider: provider) else { return [] }
         do {
-            return CoworkerForm.steps(in: try await fillInForm(instructions: CoworkerForm.instructions, text: CoworkerForm.question(request), schema: CoworkerForm.schema, model: model), for: request)
+            return try await askSmall(CoworkerForm.instructions, CoworkerForm.question(request), schema: CoworkerForm.schema, provider: provider).map { CoworkerForm.steps(in: $0, for: request) } ?? []
         } catch {
             try Task.checkCancellation()
             return []

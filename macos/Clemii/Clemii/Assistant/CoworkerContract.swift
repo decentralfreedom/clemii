@@ -544,6 +544,8 @@ protocol CoworkerGenerating {
     func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next]
     /// The answer as it stands in this window, see `CoworkerReader`.
     func read(for request: CoworkerRequest) async throws -> String?
+    /// The best of several things in this window, or nil when there are not several.
+    func compare(for request: CoworkerRequest) async throws -> String?
     /// What an expert would know before starting, see `OrbitBriefing`.
     func brief(_ question: String, for request: String) async throws -> OrbitBriefing?
 }
@@ -554,6 +556,7 @@ extension CoworkerGenerating {
     func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next] { [] }
     func read(for request: CoworkerRequest) async throws -> String? { nil }
     func brief(_ question: String, for request: String) async throws -> OrbitBriefing? { nil }
+    func compare(for request: CoworkerRequest) async throws -> String? { nil }
 }
 
 /// Answers with the Assistant's chosen model. With a ChatGPT plan it falls back to a model on
@@ -569,6 +572,9 @@ struct CoworkerLocalGenerator: CoworkerGenerating {
     }
     func read(for request: CoworkerRequest) async throws -> String? {
         try await LLMRuntime.shared.readAnswer(for: request, provider: CoworkerModelSettings.provider)
+    }
+    func compare(for request: CoworkerRequest) async throws -> String? {
+        try await LLMRuntime.shared.compare(for: request, provider: CoworkerModelSettings.provider)
     }
     func brief(_ question: String, for request: String) async throws -> OrbitBriefing? {
         try await LLMRuntime.shared.brief(question, for: request, provider: CoworkerModelSettings.provider)

@@ -23,6 +23,11 @@ import Testing
         #expect(briefing?.facts == ["Bremen has 23 districts"] && briefing?.settings.count == 2)
         #expect(OrbitBriefing.read(raw.replacingOccurrences(of: "https://homes", with: "http://homes"), for: "")?.address == "")
     }
+    @Test func aSmallModelOnlySaysWhatToSearch() {
+        let briefing = OrbitBriefing.search(#"{"words":"Haftpflichtversicherung Vergleich"}"#)
+        #expect(briefing?.address == "" && briefing?.known == ["Start with this web search and open the result that fits best: Haftpflichtversicherung Vergleich"])
+        #expect(OrbitBriefing.search(#"{"words":""}"#) == nil && OrbitBriefing.search("https://made-up.example") == nil)
+    }
     @Test func sendsNothingFromThePage() {
         let page = CoworkerObservation(application: "Safari", window: "My diagnosis", selectedText: "secret", visibleText: "secret", elements: [], editable: false, limitation: nil, pageURL: "https://www.example.com/private/123")
         let question = OrbitBriefing.question("find the cheapest bike", window: page, known: [], now: Date(), calendar: .current)

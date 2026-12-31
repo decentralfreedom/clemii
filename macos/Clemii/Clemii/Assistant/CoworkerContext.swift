@@ -155,7 +155,8 @@ final class CoworkerContext {
             elements: read.elements, editable: target != nil,
             limitation: text.isEmpty ? "No readable page content. Images and hidden content are unavailable." : "Accessibility text only; images and hidden content are unavailable.",
             mailDraft: mail.map { .init(subject: $0.capturedSubject, body: $0.capturedBody) },
-            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: read.isPartial ? true : nil, isPartialBelow: read.isPartialBelow ? true : nil,
+            pageURL: browserState.url?.absoluteString, availableActions: available, isPartial: read.isPartial ? true : nil, isPartialBelow: read.isPartialBelow || read.isCut ? true : nil,
+            pageText: read.words.isEmpty ? nil : read.words.joined(separator: "\n"),
             privacy: read.privacy, isSettings: application.bundleIdentifier == "com.apple.systempreferences" ? true : nil),
             textTarget: target, targetFrames: read.frames,
             desktop: desktop, windowFrame: windowFrame, textTargetFailure: targetFailure)
