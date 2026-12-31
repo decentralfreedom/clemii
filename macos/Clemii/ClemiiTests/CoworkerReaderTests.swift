@@ -41,8 +41,13 @@ import Testing
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €61."}"#, on: request("", shop).observation) == nil)
         #expect(CoworkerReader.answer(in: #"{"found":false,"answer":"x"}"#, on: request("", shop).observation) == nil)
     }
+    @Test func aLinkWithoutAnAddressIsClicked() {
+        let page = CoworkerObservation(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [.init(id: 1, role: "AXLink", label: "Explore", url: nil), .init(id: 2, role: "AXLink", label: "Help", url: "https://a.example/help")], editable: false, limitation: nil)
+        func open(_ id: Int) -> CoworkerReply { CoworkerReply(message: "", action: .navigate, content: "", target: id, start: "", minutes: 0, more: true).onPage(page) }
+        #expect(open(1).action == .press && open(1).more && open(2).action == .navigate)
+    }
     @Test func whatLiesFurtherDownIsReadToo() {
-        var page = shop
+        var page = request("", shop).observation
         page.pageText = "Abfahrt 11:15. Ankunft 18:18. 7 Stunden 3 Minuten 147,99 €"
         #expect(CoworkerCaution.isRead("Abfahrt 11:15. Ankunft 18:18: 7 Stunden 3 Minuten, 147,99 €.", from: page))
         #expect(!CoworkerCaution.isRead("Abfahrt 11:15: 139,99 €.", from: page))

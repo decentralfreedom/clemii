@@ -139,6 +139,12 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         if let meant = named(on: page) {
             return aimed(at: meant)
         }
+        // A link without an address works by a click. It is judged like every other press.
+        if [.navigate, .openLink, .openPage].contains(action), let link = page.elements.first(where: { $0.id == target }), link.url == nil {
+            var reply = CoworkerReply(message: message, action: .press, content: "", target: target, start: "", minutes: 0, more: more)
+            reply.then = then
+            return reply
+        }
         guard action == .search, page.availableActions?.contains(.fill) == true,
               let field = page.elements.first(where: { $0.id == target }), [kAXTextFieldRole, kAXComboBoxRole].contains(field.role) else { return self }
         return .init(message: message, action: .fill, content: content, target: target, start: "", minutes: 0, more: true)
