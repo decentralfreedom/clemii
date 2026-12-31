@@ -459,6 +459,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 else {
                     reply = try await generator.validatedResponse(to: input)
                     if let halfway, reply.action == .press, input.observation.elements.first(where: { $0.id == reply.target })?.label == halfway { throw CoworkerProgressError.noProgress }
+                    if progress?.hasFailed(reply, on: input.observation) == true { throw CoworkerProgressError.noProgress }
                     let picks = reply.action == .press && input.observation.elements.first { $0.id == reply.target }?.role == "AXOption"
                     if !(isPlanHeld && picks) { planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false) }
                     // Everything that was said is set, not only what came to mind first.
@@ -906,9 +907,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 if error is DesktopError, !Task.isCancelled, recoveries < 2, let progress, CoworkerDirectCommand.reply(to: progress.goal) == nil {
                     recoveries += 1
                     mutationInFlight = false
+                    self.progress?.note(failed: proposal, on: bound.observation)
+                    let name = bound.observation.elements.first { $0.id == proposal.target }.map { " on \u{201C}\($0.label.prefix(80))\u{201D}" } ?? ""
                     context = await contextCapture(bound.application)
                     guard operationID == operation else { return }
-                    return submit(progress.goal, continuing: true, feedback: "The step \(proposal.action.rawValue) was not carried out. \(error.localizedDescription) Choose another way on the current page, or ask one question.")
+                    return submit(progress.goal, continuing: true, feedback: "The step \(proposal.action.rawValue)\(name) was not carried out and will not work here. \(error.localizedDescription) Choose another way on the current page, or ask one question.")
                 }
                 let mayHaveEdited = mutationInFlight
                 let cancelled = error is CancellationError || Task.isCancelled

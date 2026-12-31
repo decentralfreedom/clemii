@@ -66,6 +66,15 @@ struct CoworkerProgress: Sendable {
     /// Stuck once: another way is looked for. Stuck again: then it stops.
     private(set) var hasReplanned = false
     mutating func replan() { hasReplanned = true }
+    /// A control that could not be used here. It is not tried again on this page, whatever the model says.
+    private var failed = Set<String>()
+    private static func key(_ reply: CoworkerReply, on page: CoworkerObservation) -> String? {
+        guard [.press, .fill].contains(reply.action), let element = page.elements.first(where: { $0.id == reply.target }), !element.label.isEmpty else { return nil }
+        return [reply.action.rawValue, element.role, element.label, page.pageURL ?? page.window].joined(separator: "\n")
+    }
+    mutating func note(failed reply: CoworkerReply, on page: CoworkerObservation) { Self.key(reply, on: page).map { _ = failed.insert($0) } }
+    func hasFailed(_ reply: CoworkerReply, on page: CoworkerObservation) -> Bool { Self.key(reply, on: page).map(failed.contains) == true }
+
     static let stuck = "You already took this step and the window did not change. It does not work here. Look at screen_context again and choose a DIFFERENT control or another way to the goal. If there is none, say in one sentence what is in the way."
     private var last: Data?
     /// The step was not carried out, so it may be proposed again.

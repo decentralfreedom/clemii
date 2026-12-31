@@ -52,6 +52,19 @@ import Testing
         #expect(CoworkerCaution.question(label: "Buy now", chosen: nil, on: page, german: false).contains("500"))
         #expect(CoworkerCaution.asks("Bremen Remove place"))
     }
+    @Test func whatFailedHereIsNotTriedAgainHere() {
+        func page(_ address: String) -> CoworkerObservation {
+            var page = CoworkerObservation(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [.init(id: 4, role: "AXComboBox", label: "Ticket type", url: nil), .init(id: 5, role: "AXButton", label: "Search", url: nil)], editable: false, limitation: nil)
+            page.pageURL = address
+            return page
+        }
+        func step(_ action: CoworkerReply.Action, _ id: Int, _ content: String = "") -> CoworkerReply { .init(message: "Next", action: action, content: content, target: id, start: "", minutes: 0) }
+        var progress = CoworkerProgress(goal: "Find a flight", conversation: [])
+        progress.note(failed: step(.fill, 4, "One way"), on: page("https://a.example/one"))
+        #expect(progress.hasFailed(step(.fill, 4, "One-way"), on: page("https://a.example/one")), "Other words, same control")
+        #expect(!progress.hasFailed(step(.press, 4), on: page("https://a.example/one")), "Another way to use it")
+        #expect(!progress.hasFailed(step(.fill, 4, "One way"), on: page("https://a.example/two")), "Another page")
+    }
     @Test func aQuestionCarriesNoClaim() {
         #expect(CoworkerCaution.withoutClaims("I've filled the feedback form. What destination would you like?") == "What destination would you like?")
         #expect(CoworkerCaution.withoutClaims("Ich habe alles eingetragen. Welcher Tag?") == "Welcher Tag?")

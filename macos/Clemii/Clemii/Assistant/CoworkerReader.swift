@@ -111,10 +111,12 @@ enum CoworkerReader {
 
 extension LLMRuntime {
     /// One small question with a fixed form, the same for the model on the Mac and for ChatGPT. Nil without one of them.
-    func askSmall(_ instructions: String, _ text: String, schema: String, provider: LLMProvider, trace: CoworkerTrace? = nil) async throws -> String? {
+    func askSmall(_ instructions: String, _ text: String, schema: String, provider: LLMProvider, for request: CoworkerRequest? = nil) async throws -> String? {
         var provider = provider
         // Who answered, and nothing of what was asked.
-        defer { trace?.event("question.answered", ["provider": provider.rawValue]) }
+        #if DEBUG
+        defer { request?.diagnosticTrace?.event("question.answered", ["provider": provider.rawValue]) }
+        #endif
         if provider == .chatGPT, !ChatGPTAccount.shared.isUsable { provider = CoworkerModelSettings.localProvider }
         if provider == .chatGPT { do {
             let raw = try await ChatGPTAccount.shared.write(instructions: instructions + "\nReply with exactly one JSON object that matches this schema, no other text:\n" + schema, input: [.init(role: "user", content: text)])
@@ -128,7 +130,7 @@ extension LLMRuntime {
     /// The best of several things that stand here, or nil when there are not several.
     func compare(for request: CoworkerRequest, provider: LLMProvider) async throws -> String? {
         do {
-            return try await askSmall(CoworkerReader.comparing, CoworkerReader.question(request), schema: CoworkerReader.comparingSchema, provider: provider, trace: request.diagnosticTrace).flatMap { CoworkerReader.best(in: $0, for: request) }
+            return try await askSmall(CoworkerReader.comparing, CoworkerReader.question(request), schema: CoworkerReader.comparingSchema, provider: provider, for: request).flatMap { CoworkerReader.best(in: $0, for: request) }
         } catch {
             try Task.checkCancellation()
             return nil
@@ -141,7 +143,7 @@ extension LLMRuntime {
             let text = CoworkerReader.question(request)
             if CoworkerReader.direction(request.text) != nil,
                let best = try await compare(for: request, provider: provider) { return best }
-            return try await askSmall(CoworkerReader.instructions, text, schema: CoworkerReader.schema, provider: provider, trace: request.diagnosticTrace).flatMap { CoworkerReader.answer(in: $0, on: request.observation) }
+            return try await askSmall(CoworkerReader.instructions, text, schema: CoworkerReader.schema, provider: provider, for: request).flatMap { CoworkerReader.answer(in: $0, on: request.observation) }
         } catch {
             try Task.checkCancellation()
             return nil
