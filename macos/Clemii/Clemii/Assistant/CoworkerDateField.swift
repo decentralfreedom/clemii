@@ -120,7 +120,9 @@ nonisolated enum CoworkerDateField {
             guard let step = next(from: current, to: wanted, carries: carries) else { return text(current) }
             AXUIElementPerformAction(parts[step.index], (step.isUp ? kAXIncrementAction : kAXDecrementAction) as CFString)
             var after = current
-            for _ in 0..<25 where after == current {
+            // Some pages fade from one day to the next and show none in between.
+            let start = ContinuousClock.now
+            while after == current, start.duration(to: .now) < .milliseconds(1_500) {
                 try await Task.sleep(for: .milliseconds(12))
                 after = read(node, parts, role: role) ?? current
             }
