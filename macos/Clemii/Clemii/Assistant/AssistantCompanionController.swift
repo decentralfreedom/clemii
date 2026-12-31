@@ -412,16 +412,16 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
                 if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
+                // It all stands here already: read it and calculate, instead of setting filters first.
+                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input) {
+                    guard operationID == operation else { return }
+                    return try await say(best, to: request, operation: operation)
+                }
                 // Something that decides where to look is missing. It is found out once, before the first step.
                 if direct == nil, !continuing, let facts = try await findOut(for: request, on: input.observation, operation: operation) {
                     guard operationID == operation else { return }
                     input.known = facts.known
                     if let answer = facts.answer { return try await say(answer, to: request, operation: operation) }
-                }
-                // It all stands here already: read it and calculate, instead of setting filters first.
-                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input) {
-                    guard operationID == operation else { return }
-                    return try await say(best, to: request, operation: operation)
                 }
                 let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
                     : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)

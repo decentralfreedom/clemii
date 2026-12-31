@@ -19,6 +19,15 @@ import Testing
         #expect(steps.map(\.label) == ["First name", "City", "Number of guests", "Vegetarian lunch", "Sort by"])
         #expect(steps.map(\.content) == ["Ben", "Kiel", "3", "", "Best rating"])
     }
+    @Test func aNumberIsOnlyTheNumber() {
+        let steps = CoworkerForm.steps(in: #"{"values":[{"said":"three guests","number":3,"value":"\"3 guests\""},{"said":"three guests","number":2,"value":"3"}]}"#, for: request("three guests"))
+        #expect(steps.map(\.label) == ["Number of guests"] && steps.map(\.content) == ["3"], "And what was said once belongs to one field")
+    }
+    @Test func aBrokenValueFallsBackToWhatWasSaid() {
+        let steps = CoworkerForm.steps(in: #"{"values":[{"said":"zwei","number":3,"value":"}"}]}"#, for: request("Bremen und zwei Gäste"))
+        #expect(steps.map(\.content) == ["2"])
+        #expect(CoworkerForm.steps(in: #"{"values":[{"said":"Number of guests","number":3,"value":"}, {"}]}"#, for: request("wir kommen")).isEmpty)
+    }
     @Test func dropsWhatNobodySaid() {
         let steps = CoworkerForm.steps(in: #"{"values":[{"number":1,"value":"Ben"},{"number":2,"value":"Hamburg"},{"number":4,"value":"off"},{"number":5,"value":"recommended"},{"number":6,"value":"on"},{"number":7,"value":"Ben"},{"number":99,"value":"Ben"}]}"#, for: request("Ben"))
         #expect(steps.map(\.label) == ["First name"], "Made-up city, a switch that is off already, a button, a private field and an unknown number stay out")

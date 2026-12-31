@@ -484,7 +484,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 items = openItems(of: menu)
             }
             let names = items.map { CoworkerAX.label($0) }
-            guard let index = CoworkerForm.option(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
+            guard let index = await CoworkerForm.choose(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
                 await close(menu)
                 let offered = names.filter { !$0.isEmpty }.prefix(12).joined(separator: ", ")
                 return .init(message: offered.isEmpty ? "I couldn\u{2019}t open \u{201C}\(name)\u{201D}." : "\u{201C}\(name)\u{201D} offers: \(offered).", verification: offered.isEmpty ? .unverified : .changed)

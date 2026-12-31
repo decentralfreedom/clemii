@@ -18,10 +18,10 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
     facts: up to 3 facts that decide where or what to look for and that the user did not give. Only facts you are sure of.
     Never name a result, a price, a time or an availability: these are looked up live afterwards.
     """
-    static let schema = #"{"type":"object","properties":{"here":{"type":"boolean"},"place":{"type":"string","maxLength":60},"address":{"type":"string","maxLength":120},"settings":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":120}},"facts":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":200}}},"required":["here","place","address","settings","facts"],"additionalProperties":false}"#
+    static let schema = #"{"type":"object","properties":{"here":{"type":"boolean"},"place":{"type":"string"},"address":{"type":"string"},"settings":{"type":"array","items":{"type":"string"}},"facts":{"type":"array","items":{"type":"string"}}},"required":["here","place","address","settings","facts"],"additionalProperties":false}"#
 
     static let searching = "You know how to search the web. For the task, give the words that find the best website or service to do it on, not the result itself: 3 to 7 words, in the language of the task. Leave out names of persons, addresses, and the user's own numbers."
-    static let searchingSchema = #"{"type":"object","properties":{"words":{"type":"string","maxLength":80}},"required":["words"],"additionalProperties":false}"#
+    static let searchingSchema = #"{"type":"object","properties":{"words":{"type":"string"}},"required":["words"],"additionalProperties":false}"#
     /// What to search for first, when nobody could name a place for sure.
     var words = ""
     static func search(_ raw: String) -> OrbitBriefing? {
@@ -59,8 +59,8 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
         guard var briefing = try? JSONDecoder().decode(OrbitBriefing.self, from: Data(raw.utf8)) else { return nil }
         let given = Set(CoworkerFacts.amounts(in: request))
         func isResult(_ text: String) -> Bool { !Set(CoworkerFacts.amounts(in: text)).subtracting(given).isEmpty }
-        briefing.facts.removeAll { isResult($0) || $0.isEmpty }
-        briefing.settings.removeAll { isResult($0) || $0.isEmpty }
+        briefing.facts = Array(briefing.facts.filter { !isResult($0) && !$0.isEmpty && $0.count <= 200 }.prefix(3))
+        briefing.settings = Array(briefing.settings.filter { !isResult($0) && !$0.isEmpty && $0.count <= 120 }.prefix(5))
         if let url = URL(string: briefing.address), url.scheme == "https", let host = url.host, host.contains("."), url.user == nil {
             // Only the start page. A made-up deep link leads nowhere.
             briefing.address = "https://\(host)/"

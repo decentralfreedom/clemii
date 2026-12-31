@@ -14,7 +14,7 @@ import Testing
     Forte Air: €74, 4.7 stars, shipping €5
     """
     private func items(_ items: [(String, String, String, Bool)]) -> String {
-        #"{"items":["# + items.map { #"{"name":"\#($0.0)","number":"\#($0.1)","price":"\#($0.2)","fits":\#($0.3)}"# }.joined(separator: ",") + "]}"
+        #"{"items":["# + items.map { #"{"name":"\#($0.0)","rating":"\#($0.1)","figure":"","price":"\#($0.2)","fits":\#($0.3)}"# }.joined(separator: ",") + "]}"
     }
 
     @Test func calculatesTheWinner() {
@@ -40,6 +40,12 @@ import Testing
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €59."}"#, on: request("", shop).observation) == "It costs €59.")
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €61."}"#, on: request("", shop).observation) == nil)
         #expect(CoworkerReader.answer(in: #"{"found":false,"answer":"x"}"#, on: request("", shop).observation) == nil)
+    }
+    @Test func checksTheRatingItself() {
+        let raw = items([("Basso Lite", "3.9", "€39", true), ("Duet Mini", "4.4", "€59", true), ("Forte Air", "4.7", "€74", true), ("Aria One", "4.8", "€129", true)])
+        #expect(CoworkerReader.best(in: raw, for: request("Was ist der günstigste Kopfhörer unter 80 Euro mit mindestens 4,5 Sternen?", shop)) == "Forte Air: €74.")
+        #expect(CoworkerReader.best(in: raw, for: request("Welcher ist am besten bewertet und kostet unter 100 Euro?", shop)) == "Forte Air: 4.7, €74.")
+        #expect(CoworkerReader.leastRating("the cheapest with a rating above 8") == 8 && CoworkerReader.leastRating("under 100 euros") == nil)
     }
     @Test(arguments: [("€1,249.00", 1249), ("8.9", 8.9), ("8,9", 8.9), ("3 h 20 min", 200), ("12 MB", 12e6), ("590,000", 590000), ("none", nil)] as [(String, Double?)])
     func readsFigures(text: String, value: Double?) { #expect(CoworkerReader.value(of: text) == value) }

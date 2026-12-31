@@ -12,7 +12,7 @@ import Testing
     private func ask(_ text: String, _ page: CoworkerObservation) -> CoworkerRequest { .init(text: text, observation: page, history: [], now: Date(), timeZone: .current) }
     private func timed(_ name: String, _ work: () async throws -> String) async {
         let start = ContinuousClock.now
-        do { let answer = try await work(); print("SMALL \(name) [\(start.duration(to: .now).formatted(.units(allowed: [.milliseconds])))] \(answer)") } catch { print("SMALL \(name) ERROR \(error)") }
+        do { let answer = try await work(); print("SMALL \(name) [\(start.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))))] \(answer)") } catch { print("SMALL \(name) ERROR \(error)") }
     }
 
     @Test func fillsForms() async {
@@ -27,11 +27,16 @@ import Testing
     }
     @Test func compares() async {
         let shop = page("Headphones\nAria One: €129, 4.8 stars, free shipping\nBasso Lite: €39, 3.9 stars, shipping €5\nCello Pro: €89, 4.6 stars, free shipping\nDuet Mini: €59, 4.4 stars, free shipping\nEcho Studio: €249, 4.9 stars, free shipping\nForte Air: €74, 4.7 stars, shipping €5")
-        for text in ["Find the cheapest headphones with free shipping", "Was ist der günstigste Kopfhörer unter 80 Euro mit mindestens 4,5 Sternen?", "Which one has the best rating and what does it cost?"] {
+        for text in ["Finde die günstigste Haftpflichtversicherung", "Which is the cheapest bike?", "Welcher ist am besten bewertet und kostet unter 100 Euro?", "Find the cheapest headphones with free shipping", "Was ist der günstigste Kopfhörer unter 80 Euro mit mindestens 4,5 Sternen?", "Which one has the best rating and what does it cost?"] {
             await timed(text) {
                 let input = ask(text, shop), raw = try await LLMRuntime.shared.askSmall(CoworkerReader.comparing, CoworkerReader.question(input), schema: CoworkerReader.comparingSchema, provider: provider) ?? "nil"
                 return raw + " => " + (CoworkerReader.best(in: raw, for: input) ?? "nil")
             }
+        }
+    }
+    @Test func choosesByMeaning() async {
+        for (wanted, options) in [("günstigste zuerst", ["Recommended", "Price: low to high", "Price: high to low", "Best rating"]), ("best rating", ["Empfohlen", "Preis aufsteigend", "Preis absteigend", "Beste Bewertung"]), ("newest first", ["Name", "Date Modified", "Size", "Kind"]), ("vegetarian", ["Small", "Medium", "Large"])] {
+            await timed("menu \(wanted)") { await CoworkerForm.choose(wanted, among: options).map { options[$0] } ?? "none" }
         }
     }
     @Test func knowsFieldsLikeAnExpert() async {
