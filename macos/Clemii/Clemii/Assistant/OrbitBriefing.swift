@@ -81,7 +81,7 @@ extension LLMRuntime {
     /// Nil when nobody could say. ChatGPT may look on the web, a model on the Mac goes by what it knows.
     func brief(_ question: String, for request: String, provider: LLMProvider) async throws -> OrbitBriefing? {
         do {
-            if provider == .chatGPT {
+            if provider == .chatGPT, ChatGPTAccount.shared.isUsable {
                 let instructions = OrbitBriefing.instructions + "\nSearch the web only when you are not sure.\nReply with exactly one JSON object that matches this schema, no other text:\n" + OrbitBriefing.schema
                 func ask(web: Bool) async throws -> String { try await ChatGPTAccount.shared.write(instructions: instructions, input: [.init(role: "user", content: question)], searchesWeb: web) }
                 var raw: String

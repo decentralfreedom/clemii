@@ -93,11 +93,14 @@ enum CoworkerReader {
 extension LLMRuntime {
     /// One small question with a fixed form, the same for the model on the Mac and for ChatGPT. Nil without one of them.
     func askSmall(_ instructions: String, _ text: String, schema: String, provider: LLMProvider) async throws -> String? {
-        if provider == .chatGPT {
+        var provider = provider
+        if provider == .chatGPT, !ChatGPTAccount.shared.isUsable { provider = CoworkerModelSettings.localProvider }
+        if provider == .chatGPT { do {
             let raw = try await ChatGPTAccount.shared.write(instructions: instructions + "\nReply with exactly one JSON object that matches this schema, no other text:\n" + schema, input: [.init(role: "user", content: text)])
             return ChatGPTResponses.jsonObject(in: raw)
-        }
-        guard let model = QwenModel(provider: provider) else { return nil }
+        } catch let error as ChatGPTError where error != .cancelled { provider = CoworkerModelSettings.localProvider } }
+        // The same way out as for the big question: the model on this Mac.
+        guard let model = QwenModel(provider: provider), isReady(provider: provider) else { return nil }
         return try await fillInForm(instructions: instructions, text: text, schema: schema, model: model)
     }
 
