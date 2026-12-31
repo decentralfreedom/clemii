@@ -541,6 +541,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         await ask(about: reply, CoworkerCaution.question(choice: what, on: page, german: CoworkerCaution.isGerman(goal)), choice: what, in: observation, operation: operation)
                     case .visit(let host):
                         await ask(about: reply, CoworkerCaution.question(visit: host, german: CoworkerCaution.isGerman(goal)), choice: nil, in: observation, operation: operation)
+                    case .tell(let query):
+                        await ask(about: reply, CoworkerCaution.question(search: query, german: CoworkerCaution.isGerman(goal)), choice: nil, in: observation, operation: operation)
                     case .never(let why): pending = nil; throw CoworkerCautionError.yours(why)
                     }
                     return

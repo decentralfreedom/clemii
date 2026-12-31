@@ -80,6 +80,7 @@ Named clicks, like "Click Continue and then click Done", are done in that order 
 - Password managers, Keychain Access, Passwords and the windows in which macOS asks for a password or a permission are private. Orbit reads, pictures and presses nothing in them, with every model, and nobody can switch that off. Commands that need no model, like "open YouTube", still work while one is in front.
 - A password, card number or IBAN that stands in a field is left out before any model sees the page. The model learns only that the field is filled in. No picture is taken of such a page. It is known by the name of the field or by the check digits of the number.
 - A website that is neither open, well known nor named by the user is opened only after a yes. An address written by a model could otherwise carry away what stands on the page.
+- Outside a browser, a web search that contains something from the window which the user did not say, such as a file name, is made only after a yes.
 - Every button on a page that is clearly neither English nor German, and every switch in System Settings, needs a yes, unless the user named it.
 
 These rules do not depend on what a model decides. They limit what a misled model can read and do; they do not make it impossible to mislead. A private number in the plain text of a page, outside a field, is still read. Coverage: `OrbitGuardTests`.
@@ -224,6 +225,8 @@ One way for every task, in a browser and in a Mac app. There is no code for sing
 4. **Compare and answer.** Lists of the whole page are compared in code, not by the model. Every listed item has to be readable, otherwise nothing is claimed. Numbers in the answer have to stand on the page.
 5. **Remember the way.** Only checked successes are kept, with blanks instead of personal details. A remembered way never skips a question. Remembered ways can be viewed and deleted under Orbit.
 
+A step that failed on a page is not tried again there; another way is looked for instead. Sliders are moved to the wanted value and never past a limit. A box that takes no text is opened, and the entry is picked from its list.
+
 Folders and plain documents open by name. Apps, scripts, installers, archives and web files ask first, because opening them could run something.
 
 Who answers: known commands need no model. Everything else goes to the model the user chose. When that is ChatGPT and it cannot answer, the Qwen model on the Mac does. When the user chose Qwen, nothing goes to ChatGPT. Sharing small questions out to a loaded Qwen was measured on 2026-12-31 with 41 tasks and dropped: it was no more accurate and slower in 15 of 16 questions.
@@ -238,6 +241,9 @@ Stop conditions: paying, booking, sending, publishing, deleting and AutoFill alw
 | Comparing, minimum rating, price limit, numbers further down the page | `CoworkerReaderTests` |
 | Links without an address are clicked and judged like a press | `CoworkerReaderTests.aLinkWithoutAnAddressIsClicked` |
 | Opening files and folders | `CoworkerItemTests` |
+| Sliders | `CoworkerSliderTests` |
+| What failed is not tried again | `CoworkerReaderTests.whatFailedHereIsNotTriedAgainHere` |
+| A web search with something from this Mac | `OrbitGuardTests.asksBeforeSearchingTheWebForWhatStandsOnThisMac` |
 | Remembered ways | `OrbitMemoryTests` |
 
 These tests use fixed pages. Whether a real website is worked correctly is checked by hand with the scenario list, outside this repository. It buys, books and sends nothing.

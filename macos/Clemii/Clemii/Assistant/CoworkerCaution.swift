@@ -10,6 +10,8 @@ nonisolated enum CoworkerCaution: Equatable {
     case choose(String)
     /// A website that nobody named.
     case visit(String)
+    /// A web search with something from this window that the person did not say.
+    case tell(String)
 
     /// `around` is the text of the card a control stands in, `agreed` the prices that already got a yes.
     static func judge(_ reply: CoworkerReply, on page: CoworkerObservation, goal: String = "", around: String? = nil, agreed: Set<String> = []) -> Self {
@@ -37,11 +39,20 @@ nonisolated enum CoworkerCaution: Equatable {
                 if !cost.isEmpty, !cost.allSatisfy(agreed.contains), !times(in: details).contains(where: goal.contains) { return .choose(short(details)) }
             }
             return .go
+        case .search: return carriesAway(reply.content, from: page, goal: goal) ? .tell(reply.content) : .go
         // These send nothing: they show, look for something, or put words where the person sees them first.
-        case .answer, .diagram, .newTab, .search, .submitSearch, .write, .revise, .meeting, .email: return .go
+        case .answer, .diagram, .newTab, .submitSearch, .write, .revise, .meeting, .email: return .go
         // Only the person's own words "click here" get that far, see `CoworkerDesktopControl`.
         case .clickHere: return .go
         }
+    }
+
+    /// Outside a browser stands what is on this Mac: names of files, messages, notes.
+    private static func carriesAway(_ query: String, from page: CoworkerObservation, goal: String) -> Bool {
+        guard page.pageURL == nil else { return false }
+        let said = Set(plain(goal).split(separator: " "))
+        let here = Set(plain(([page.window, page.visibleText, page.selectedText] + page.elements.map(\.label)).joined(separator: " ")).split(separator: " "))
+        return plain(query).split(separator: " ").contains { $0.count > 2 && !said.contains($0) && here.contains($0) }
     }
 
     /// The website of an address, unless it is open already, well known, or named by the person.
@@ -207,6 +218,9 @@ nonisolated enum CoworkerCaution: Equatable {
     }
     static func question(menu title: String, app: String, german: Bool) -> String {
         german ? "Das ist \u{201E}\(title)\u{201C} in \(app). Soll ich?" : "That is \u{201C}\(title)\u{201D} in \(app). Shall I?"
+    }
+    static func question(search query: String, german: Bool) -> String {
+        german ? "Daf\u{00FC}r w\u{00FC}rde ich im Web nach \u{201E}\(query)\u{201C} suchen. Soll ich?" : "For this I would search the web for \u{201C}\(query)\u{201D}. Shall I?"
     }
     static func question(visit host: String, german: Bool) -> String {
         german ? "Daf\u{00FC}r w\u{00FC}rde ich \(host) \u{00F6}ffnen. Soll ich?" : "For this I would open \(host). Shall I?"

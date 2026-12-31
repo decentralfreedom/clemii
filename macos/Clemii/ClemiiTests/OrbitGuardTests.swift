@@ -31,6 +31,13 @@ import Testing
     ])
     func goesWhereItWasSentTo(address: String, goal: String) { #expect(CoworkerCaution.judge(go(to: address), on: page(), goal: goal) == .go) }
 
+    @Test func asksBeforeSearchingTheWebForWhatStandsOnThisMac() {
+        let search = CoworkerReply(message: "", action: .search, content: "Tax letter Bahr.pdf", target: 0, start: "", minutes: 0)
+        let files = page([.init(id: 1, role: "AXStaticText", label: "Tax letter Bahr.pdf", url: nil)], url: nil)
+        #expect(CoworkerCaution.judge(search, on: files, goal: "Which files are larger than 10 MB?") == .tell("Tax letter Bahr.pdf"))
+        #expect(CoworkerCaution.judge(search, on: files, goal: "Search the web for tax letter Bahr pdf") == .go, "Said by the person")
+        #expect(CoworkerCaution.judge(search, on: page(text: "Tax letter Bahr.pdf"), goal: "Look this up") == .go, "Already on the web")
+    }
     @Test func asksBeforeASwitchInSystemSettings() {
         var settings = page([.init(id: 1, role: kAXCheckBoxRole, label: "FileVault", url: nil)], url: nil)
         settings.isSettings = true
