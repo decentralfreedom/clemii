@@ -214,6 +214,34 @@ Release qualification still requires held-out real-model conversation tasks, rea
 The checked-sequence implementation and its paired model evaluation are recorded in [sequence validation](../research/benchmarks/2026-11-01-sequence-contract-validation.md). This record includes the first revision's regression, the later improvement, cold-start timing, and remaining model errors.
 
 
+## HH-011 - Work through a task with conditions
+
+One way for every task, in a browser and in a Mac app. There is no code for single websites, apart from the timetable search of bahn.de.
+
+1. **Understand.** Conditions in the request, such as a price limit, a day, a radius or a rating, are kept until the answer. One that could not be checked is named there.
+2. **Find out, only when needed.** When something is left open or a deciding fact is missing, Orbit asks an expert question first: what is missing, where someone who knows the subject would look, and which settings matter there. The question names the missing fact and never contains text from the open page. Simple commands never wait for it, and it has a time limit. With Qwen it only returns words to search for, never a website. A website that nobody named is opened after a yes. Prices never come from this step: they are read in the browser, where the user sees them.
+3. **Set the conditions** through the controls on the page, by type: text, menu, checkbox, date and time. A field takes one value at a time. When a field does not take what was typed, Orbit says so to itself, looks again, and uses what the page opened. A date or time counts as set only after it was read back.
+4. **Compare and answer.** Lists of the whole page are compared in code, not by the model. Every listed item has to be readable, otherwise nothing is claimed. Numbers in the answer have to stand on the page.
+5. **Remember the way.** Only checked successes are kept, with blanks instead of personal details. A remembered way never skips a question. Remembered ways can be viewed and deleted under Orbit.
+
+Folders and plain documents open by name. Apps, scripts, installers, archives and web files ask first, because opening them could run something.
+
+Small questions, such as which field a word belongs to, go to ChatGPT when the user chose it. When it cannot answer, the Qwen model on the Mac does.
+
+Stop conditions: paying, booking, sending, publishing and deleting always ask once, and silence means no. Passwords and card data are typed by the user. A page that asks for payment is never passed by a plain "Continue".
+
+| Behavior | Automated coverage |
+| --- | --- |
+| Conditions, missing facts and the expert question | `OrbitResearchTests`, `OrbitBriefingTests` |
+| Fields, menus and values that belong together | `CoworkerFormTests` |
+| Days and times as one control | `CoworkerDateFieldTests` |
+| Comparing, minimum rating, price limit, numbers further down the page | `CoworkerReaderTests` |
+| Links without an address are clicked and judged like a press | `CoworkerReaderTests.aLinkWithoutAnAddressIsClicked` |
+| Opening files and folders | `CoworkerItemTests` |
+| Remembered ways | `OrbitMemoryTests` |
+
+These tests use fixed pages. Whether a real website is worked correctly is checked by hand with the scenario list, outside this repository. It buys, books and sends nothing.
+
 ## HH-012 - Set up Orbit
 
 Setting up belongs to clemii AI as one place, see `clemii-ai.md` (AI-002). `VoicePreparationProgressTests`, `ModelStorageTests` and `ModelPreparationTests` cover the files and stages behind it.
