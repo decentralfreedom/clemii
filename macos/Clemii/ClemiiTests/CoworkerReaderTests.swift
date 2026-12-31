@@ -41,6 +41,12 @@ import Testing
         #expect(CoworkerReader.answer(in: #"{"found":true,"answer":"It costs €61."}"#, on: request("", shop).observation) == nil)
         #expect(CoworkerReader.answer(in: #"{"found":false,"answer":"x"}"#, on: request("", shop).observation) == nil)
     }
+    @Test func whatLiesFurtherDownIsReadToo() {
+        var page = shop
+        page.pageText = "Abfahrt 11:15. Ankunft 18:18. 7 Stunden 3 Minuten 147,99 €"
+        #expect(CoworkerCaution.isRead("Abfahrt 11:15. Ankunft 18:18: 7 Stunden 3 Minuten, 147,99 €.", from: page))
+        #expect(!CoworkerCaution.isRead("Abfahrt 11:15: 139,99 €.", from: page))
+    }
     @Test func checksTheRatingItself() {
         let raw = items([("Basso Lite", "3.9", "€39", true), ("Duet Mini", "4.4", "€59", true), ("Forte Air", "4.7", "€74", true), ("Aria One", "4.8", "€129", true)])
         #expect(CoworkerReader.best(in: raw, for: request("Was ist der günstigste Kopfhörer unter 80 Euro mit mindestens 4,5 Sternen?", shop)) == "Forte Air: €74.")

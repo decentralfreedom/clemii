@@ -344,12 +344,18 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if reply.action == .fill, let node = targets[reply.target], let role = dates[reply.target] {
                 let name = labels[reply.target] ?? "the date"
                 guard CoworkerDateField.group(node, role: role)?.label == name, CoworkerBrowserState.insidePage(node, window: window) else { throw DesktopError.unavailableControl }
-                guard let set = try await CoworkerDateField.set(node, role: role, to: reply.content) else { return .init(message: "I couldn\u{2019}t set \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
+                guard let set = try await CoworkerDateField.set(node, role: role, to: reply.content, type: { part, digits in
+                    try await self.focusField(part)
+                    for digit in digits { try Self.key(0, flags: [], to: self.application.processIdentifier, writing: digit) }
+                    try await Task.sleep(for: .milliseconds(50))
+                }) else { return .init(message: "I couldn\u{2019}t set \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
                 return .init(message: "Set \u{201C}\(name)\u{201D} to \(set).", verification: .verified)
             }
             let field = try boundField(reply.target)
             if reply.action == .fill {
                 guard try await fillPageField(field, text: reply.content) else {
+                    // Some pages put another field in place of the one that was clicked. That one is found with the next look.
+                    if CoworkerAX.string(kAXRoleAttribute, field) == nil { throw changed("14") }
                     return .init(message: "The field change couldn't be verified. Please check it.", verification: .unverified)
                 }
                 return await chooseSuggestion(for: field, text: reply.content, name: labels[reply.target] ?? "the field")
@@ -834,12 +840,14 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         }.value
     }
 
-    private static func key(_ code: CGKeyCode, flags: CGEventFlags, to pid: pid_t) throws {
+    private static func key(_ code: CGKeyCode, flags: CGEventFlags, to pid: pid_t, writing character: Character? = nil) throws {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else { throw DesktopError.unavailableControl }
         for event in [down, up] {
             event.flags = event.type == .keyDown ? flags : []
+            // The character itself, so it is right on every keyboard layout.
+            if let character { let units = Array(String(character).utf16); event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
             event.setIntegerValueField(.eventSourceUserData, value: MailAssistantDestination.pasteEventMarker)
             event.postToPid(pid)
         }

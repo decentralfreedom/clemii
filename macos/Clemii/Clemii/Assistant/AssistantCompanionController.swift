@@ -270,7 +270,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
 
     private func findOut(for request: String, on page: CoworkerObservation, operation: UUID) async throws -> OrbitResearch.Facts? {
         let now = Date(), need = OrbitResearch.need(for: request, now: now, calendar: .current)
-        let wantsBriefing = need?.isAll != true && OrbitBriefing.isWanted(for: request, on: page, now: now, calendar: .current)
+        // Something left open always needs to know where many options are shown at once, also on a page that fits.
+        let wantsBriefing = need?.isAll == false || need == nil && OrbitBriefing.isWanted(for: request, on: page, now: now, calendar: .current)
         guard need != nil || wantsBriefing else { return nil }
         deadline?.cancel()
         var facts = OrbitResearch.Facts()

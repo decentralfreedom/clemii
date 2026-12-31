@@ -88,7 +88,8 @@ struct CoworkerProgress: Sendable {
     mutating func waited(_ time: Duration) { started += time }
 
     func checkBudget() throws {
-        guard checkpoints.count < limit, started.duration(to: .now) < .seconds(300) else {
+        // Where something had to be found out first, many conditions have to be set too.
+        guard checkpoints.count < (facts == nil ? limit : limit * 2), started.duration(to: .now) < .seconds(300) else {
             throw CoworkerProgressError.limit
         }
     }

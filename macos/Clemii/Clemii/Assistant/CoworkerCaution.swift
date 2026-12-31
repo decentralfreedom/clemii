@@ -218,7 +218,9 @@ nonisolated enum CoworkerCaution: Equatable {
     /// A reading of the page: every number in it stands there. Anything else could be a claim of something done.
     static func isRead(_ message: String, from page: CoworkerObservation) -> Bool {
         let numbers = message.matches(of: /\d+(?:[:.,]\d+)*/).map { String($0.output) }.filter { $0.count > 1 }
-        return !numbers.isEmpty && numbers.allSatisfy(page.visibleText.contains)
+        // Also what lies further down, for a comparison takes in the whole page.
+        let text = CoworkerReader.text(of: page)
+        return !numbers.isEmpty && numbers.allSatisfy { text.contains($0) || page.visibleText.contains($0) }
     }
 }
 

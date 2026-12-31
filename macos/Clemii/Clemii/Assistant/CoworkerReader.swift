@@ -58,7 +58,7 @@ enum CoworkerReader {
             let figure = switch column { case .price: item.price; case .rating: item.rating; case .other: item.figure }
             guard !item.name.isEmpty, !figure.isEmpty, page.localizedCaseInsensitiveContains(item.name), page.contains(figure), let value = value(of: figure) else { return nil }
             let rated = page.contains(item.rating) ? CoworkerReader.value(of: item.rating) : nil
-            return (item.name, figure, value, page.contains(item.price) ? item.price : "", item.fits && (leastRating.map { rated ?? 0 >= $0 } ?? true))
+            return (item.name.trimmingCharacters(in: CharacterSet(charactersIn: " .,:|")), figure, value, page.contains(item.price) ? item.price : "", item.fits && (leastRating.map { rated ?? 0 >= $0 } ?? true))
         }
         // One that could not be read might be the winner. Then nobody knows.
         guard items.count > 1, items.count == answer.items.count else { return nil }

@@ -2,7 +2,7 @@ import ApplicationServices
 import Foundation
 
 /// A day or a time made of small number fields, the way browsers and many pages build it: day, month and year side by side.
-/// To Orbit it is one control. It is set in single steps up and down, and read again after every one.
+/// To Orbit it is one control. What was typed is read back, and only what stands there then counts.
 nonisolated enum CoworkerDateField {
     static let date = "AXClemiiDate", time = "AXClemiiTime"
     static let roles: Set = [date, time]
@@ -106,8 +106,22 @@ nonisolated enum CoworkerDateField {
     }
 
     /// Nil when it ended somewhere else. Then nothing is claimed.
-    static func set(_ node: AXUIElement, role: String, to content: String) async throws -> String? {
+    /// `type` puts the keyboard into one number and types it there. Going up and down is for fields that take no typing.
+    @MainActor static func set(_ node: AXUIElement, role: String, to content: String, type: (AXUIElement, String) async throws -> Void) async throws -> String? {
         guard let wanted = numbers(content, role: role), let parts = parts(of: node, role: role) else { return nil }
+        // The day comes first: some fields go on to the next number by themselves.
+        for index in role == date ? [2, 1, 0] : [0, 1] {
+            try Task.checkCancellation()
+            try await type(parts[index], String(format: "%02d", wanted[index]))
+        }
+        let start = ContinuousClock.now
+        while start.duration(to: .now) < .milliseconds(900) {
+            if read(node, parts, role: role) == wanted { return text(wanted) }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        return try await turn(node, parts, role: role, to: wanted)
+    }
+    private static func turn(_ node: AXUIElement, _ parts: [AXUIElement], role: String, to wanted: [Int]) async throws -> String? {
         var now = read(node, parts, role: role)
         if now == nil {
             // Empty: the first step up fills a number in, whichever it is.
