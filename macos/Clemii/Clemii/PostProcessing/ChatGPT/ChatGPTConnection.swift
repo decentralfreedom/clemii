@@ -128,8 +128,8 @@ actor ChatGPTConnection {
     }
 
     /// Writes one answer on the user's plan and returns its full text.
-    func write(model: String, instructions: String, input: [ChatGPTResponses.Message]) async throws -> String {
-        let request = try ChatGPTResponses.request(model: model, instructions: instructions, input: input, accessToken: try await accessToken())
+    func write(model: String, instructions: String, input: [ChatGPTResponses.Message], searchesWeb: Bool = false) async throws -> String {
+        let request = try ChatGPTResponses.request(model: model, instructions: instructions, input: input, searchesWeb: searchesWeb, accessToken: try await accessToken())
         do {
             return try await stream(request)
         } catch let error as ChatGPTError {

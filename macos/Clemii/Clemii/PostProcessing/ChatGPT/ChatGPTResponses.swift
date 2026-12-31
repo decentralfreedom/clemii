@@ -118,15 +118,18 @@ nonisolated enum ChatGPTResponses {
         let input: [Message]
         let store = false
         let stream = true
+        /// Left out unless something is to be looked up.
+        var tools: [Tool]?
+        struct Tool: Encodable, Equatable { let type: String }
     }
 
-    static func request(model: String, instructions: String, input: [Message], accessToken: String) throws -> URLRequest {
+    static func request(model: String, instructions: String, input: [Message], searchesWeb: Bool = false, accessToken: String) throws -> URLRequest {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(Request(model: model, instructions: instructions, input: input))
+        request.httpBody = try JSONEncoder().encode(Request(model: model, instructions: instructions, input: input, tools: searchesWeb ? [.init(type: "web_search")] : nil))
         return request
     }
 

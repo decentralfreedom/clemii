@@ -493,7 +493,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             Task.detached { AXUIElementPerformAction(item, kAXPressAction as CFString) }
             for _ in 0..<30 {
                 try? await Task.sleep(for: .milliseconds(50))
-                if CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded, openItems(of: menu).isEmpty {
+                if CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded, openMenu == nil {
                     return .init(message: "Set \u{201C}\(name)\u{201D} to \(chosen).", verification: .verified)
                 }
             }
@@ -509,10 +509,26 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         let focus = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
         let open = children(menu).first(where: isMenu) ?? children(app).first(where: isMenu)
             ?? focus.flatMap { isMenu($0) ? $0 : CoworkerAX.element(kAXParentAttribute, $0).flatMap { isMenu($0) ? $0 : nil } }
-        return open.map(children)?.filter { CoworkerAX.string(kAXRoleAttribute, $0) == kAXMenuItemRole } ?? []
+        if let open { return children(open).filter { CoworkerAX.string(kAXRoleAttribute, $0) == kAXMenuItemRole } }
+        // Safari names it nowhere. It is still a window, and whatever lies in there answers for itself.
+        guard let frame = openMenu else { return [] }
+        for y in stride(from: frame.minY + 8, to: frame.maxY, by: 9) {
+            var hit: AXUIElement?
+            AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(frame.midX), Float(y), &hit)
+            if let hit, CoworkerAX.string(kAXRoleAttribute, hit) == kAXMenuItemRole, let menu = CoworkerAX.element(kAXParentAttribute, hit), isMenu(menu) {
+                return children(menu).filter { CoworkerAX.string(kAXRoleAttribute, $0) == kAXMenuItemRole }
+            }
+        }
+        return []
+    }
+    /// Where a menu of this app is open on the screen now.
+    private var openMenu: CGRect? {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.first { ($0[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.popUpMenuWindow)) && ($0[kCGWindowOwnerPID as String] as? pid_t) == application.processIdentifier }
+            .flatMap { $0[kCGWindowBounds as String] as? NSDictionary }.flatMap { CGRect(dictionaryRepresentation: $0) }
     }
     private func close(_ menu: AXUIElement) async {
-        for _ in 0..<3 where !openItems(of: menu).isEmpty {
+        for _ in 0..<3 where openMenu != nil || !openItems(of: menu).isEmpty {
             try? Self.key(53, flags: [], to: application.processIdentifier)
             try? await Task.sleep(for: .milliseconds(150))
         }

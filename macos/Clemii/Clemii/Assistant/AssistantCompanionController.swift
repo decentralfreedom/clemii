@@ -17,7 +17,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published private(set) var outcome: OrbitOutcome?
     @Published private(set) var finding: Finding?
     var sources: [OrbitResearch.Source] { progress?.facts?.sources ?? [] }
-    private var research: Task<OrbitResearch.Facts, Error>?
+    private var research: (() -> Void)?, isSkipped = false
     var forecast: any OrbitForecast = OpenMeteo.shared
     var memories = OrbitMemories.shared
     @Published private(set) var sourceName = "Your Mac"
@@ -265,35 +265,69 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     /// What is being found out, as the pill shows it. Nil most of the time.
     struct Finding: Equatable { let title: String, detail: String }
 
-    private func findOut(for request: String, operation: UUID) async throws -> OrbitResearch.Facts? {
-        guard let need = OrbitResearch.need(for: request, now: Date(), calendar: .current) else { return nil }
+    /// At most this long. Then it goes on with what there is.
+    private static let patience = Duration.seconds(20)
+
+    private func findOut(for request: String, on page: CoworkerObservation, operation: UUID) async throws -> OrbitResearch.Facts? {
+        let now = Date(), need = OrbitResearch.need(for: request, now: now, calendar: .current)
+        let wantsBriefing = need?.isAll != true && OrbitBriefing.isWanted(for: request, on: page, now: now, calendar: .current)
+        guard need != nil || wantsBriefing else { return nil }
         deadline?.cancel()
-        let forecast = forecast, work = Task { try await OrbitResearch.find(need, with: forecast, calendar: .current) }
-        research = work
+        var facts = OrbitResearch.Facts()
         // Under a second nothing extra is shown.
+        let began = ContinuousClock.now
+        var shown = Finding(title: "", detail: "")
+        func show(_ title: String, _ detail: String) { shown = .init(title: title, detail: detail); if began.duration(to: .now) > .seconds(1) { finding = shown } }
         let sign = Task { [weak self] in
             try await Task.sleep(for: .seconds(1))
-            guard let self, self.operationID == operation else { return }
-            self.finding = .init(title: need.title, detail: need.detail)
+            guard let self, self.operationID == operation, !shown.title.isEmpty else { return }
+            self.finding = shown
         }
         defer { sign.cancel(); if operationID == operation { (finding, research) = (nil, nil) } }
-        var facts = await withTaskCancellationHandler { try? await work.value } onCancel: { work.cancel() }
-        try Task.checkCancellation()
-        guard operationID == operation else { return nil }
-        // Skipped, or nobody could say. It goes on, and says what it did not know.
-        if facts == nil, need.warmth != nil {
-            var local = need; local.warmth = nil
-            facts = try await OrbitResearch.find(local, with: forecast, calendar: .current)
-            facts?.assumed = ["I didn\u{2019}t check the weather."]
-            if need.isAll { facts?.answer = "I couldn\u{2019}t get the forecast just now." }
+        isSkipped = false
+
+        if let need {
+            show(need.warmth == nil ? "Finding the places around" : need.title, need.detail)
+            let forecast = forecast
+            if let found = try await patiently({ try await OrbitResearch.find(need, with: forecast, calendar: .current) }) { facts = found }
+            else if need.warmth != nil {
+                // Skipped, or nobody could say. It goes on, and says what it did not know.
+                var local = need; local.warmth = nil
+                facts = try await OrbitResearch.find(local, with: forecast, calendar: .current)
+                facts.assumed = ["I didn\u{2019}t check the weather."]
+                if need.isAll { facts.answer = "I couldn\u{2019}t get the forecast just now." }
+            }
+            guard operationID == operation else { return nil }
         }
+        if wantsBriefing, !isSkipped {
+            show("Finding out how to do this best", facts.known.isEmpty ? "Where to look, and what to set" : "Now where to search")
+            let question = OrbitBriefing.question(request, window: page, known: facts.known, now: now, calendar: .current), generator = generator
+            if let briefing = try await patiently({ try await generator.brief(question, for: request) }), operationID == operation {
+                facts.known += briefing.known
+                if !briefing.here, !briefing.place.isEmpty { facts.sources.append(.init(name: "\(briefing.place), a good place for this", detail: CoworkerModelSettings.provider == .chatGPT ? "Suggested by ChatGPT" : "Suggested by the model on this Mac")) }
+            }
+        }
+        guard operationID == operation else { return nil }
+        #if DEBUG
+        diagnosticTrace?.event("research", ["known": facts.known.joined(separator: " | "), "skipped": String(isSkipped)])
+        #endif
         progress?.facts = facts
         status = "Thinking"
         armDecisionDeadline(operation, seconds: 120)
         return facts
     }
+    /// Nil when it was skipped, failed or took too long. Stopping everything still stops everything.
+    private func patiently<T: Sendable>(_ work: @escaping @MainActor () async throws -> T?) async throws -> T? {
+        let task = Task { try await work() }
+        research = { task.cancel() }
+        let clock = Task { try await Task.sleep(for: Self.patience); task.cancel() }
+        defer { clock.cancel() }
+        let found = await withTaskCancellationHandler { try? await task.value } onCancel: { task.cancel() }
+        try Task.checkCancellation()
+        return found ?? nil
+    }
     /// Go on with what is known.
-    func skipFinding() { research?.cancel() }
+    func skipFinding() { isSkipped = true; research?() }
 
     /// Only a way that was gone to the end, without a detour and without a question.
     private func remember() {
@@ -379,7 +413,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
                 // Something that decides where to look is missing. It is found out once, before the first step.
-                if direct == nil, !continuing, let facts = try await findOut(for: request, operation: operation) {
+                if direct == nil, !continuing, let facts = try await findOut(for: request, on: input.observation, operation: operation) {
                     guard operationID == operation else { return }
                     input.known = facts.known
                     if let answer = facts.answer { return try await say(answer, to: request, operation: operation) }

@@ -148,10 +148,10 @@ final class ChatGPTAccount {
     }
 
     /// Writes on the plan; records a limit so the next dictations go to this Mac directly.
-    func write(instructions: String, input: [ChatGPTResponses.Message]) async throws -> String {
+    func write(instructions: String, input: [ChatGPTResponses.Message], searchesWeb: Bool = false) async throws -> String {
         guard let model = Settings.shared.chatGPTModel else { throw ChatGPTError.badResponse("No ChatGPT model chosen") }
         do {
-            return try await connection.write(model: model, instructions: instructions, input: input)
+            return try await connection.write(model: model, instructions: instructions, input: input, searchesWeb: searchesWeb)
         } catch ChatGPTError.usageLimitReached {
             limitReachedAt = Date()
             throw ChatGPTError.usageLimitReached
