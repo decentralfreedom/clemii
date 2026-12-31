@@ -619,6 +619,9 @@ struct CoworkerLocalGenerator: CoworkerGenerating {
             return try await LLMRuntime.shared.generateChatGPTCoworkerReply(request)
         } catch let error as ChatGPTError where error != .cancelled {
             let local = CoworkerModelSettings.localProvider
+            #if DEBUG
+            request.diagnosticTrace?.event("model.fallback", ["why": String(describing: error)])
+            #endif
             guard LLMRuntime.shared.isReady(provider: local) else { throw error }
             CoworkerModelSettings.fallbackNotice = "\(error.errorDescription ?? "ChatGPT couldn\u{2019}t answer.") Answered on this Mac with \(local.displayName)."
             return try await LLMRuntime.shared.generateCoworkerReply(Self.lighter(request), provider: local)

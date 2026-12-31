@@ -121,7 +121,12 @@ extension LLMRuntime {
         if provider == .chatGPT { do {
             let raw = try await ChatGPTAccount.shared.write(instructions: instructions + "\nReply with exactly one JSON object that matches this schema, no other text:\n" + schema, input: [.init(role: "user", content: text)])
             return ChatGPTResponses.jsonObject(in: raw)
-        } catch let error as ChatGPTError where error != .cancelled { provider = CoworkerModelSettings.localProvider } }
+        } catch let error as ChatGPTError where error != .cancelled {
+            #if DEBUG
+            request?.diagnosticTrace?.event("model.fallback", ["why": String(describing: error)])
+            #endif
+            provider = CoworkerModelSettings.localProvider
+        } }
         // The same way out as for the big question: the model on this Mac.
         guard let model = QwenModel(provider: provider), isReady(provider: provider) else { return nil }
         return try await fillInForm(instructions: instructions, text: text, schema: schema, model: model)
