@@ -12,13 +12,15 @@ struct CoworkerTurn: Codable, Sendable, Equatable {
 
 struct CoworkerRequest: Sendable {
     let text: String
-    let observation: CoworkerObservation
+    private(set) var observation: CoworkerObservation
     let history: [CoworkerTurn]
     let now: Date
     let timeZone: TimeZone
     var validationFeedback: String? = nil
     var screenshot: Data? = nil
     var checkpoints: [CoworkerProgress.Checkpoint] = []
+    /// What was looked up before the first step, see `OrbitResearch`.
+    var known: [String] = []
     var onStage: (@MainActor @Sendable (CoworkerStage) -> Void)? = nil
     #if DEBUG
     var diagnosticTrace: CoworkerTrace? = nil
@@ -28,6 +30,14 @@ struct CoworkerRequest: Sendable {
     /// Development A/B only. Production remains direct structured generation.
     var evaluationThinking = false
     #endif
+
+    /// The same request on what is there now. A picture and a remark belonged to the old window.
+    func on(_ observation: CoworkerObservation) -> Self {
+        var request = self
+        request.observation = observation
+        (request.screenshot, request.validationFeedback) = (nil, nil)
+        return request
+    }
 
     var maximumDraftCharacters: Int? {
         guard let previous = history.last?.artifact, previous.count > 20 else { return nil }
@@ -64,6 +74,7 @@ struct CoworkerRequest: Sendable {
             let has_screenshot: Bool
             let conversation: [CoworkerTurn]
             let completed_steps: [CoworkerProgress.Checkpoint]
+            let known_facts: [String]?
             let maximum_draft_characters: Int?
             let validation_feedback: String?
         }
@@ -72,7 +83,7 @@ struct CoworkerRequest: Sendable {
         // one native response to double-escape an observed URL and fail grounding.
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try? encoder.encode(Payload(request: text, current_time: formatter.string(from: now),
-            timezone: timeZone.identifier, upcoming_dates: dates, screen_context: observation.brief(for: text), has_screenshot: screenshot != nil, conversation: Array(history.suffix(4)), completed_steps: checkpoints,
+            timezone: timeZone.identifier, upcoming_dates: dates, screen_context: observation.brief(for: text), has_screenshot: screenshot != nil, conversation: Array(history.suffix(4)), completed_steps: checkpoints, known_facts: known.isEmpty ? nil : known,
             maximum_draft_characters: maximumDraftCharacters, validation_feedback: validationFeedback))
         return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -207,6 +218,8 @@ struct CoworkerReply: Codable, Sendable, Equatable {
     static let instructions = #"""
 screen_context.availableActions lists what native code can execute NOW. Only choose
 one of those actions when present; if none can advance the goal, ask one question.
+known_facts, when present, were just looked up for this request and are correct. Use them
+to choose places, dates and airports, and never ask the user for what they already say.
 Execute the user's entire goal one atomic action at a time. completed_steps records
 actions ALREADY performed, not a plan. Choose the next unfinished action using the
 CURRENT screen_context. A newTab action ONLY opens an empty tab; it does not navigate,

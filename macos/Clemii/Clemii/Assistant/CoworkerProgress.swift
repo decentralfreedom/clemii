@@ -31,6 +31,7 @@ struct CoworkerProgress: Sendable {
     let goal: String
     let conversation: [CoworkerTurn]
     private(set) var checkpoints: [Checkpoint] = []
+    var facts: OrbitResearch.Facts?
     private var started = ContinuousClock.now
     private var proposals = Set<Data>()
     let limit: Int
@@ -72,6 +73,15 @@ struct CoworkerProgress: Sendable {
 
     mutating func record(_ action: CoworkerReply.Action, result: String, verified: Bool = true) {
         checkpoints.append(.init(action: action, result: String(result.prefix(600)), verified: verified))
+    }
+
+    /// The way so far, all in one place. Nil once a step was of another kind, elsewhere, private or asked about.
+    private(set) var way: (place: String, steps: [OrbitMemory.Taken])? = ("", [])
+    var recalled: String?
+    mutating func took(_ reply: CoworkerReply, on page: CoworkerObservation, askedFirst: Bool) {
+        guard let so = way, !askedFirst, checkpoints.last?.verified == true, let place = OrbitMemory.place(of: page), so.place.isEmpty || so.place == place,
+              let element = page.elements.first(where: { $0.id == reply.target }), page.isSettings != true else { way = nil; return }
+        way = (place, so.steps + [.init(action: reply.action, role: element.role, label: element.label, content: reply.content)])
     }
 
     /// Waiting for an answer is not working time.

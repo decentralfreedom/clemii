@@ -82,6 +82,7 @@ private struct AIMenu: View {
                 row("Mode", facts.mode.name, .mode) { ModePanel(model: model) }
                 row("Voice", facts.speaks ? facts.voice.name : "Off", .voice) { VoicePanel(model: model) }
                 row("Model", facts.engine[.orbit] ?? "", .orbitModel) { ModelPanel(model: model, feature: .orbit) }
+                if facts.ways > 0 { row("Remembered", "\(facts.ways)", .remembered) { RememberedPanel(model: model) } }
                 row("Permissions", facts.hasAllRights ? "All set" : "Missing", .rights, needsYou: !facts.hasAllRights) { RightsPanel(model: model) }
             } else {
                 row("Personas", facts.persona, .personas) { PersonaPanel(model: model) }

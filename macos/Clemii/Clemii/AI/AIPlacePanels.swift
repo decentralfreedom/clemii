@@ -262,6 +262,41 @@ struct RightsPanel: View {
     }
 }
 
+// MARK: - Remembered
+
+/// What Orbit learned to do faster. Only the way, never what was typed or found.
+struct RememberedPanel: View {
+    let model: AIPlaceModel
+    var body: some View {
+        let _ = model.revision
+        let ways = OrbitMemories.shared.all
+        AIPanel(title: "Remembered", detail: "What worked before goes faster next time. It stays on this Mac.") {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(ways) { way in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(way.title).font(.system(size: 14, weight: .medium)).help(way.title)
+                                Text(way.place).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Button("Forget") { OrbitMemories.shared.forget(way.id); refresh() }.controlSize(.small).accessibilityLabel("Forget \(way.title)")
+                        }
+                        .padding(.horizontal, 10).frame(height: 48)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize).frame(height: min(CGFloat(ways.count), 5.5) * 48)
+            Button("Forget Everything") { OrbitMemories.shared.forgetAll(); refresh() }.controlSize(.large).padding(.horizontal, 10).padding(.top, 10)
+        }
+    }
+    private func refresh() {
+        if OrbitMemories.shared.all.isEmpty { model.panel = nil }
+        model.look()
+    }
+}
+
 // MARK: - Personas
 
 struct PersonaPanel: View {

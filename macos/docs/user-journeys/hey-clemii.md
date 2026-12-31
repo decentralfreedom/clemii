@@ -50,6 +50,16 @@ When a request sets something in a window with several fields, switches or menus
 
 At the end Orbit reports what was really done, step by step, never a model's own claim.
 
+### Finding out
+
+When a request leaves open what decides where to look ("somewhere warm", "150 km around Bremen"), Orbit finds that out once, before the first step (`OrbitResearch`). Nothing else waits: fixed commands and requests that name everything start at once. After one second the pill says what is being found out, with a calmer ring and Skip. Skip, or no answer within eight seconds, goes on without it, and the reply says so. What was taken for granted, such as warm meaning at least 15 degrees, is part of the reply. A click on the pill shows the sources.
+
+Only the coordinates of well-known airports leave the Mac, never a word of the request or of a page. The forecast comes from Open-Meteo (CC BY 4.0, free for non-commercial use), airports from OurAirports (public domain). Coverage: `OrbitResearchTests`.
+
+### Remembering what worked
+
+A way that was gone to the end without a detour or a question is kept for the same kind of request in the same place (`OrbitMemory`): the names of the fields and buttons, and the request with blanks where the person's words went into a field. Not kept: what was typed or found, dates and numbers, anything in private apps or System Settings, and anything that pays, sends, books or deletes. Taken again, every step is looked up by name, judged and checked like any other. When a step is not there exactly once, the way is forgotten and the usual way takes over. Orbit's menu shows Remembered once there is something, with Forget for each and for all. It stays on this Mac. Coverage: `OrbitMemoryTests`.
+
 ### Commands of the menu bar
 
 Who says the name of a menu command as it stands in the app, like "New Private Window" or "Als PDF exportieren", gets exactly that command, in every app and without a model. The whole request has to be the name, and two different commands with one name, or a grey one, are no answer: the request then goes the usual way. History, bookmarks, windows, services, recent documents and Apple's Writing Tools are left out, so "Summarize" stays with Orbit. What deletes, sends, clears or resets needs a yes, which counts only for the window and the selection it was asked about. A command never starts while the key is still held, never in a private app and not in Show Me. The title and whether it is possible are read again right before it is chosen. When nothing visible came of it, Orbit says so. Coverage: `OrbitMenuTests`.

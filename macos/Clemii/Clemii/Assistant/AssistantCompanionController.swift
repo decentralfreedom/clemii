@@ -15,6 +15,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     /// Your words as they were understood.
     @Published private(set) var heard = ""
     @Published private(set) var outcome: OrbitOutcome?
+    @Published private(set) var finding: Finding?
+    var sources: [OrbitResearch.Source] { progress?.facts?.sources ?? [] }
+    private var research: Task<OrbitResearch.Facts, Error>?
+    var forecast: any OrbitForecast = OpenMeteo.shared
+    var memories = OrbitMemories.shared
     @Published private(set) var sourceName = "Your Mac"
     @Published private(set) var voiceStatus = "Kokoro · English · On this Mac"
     /// A short note about the last answer, such as ChatGPT falling back to this Mac.
@@ -129,7 +134,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         return parts.joined(separator: " \u{00B7} ")
     }
     func look(at now: Date) -> OrbitLook {
-        OrbitLook(phase: phase, status: status, level: Double(level), heard: heard, detail: progressCaption(at: now), outcome: outcome)
+        var look = OrbitLook(phase: phase, status: status, level: Double(level), heard: heard, detail: progressCaption(at: now), outcome: outcome)
+        if let finding, phase == .thinking { (look.ring, look.title, look.heard, look.detail) = (.finding, finding.title, "", finding.detail) }
+        return look
     }
     var needsAccessibility: Bool { !AXIsProcessTrusted() }
 
@@ -255,11 +262,71 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
+    /// What is being found out, as the pill shows it. Nil most of the time.
+    struct Finding: Equatable { let title: String, detail: String }
+
+    private func findOut(for request: String, operation: UUID) async throws -> OrbitResearch.Facts? {
+        guard let need = OrbitResearch.need(for: request, now: Date(), calendar: .current) else { return nil }
+        deadline?.cancel()
+        let forecast = forecast, work = Task { try await OrbitResearch.find(need, with: forecast, calendar: .current) }
+        research = work
+        // Under a second nothing extra is shown.
+        let sign = Task { [weak self] in
+            try await Task.sleep(for: .seconds(1))
+            guard let self, self.operationID == operation else { return }
+            self.finding = .init(title: need.title, detail: need.detail)
+        }
+        defer { sign.cancel(); if operationID == operation { (finding, research) = (nil, nil) } }
+        var facts = await withTaskCancellationHandler { try? await work.value } onCancel: { work.cancel() }
+        try Task.checkCancellation()
+        guard operationID == operation else { return nil }
+        // Skipped, or nobody could say. It goes on, and says what it did not know.
+        if facts == nil, need.warmth != nil {
+            var local = need; local.warmth = nil
+            facts = try await OrbitResearch.find(local, with: forecast, calendar: .current)
+            facts?.assumed = ["I didn\u{2019}t check the weather."]
+            if need.isAll { facts?.answer = "I couldn\u{2019}t get the forecast just now." }
+        }
+        progress?.facts = facts
+        status = "Thinking"
+        armDecisionDeadline(operation, seconds: 120)
+        return facts
+    }
+    /// Go on with what is known.
+    func skipFinding() { research?.cancel() }
+
+    /// Only a way that was gone to the end, without a detour and without a question.
+    private func remember() {
+        guard !mode().isYours(.press), detours == 0, recoveries == 0, let progress, !progress.hasReplanned, progress.facts == nil, progress.recalled == nil, let way = progress.way,
+              let memory = OrbitMemory.learn(progress.goal, way.steps, in: way.place) else { return }
+        memories.keep(memory)
+    }
+
+    private func say(_ answer: String, to request: String, operation: UUID) async throws {
+        deadline?.cancel()
+        response = answer
+        history = Array((history + [.init(request: request, response: answer, artifact: "", outcome: "Looked up.")]).suffix(4))
+        (phase, outcome, expanded) = (.ready, .worked, !voiceEnabled)
+        if voiceEnabled {
+            phase = .speaking
+            status = "Preparing voice"
+            do { try await voice.speak(answer) } catch is CancellationError { return } catch { voiceStatus = error.localizedDescription; expanded = true }
+            guard operationID == operation else { return }
+            phase = .ready
+        }
+        status = "Anything else?"
+        scheduleHide()
+        #if DEBUG
+        diagnosticTrace?.finish("answered")
+        #endif
+    }
+
     private func think(about request: String, on observation: CoworkerContext, continuing: Bool, feedback: String?) {
         var input = CoworkerRequest(text: request, observation: observation.observation,
                                    history: progress?.conversation ?? history, now: Date(), timeZone: .current)
         input.checkpoints = progress?.checkpoints ?? []
         input.validationFeedback = feedback
+        input.known = progress?.facts?.known ?? []
         #if DEBUG
         input.diagnosticTrace = diagnosticTrace
         diagnosticTrace?.beginStep(input.checkpoints.count)
@@ -289,9 +356,16 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     return try await perform(quick, for: request, operation: operation)
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
-                if !continuing { planned.steps = CoworkerCaution.clicks(in: request); halfway = nil }
+                if !continuing {
+                    planned.steps = CoworkerCaution.clicks(in: request); halfway = nil
+                    // The same kind of request worked here before: the same way again, each step looked up and checked.
+                    if planned.steps.isEmpty, typed == nil, !mode().isYours(.press), let place = OrbitMemory.place(of: input.observation), let way = memories.recall(request, in: place) {
+                        planned = (way.steps, CoworkerCaution.wantsAnswer(request))
+                        progress?.recalled = way.id
+                    }
+                }
                 let foreseen = !isPlanHeld ? await nextPlanned() : nil
-                if let page = foreseen?.page { input = CoworkerRequest(text: input.text, observation: page.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage) }
+                if let page = foreseen?.page { input = input.on(page.observation) }
                 var observation = foreseen?.page ?? observation
                 #if DEBUG
                 input.diagnosticTrace = trace
@@ -304,6 +378,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }
                 if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
+                // Something that decides where to look is missing. It is found out once, before the first step.
+                if direct == nil, !continuing, let facts = try await findOut(for: request, operation: operation) {
+                    guard operationID == operation else { return }
+                    input.known = facts.known
+                    if let answer = facts.answer { return try await say(answer, to: request, operation: operation) }
+                }
                 let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
                     : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)
                 // Where it only helps, nobody is asked for a permission and nothing fails without it.
@@ -359,7 +439,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     }
                     reply = reply.aimed(at: target)
                     (observation, context) = (shown, shown)
-                    input = CoworkerRequest(text: input.text, observation: shown.observation, history: input.history, now: input.now, timeZone: input.timeZone, checkpoints: input.checkpoints, onStage: input.onStage)
+                    input = input.on(shown.observation)
                 }
                 // In Show Me a text is shown, not typed.
                 if mode().isYours(reply.action), [.write, .revise].contains(reply.action) { reply = .init(message: reply.content, action: .answer, content: "", target: 0, start: "", minutes: 0) }
@@ -385,6 +465,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     // Only now: the note names numbers that are not on the page.
                     response = reply.honest(about: .init(text: progress?.goal ?? request, observation: input.observation, history: [], now: input.now, timeZone: input.timeZone)).message
                 }
+                if direct == nil, reply.action == .answer, !response.hasSuffix("?"), let assumed = progress?.facts?.assumed, !assumed.isEmpty { response += " " + assumed.joined(separator: " ") }
                 pending = reply.action == .answer ? nil : reply
                 pendingContext = observation
                 status = "Listening to you"
@@ -413,6 +494,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     }
                     return
                 }
+                if continuing, reply.action == .answer, !unverifiedCompletion, !response.hasSuffix("?") { remember() }
                 goHome()
                 waitingForInput = unverifiedCompletion || reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
                 expanded = reply.action == .diagram || !voiceEnabled
@@ -488,6 +570,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         planned = ([], false)
         context = page
+        // It looks different here now.
+        if let id = progress?.recalled { memories.forget(id); progress?.recalled = nil }
         return nil
     }
 
@@ -923,6 +1007,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 phase = Task.isCancelled ? .stopped : .ready
                 if conversationID == conversation {
                     progress?.record(proposal.action, result: outcome, verified: verified)
+                    progress?.took(proposal, on: bound.observation, askedFirst: saidYes)
+                    if !goesOn, verified { remember() }
                     if let previous = history.popLast() {
                         let results = progress?.checkpoints.map(\.result).joined(separator: "\n") ?? outcome
                         history.append(.init(request: previous.request, response: previous.response, artifact: previous.artifact, outcome: results))
@@ -1126,6 +1212,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     }
 
     private func interrupt(goesOn: Bool = false) {
+        if finding != nil { finding = nil }
         task?.cancel(); deadline?.cancel(); hideTask?.cancel()
         task = nil; deadline = nil; hideTask = nil
         voice.stop()
@@ -1297,7 +1384,7 @@ private struct CompanionPill: View {
     var body: some View {
         // Only the seconds need a clock.
         TimelineView(.periodic(from: .now, by: 1)) { time in
-            OrbitPill(look: controller.look(at: time.date), talk: { controller.onMicrophone?() }) {
+            OrbitPill(look: controller.look(at: time.date), talk: { controller.onMicrophone?() }, sources: controller.sources, skip: controller.finding == nil ? nil : { controller.skipFinding() }) {
                 CompanionEscapeButton { controller.stop() }.frame(width: 30, height: 22).background(.primary.opacity(0.07), in: .rect(cornerRadius: 6, style: .continuous))
                     .help("Stop clemii; press again to dismiss")
             }

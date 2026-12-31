@@ -6,7 +6,7 @@ enum OrbitOutcome: Equatable { case worked, failed, unchecked }
 
 /// What Orbit shows while you use it, as one value: the views only draw it.
 struct OrbitLook: Equatable {
-    enum Ring: Equatable { case waiting, listening(Double), turning, speaking, closed, open, broken }
+    enum Ring: Equatable { case waiting, listening(Double), turning, finding, speaking, closed, open, broken }
     var ring = Ring.waiting
     var title = ""
     /// Your own sentence, so a wrong word is seen before anything happens.
@@ -32,8 +32,10 @@ struct OrbitLook: Equatable {
 /// its own, so it keeps moving however busy clemii is.
 struct OrbitMotion: NSViewRepresentable {
     let isSpeaking: Bool, isStill: Bool
+    /// Finding out is calmer than doing.
+    var isCalm = false
     func makeNSView(context: Context) -> MotionView { MotionView() }
-    func updateNSView(_ view: MotionView, context: Context) { view.show(isSpeaking: isSpeaking, isStill: isStill) }
+    func updateNSView(_ view: MotionView, context: Context) { view.show(isSpeaking: isSpeaking, isStill: isStill, isCalm: isCalm) }
 
     final class MotionView: NSView {
         private var shown: [Bool]?
@@ -42,9 +44,9 @@ struct OrbitMotion: NSViewRepresentable {
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); redraw() }
         override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
         override func layout() { super.layout(); redraw() }
-        func show(isSpeaking: Bool, isStill: Bool) {
-            guard shown != [isSpeaking, isStill] else { return }
-            shown = [isSpeaking, isStill]
+        func show(isSpeaking: Bool, isStill: Bool, isCalm: Bool) {
+            guard shown != [isSpeaking, isStill, isCalm] else { return }
+            shown = [isSpeaking, isStill, isCalm]
             redraw()
         }
 
@@ -52,25 +54,26 @@ struct OrbitMotion: NSViewRepresentable {
             guard let shown, window != nil, bounds.width > 0 else { return }
             wantsLayer = true
             layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
-            effectiveAppearance.performAsCurrentDrawingAppearance { shown[0] ? speak(isStill: shown[1]) : turn(isStill: shown[1]) }
+            effectiveAppearance.performAsCurrentDrawingAppearance { shown[0] ? speak(isStill: shown[1]) : turn(isStill: shown[1], isCalm: shown[2]) }
         }
 
-        private func turn(isStill: Bool) {
+        private func turn(isStill: Bool, isCalm: Bool) {
             let round = CALayer(), arc = CAShapeLayer(), light = CALayer(), radius = bounds.width / 2, color = NSColor(ember)
             round.frame = bounds
             arc.frame = bounds
             arc.path = CGPath(ellipseIn: bounds, transform: nil)
-            (arc.fillColor, arc.strokeColor, arc.lineWidth, arc.lineCap, arc.strokeEnd) = (nil, color.withAlphaComponent(0.55).cgColor, 2, .round, 0.16)
+            (arc.fillColor, arc.strokeColor, arc.lineWidth, arc.lineCap, arc.strokeEnd) = (nil, color.withAlphaComponent(isCalm ? 0.6 : 0.55).cgColor, 2, .round, isCalm ? 0.36 : 0.16)
             arc.setAffineTransform(.init(rotationAngle: -58 * .pi / 180))
             light.frame = CGRect(x: bounds.midX + radius - 3, y: bounds.midY - 3, width: 6, height: 6)
             (light.cornerRadius, light.backgroundColor) = (3, color.cgColor)
-            round.addSublayer(arc); round.addSublayer(light)
+            round.addSublayer(arc)
+            if !isCalm { round.addSublayer(light) }
             layer?.addSublayer(round)
             guard !isStill else { return }
-            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-            (turn.byValue, turn.duration, turn.repeatCount, turn.isRemovedOnCompletion) = (CGFloat.pi * 2, 1.2, .infinity, false)
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z"), seconds = isCalm ? 3.6 : 1.2
+            (turn.byValue, turn.duration, turn.repeatCount, turn.isRemovedOnCompletion) = (CGFloat.pi * 2, seconds, .infinity, false)
             // By the clock, so it goes on where it was when it is drawn anew.
-            turn.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: 1.2)
+            turn.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: seconds)
             round.add(turn, forKey: "turn")
         }
 
@@ -107,7 +110,7 @@ struct OrbitRing: View {
             Circle().stroke(.primary.opacity(ring == .broken ? 0.4 : 0.24), style: .init(lineWidth: 2, dash: ring == .broken ? [3, 4] : []))
             if isListening { Circle().stroke(ember, lineWidth: 2 + level * 2.5).scaleEffect(1 + level * 0.12) }
             Circle().trim(from: 0, to: part).stroke(ember, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-            if ring == .turning || ring == .speaking { OrbitMotion(isSpeaking: ring == .speaking, isStill: isStill) }
+            if [.turning, .finding, .speaking].contains(ring) { OrbitMotion(isSpeaking: ring == .speaking, isStill: isStill, isCalm: ring == .finding) }
             if ring == .closed { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
             if ring == .open { Image(systemName: "eye").font(.system(size: 10, weight: .semibold)).transition(.opacity) }
         }
@@ -121,7 +124,12 @@ struct OrbitRing: View {
 struct OrbitPill<Stop: View>: View {
     let look: OrbitLook
     let talk: () -> Void
+    /// Where something that was found out comes from.
+    var sources: [OrbitResearch.Source] = []
+    /// Only while something is found out: go on without it.
+    var skip: (() -> Void)?
     @ViewBuilder let stop: () -> Stop
+    @State private var showsSources = false
     private var below: String { [look.heard.isEmpty ? "" : "\u{201C}\(look.heard)\u{201D}", look.detail].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ") }
 
     var body: some View {
@@ -129,19 +137,11 @@ struct OrbitPill<Stop: View>: View {
             Button(action: talk) { OrbitRing(ring: look.ring).padding(5).contentShape(.circle) }
                 .buttonStyle(.plain).help("Talk to clemii\u{2019}s AI \u{00B7} \(ClemiiShortcuts.chord(.assistant).displayName)")
                 .accessibilityLabel("Talk to clemii\u{2019}s AI assistant").accessibilityIdentifier("clemii.companion.microphone")
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(look.title).font(.system(size: 14, weight: .semibold)).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.status")
-                    // It always says that it is AI (EU AI Act Art. 50(1)).
-                    Text("AI").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 1)
-                        .overlay { RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.6), lineWidth: 0.75) }
-                        .help("clemii is AI and can make mistakes.").accessibilityLabel("AI assistant").accessibilityIdentifier("clemii.companion.ai-label")
-                }
-                if !below.isEmpty {
-                    Text(below).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.72)).truncationMode(.middle).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.progress")
-                }
+            if sources.isEmpty { words } else {
+                Button { showsSources.toggle() } label: { words.contentShape(.rect) }.buttonStyle(.plain).help("Where this comes from").accessibilityIdentifier("clemii.companion.sources")
+                    .popover(isPresented: $showsSources, arrowEdge: .top) { OrbitSources(sources: sources) }
             }
-            .lineLimit(1).frame(maxWidth: 300, alignment: .leading)
+            if let skip { Button("Skip", action: skip).buttonStyle(.plain).font(.system(size: 13)).help("Go on without it").accessibilityIdentifier("clemii.companion.skip") }
             stop()
         }
         .padding(.leading, 9).padding(.trailing, 13).frame(height: 52)
@@ -149,6 +149,39 @@ struct OrbitPill<Stop: View>: View {
         .fixedSize()
         .animation(.smooth(duration: 0.25), value: look.title)
         .accessibilityElement(children: .contain).accessibilityIdentifier("clemii.companion.cursor")
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(look.title).font(.system(size: 14, weight: .semibold)).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.status")
+                // It always says that it is AI (EU AI Act Art. 50(1)).
+                Text("AI").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 1)
+                    .overlay { RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.6), lineWidth: 0.75) }
+                    .help("clemii is AI and can make mistakes.").accessibilityLabel("AI assistant").accessibilityIdentifier("clemii.companion.ai-label")
+            }
+            if !below.isEmpty {
+                Text(below).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.72)).truncationMode(.middle).contentTransition(.opacity).accessibilityIdentifier("clemii.companion.progress")
+            }
+        }
+        .lineLimit(1).frame(maxWidth: 300, alignment: .leading)
+    }
+}
+
+/// Where a fact comes from, in the words of a person.
+private struct OrbitSources: View {
+    let sources: [OrbitResearch.Source]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Where this comes from").font(.system(size: 13, weight: .semibold))
+            ForEach(sources, id: \.name) { source in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(source.name).font(.system(size: 13))
+                    Text(source.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).frame(width: 260, alignment: .leading).padding(16)
     }
 }
 
