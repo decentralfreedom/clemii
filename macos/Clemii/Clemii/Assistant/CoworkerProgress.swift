@@ -62,6 +62,10 @@ struct CoworkerProgress: Sendable {
     }
     /// What was really done, in the words of each step. Never what a model says about it.
     var receipt: String { checkpoints.suffix(6).map(\.result).filter { !$0.isEmpty }.joined(separator: " ") }
+    /// Stuck once: another way is looked for. Stuck again: then it stops.
+    private(set) var hasReplanned = false
+    mutating func replan() { hasReplanned = true }
+    static let stuck = "You already took this step and the window did not change. It does not work here. Look at screen_context again and choose a DIFFERENT control or another way to the goal. If there is none, say in one sentence what is in the way."
     private var last: Data?
     /// The step was not carried out, so it may be proposed again.
     mutating func takeBack() { last.map { _ = proposals.remove($0) }; last = nil }
@@ -110,7 +114,10 @@ extension CoworkerGenerating {
         var input = request
         for attempt in 0...1 {
             let generated: CoworkerReply
-            do { generated = try await respond(to: input) } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerFinder.isWorthAsking(after: nil, to: input) {
+            do { generated = try await respond(to: input) } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerReader.isQuestion(input.text) {
+                guard let words = try await read(for: input) else { return CoworkerReply(message: "I can\u{2019}t find that in this window.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
+                return .init(message: words, action: .answer, content: "", target: 0, start: "", minutes: 0)
+            } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerFinder.isWorthAsking(after: nil, to: input) {
                 guard let control = try await find(for: input) else { throw CoworkerError.invalidResponse }
                 return CoworkerFinder.press(control)
             }
@@ -131,6 +138,10 @@ extension CoworkerGenerating {
             if attempt == 0, CoworkerFinder.isWorthAsking(after: reply, to: input), let control = try await find(for: input) { return CoworkerFinder.press(control) }
             // Asked for by itself, "press Cheapest" may well find it chosen. Within a task it leads nowhere.
             if feedback == nil, attempt == 0, !input.checkpoints.isEmpty { feedback = reply.chosenAlready(on: input.observation) }
+            // What the page says is read by itself, and the best of several is calculated.
+            if attempt == 0, reply.action == .answer, CoworkerReader.isQuestion(input.text), reply.isPromise || !reply.message.contains("?"), let words = try await read(for: input) {
+                return .init(message: words, action: .answer, content: "", target: 0, start: "", minutes: 0)
+            }
             if reply.isPromise {
                 guard attempt == 0 else { return .init(message: "I couldn\u{2019}t work that out from this window.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
                 feedback = CoworkerReply.announced

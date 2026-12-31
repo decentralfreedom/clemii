@@ -529,12 +529,15 @@ protocol CoworkerGenerating {
     func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element?
     /// Everything the request sets in this window, see `CoworkerForm`.
     func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next]
+    /// The answer as it stands in this window, see `CoworkerReader`.
+    func read(for request: CoworkerRequest) async throws -> String?
 }
 
 extension CoworkerGenerating {
     var supportsImages: Bool { false }
     func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? { nil }
     func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next] { [] }
+    func read(for request: CoworkerRequest) async throws -> String? { nil }
 }
 
 /// Answers with the Assistant's chosen model. With a ChatGPT plan it falls back to a model on
@@ -547,6 +550,9 @@ struct CoworkerLocalGenerator: CoworkerGenerating {
     }
     func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next] {
         try await LLMRuntime.shared.fillForm(for: request, provider: CoworkerModelSettings.provider)
+    }
+    func read(for request: CoworkerRequest) async throws -> String? {
+        try await LLMRuntime.shared.readAnswer(for: request, provider: CoworkerModelSettings.provider)
     }
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
         let provider = CoworkerModelSettings.provider

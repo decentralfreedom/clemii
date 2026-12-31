@@ -569,12 +569,13 @@ import Testing
 /// Show Me: clemii points, the person clicks.
 @MainActor struct OrbitShowMeTests {
     private final class Guide: CoworkerGenerating, CoworkerDesktopControlling {
-        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false, stumbles = 0, lastWords = "That was all."
+        var pressed = 0, pointedAt: [Int] = [], action = CoworkerReply.Action.press, result = OrbitFollow.Result.done, asked = 0, isForgetful = false, replans = 0, stumbles = 0, lastWords = "That was all."
         var context: CoworkerContext {
             .init(application: nil, observation: .init(application: "Shop", window: "", selectedText: "", visibleText: "Total 49 €. Step \(asked) \(pressed)", elements: [.init(id: 1, role: action == .press || action == .write ? "AXButton" : "AXTextField", label: isForgetful ? "Add a note" : "Buy now", url: nil)], editable: true, limitation: nil), desktop: self)
         }
         func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
             asked += 1
+            if request.validationFeedback == CoworkerProgress.stuck { replans += 1 }
             if isForgetful { return .init(message: "Next step.", action: .press, content: "", target: 1, start: "", minutes: 0) }
             return asked > 2 ? .init(message: lastWords, action: .answer, content: "", target: 0, start: "", minutes: 0)
                 : .init(message: "Next step.", action: action, content: [.fill, .searchPage, .write].contains(action) ? "Kiel" : "", target: action == .write ? 0 : 1, start: "", minutes: 0, more: true)
@@ -637,7 +638,7 @@ import Testing
         let guide = Guide(); guide.isForgetful = true
         let controller = await run(guide, "Get this and then get that", .withMe)
         defer { controller.dismiss() }
-        #expect(guide.pressed == 1 && guide.asked == 2, "\(guide.pressed) \(guide.asked) \(controller.status)")
+        #expect(guide.pressed == 1 && guide.asked == 3 && guide.replans == 1, "\(guide.pressed) \(guide.asked) \(controller.status)")
     }
     @Test func somethingElseIsNoStepAndNeverDone() async {
         let guide = Guide(); guide.result = .elsewhere

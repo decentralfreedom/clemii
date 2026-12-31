@@ -444,6 +444,15 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.finish(Task.isCancelled ? "cancelled" : "failed")
                 #endif
                 guard operationID == operation, !Task.isCancelled else { return }
+                // The same step again leads nowhere. Once, another way is looked for on what is there now.
+                if case CoworkerProgressError.noProgress = error, progress?.hasReplanned == false {
+                    progress?.replan()
+                    planned = ([], false) // `halfway` stays: what was pressed is not pressed again.
+                    status = "Trying another way"
+                    context = await contextCapture(observation.application)
+                    guard operationID == operation, !Task.isCancelled else { return }
+                    return submit(progress?.goal ?? request, continuing: true, feedback: CoworkerProgress.stuck)
+                }
                 deadline?.cancel()
                 goHome()
                 phase = .ready
