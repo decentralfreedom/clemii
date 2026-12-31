@@ -10,7 +10,7 @@ enum CoworkerForm {
     static let instructions = "A user says what they want done in a window. Take the request apart: one entry for EACH thing in it that a field, switch or menu of the window can hold, in the order it was said, to the very end. said: the words of the user for this one thing. number: the ONE control it belongs to. value: for a field the shortest value, only 3 for three guests and only 80 for under 80 euros; for a date YYYY-MM-DD and for a time HH:MM; for a switch on or off; for a menu the wanted choice, such as price, lowest first for cheapest first. A thing belongs to one control only. Nothing for controls the user said nothing about. Never make up a value."
     /// No lengths in here: they make the grammar huge, and preparing it once took 38 seconds. The code cuts instead.
     static let schema = #"{"type":"object","properties":{"values":{"type":"array","items":{"type":"object","properties":{"said":{"type":"string"},"number":{"type":"integer"},"value":{"type":"string"}},"required":["said","number","value"],"additionalProperties":false}}},"required":["values"],"additionalProperties":false}"#
-    private static let fields: Set = [kAXTextFieldRole, kAXComboBoxRole, CoworkerDateField.date, CoworkerDateField.time]
+    private static let fields = CoworkerFillable.fields
 
     static func controls(on page: CoworkerObservation) -> [CoworkerObservation.Element] {
         page.elements.filter { !$0.label.isEmpty && $0.value != CoworkerPrivacy.hidden && (fields.contains($0.role) || [kAXCheckBoxRole, kAXPopUpButtonRole].contains($0.role)) }

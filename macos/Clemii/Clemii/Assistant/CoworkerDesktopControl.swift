@@ -208,7 +208,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         if fields.contains(where: { _, field in
             var settable = DarwinBoolean(false)
             return AXUIElementIsAttributeSettable(field, kAXValueAttribute as CFString, &settable) == .success && settable.boolValue
-        }) || targets.values.contains(where: { CoworkerAX.string(kAXRoleAttribute, $0) == kAXPopUpButtonRole }) || !dates.isEmpty { actions.append(.fill) }
+        }) || targets.values.contains(where: { CoworkerAX.string(kAXRoleAttribute, $0) .map { [kAXPopUpButtonRole, kAXSliderRole].contains($0) } == true }) || !dates.isEmpty { actions.append(.fill) }
         if fields.contains(where: { id, field in isSearchField(field, id: id) && !(values[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             actions.append(.submitSearch)
         }
@@ -351,6 +351,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                     try await Task.sleep(for: .milliseconds(50))
                 }) else { return .init(message: "I couldn\u{2019}t set \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
                 return .init(message: "Set \u{201C}\(name)\u{201D} to \(set).", verification: .verified)
+            }
+            if reply.action == .fill, let node = targets[reply.target], CoworkerAX.string(kAXRoleAttribute, node) == kAXSliderRole {
+                let name = labels[reply.target] ?? "the slider"
+                guard let state = CoworkerSlider.state(node), let wanted = CoworkerSlider.wanted(reply.content, in: state) else { throw DesktopError.notPressed(name, "does not go to \(reply.content)") }
+                guard let set = try await CoworkerSlider.set(node, to: wanted) else { return .init(message: "I couldn\u{2019}t move \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
+                return .init(message: "Set \u{201C}\(name)\u{201D} to \(CoworkerSlider.text(set)).", verification: .verified)
             }
             let field = try boundField(reply.target)
             if reply.action == .fill {

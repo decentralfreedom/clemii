@@ -100,6 +100,10 @@ nonisolated enum CoworkerPageReader {
                 found.append(.init(node: node, path: stop.path, label: value, frame: frame, element: .init(id: 0, role: CoworkerItem.role, label: String(value.prefix(160)), url: nil, value: kind.rawValue)))
                 continue
             }
+            if role == kAXSliderRole, !isPrivate, let state = CoworkerSlider.state(node), !stop.isBelow || frame.map({ $0.width > 1 }) == true {
+                let name = title.isEmpty ? "Slider" : title
+                found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: role, label: String(name.prefix(160)), url: nil, value: CoworkerSlider.shown(state), offscreen: stop.isBelow ? true : nil)))
+            }
             let isOption = role == kAXStaticTextRole && !title.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
             if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role),
                !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {
