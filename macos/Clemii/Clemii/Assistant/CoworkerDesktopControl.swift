@@ -360,7 +360,13 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             }
             let field = try boundField(reply.target)
             if reply.action == .fill {
-                guard try await fillPageField(field, text: reply.content) else {
+                let isFilled: Bool
+                do { isFilled = try await fillPageField(field, text: reply.content) } catch let error where !(error is CancellationError) {
+                    // Nothing was sent. Some boxes look like a field and only offer a list, and no page says so beforehand.
+                    guard try await openList(of: field) else { throw error }
+                    return .init(message: "\u{201C}\(labels[reply.target] ?? "The field")\u{201D} takes no text. Its list is open now: press the option that fits.", verification: .changed)
+                }
+                guard isFilled else {
                     // Some pages put another field in place of the one that was clicked. That one is found with the next look.
                     if CoworkerAX.string(kAXRoleAttribute, field) == nil { throw changed("14") }
                     // One line that shows something else now, such as a day that opens a calendar. Nothing was sent, so the next look
@@ -453,6 +459,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let answer = await answered(to: before)
             if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
             // Opening a menu changes nothing yet. On a slow page it is found with the next look, and a step without effect is not taken twice.
+            if (try? await openList(of: target)) == true { return .init(message: "Opened \u{201C}\(label)\u{201D}.", verification: .changed) }
             if sent, [kAXComboBoxRole, kAXPopUpButtonRole, kAXMenuButtonRole].contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
                 return .init(message: "I pressed \u{201C}\(label)\u{201D} to open it.", verification: .changed)
             }
@@ -520,18 +527,29 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return field
     }
 
-    /// Also the box that looks like a field and only offers a list: it takes no text.
-    private static func isMenu(_ control: AXUIElement) -> Bool {
-        switch CoworkerAX.string(kAXRoleAttribute, control) {
-        case kAXPopUpButtonRole: return true
-        case kAXComboBoxRole:
-            var settable = DarwinBoolean(false)
-            return AXUIElementIsAttributeSettable(control, kAXValueAttribute as CFString, &settable) == .success && !settable.boolValue
-        default: return false
+    private func openList(of field: AXUIElement) async throws -> Bool {
+        func isOpen() -> Bool { CoworkerAX.attribute(kAXExpandedAttribute, field) as? Bool == true }
+        guard CoworkerAX.string(kAXRoleAttribute, field) == kAXComboBoxRole else { return false }
+        try validate()
+        // Some pages take no notice of a press from outside. The down arrow opens a list too, and changes no text.
+        for way in 0..<3 {
+            if way == 1 { AXUIElementPerformAction(field, kAXPressAction as CFString) }
+            if way == 2 {
+                AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                try await Task.sleep(for: .milliseconds(100))
+                try validate()
+                guard Self.isFocused(field, in: AXUIElementCreateApplication(application.processIdentifier)) else { return false }
+                try Self.key(125, flags: [], to: application.processIdentifier)
+            }
+            for _ in 0..<(way == 0 ? 1 : 10) {
+                if isOpen() { return true }
+                try await Task.sleep(for: .milliseconds(100))
+            }
         }
+        return false
     }
     private func boundMenu(_ id: Int) -> (element: AXUIElement, label: String)? {
-        guard let menu = targets[id], let label = labels[id], Self.isMenu(menu),
+        guard let menu = targets[id], let label = labels[id], CoworkerAX.string(kAXRoleAttribute, menu) == kAXPopUpButtonRole,
               CoworkerCaution.isStill(label, now: CoworkerAX.label(menu)), CoworkerAX.attribute(kAXEnabledAttribute, menu) as? Bool != false else { return nil }
         return (menu, label)
     }

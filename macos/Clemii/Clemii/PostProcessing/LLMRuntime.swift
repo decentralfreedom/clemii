@@ -1050,6 +1050,9 @@ final class LLMRuntime {
             guard let json else { throw CoworkerError.invalidResponse }
             return try CoworkerReply.decode(json)
         } catch {
+            #if DEBUG
+            request.diagnosticTrace?.event("reply.rejected", ["why": CoworkerReply.shape(json ?? raw)])
+            #endif
             guard request.validationFeedback == nil else { throw error }
             var repair = request
             repair.validationFeedback = CoworkerReply.feedback(forUnusable: json ?? "")

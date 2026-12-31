@@ -186,13 +186,26 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         return "Your last response did not fit the schema. Return every field, with content filled for the action you choose."
     }
 
+    /// Too much of something harmless is left out, instead of throwing the whole reply away.
+    private var trimmed: Self {
+        var reply = Self(message: message.count > 600 ? message.prefix(599) + "\u{2026}" : message, action: action, content: content, target: target, start: start, minutes: minutes, subject: subject, more: more)
+        reply.then = Array(then.prefix(3))
+        return reply
+    }
+    #if DEBUG
+    /// Which part did not fit, and nothing of what it said.
+    static func shape(_ raw: String) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { return "no JSON object, \(raw.count) characters" }
+        return object.keys.sorted().map { key in "\(key):" + ((object[key] as? String).map { key == "action" ? $0 : "\($0.count)" } ?? (object[key] as? [Any]).map { "[\($0.count)]" } ?? "\(object[key] ?? "")") }.joined(separator: " ")
+    }
+    #endif
     static func decode(_ raw: String) throws -> Self {
         guard raw.utf8.count < 20_000, let data = raw.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).subtracting(["content", "start", "minutes", "subject", "more", "then"]) == ["message", "action", "target"],
-              let reply = try? JSONDecoder().decode(Self.self, from: data),
+              let reply = (try? JSONDecoder().decode(Self.self, from: data))?.trimmed,
               !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              reply.message.count <= 600, reply.then.count <= 3, reply.then.allSatisfy({ $0.label.count <= 200 && $0.content.count <= 500 }), reply.content.count <= 6_000, reply.subject.count <= 300,
+              reply.then.allSatisfy({ $0.label.count <= 200 && $0.content.count <= 500 }), reply.content.count <= 6_000, reply.subject.count <= 300,
               !reply.subject.contains(where: \.isNewline),
               reply.target >= 0, reply.minutes >= 0, reply.minutes <= 480,
               !reply.message.contains("<think>"), !reply.content.contains("<tool_call>") else {
@@ -207,6 +220,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
                 throw CoworkerError.invalidResponse
             }
         }
+        // "I will search" announces something. It is no answer.
         if reply.more && [.answer, .diagram, .meeting, .email].contains(reply.action) { throw CoworkerError.invalidResponse }
         return reply
     }

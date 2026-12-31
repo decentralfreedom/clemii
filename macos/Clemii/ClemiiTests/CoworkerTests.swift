@@ -36,6 +36,10 @@ struct CoworkerTests {
     @Test("Incomplete or unknown actions cannot become executable replies")
     func schema() throws {
         #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"write"}"#) }
+        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"message":"","action":"answer","content":"","target":0}"#) }
+        let step = #"{"action":"press","label":"Next","content":""}"#
+        let long = try CoworkerReply.decode(#"{"message":"Next","action":"press","content":"","target":2,"start":"","minutes":0,"subject":"","more":true,"then":[\#([step, step, step, step].joined(separator: ","))]}"#)
+        #expect(long.then.count == 3 && long.more, "One planned step too many is left out")
         #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"message":"done","action":"send","content":"x","target":0,"start":"","minutes":0}"#) }
         #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"message":"done","action":"meeting","content":"Tom","target":0,"start":"tomorrow","minutes":30}"#) }
     }

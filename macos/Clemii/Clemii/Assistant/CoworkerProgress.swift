@@ -143,6 +143,9 @@ extension CoworkerGenerating {
             let data = try JSONEncoder().encode(generated)
             let decoded = try CoworkerReply.decode(String(decoding: data, as: UTF8.self))
             if let available = input.observation.availableActions, !available.contains(decoded.action) {
+                #if DEBUG
+                input.diagnosticTrace?.event("reply.rejected", ["why": "not possible here: \(decoded.action.rawValue)"])
+                #endif
                 throw CoworkerError.invalidResponse
             }
             let normalized = input.observation.mailDraft == nil ? decoded : CoworkerMailDraftPolicy.normalize(decoded)
@@ -171,6 +174,9 @@ extension CoworkerGenerating {
                 feedback = mismatch
             }
             if let feedback {
+                #if DEBUG
+                input.diagnosticTrace?.event("reply.rejected", ["why": feedback])
+                #endif
                 guard attempt == 0 else { throw CoworkerError.invalidResponse }
                 input.validationFeedback = feedback
             } else { return reply }
