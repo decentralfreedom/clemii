@@ -126,7 +126,10 @@ extension LLMRuntime {
     /// Empty when nothing fits, and also when it could not be asked: the model's own plan stands then.
     func fillForm(for request: CoworkerRequest, provider: LLMProvider) async throws -> [CoworkerReply.Next] {
         do {
-            return try await askSmall(CoworkerForm.instructions, CoworkerForm.question(request), schema: CoworkerForm.schema, provider: provider, trace: request.diagnosticTrace).map { CoworkerForm.steps(in: $0, for: request) } ?? []
+            return try await askInTurn(CoworkerForm.instructions, CoworkerForm.question(request), schema: CoworkerForm.schema, provider: provider, trace: request.diagnosticTrace) {
+                let steps = CoworkerForm.steps(in: $0, for: request)
+                return steps.isEmpty ? nil : steps
+            } ?? []
         } catch {
             try Task.checkCancellation()
             return []

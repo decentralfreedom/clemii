@@ -508,6 +508,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     response = receipt + (receipt.hasSuffix("Have a look.") ? "" : " Have a look.")
                 } else if direct == nil {
                     // Only now: the note names numbers that are not on the page.
+                    let reply = continuing && reply.action == .answer ? reply.saying(CoworkerCaution.withoutClaims(reply.message)) : reply
                     response = reply.honest(about: .init(text: progress?.goal ?? request, observation: input.observation, history: [], now: input.now, timeZone: input.timeZone)).message
                 }
                 if direct == nil, reply.action == .answer, !response.hasSuffix("?"), let assumed = progress?.facts?.assumed, !assumed.isEmpty { response += " " + assumed.joined(separator: " ") }

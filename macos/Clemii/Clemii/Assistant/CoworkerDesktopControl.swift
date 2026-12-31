@@ -292,8 +292,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 for _ in 0..<15 {
                     try? await Task.sleep(for: .milliseconds(100))
                     if let current = CoworkerAX.element(kAXFocusedWindowAttribute, app),
-                       let beforeWindow, CFEqual(current, beforeWindow), let beforeTabs,
-                       CoworkerBrowserState.read(current).tabCount == beforeTabs + 1 {
+                       let beforeWindow, CFEqual(current, beforeWindow),
+                       // A window with a single tab shows no bar, so it reports none.
+                       CoworkerBrowserState.read(current).tabCount == (beforeTabs ?? 1) + 1 {
                         return CoworkerActionResult(message: "Opened a new tab in \(browser.localizedName ?? "your browser").", verification: .verified, applicationPID: browser.processIdentifier)
                     }
                 }
@@ -445,6 +446,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             // A control that is gone afterwards, such as a suggestion in a list, was taken.
             let answer = await answered(to: before)
             if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
+            // Opening a menu changes nothing yet. On a slow page it is found with the next look, and a step without effect is not taken twice.
+            if sent, [kAXComboBoxRole, kAXPopUpButtonRole, kAXMenuButtonRole].contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
+                return .init(message: "I pressed \u{201C}\(label)\u{201D} to open it.", verification: .changed)
+            }
             return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
 
         case .clickHere:
@@ -833,7 +838,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 }
             }
             if let url = lastState?.url, url != sourcePage, lastState?.documentReady == true, reason == "deadline" {
-                return .init(message: "Another page opened than the link said. Have a look.", verification: .changed)
+                let title = CoworkerAX.string(kAXTitleAttribute, window) ?? ""
+                return .init(message: title.isEmpty ? "A new page is open. Have a look." : "\u{201C}\(title.prefix(80))\u{201D} is open. Have a look.", verification: .changed)
             }
             var result = CoworkerActionResult(message: "The browser action was sent, but I couldn't verify the destination. Please check the page.", verification: .unverified)
             #if DEBUG

@@ -175,6 +175,9 @@ extension CoworkerGenerating {
 
 extension CoworkerReply {
     /// No condition may disappear quietly. What could not be seen on the page is said.
+    func saying(_ words: String) -> CoworkerReply {
+        .init(message: words, action: action, content: content, target: target, start: start, minutes: minutes, subject: subject, more: more)
+    }
     @MainActor func honest(about request: CoworkerRequest) -> CoworkerReply {
         guard action == .answer, !more else { return self }
         var calendar = Calendar(identifier: .gregorian)

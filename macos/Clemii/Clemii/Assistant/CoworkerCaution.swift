@@ -83,6 +83,8 @@ nonisolated enum CoworkerCaution: Equatable {
         func has(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
         let verbs = "send|delete|erase|remove|publish|pay|buy|purchase|donate|unsubscribe|subscribe|uninstall|transfer|checkout|senden|abschicken|absenden|löschen|entfernen|veröffentlichen|bezahlen|zahlen|kaufen|bestellen|überweisen|spenden|kündigen|abonnieren|abmelden|deinstallieren|posten"
         if has("zahlungspflichtig|kostenpflichtig|\\b(?:place|complete|confirm|submit) (?:an |the |your |my )?order|\\border now\\b|\\bcheck out\\b|\\blog ?out\\b|\\bsign ?out\\b|\\b(?:cancel|end|upgrade|change|start) (?:my |the |your )?(?:plan|subscription|membership|trial|order|booking)\\b") { return true }
+        // It enters what the browser knows about the person.
+        if has("\\bauto ?fill\\b|\\bautomatisch(?:es)? ausfüllen\\b") { return true }
         if has("^(?:book|book now|book it|buchen|post)$|\\b(?:jetzt|verbindlich|now) (?:\\w+ ){0,2}(?:buchen|reservieren)\\b|\\b(?:confirm|complete) (?:the |your |my )?(?:booking|reservation|purchase|payment)\\b|\\bbuchung (?:abschließen|bestätigen)\\b|\\breserve now\\b") { return true }
         // At the start it is what the control does; in a long text it is only mentioned.
         if has("^(?:jetzt |now |please |bitte )?(?:\(verbs))\\b") { return true }
@@ -215,6 +217,14 @@ nonisolated enum CoworkerCaution: Equatable {
         let text = page.visibleText.replacingOccurrences(of: "\u{00A0}", with: " ")
         let found = Set(regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } })
         return found.count == 1 ? found.first : nil
+    }
+
+    /// "I've filled the form. Which day?" keeps its question. What was done is told by the steps themselves.
+    static func withoutClaims(_ message: String) -> String {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasSuffix("?") else { return message }
+        let kept = text.replacingOccurrences(of: #"(?i)(?:^|(?<=[.!]\s))(?:I[\u2019']ve|I have|Ich habe)\b[^.!?]*[.!]\s+"#, with: "", options: .regularExpression)
+        return kept.isEmpty ? message : kept
     }
 
     /// A reading of the page: every number in it stands there. Anything else could be a claim of something done.

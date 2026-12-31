@@ -59,6 +59,10 @@ enum CoworkerBrowserDebugCheck {
                     let goal = ProcessInfo.processInfo.environment["CLEMII_BROWSER_GOAL"] ?? "Open a new tab, go to https://www.youtube.com/, search for David Guetta and open the first music video."
                     if args.contains("--test-browser-agent") {
                         CoworkerDiagnostics.shared.enabled = true
+                        if ProcessInfo.processInfo.environment["CLEMII_WARM_QWEN"] != nil {
+                            LLMRuntime.shared.preload(provider: .qwen35_4b)
+                            for _ in 0..<150 where LLMRuntime.shared.warmQwenModel == nil { try await Task.sleep(for: .milliseconds(200)) }
+                        }
                         let controller = AssistantCompanionController(voiceEnabled: false, mode: { ProcessInfo.processInfo.environment["CLEMII_ORBIT_MODE"].flatMap(OrbitMode.init) ?? .withMe })
                         defer { controller.dismiss() }
                         let stalls = CoworkerStallMeter { controller.status }
