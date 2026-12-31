@@ -22,6 +22,7 @@ import Testing
         #expect(learn("Fly tomorrow", [.init(action: .fill, role: "AXTextField", label: "Date", content: "2026-12-31")]) == nil, "A date that was worked out")
         #expect(learn("Pick Friday", [.init(action: .press, role: "AXButton", label: "Friday 2 January", content: "")]) == nil, "A date on a button")
         #expect(learn("Search for soup under 5", [.init(action: .fill, role: "AXTextField", label: "Search", content: "soup")]) == nil, "A condition nobody set")
+        #expect(learn("Trag als Stadt Bremen ein und zwei Gäste", [.init(action: .fill, role: "AXTextField", label: "City", content: "Bremen")]) == nil, "Half of what was asked")
         #expect(learn("Send it", [.init(action: .press, role: "AXButton", label: "Send", content: "")]) == nil)
         #expect(learn("My card is x", [.init(action: .fill, role: "AXTextField", label: "Card number", content: "x")]) == nil)
         #expect(learn("Open the mail", [.init(action: .press, role: "AXLink", label: "Invoice from the doctor", content: "")]) == nil, "Names of links are what the page says")

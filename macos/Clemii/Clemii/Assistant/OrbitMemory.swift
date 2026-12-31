@@ -47,6 +47,10 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
         }
         // A number that went nowhere was a condition nobody set.
         guard words.replacingOccurrences(of: #"\{\d+\}"#, with: "", options: .regularExpression).rangeOfCharacter(from: .decimalDigits) == nil else { return nil }
+        // Two things asked and one done is half a way: "City Bremen and two guests".
+        let parts = words.components(separatedBy: ",").flatMap { $0.replacingOccurrences(of: #"\b(?:and|then|und|dann)\b"#, with: "\n", options: .regularExpression).components(separatedBy: "\n") }
+            .filter { $0.contains(where: \.isLetter) || $0.contains("{") }
+        guard parts.count <= steps.count else { return nil }
         return .init(place: place, words: words, steps: steps.compactMap { $0 }, used: now)
     }
 

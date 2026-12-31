@@ -75,8 +75,18 @@ nonisolated struct OrbitTrip: OrbitSkill, Equatable {
         return (host == "bahn.de" || host == "www.bahn.de") && url.path == "/buchung/fahrplan/suche"
     }
 
+    /// Both places are in: search. Day and time are set in the list, where it takes no calendar.
+    private static func search(on page: CoworkerObservation, _ address: String) -> CoworkerReply? {
+        guard let url = URLComponents(string: address), ["bahn.de", "www.bahn.de"].contains(url.host?.lowercased() ?? ""), ["", "/"].contains(url.path),
+              ["Start", "Ziel"].allSatisfy({ name in page.elements.contains { $0.label == name && $0.value?.isEmpty == false } }),
+              let button = page.only(page.elements.filter { $0.role == "AXButton" && $0.label == "Suchen" }) else { return nil }
+        return .init(message: "I\u{2019}ll search.", action: .press, content: "", target: button.id, start: "", minutes: 0, more: true)
+    }
+
     static func next(for request: String, on page: CoworkerObservation, now: Date, calendar: Calendar) -> CoworkerReply? {
-        guard let address = page.pageURL, isList(address), let trip = wish(in: request, now: now, calendar: calendar) else { return nil }
+        guard let address = page.pageURL, let trip = wish(in: request, now: now, calendar: calendar) else { return nil }
+        if let search = search(on: page, address) { return search }
+        guard isList(address) else { return nil }
         if let wanted = trip.address(from: address, calendar: calendar) {
             return .init(message: "I\u{2019}ll set the day and the time.", action: .navigate, content: wanted, target: 0, start: "", minutes: 0, more: true)
         }

@@ -483,6 +483,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 try? await Task.sleep(for: .milliseconds(50))
                 items = openItems(of: menu)
             }
+            // Some of these buttons open a panel instead of a menu. It is on the page now, and the next look finds it.
+            if items.isEmpty, openMenu == nil { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
             let names = items.map { CoworkerAX.label($0) }
             guard let index = await CoworkerForm.choose(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
                 await close(menu)

@@ -76,6 +76,8 @@ enum CoworkerReader {
         let ties = fitting.filter { $0.value == win.value && $0.name != win.name }.map(\.name)
         return "\(win.name): \(win.figure)\(win.price.isEmpty || win.price == win.figure ? "" : ", \(win.price)")." + (ties.isEmpty ? "" : " The same goes for \(ties.joined(separator: " and ")).") + (scope.isEmpty ? "" : " That is the best\(scope).")
     }
+    static func isNothing(_ answer: String) -> Bool { answer.hasPrefix("None of the ") }
+
     enum Column { case price, rating, other }
     static func column(_ request: String) -> Column {
         func has(_ pattern: String) -> Bool { request.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }

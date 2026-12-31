@@ -413,7 +413,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
                 // It all stands here already: read it and calculate, instead of setting filters first.
-                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input) {
+                // That nothing here fits is no answer yet: nobody has searched.
+                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input), !CoworkerReader.isNothing(best) {
                     guard operationID == operation else { return }
                     return try await say(best, to: request, operation: operation)
                 }

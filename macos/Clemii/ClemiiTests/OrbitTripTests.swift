@@ -70,6 +70,14 @@ import Testing
         .init(application: "Safari", window: "", selectedText: "", visibleText: text ?? list, elements: elements, editable: false, limitation: nil,
               pageURL: "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=Bremen%20Hbf&hd=\(day)&hza=\(kind)&hz=%5B%5D")
     }
+    @Test func searchesOnceBothPlacesAreIn() {
+        func start(_ goal: String?) -> CoworkerReply? {
+            next("schnellster Zug morgen von Bremen nach Kempten", .init(application: "Safari", window: "", selectedText: "", visibleText: "", elements: [
+                .init(id: 1, role: "AXTextField", label: "Start", url: nil, value: "Bremen Hbf"), .init(id: 2, role: "AXTextField", label: "Ziel", url: nil, value: goal),
+                .init(id: 3, role: "AXButton", label: "Suchen", url: nil)], editable: false, limitation: nil, pageURL: "https://www.bahn.de/"))
+        }
+        #expect(start("Kempten")?.target == 3 && start("Kempten")?.action == .press && start(nil) == nil)
+    }
     private func next(_ request: String, _ page: CoworkerObservation) -> CoworkerReply? { OrbitTrip.next(for: request, on: page, now: now, calendar: calendar) }
 
     @Test func setsDayAndTimeFirst() throws {
