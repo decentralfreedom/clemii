@@ -332,6 +332,17 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     if let halfway, reply.action == .press, input.observation.elements.first(where: { $0.id == reply.target })?.label == halfway { throw CoworkerProgressError.noProgress }
                     let picks = reply.action == .press && input.observation.elements.first { $0.id == reply.target }?.role == "AXOption"
                     if !(isPlanHeld && picks) { planned = [.fill, .press].contains(reply.action) ? (reply.then, reply.more) : ([], false) }
+                    // Everything that was said is set, not only what came to mind first.
+                    if CoworkerForm.isWorthAsking(after: reply, to: input) {
+                        let steps = try await generator.form(for: input)
+                        try Task.checkCancellation()
+                        guard operationID == operation else { return }
+                        if let first = steps.first, let set = first.reply(on: input.observation, more: true) {
+                            let plan = CoworkerForm.plan(Array(steps.dropFirst()), with: reply, on: input.observation, for: progress?.goal ?? request)
+                            planned = plan
+                            reply = .init(message: reply.message, action: set.action, content: set.content, target: set.target, start: "", minutes: 0, more: plan.more || !plan.steps.isEmpty)
+                        }
+                    }
                     isPlanHeld = false
                 }
                 try Task.checkCancellation()
@@ -366,10 +377,10 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 CoworkerModelSettings.fallbackNotice = nil
                 let unverifiedCompletion = trip == nil && continuing && reply.action == .answer && !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
                     && !CoworkerCaution.isRead(reply.message, from: input.observation)
-                if unverifiedCompletion, let last = progress?.checkpoints.last {
+                if unverifiedCompletion, let receipt = progress?.receipt, !receipt.isEmpty {
                     // A model's terminal prose cannot certify that the remaining goal was
-                    // completed. Report only a native receipt, then return control by voice.
-                    response = "The last confirmed step was: \(last.result) What would you like next?"
+                    // completed. Report only native receipts, then return control by voice.
+                    response = receipt + (receipt.hasSuffix("Have a look.") ? "" : " Have a look.")
                 } else if direct == nil {
                     // Only now: the note names numbers that are not on the page.
                     response = reply.honest(about: .init(text: progress?.goal ?? request, observation: input.observation, history: [], now: input.now, timeZone: input.timeZone)).message

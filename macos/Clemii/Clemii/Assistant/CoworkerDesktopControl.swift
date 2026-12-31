@@ -203,7 +203,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         if fields.contains(where: { _, field in
             var settable = DarwinBoolean(false)
             return AXUIElementIsAttributeSettable(field, kAXValueAttribute as CFString, &settable) == .success && settable.boolValue
-        }) { actions.append(.fill) }
+        }) || targets.values.contains(where: { CoworkerAX.string(kAXRoleAttribute, $0) == kAXPopUpButtonRole }) { actions.append(.fill) }
         if fields.contains(where: { id, field in isSearchField(field, id: id) && !(values[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             actions.append(.submitSearch)
         }
@@ -335,6 +335,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         case .fill, .submitSearch, .searchPage:
             try await activate(application)
             try validate()
+            if reply.action == .fill, let menu = boundMenu(reply.target) { return try await choose(reply.content, in: menu.element, name: menu.label) }
             let field = try boundField(reply.target)
             if reply.action == .fill {
                 guard try await fillPageField(field, text: reply.content) else {
@@ -385,6 +386,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             try await activate(application)
             try validate()
             try Task.checkCancellation()
+            // A menu left open holds up its whole app. It is opened only to choose from it.
+            if let menu = boundMenu(reply.target) { return try await choose(reply.content.isEmpty ? request : reply.content, in: menu.element, name: menu.label) }
             // A search button and Return in its field have the same postcondition.
             // Bind the query before dispatch; never send a second event as a retry.
             let searchQuery = queryForSearchButton(target, label: label)
@@ -462,6 +465,57 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
               CoworkerBrowserState.insidePage(field, window: window),
               CoworkerAX.attribute(kAXEnabledAttribute, field) as? Bool != false else { throw DesktopError.unavailableControl }
         return field
+    }
+
+    private func boundMenu(_ id: Int) -> (element: AXUIElement, label: String)? {
+        guard let menu = targets[id], let label = labels[id], CoworkerAX.string(kAXRoleAttribute, menu) == kAXPopUpButtonRole,
+              CoworkerCaution.isStill(label, now: CoworkerAX.label(menu)), CoworkerAX.attribute(kAXEnabledAttribute, menu) as? Bool != false else { return nil }
+        return (menu, label)
+    }
+
+    /// Opens a menu, takes the option that was meant and closes it again in any case.
+    private func choose(_ wanted: String, in menu: AXUIElement, name: String) async throws -> CoworkerActionResult {
+        // While a menu is open its app answers no press. So the press must not hold up the screen.
+        Task.detached { AXUIElementPerformAction(menu, kAXPressAction as CFString) }
+        return await Task { @MainActor in
+            var items: [AXUIElement] = []
+            for _ in 0..<30 where items.isEmpty {
+                try? await Task.sleep(for: .milliseconds(50))
+                items = openItems(of: menu)
+            }
+            let names = items.map { CoworkerAX.label($0) }
+            guard let index = CoworkerForm.option(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
+                await close(menu)
+                let offered = names.filter { !$0.isEmpty }.prefix(12).joined(separator: ", ")
+                return .init(message: offered.isEmpty ? "I couldn\u{2019}t open \u{201C}\(name)\u{201D}." : "\u{201C}\(name)\u{201D} offers: \(offered).", verification: offered.isEmpty ? .unverified : .changed)
+            }
+            let item = items[index], chosen = names[index], folded = CoworkerInstantCommand.folded(chosen)
+            Task.detached { AXUIElementPerformAction(item, kAXPressAction as CFString) }
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(50))
+                if CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded, openItems(of: menu).isEmpty {
+                    return .init(message: "Set \u{201C}\(name)\u{201D} to \(chosen).", verification: .verified)
+                }
+            }
+            await close(menu)
+            return .init(message: "I chose \(chosen) for \u{201C}\(name)\u{201D}, but can\u{2019}t see it there.", verification: .unverified)
+        }.value
+    }
+    private func openItems(of menu: AXUIElement) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        func children(_ node: AXUIElement) -> [AXUIElement] { CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] ?? [] }
+        func isMenu(_ node: AXUIElement) -> Bool { CoworkerAX.string(kAXRoleAttribute, node) == kAXMenuRole }
+        // An app hangs its open menu under the control. A web page's menu belongs to the app or to where the focus is.
+        let focus = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
+        let open = children(menu).first(where: isMenu) ?? children(app).first(where: isMenu)
+            ?? focus.flatMap { isMenu($0) ? $0 : CoworkerAX.element(kAXParentAttribute, $0).flatMap { isMenu($0) ? $0 : nil } }
+        return open.map(children)?.filter { CoworkerAX.string(kAXRoleAttribute, $0) == kAXMenuItemRole } ?? []
+    }
+    private func close(_ menu: AXUIElement) async {
+        for _ in 0..<3 where !openItems(of: menu).isEmpty {
+            try? Self.key(53, flags: [], to: application.processIdentifier)
+            try? await Task.sleep(for: .milliseconds(150))
+        }
     }
 
     private func isSearchField(_ field: AXUIElement, id: Int) -> Bool {

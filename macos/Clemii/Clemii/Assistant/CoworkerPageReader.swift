@@ -93,7 +93,7 @@ nonisolated enum CoworkerPageReader {
                !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {
                 let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
                 found.append(.init(node: node, path: stop.path, label: title, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
-                    value: isPrivate ? CoworkerPrivacy.hidden : [kAXTextFieldRole, kAXComboBoxRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
+                    value: isPrivate ? CoworkerPrivacy.hidden : [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
                     subrole: part.subrole, offscreen: stop.isBelow ? true : nil)))
             }
             // A page repeats the words of a field below it.

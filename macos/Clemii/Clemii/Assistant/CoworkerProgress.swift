@@ -60,6 +60,8 @@ struct CoworkerProgress: Sendable {
         guard proposals.insert(data).inserted else { throw CoworkerProgressError.noProgress }
         last = data
     }
+    /// What was really done, in the words of each step. Never what a model says about it.
+    var receipt: String { checkpoints.suffix(6).map(\.result).filter { !$0.isEmpty }.joined(separator: " ") }
     private var last: Data?
     /// The step was not carried out, so it may be proposed again.
     mutating func takeBack() { last.map { _ = proposals.remove($0) }; last = nil }
@@ -129,7 +131,11 @@ extension CoworkerGenerating {
             if attempt == 0, CoworkerFinder.isWorthAsking(after: reply, to: input), let control = try await find(for: input) { return CoworkerFinder.press(control) }
             // Asked for by itself, "press Cheapest" may well find it chosen. Within a task it leads nowhere.
             if feedback == nil, attempt == 0, !input.checkpoints.isEmpty { feedback = reply.chosenAlready(on: input.observation) }
-            if reply.isPromise, attempt == 0 { feedback = CoworkerReply.announced }
+            if reply.isPromise {
+                guard attempt == 0 else { return .init(message: "I couldn\u{2019}t work that out from this window.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
+                feedback = CoworkerReply.announced
+            }
+            if attempt == 0, input.checkpoints.isEmpty, reply.asksPermission { feedback = CoworkerReply.permitted }
             if feedback == nil, let mismatch = CoworkerFacts.feedback(for: reply, to: input) {
                 guard attempt == 0 else {
                     return .init(message: CoworkerFacts.unsure, action: .answer, content: "", target: 0, start: "", minutes: 0)

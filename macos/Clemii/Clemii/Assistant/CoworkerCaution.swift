@@ -16,6 +16,7 @@ nonisolated enum CoworkerCaution: Equatable {
         let element = page.elements.first { $0.id == reply.target }
         switch reply.action {
         case .fill, .searchPage:
+            if page.isSettings == true, let element, element.role == kAXPopUpButtonRole { return .ask(label: element.label) }
             guard let element, isPrivateField(element.label) else { return .go }
             return .never("\u{201C}\(element.label)\u{201D} is yours to fill in. Tell me when you\u{2019}re done.")
         case .press, .navigate, .openLink, .openPage:

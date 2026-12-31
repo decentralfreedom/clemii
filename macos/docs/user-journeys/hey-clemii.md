@@ -44,6 +44,12 @@ A skill (`OrbitSkill`) adds what is special about one kind of page. Trains are t
 
 A field that its page replaces while it gets the cursor is tried again until the page stands still. The text is sent only once.
 
+### Everything that was said
+
+When a request sets something in a window with several fields, switches or menus, one small question matches the whole request to all of them (`CoworkerForm`). The steps are looked up by name, judged and checked like any other. A value whose words the person never said is dropped. Setting comes before searching. A menu is opened only to choose from it and always closed again; when no option clearly fits, its options are named and the next look decides. In System Settings a menu needs a yes. Coverage: `CoworkerFormTests`.
+
+At the end Orbit reports what was really done, step by step, never a model's own claim.
+
 ### Commands of the menu bar
 
 Who says the name of a menu command as it stands in the app, like "New Private Window" or "Als PDF exportieren", gets exactly that command, in every app and without a model. The whole request has to be the name, and two different commands with one name, or a grey one, are no answer: the request then goes the usual way. History, bookmarks, windows, services, recent documents and Apple's Writing Tools are left out, so "Summarize" stays with Orbit. What deletes, sends, clears or resets needs a yes, which counts only for the window and the selection it was asked about. A command never starts while the key is still held, never in a private app and not in Show Me. The title and whether it is possible are read again right before it is chosen. When nothing visible came of it, Orbit says so. Coverage: `OrbitMenuTests`.

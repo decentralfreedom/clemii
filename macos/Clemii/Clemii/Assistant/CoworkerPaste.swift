@@ -35,7 +35,7 @@ final class CoworkerPaste {
         }
         // Finish verification even if Escape cancels the calling turn. Never retry a dispatched paste.
         return await Task { @MainActor in
-            for _ in 0..<30 {
+            for _ in 0..<60 {
                 try? await Task.sleep(for: .milliseconds(50))
                 if (try? access.text()) == expected {
                     lease.restoreIfUnchanged()

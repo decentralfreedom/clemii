@@ -20,7 +20,7 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
         var line: String {
             func flat(_ text: String) -> String { text.replacingOccurrences(of: "\"", with: "'").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             var line = "\(id) \(subrole == "AXSearchField" ? "search field" : Self.kinds[role] ?? role) \"\(flat(label))\""
-            if let value, !value.isEmpty { line += role == kAXTextFieldRole || role == kAXComboBoxRole ? " = \"\(flat(value))\"" : " (\(value))" }
+            if let value, !value.isEmpty { line += [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole].contains(role) ? " = \"\(flat(value))\"" : " (\(value))" }
             // A link without a name still says where it goes.
             if label.isEmpty, let url { line += " " + url.prefix(80) }
             return offscreen == true ? line + " (further down)" : line

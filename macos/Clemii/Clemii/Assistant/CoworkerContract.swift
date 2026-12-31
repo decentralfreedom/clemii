@@ -103,7 +103,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
 
         /// The one control with this name now, or nil: then the model looks for itself.
         func reply(on page: CoworkerObservation, more: Bool) -> CoworkerReply? {
-            let fields = [kAXTextFieldRole, kAXComboBoxRole], wanted = CoworkerInstantCommand.folded(label)
+            let fields = [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole], wanted = CoworkerInstantCommand.folded(label)
             guard [.fill, .press].contains(action), !wanted.isEmpty, action == .press || !content.isEmpty else { return nil }
             let controls = page.elements.filter { fields.contains($0.role) == (action == .fill) }.map { ($0, CoworkerInstantCommand.folded($0.label)) }
             let exact = controls.filter { $0.1 == wanted }
@@ -147,10 +147,16 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         return "\u{201C}\(control.label.prefix(80))\u{201D} is already chosen, and screen_context shows its results. Do not press it again. If they hold what was asked for, answer with it now. Otherwise take the next step."
     }
 
-    static let announced = "You only announced the work. Do it now: choose the action that takes the next step, such as press, or navigate with the full address in content. Use answer only when nothing is left to do."
+    static let announced = "You only announced the work. If screen_context already holds what was asked, compare it now and answer with the names and numbers. Otherwise do it now: choose the action that takes the next step, such as press, or navigate with the full address in content. Use answer only when nothing is left to do."
     /// "I will search for the cheapest flights" is no answer, however finished the model says it is.
     var isPromise: Bool {
         action == .answer && !message.contains("?") && message.range(of: #"^(?:I will|I'll|I\x{2019}ll|I am going to|I'm going to|Let me|Ich werde)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    static let permitted = "The user already asked for exactly this. Take the first step now instead of asking whether you may. What needs a yes is asked separately."
+    /// "Would you like me to do that?" about the very thing that was asked for.
+    var asksPermission: Bool {
+        action == .answer && message.range(of: #"\b(?:would you like me to|do you want me to|shall I|should I|soll ich|möchtest du, dass ich)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// What to tell a model whose answer cannot be used. "I will search for it" is the usual one:
@@ -521,11 +527,14 @@ protocol CoworkerGenerating {
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply
     /// The control that does what was said, looked for among all of them.
     func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element?
+    /// Everything the request sets in this window, see `CoworkerForm`.
+    func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next]
 }
 
 extension CoworkerGenerating {
     var supportsImages: Bool { false }
     func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? { nil }
+    func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next] { [] }
 }
 
 /// Answers with the Assistant's chosen model. With a ChatGPT plan it falls back to a model on
@@ -535,6 +544,9 @@ struct CoworkerLocalGenerator: CoworkerGenerating {
     var supportsImages: Bool { true }
     func find(for request: CoworkerRequest) async throws -> CoworkerObservation.Element? {
         try await LLMRuntime.shared.findControl(for: request, provider: CoworkerModelSettings.provider)
+    }
+    func form(for request: CoworkerRequest) async throws -> [CoworkerReply.Next] {
+        try await LLMRuntime.shared.fillForm(for: request, provider: CoworkerModelSettings.provider)
     }
     func respond(to request: CoworkerRequest) async throws -> CoworkerReply {
         let provider = CoworkerModelSettings.provider
