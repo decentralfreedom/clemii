@@ -23,6 +23,8 @@ nonisolated enum CoworkerCaution: Equatable {
             // An address the model wrote itself could carry away what stands on the page.
             if element == nil, reply.action != .press, let host = stranger(reply.content, on: page, goal: goal) { return .visit(host) }
             guard let element, !element.label.isEmpty else { return .go }
+            // Opening it could run something.
+            if element.role == CoworkerItem.role { return [CoworkerItem.Kind.folder, .file].contains { $0.rawValue == element.value } ? .go : .ask(label: element.label) }
             let isNamed = " \(plain(goal)) ".contains(" \(plain(element.label)) ")
             if page.isSettings == true, element.role == kAXCheckBoxRole, !isNamed { return .ask(label: element.label) }
             // The words that need a yes are known in English and German. Elsewhere every button does.

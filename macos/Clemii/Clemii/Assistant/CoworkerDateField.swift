@@ -80,26 +80,19 @@ nonisolated enum CoworkerDateField {
         name = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return .init(node: node, role: role, label: name.lowercased().contains(kind) ? name : name.isEmpty ? kind.capitalized : "\(name) \(kind)", value: read(node, parts, role: role).map(text) ?? "")
     }
-    /// From the numbers themselves, or from the date that is written next to them.
+    /// What the numbers show. Nil while one of them is empty.
     static func read(_ node: AXUIElement, _ parts: [AXUIElement], role: String) -> [Int]? {
-        let own = parts.map { (CoworkerAX.attribute(kAXValueAttribute, $0) as? NSNumber)?.intValue ?? 0 }
-        if role == date, isDay(own) { return own }
-        var above: AXUIElement? = node
-        for _ in 0..<3 {
-            guard let one = above, CoworkerAX.string(kAXRoleAttribute, one) != "AXWebArea" else { break }
-            if let written = written(in: one, role: role) { return written }
-            above = CoworkerAX.element(kAXParentAttribute, one)
-        }
-        return role == time ? own : nil
+        let shown = parts.compactMap(number)
+        guard shown.count == parts.count else { return nil }
+        return role == time || isDay(shown) ? shown : nil
     }
-    private static func written(in node: AXUIElement, role: String) -> [Int]? {
-        var queue = [node], index = 0
-        while index < queue.count, index < 80 {
-            let one = queue[index]; index += 1
-            if CoworkerAX.string(kAXRoleAttribute, one) == kAXStaticTextRole, let text = CoworkerAX.string(kAXValueAttribute, one), text.count < 60, let found = numbers(text, role: role) { return found }
-            queue += (CoworkerAX.attribute(kAXChildrenAttribute, one) as? [AXUIElement] ?? []).prefix(40)
-        }
-        return nil
+    /// A page's own field often reports 0 as its value. Then the text that stands in it counts.
+    private static func number(_ part: AXUIElement) -> Int? {
+        if let value = (CoworkerAX.attribute(kAXValueAttribute, part) as? NSNumber)?.intValue, value > 0 { return value }
+        var range: CFTypeRef?, text: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(part, "AXTextMarkerRangeForUIElement" as CFString, part, &range) == .success, let range,
+              AXUIElementCopyParameterizedAttributeValue(part, "AXStringForTextMarkerRange" as CFString, range, &text) == .success else { return nil }
+        return (text as? String).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
     /// Nil when it ended somewhere else. Then nothing is claimed.

@@ -411,6 +411,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 let candidate = trip ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
+                    ?? (continuing ? nil : CoworkerItem.named(in: request, on: input.observation).map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
                 let direct = candidate.flatMap { reply in
                     input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
                 }

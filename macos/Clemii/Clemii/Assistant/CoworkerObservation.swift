@@ -15,7 +15,7 @@ nonisolated struct CoworkerObservation: Codable, Sendable, Equatable {
         var offscreen: Bool? = nil
 
         private static let kinds = ["AXLink": "link", kAXButtonRole: "button", kAXTextFieldRole: "field", kAXComboBoxRole: "field", kAXTextAreaRole: "text", kAXCheckBoxRole: "switch",
-                                    kAXRadioButtonRole: "choice", kAXPopUpButtonRole: "menu", kAXMenuButtonRole: "menu", kAXMenuItemRole: "item", "AXOption": "suggestion", CoworkerDateField.date: "date", CoworkerDateField.time: "time"]
+                                    kAXRadioButtonRole: "choice", kAXPopUpButtonRole: "menu", kAXMenuButtonRole: "menu", kAXMenuItemRole: "item", "AXOption": "suggestion", CoworkerDateField.date: "date", CoworkerDateField.time: "time", CoworkerItem.role: "file"]
         /// Quotes are left out of names, so a page cannot end its own line and start another.
         var line: String {
             func flat(_ text: String) -> String { text.replacingOccurrences(of: "\"", with: "'").split(whereSeparator: \.isWhitespace).joined(separator: " ") }

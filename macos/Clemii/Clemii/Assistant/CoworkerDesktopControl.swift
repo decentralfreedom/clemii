@@ -75,6 +75,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private let labels: [Int: String]
     /// Days and times made of several numbers, and which of the two each one is.
     private let dates: [Int: String]
+    private let items: [Int: String]
     private let pointer: CGPoint
     private let windowFrame: CGRect
     private let values: [Int: String]
@@ -89,6 +90,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         guard let frame = read.windowFrame else { throw CoworkerError.changedContext }
         self.application = application; self.window = read.window; self.targets = read.controls; self.labels = read.labels
         dates = Dictionary(uniqueKeysWithValues: read.elements.filter { CoworkerDateField.roles.contains($0.role) }.map { ($0.id, $0.role) })
+        items = Dictionary(uniqueKeysWithValues: read.elements.filter { $0.role == CoworkerItem.role }.map { ($0.id, $0.value ?? "") })
         self.pointer = pointer; self.windowFrame = frame
         (values, urls) = (read.values, read.urls)
         (sourcePage, sourceContent) = (read.browser.url, read.fingerprint)
@@ -380,6 +382,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
         case .press:
             guard let target = targets[reply.target], let label = labels[reply.target], !label.isEmpty else { throw DesktopError.unavailableControl }
+            if let kind = items[reply.target] { return try await openItem(target, named: label, isSafe: kind != CoworkerItem.Kind.other.rawValue || confirmed == reply.target) }
             #if DEBUG
             // A second lock for test runs, apart from everything Orbit decides itself.
             if ProcessInfo.processInfo.environment["CLEMII_ALWAYS_NO"] != nil,
@@ -458,6 +461,22 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             return .init(message: "I clicked where you pointed. Have a look.", verification: .unverified)
         default: throw DesktopError.unavailableControl
         }
+    }
+
+    private func openItem(_ item: AXUIElement, named name: String, isSafe: Bool) async throws -> CoworkerActionResult {
+        guard isSafe else { throw DesktopError.notPressed(name, "needs your yes first") }
+        try await activate(application)
+        guard CoworkerAX.string(kAXValueAttribute, item) == name else { throw DesktopError.notPressed(name, "is no longer there") }
+        let before = await signature()
+        guard AXUIElementPerformAction(item, CoworkerItem.open as CFString) == .success else { throw DesktopError.notPressed(name, "can't be opened") }
+        // A folder shows its name as the title of the window, a document opens in front.
+        for _ in 0..<40 {
+            try await Task.sleep(for: .milliseconds(75))
+            let title = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)).flatMap { CoworkerAX.string(kAXTitleAttribute, $0) }
+            if title == name || NSWorkspace.shared.frontmostApplication?.processIdentifier != application.processIdentifier { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .verified) }
+        }
+        if await answered(to: before) { return .init(message: "Opened \u{201C}\(name)\u{201D}. Have a look.", verification: .changed) }
+        return .init(message: "I tried to open \u{201C}\(name)\u{201D}, but can\u{2019}t tell whether it worked. Have a look.", verification: .unverified)
     }
 
     private func resolveURL(_ reply: CoworkerReply, request: String) throws -> URL {
