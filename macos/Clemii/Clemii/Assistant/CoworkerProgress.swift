@@ -78,10 +78,10 @@ struct CoworkerProgress: Sendable {
     /// The way so far, all in one place. Nil once a step was of another kind, elsewhere, private or asked about.
     private(set) var way: (place: String, steps: [OrbitMemory.Taken])? = ("", [])
     var recalled: String?
-    mutating func took(_ reply: CoworkerReply, on page: CoworkerObservation, askedFirst: Bool) {
+    mutating func took(_ reply: CoworkerReply, on page: CoworkerObservation, askedFirst: Bool, isVerified: Bool) {
         guard let so = way, !askedFirst, checkpoints.last?.verified == true, let place = OrbitMemory.place(of: page), so.place.isEmpty || so.place == place,
               let element = page.elements.first(where: { $0.id == reply.target }), page.isSettings != true else { way = nil; return }
-        way = (place, so.steps + [.init(action: reply.action, role: element.role, label: element.label, content: reply.content)])
+        way = (place, so.steps + [.init(action: reply.action, role: element.role, label: element.label, content: reply.content, isVerified: isVerified)])
     }
 
     /// Waiting for an answer is not working time.
@@ -126,7 +126,13 @@ extension CoworkerGenerating {
         for attempt in 0...1 {
             let generated: CoworkerReply
             do { generated = try await respond(to: input) } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerReader.isQuestion(input.text) {
-                guard let words = try await read(for: input) else { return CoworkerReply(message: "I can\u{2019}t find that in this window.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
+                let read = try await read(for: input)
+                // In the middle of a task an answer that could not be used is no end. The page is looked at once more.
+                if read == nil, !input.checkpoints.isEmpty {
+                    input.validationFeedback = "The last reply did not have the right form. Choose ONE next step on the current page."
+                    continue
+                }
+                guard let words = read else { return CoworkerReply(message: "I can\u{2019}t find that in this window.", action: .answer, content: "", target: 0, start: "", minutes: 0) }
                 return .init(message: words, action: .answer, content: "", target: 0, start: "", minutes: 0)
             } catch CoworkerError.invalidResponse where attempt == 0 && CoworkerFinder.isWorthAsking(after: nil, to: input) {
                 guard let control = try await find(for: input) else { throw CoworkerError.invalidResponse }

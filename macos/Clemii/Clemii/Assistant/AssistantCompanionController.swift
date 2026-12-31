@@ -1053,7 +1053,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 phase = Task.isCancelled ? .stopped : .ready
                 if conversationID == conversation {
                     progress?.record(proposal.action, result: outcome, verified: verified)
-                    progress?.took(proposal, on: bound.observation, askedFirst: saidYes)
+                    progress?.took(proposal, on: bound.observation, askedFirst: saidYes, isVerified: isCertain)
                     if !goesOn, verified { remember() }
                     if let previous = history.popLast() {
                         let results = progress?.checkpoints.map(\.result).joined(separator: "\n") ?? outcome

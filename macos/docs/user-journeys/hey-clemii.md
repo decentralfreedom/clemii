@@ -226,7 +226,7 @@ One way for every task, in a browser and in a Mac app. There is no code for sing
 
 Folders and plain documents open by name. Apps, scripts, installers, archives and web files ask first, because opening them could run something.
 
-Who answers: known commands need no model. When the user chose ChatGPT, it plans and compares. Reading a page and sorting words into fields go to Qwen 3.5 4B first, but only while that model is in memory for another feature. It is never loaded for this, and without a usable answer ChatGPT is asked. When ChatGPT cannot answer, the Qwen model on the Mac does. When the user chose Qwen, nothing goes to ChatGPT. `CoworkerReaderTests.theLoadedModelReadsFirst` covers the order.
+Who answers: known commands need no model. Everything else goes to the model the user chose. When that is ChatGPT and it cannot answer, the Qwen model on the Mac does. When the user chose Qwen, nothing goes to ChatGPT. Sharing small questions out to a loaded Qwen was measured on 2026-12-31 with 41 tasks and dropped: it was no more accurate and slower in 15 of 16 questions.
 
 Stop conditions: paying, booking, sending, publishing, deleting and AutoFill always ask once, and silence means no. Passwords and card data are typed by the user. A page that asks for payment is never passed by a plain "Continue".
 

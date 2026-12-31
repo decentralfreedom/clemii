@@ -125,20 +125,6 @@ extension LLMRuntime {
         return try await fillInForm(instructions: instructions, text: text, schema: schema, model: model)
     }
 
-    /// Who answers first. Reading a page and sorting words into fields go as well with the model on this Mac, and faster, when it is
-    /// in memory already. It is never loaded for that. Without a usable answer the chosen model is asked, as for comparing and planning.
-    static func firsts(for provider: LLMProvider, warm: QwenModel?) -> [LLMProvider] {
-        provider == .chatGPT && warm == QwenModel(provider: .qwen35_4b) ? [.qwen35_4b, .chatGPT] : [provider]
-    }
-    func askInTurn<Answer>(_ instructions: String, _ text: String, schema: String, provider: LLMProvider, trace: CoworkerTrace?, read: (String) -> Answer?) async throws -> Answer? {
-        for one in Self.firsts(for: provider, warm: warmQwenModel) {
-            do {
-                if let answer = try await askSmall(instructions, text, schema: schema, provider: one, trace: trace).flatMap(read) { return answer }
-            } catch { try Task.checkCancellation(); if one == provider { throw error } }
-        }
-        return nil
-    }
-
     /// The best of several things that stand here, or nil when there are not several.
     func compare(for request: CoworkerRequest, provider: LLMProvider) async throws -> String? {
         do {
@@ -155,7 +141,7 @@ extension LLMRuntime {
             let text = CoworkerReader.question(request)
             if CoworkerReader.direction(request.text) != nil,
                let best = try await compare(for: request, provider: provider) { return best }
-            return try await askInTurn(CoworkerReader.instructions, text, schema: CoworkerReader.schema, provider: provider, trace: request.diagnosticTrace) { CoworkerReader.answer(in: $0, on: request.observation) }
+            return try await askSmall(CoworkerReader.instructions, text, schema: CoworkerReader.schema, provider: provider, trace: request.diagnosticTrace).flatMap { CoworkerReader.answer(in: $0, on: request.observation) }
         } catch {
             try Task.checkCancellation()
             return nil

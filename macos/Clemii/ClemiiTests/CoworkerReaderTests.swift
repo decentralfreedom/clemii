@@ -52,12 +52,6 @@ import Testing
         #expect(CoworkerCaution.question(label: "Buy now", chosen: nil, on: page, german: false).contains("500"))
         #expect(CoworkerCaution.asks("Bremen Remove place"))
     }
-    @Test func theLoadedModelReadsFirst() {
-        #expect(LLMRuntime.firsts(for: .chatGPT, warm: .init(provider: .qwen35_4b)) == [.qwen35_4b, .chatGPT])
-        #expect(LLMRuntime.firsts(for: .chatGPT, warm: nil) == [.chatGPT])
-        #expect(LLMRuntime.firsts(for: .chatGPT, warm: .init(provider: .qwen35_2b)) == [.chatGPT])
-        #expect(LLMRuntime.firsts(for: .qwen35_2b, warm: .init(provider: .qwen35_4b)) == [.qwen35_2b])
-    }
     @Test func aQuestionCarriesNoClaim() {
         #expect(CoworkerCaution.withoutClaims("I've filled the feedback form. What destination would you like?") == "What destination would you like?")
         #expect(CoworkerCaution.withoutClaims("Ich habe alles eingetragen. Welcher Tag?") == "Welcher Tag?")

@@ -13,7 +13,10 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
         var blank: Int?, option: String?
     }
     /// One finished step of a run, before anything is kept.
-    struct Taken: Equatable, Sendable { let action: CoworkerReply.Action, role: String, label: String, content: String }
+    struct Taken: Equatable, Sendable { let action: CoworkerReply.Action, role: String, label: String, content: String
+        /// Read back as done. Otherwise the page only moved.
+        var isVerified = true
+    }
 
     let place: String, words: String, steps: [Step]
     var used: Date
@@ -51,6 +54,12 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
         let parts = words.components(separatedBy: ",").flatMap { $0.replacingOccurrences(of: #"\b(?:and|then|und|dann)\b"#, with: "\n", options: .regularExpression).components(separatedBy: "\n") }
             .filter { $0.contains(where: \.isLetter) || $0.contains("{") }
         guard parts.count <= steps.count else { return nil }
+        // "Search for Ada" and only "Search" pressed: the page moved, and what was said went nowhere. Without the person's words in
+        // it, a way counts when its end was verified and is what was asked for.
+        if !steps.contains(where: { $0?.blank != nil || $0?.option != nil }) {
+            func parts(_ text: String) -> Set<String> { Set(plain(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 2 }) }
+            guard let last = taken.last, last.isVerified, !parts(last.label).isDisjoint(with: parts(words)) else { return nil }
+        }
         return .init(place: place, words: words, steps: steps.compactMap { $0 }, used: now)
     }
 

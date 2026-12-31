@@ -27,6 +27,14 @@ import Testing
         #expect(learn("My card is x", [.init(action: .fill, role: "AXTextField", label: "Card number", content: "x")]) == nil)
         #expect(learn("Open the mail", [.init(action: .press, role: "AXLink", label: "Invoice from the doctor", content: "")]) == nil, "Names of links are what the page says")
     }
+    @Test func aWayWithoutTheWordsNeedsAVerifiedEnd() {
+        func learn(_ request: String, _ label: String, isVerified: Bool) -> OrbitMemory? {
+            OrbitMemory.learn(request, [.init(action: .press, role: "AXButton", label: label, content: "", isVerified: isVerified)], in: "x")
+        }
+        #expect(learn("Search for Ada Lovelace", "Search", isVerified: false) == nil, "What was said went nowhere")
+        #expect(learn("Open the newest stories", "show", isVerified: true) == nil, "Another page than the one asked for")
+        #expect(learn("Open my invoices", "Invoices", isVerified: true) != nil)
+    }
     @Test func canBeForgotten() throws {
         let name = "OrbitMemoryTests.\(UUID())", defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
