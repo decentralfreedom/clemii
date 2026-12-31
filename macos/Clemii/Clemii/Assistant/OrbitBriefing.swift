@@ -15,6 +15,7 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
     here: true only when the open website is the best place for ALL conditions of this task, not just one that would do.
     place, address: otherwise the ONE well-known website an expert would use, because its own search can hold the most of the user's conditions. Name and https address of its start page. Empty when unsure.
     When something is left open, such as the place or the day, prefer the site and the view that shows many options at once: a map, "explore", "anywhere", a radius, a price calendar.
+    Name at most four values for one setting. With more, name the one wider value that covers them, such as a region, a radius or "Anywhere".
     settings: first the page or view to open there by its exact name, when it is not the start page, then up to 5 settings or filters of that website that hold the user's conditions, each as "setting: value".
     facts: up to 3 facts that decide where or what to look for and that the user did not give. Only facts you are sure of.
     Never name a result, a price, a time or an availability: these are looked up live afterwards.

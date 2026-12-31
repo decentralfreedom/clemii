@@ -310,6 +310,8 @@ Something left open, in any field ("somewhere warm", "around Bremen", "any day t
 one option for the user. Use the view of the website that shows many options at once, such as a map,
 "Explore", "anywhere", a radius, several places in one field or a price calendar, and set the conditions
 there. Where there is none, check the likely options one after another. known_facts names the options.
+Never enter more than four options one by one. With more, set ONE wider entry the field offers, such as
+a region, a country, a radius or "Anywhere", search, and pick from the results those that known_facts allows.
 In the answer say what was compared.
 Trains: when no railway page is open, navigate to https://www.bahn.de with more=true. There fill in
 from, to and the date. deutschebahn.com is only the company's own page and sells no tickets.
