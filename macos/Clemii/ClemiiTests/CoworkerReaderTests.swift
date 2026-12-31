@@ -46,6 +46,12 @@ import Testing
         func open(_ id: Int) -> CoworkerReply { CoworkerReply(message: "", action: .navigate, content: "", target: id, start: "", minutes: 0, more: true).onPage(page) }
         #expect(open(1).action == .press && open(1).more && open(2).action == .navigate)
     }
+    @Test func aPriceElsewhereIsNotPartOfTakingAway() {
+        let page = request("", "Vouchers worth up to 500 €").observation
+        #expect(!CoworkerCaution.question(label: "Bremen Remove place", chosen: nil, on: page, german: false).contains("500"))
+        #expect(CoworkerCaution.question(label: "Buy now", chosen: nil, on: page, german: false).contains("500"))
+        #expect(CoworkerCaution.asks("Bremen Remove place"))
+    }
     @Test func whatLiesFurtherDownIsReadToo() {
         var page = request("", shop).observation
         page.pageText = "Abfahrt 11:15. Ankunft 18:18. 7 Stunden 3 Minuten 147,99 €"

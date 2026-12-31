@@ -73,7 +73,15 @@ enum CoworkerBrowserDebugCheck {
                             // A choice may be taken here to see the whole way. The last step always gets a no.
                             guard let asked = controller.question else { break }
                             report["questions"] = (report["questions"] as? [String] ?? []) + [controller.response]
-                            controller.answer(asked.choice != nil && ProcessInfo.processInfo.environment["CLEMII_ALWAYS_NO"] == nil)
+                            // Opening another website only shows it, so a run may go there. Everything else stays a no.
+                            let host = URL(string: asked.reply.content)?.host ?? ""
+                            let isVisit = asked.reply.action == .navigate && asked.reply.target == 0 && !host.isEmpty
+                                && [true, false].contains { german in
+                                    [host, host.replacingOccurrences(of: "www.", with: "")].contains { controller.response == CoworkerCaution.question(visit: $0, german: german) }
+                                }
+                            // A place left in a search form from last time may go as well.
+                            let isLeftover = asked.reply.action == .press && controller.response.contains("Remove place\u{201D}")
+                            controller.answer(isVisit || isLeftover || asked.choice != nil && ProcessInfo.processInfo.environment["CLEMII_ALWAYS_NO"] == nil)
                         }
                         report["status"] = controller.status
                         report["response"] = controller.response

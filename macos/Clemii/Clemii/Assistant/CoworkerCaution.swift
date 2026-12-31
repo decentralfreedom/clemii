@@ -192,7 +192,9 @@ nonisolated enum CoworkerCaution: Equatable {
     }
     static func question(label: String, chosen: String?, on page: CoworkerObservation, german: Bool) -> String {
         let site = page.pageURL.flatMap(URL.init(string:))?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? page.application
-        let prices = prices(on: page), seen = prices.count == 1 && chosen?.contains(prices[0]) != true ? prices[0] : nil
+        // Taking something away costs nothing, so a price elsewhere on the page has nothing to do with it.
+        let isTaking = plain(label).range(of: "\\b(?:remove|delete|erase|entfernen|löschen|unsubscribe|abmelden)\\b", options: .regularExpression) != nil
+        let prices = isTaking ? [] : prices(on: page), seen = prices.count == 1 && chosen?.contains(prices[0]) != true ? prices[0] : nil
         let about = [chosen, seen].compactMap { $0 }.joined(separator: ", ")
         let start = about.isEmpty ? "" : about + ". "
         return german ? "\(start)Als N\u{00E4}chstes kommt \u{201E}\(label)\u{201C} auf \(site). Soll ich dr\u{00FC}cken?"

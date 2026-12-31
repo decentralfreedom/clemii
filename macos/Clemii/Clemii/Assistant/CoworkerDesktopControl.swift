@@ -356,6 +356,11 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 guard try await fillPageField(field, text: reply.content) else {
                     // Some pages put another field in place of the one that was clicked. That one is found with the next look.
                     if CoworkerAX.string(kAXRoleAttribute, field) == nil { throw changed("14") }
+                    // One line that shows something else now, such as a day that opens a calendar. Nothing was sent, so the next look
+                    // goes on from what stands there. Longer texts stay as they are, for they may hold what a person wrote.
+                    if CoworkerAX.string(kAXRoleAttribute, field) != kAXTextAreaRole, CoworkerBrowserState.insidePage(field, window: window), let now = try? CoworkerNativeTextAccess(field: field).text() {
+                        return .init(message: "\u{201C}\(labels[reply.target] ?? "The field")\u{201D} did not take \u{201C}\(reply.content.prefix(60))\u{201D}. It reads \u{201C}\(now.prefix(60))\u{201D}. It is set another way, such as in what opened below it.", verification: .changed)
+                    }
                     return .init(message: "The field change couldn't be verified. Please check it.", verification: .unverified)
                 }
                 return await chooseSuggestion(for: field, text: reply.content, name: labels[reply.target] ?? "the field")
@@ -437,7 +442,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                     return .init(message: "Changed \u{201C}\(label)\u{201D}.", verification: .verified)
                 }
             }
-            if await answered(to: before) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
+            // A control that is gone afterwards, such as a suggestion in a list, was taken.
+            let answer = await answered(to: before)
+            if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
             return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
 
         case .clickHere:
@@ -717,8 +724,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     private func answered(to before: Set<String>) async -> Bool {
         await Task { @MainActor in
             let started = ContinuousClock.now
-            var last = before, changed = false, quiet = 0
-            while started.duration(to: .now) < (changed ? .seconds(12) : .seconds(3)) {
+            var last = before, changed = false, quiet = 0, isLoading = false
+            while started.duration(to: .now) < (changed || isLoading ? .seconds(12) : .seconds(3)) {
                 try? await Task.sleep(for: .milliseconds(200))
                 // A reply or a panel comes in a window of its own.
                 if let front = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)), !CFEqual(front, window) {
@@ -729,7 +736,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 changed = changed || now.symmetricDifference(before).count > 1
                 // A banner that turns by itself is not the page still loading.
                 let isStill = now.symmetricDifference(last).count <= 2
-                quiet = isStill ? await isBusy() ? 0 : quiet + 1 : 0
+                isLoading = isStill ? await isBusy() : isLoading
+                quiet = isStill && !isLoading ? quiet + 1 : 0
                 last = now
                 if changed, quiet >= 4 { return true }
             }

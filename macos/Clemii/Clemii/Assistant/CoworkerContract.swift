@@ -300,7 +300,8 @@ In the answer say what was compared.
 Trains: when no railway page is open, navigate to https://www.bahn.de with more=true. There fill in
 from, to and the date. deutschebahn.com is only the company's own page and sells no tickets.
 fill: replace the value of an observed writable single-line field. target is its id,
-content is the desired text, the shortest one that names it. A field with suggestions, like a
+content is the desired text, the shortest one that names it. ONE value per fill, never a list: with
+several places, fill the first, choose it, then fill the same field again with the next. A field with suggestions, like a
 station, takes the fitting suggestion by itself. A "date" takes YYYY-MM-DD and a "time" HH:MM,
 in one fill, without paging through the months. This does not submit. Use write/revise for document drafts.
 submitSearch: submit an observed search field whose value has already been filled.
