@@ -468,7 +468,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         try await activate(application)
         guard CoworkerAX.string(kAXValueAttribute, item) == name else { throw DesktopError.notPressed(name, "is no longer there") }
         let before = await signature()
-        guard AXUIElementPerformAction(item, CoworkerItem.open as CFString) == .success else { throw DesktopError.notPressed(name, "can't be opened") }
+        // Finder opens it and still reports an error. What counts is what is seen afterwards.
+        AXUIElementPerformAction(item, CoworkerItem.open as CFString)
         // A folder shows its name as the title of the window, a document opens in front.
         for _ in 0..<40 {
             try await Task.sleep(for: .milliseconds(75))
@@ -610,10 +611,11 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     /// nothing has happened, so getting ready is repeated until the page stands still. The text is sent only once.
     private func fillPageField(_ field: AXUIElement, text: String) async throws -> Bool {
         for attempt in 0..<5 {
-            do { return try await fillOnce(field, text: text) } catch let error where !(error is CancellationError) && attempt < 4 {
+            do { return try await fillOnce(field, text: text) } catch let error where !(error is CancellationError) {
                 // The user went somewhere else: that is not the page being slow.
                 try validate()
-                try await Task.sleep(for: .milliseconds(200))
+                // After the last try the page is read again. Some put a new field in place of the one that was clicked.
+                if attempt < 4 { try await Task.sleep(for: .milliseconds(200)) }
             }
         }
         throw changed("13")

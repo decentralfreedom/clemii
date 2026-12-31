@@ -95,6 +95,16 @@ nonisolated enum CoworkerDateField {
         return (text as? String).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
+    private static func isBrowsers(_ node: AXUIElement) -> Bool {
+        var above: AXUIElement? = node
+        for _ in 0..<4 {
+            guard let one = above else { return false }
+            if ["AXDateTimeArea", "AXTimeField", "AXDateField"].contains(CoworkerAX.string(kAXRoleAttribute, one) ?? "") { return true }
+            above = CoworkerAX.element(kAXParentAttribute, one)
+        }
+        return false
+    }
+
     /// Nil when it ended somewhere else. Then nothing is claimed.
     static func set(_ node: AXUIElement, role: String, to content: String) async throws -> String? {
         guard let wanted = numbers(content, role: role), let parts = parts(of: node, role: role) else { return nil }
@@ -107,10 +117,16 @@ nonisolated enum CoworkerDateField {
         }
         // Whether it carries over shows at the first step that crosses a month.
         var carries = true
+        // An empty field of the browser shows today or now in grey and still is empty. Only a number that was moved counts.
+        var untouched = isBrowsers(node) ? Set(parts.indices) : []
         for _ in 0..<140 {
             try Task.checkCancellation()
             guard let current = now else { return nil }
-            guard let step = next(from: current, to: wanted, carries: carries) else { return text(current) }
+            let step: (index: Int, isUp: Bool)
+            if let index = untouched.min() { step = (index, true) }
+            else if let ahead = next(from: current, to: wanted, carries: carries) { step = ahead }
+            else { return text(current) }
+            untouched.remove(step.index)
             AXUIElementPerformAction(parts[step.index], (step.isUp ? kAXIncrementAction : kAXDecrementAction) as CFString)
             var after = current
             // Some pages fade from one day to the next and show none in between.

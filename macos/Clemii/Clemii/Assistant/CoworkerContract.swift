@@ -283,10 +283,14 @@ find a service the user named: go to it. When the user names several with "or", 
 will do: go to the first and do not ask which. Flights: navigate to
 https://www.google.com/travel/flights?q=one%20way%20flights%20from%20HAM%20to%20PMI%20on%202026-12-31
 with the user's airports as three-letter codes and the resolved date; leave out "one way" for a
-return trip. If the user leaves the place open ("somewhere warm", "Northern Germany"), choose one
-airport that fits. When the user wants the cheapest, press the page's Cheapest (Günstigste) control
+return trip. This is only for ONE fixed route. When the user wants the cheapest there, press the page's Cheapest (Günstigste) control
 next with more=true. Then answer with route, price and airline, all from the SAME line of the page,
 and offer one other destination. Never invent a price or combine two offers.
+Something left open, in any field ("somewhere warm", "around Bremen", "any day this week"): do not pick
+one option for the user. Use the view of the website that shows many options at once, such as a map,
+"Explore", "anywhere", a radius, several places in one field or a price calendar, and set the conditions
+there. Where there is none, check the likely options one after another. known_facts names the options.
+In the answer say what was compared.
 Trains: when no railway page is open, navigate to https://www.bahn.de with more=true. There fill in
 from, to and the date. deutschebahn.com is only the company's own page and sells no tickets.
 fill: replace the value of an observed writable single-line field. target is its id,

@@ -128,8 +128,8 @@ actor OpenMeteo: OrbitForecast {
     private var last: (key: String, at: Date, highs: [[Double]])?
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 6
-        configuration.timeoutIntervalForResource = 8
+        configuration.timeoutIntervalForRequest = 4
+        configuration.timeoutIntervalForResource = 6
         configuration.httpAdditionalHeaders = ["User-Agent": "weather-client"]
         return URLSession(configuration: configuration)
     }()
@@ -143,7 +143,10 @@ actor OpenMeteo: OrbitForecast {
         address.queryItems = [.init(name: "latitude", value: places.map { "\($0.lat)" }.joined(separator: ",")), .init(name: "longitude", value: places.map { "\($0.lon)" }.joined(separator: ",")),
                               .init(name: "daily", value: "temperature_2m_max"), .init(name: "timezone", value: "auto"),
                               .init(name: "start_date", value: first.formatted(style)), .init(name: "end_date", value: end.formatted(style))]
-        let (data, response) = try await session.data(from: address.url!)
+        // Now and then one connection hangs, and the next one answers at once.
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await session.data(from: address.url!) }
+        catch let error as URLError where error.code != .cancelled { (data, response) = try await session.data(from: address.url!) }
         guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 1_000_000 else { throw URLError(.badServerResponse) }
         let highs = try Self.read(data, days: days.map { $0.formatted(style) })
         last = (key, Date(), highs)

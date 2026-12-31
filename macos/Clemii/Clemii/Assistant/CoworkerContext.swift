@@ -105,7 +105,14 @@ final class CoworkerContext {
                 elements: [], editable: false, limitation: "This app is private.", privacy: .app))
         }
         let pid = application.processIdentifier
-        return build(from: application, await CoworkerAX.offMain { CoworkerPageReader.read(pid) })
+        var read = await CoworkerAX.offMain { CoworkerPageReader.read(pid) }
+        // A page that is busy right now answers with almost nothing. That is not what stands there.
+        for _ in 0..<5 {
+            guard let seen = read, seen.isPartial, seen.elements.count < 4, !Task.isCancelled else { break }
+            try? await Task.sleep(for: .milliseconds(400))
+            read = await CoworkerAX.offMain { CoworkerPageReader.read(pid) } ?? read
+        }
+        return build(from: application, read)
     }
 
     private static func build(from application: NSRunningApplication?, _ read: CoworkerPageReader.Result?) -> CoworkerContext {
