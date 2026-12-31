@@ -5,79 +5,83 @@ import SwiftUI
 @MainActor
 final class AssistantCompanionController: NSObject, ObservableObject {
     enum Phase { case ready, listening, transcribing, thinking, speaking, review, acting, stopped }
-    @Published private(set) var phase: Phase = .ready
-    @Published private(set) var status = "Hold \(ClemiiShortcuts.chord(.assistant).displayName) and tell me what you need." {
+    @Published var phase: Phase = .ready
+    @Published var status = "Hold \(ClemiiShortcuts.chord(.assistant).displayName) and tell me what you need." {
         didSet { if status != oldValue { stageStartedAt = Date() } }
     }
     @Published private(set) var stageStartedAt = Date()
-    @Published private(set) var response = ""
+    @Published var response = ""
     @Published private(set) var spokenText = ""
     /// Your words as they were understood.
-    @Published private(set) var heard = ""
-    @Published private(set) var outcome: OrbitOutcome?
+    @Published var heard = ""
+    @Published var outcome: OrbitOutcome?
     @Published private(set) var finding: Finding?
     var sources: [OrbitResearch.Source] { progress?.facts?.sources ?? [] }
     private var research: (() -> Void)?, isSkipped = false
     var forecast: any OrbitForecast = OpenMeteo.shared
     var memories = OrbitMemories.shared
     @Published private(set) var sourceName = "Your Mac"
-    @Published private(set) var voiceStatus = "Kokoro · English · On this Mac"
+    @Published var voiceStatus = "Kokoro · English · On this Mac"
     /// A short note about the last answer, such as ChatGPT falling back to this Mac.
     @Published private(set) var notice: String?
     @Published private(set) var level: Float = 0
-    @Published private(set) var pending: CoworkerReply?
+    @Published var pending: CoworkerReply?
     /// Something that cannot be taken back waits for a yes. Silence means no.
     struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, quick: Quick?, asked = ContinuousClock.now }
-    @Published private(set) var question: Question?
-    private var questionTimer: Task<Void, Never>?
+    @Published var question: Question?
+    var questionTimer: Task<Void, Never>?
     private var recoveries = 0, refills = 0, detours = 0
     /// Steps the last answer already named, and whether more is left after them.
-    private var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
+    var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// A list of suggestions is open. The rest of the plan waits until one is chosen.
     private var isPlanHeld = false
     /// Looked at again only because the request named more steps. The same control once more would be a mistake then.
     private var halfway: String?
     /// What already got a yes in this run.
-    private var chosen: String?, agreed = Set<String>()
+    var chosen: String?, agreed = Set<String>()
     @Published var expanded = false
-    @Published private(set) var waitingForInput = false
+    @Published var waitingForInput = false
     @Published var voiceEnabled: Bool
     var onSettings: (() -> Void)?
     var onMicrophone: (() -> Void)?
     var onCancelRecording: (() -> Void)?
-    private(set) var recordingTurnID: UUID?
-    private(set) var history: [CoworkerTurn] = []
-    private var context: CoworkerContext?
-    private var pendingContext: CoworkerContext?
-    private var sourceApplication: NSRunningApplication?
+    var recordingTurnID: UUID?
+    var history: [CoworkerTurn] = []
+    var context: CoworkerContext?
+    var pendingContext: CoworkerContext?
+    var sourceApplication: NSRunningApplication?
     private let generator: any CoworkerGenerating
-    private let voice: any CoworkerSpeaking
-    private let contextCapture: (NSRunningApplication?) async -> CoworkerContext
+    let voice: any CoworkerSpeaking
+    let contextCapture: (NSRunningApplication?) async -> CoworkerContext
     private let usesLocalModels: Bool
-    private var task: Task<Void, Never>?
-    private var deadline: Task<Void, Never>?
+    var task: Task<Void, Never>?
+    var deadline: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
-    private var operationID = UUID()
+    var operationID = UUID()
     private var conversationID = UUID()
 
     private var lastInteraction = Date.distantPast
     private var panel: CompanionPanel?
     private var pointer: NSPanel?
     private let flight = OrbitFlight(), spot = OrbitSpot()
-    private let mode: () -> OrbitMode
-    private let openApp: (CoworkerInstantCommand.App) async throws -> Bool
-    private let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
-    private let menu: (String, NSRunningApplication) async -> OrbitMenu.Command?
-    private let chooseMenu: (OrbitMenu.Command, NSRunningApplication) async throws -> Bool
-    private var mutationInFlight = false
+    let mode: () -> OrbitMode
+    let openApp: (CoworkerInstantCommand.App) async throws -> Bool
+    let moveAct: (OrbitMove, NSRunningApplication?) async throws -> Bool
+    let menu: (String, NSRunningApplication) async -> OrbitMenu.Command?
+    let chooseMenu: (OrbitMenu.Command, NSRunningApplication) async throws -> Bool
+    var mutationInFlight = false
     private var lastEdit: (any CoworkerRevisionDestination)?
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var lastRequest = ""
-    private var progress: CoworkerProgress?
+    var lastRequest = ""
+    var lastScroll: (amount: Double, at: Date)?
+    /// What was heard and done before the key was let go.
+    var early: (words: String, turn: UUID, work: Task<(response: String, worked: Bool), Error>)?
+    var lastHeard = ""
+    var progress: CoworkerProgress?
     private var subscriptions = Set<AnyCancellable>()
     #if DEBUG
-    private var diagnosticTrace: CoworkerTrace?
+    var diagnosticTrace: CoworkerTrace?
     #endif
 
     init(generator: (any CoworkerGenerating)? = nil,
@@ -337,7 +341,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         memories.keep(memory)
     }
 
-    private func say(_ answer: String, to request: String, operation: UUID) async throws {
+    func say(_ answer: String, to request: String, operation: UUID) async throws {
         deadline?.cancel()
         response = answer
         history = Array((history + [.init(request: request, response: answer, artifact: "", outcome: "Looked up.")]).suffix(4))
@@ -619,222 +623,6 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         // It looks different here now.
         if let id = progress?.recalled { memories.forget(id); progress?.recalled = nil }
         return nil
-    }
-
-    // MARK: Asking first
-
-    private func ask(about reply: CoworkerReply, _ words: String, choice: String?, in context: CoworkerContext, operation: UUID, quick: Quick? = nil) async {
-        pending = nil
-        question = Question(reply: reply, context: context, choice: choice, around: choice == nil ? nil : context.desktop?.surroundings(of: reply), quick: quick)
-        response = words
-        (status, outcome, phase, waitingForInput, expanded) = ("Shall I?", nil, .ready, true, true)
-        if let frame = context.desktop?.frame(for: reply) { point(at: frame) }
-        #if DEBUG
-        diagnosticTrace?.event("question.asked", ["choice": String(choice != nil)])
-        #endif
-        questionTimer?.cancel()
-        questionTimer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            if self?.question != nil, self?.phase != .listening, self?.phase != .transcribing { self?.answer(false) }
-        }
-        if voiceEnabled {
-            phase = .speaking
-            do { try await voice.speak(response) } catch is CancellationError { return } catch { voiceStatus = error.localizedDescription }
-            guard operationID == operation else { return }
-            phase = .ready
-        }
-    }
-
-    func answer(_ yes: Bool) {
-        guard let asked = question, !mutationInFlight else { return }
-        question = nil; questionTimer?.cancel()
-        interrupt()
-        (waitingForInput, expanded) = (false, false)
-        #if DEBUG
-        diagnosticTrace?.event("question.answered", ["yes": String(yes)])
-        #endif
-        guard yes else {
-            (phase, outcome, status, response) = (.ready, nil, "Left as it is", CoworkerCaution.isGerman(progress?.goal ?? lastRequest) ? "Okay, dann nicht." : "Okay, I left it.")
-            progress = nil
-            show(); scheduleHide()
-            return
-        }
-        progress?.waited(asked.asked.duration(to: .now))
-        if let quick = asked.quick {
-            let operation = operationID, request = lastRequest
-            (phase, status) = (.acting, quick.label)
-            task = Task { [weak self] in
-                do { try await self?.perform(quick, for: request, operation: operation) }
-                catch {
-                    guard let self, operationID == operation, !Task.isCancelled else { return }
-                    (phase, outcome, status, response) = (.ready, .failed, "Let's adjust that", error.localizedDescription)
-                    expanded = true
-                }
-            }
-            return
-        }
-        // The yes was for what stood there. The same page, the same prices, the same control, or it is asked again.
-        phase = .thinking; status = "Checking the page"
-        let operation = operationID
-        task = Task { [weak self] in
-            guard let self else { return }
-            let fresh = await contextCapture(asked.context.application)
-            guard operationID == operation, !Task.isCancelled else { return }
-            goAhead(with: asked, on: fresh)
-        }
-    }
-
-    private func goAhead(with asked: Question, on fresh: CoworkerContext) {
-        var reply = asked.reply
-        if reply.target == 0 {
-            // The yes was for this one address, not for something on the page.
-            (context, pending, pendingContext) = (fresh, reply, fresh)
-            show()
-            return applyPending() // Opening a website is the way there, never the end.
-        }
-        guard let target = CoworkerCaution.same(reply.target, in: asked.context.observation, on: fresh.observation) else {
-            context = fresh
-            return submit(progress?.goal ?? lastRequest, continuing: true, feedback: "The page changed before the user could say yes. Look at it again.")
-        }
-        reply = CoworkerReply(message: reply.message, action: reply.action, content: reply.content, target: target, start: reply.start, minutes: reply.minutes, subject: reply.subject, more: reply.more)
-        // Alike in name is not enough: the card around it must still say the same.
-        if asked.around != fresh.desktop?.surroundings(of: reply), asked.around != nil {
-            context = fresh
-            return submit(progress?.goal ?? lastRequest, continuing: true, feedback: "The page changed before the user could say yes. Look at it again.")
-        }
-        if let choice = asked.choice { chosen = [chosen, CoworkerCaution.prices(in: choice).isEmpty ? nil : choice].compactMap { $0 }.joined(separator: "; "); agreed.formUnion(CoworkerCaution.prices(in: choice)) }
-        else { fresh.desktop?.confirm(reply) }
-        (context, pending, pendingContext) = (fresh, reply, fresh)
-        show()
-        applyPending(saidYes: asked.choice == nil)
-    }
-
-    // MARK: Without a model
-
-    /// What is decided by the words alone and can be undone by saying the opposite.
-    struct Quick { let label: String, asks: String?, run: () async throws -> (response: String, worked: Bool) }
-    private var lastScroll: (amount: Double, at: Date)?
-
-    /// `early`: the key is still held. Then only what can be undone by saying the opposite, never a menu command.
-    private func quick(for request: String, early: Bool = false) async -> Quick? {
-        if var move = OrbitMove.named(request) {
-            if case .again(let part) = move {
-                // "More" means something only right after a scroll.
-                guard let lastScroll, Date().timeIntervalSince(lastScroll.at) < 20 else { return nil }
-                move = .scroll(lastScroll.amount * part)
-            }
-            let act = moveAct, application = sourceApplication
-            return Quick(label: move.label, asks: nil) { [weak self] in
-                let worked: Bool
-                // The end of a page is an answer and no failure.
-                do { worked = try await act(move, application) } catch let OrbitMove.Failure.atTheEdge(text) { return (text, true) }
-                if case .scroll(let amount) = move { self?.lastScroll = (amount, Date()) }
-                return ("", worked)
-            }
-        }
-        guard let app = await CoworkerInstantCommand.app(for: request) else { return early ? nil : await menuCommand(for: request) }
-        let act = openApp
-        return Quick(label: "Opening \(app.name)", asks: nil) {
-            let isOpen = try await act(app)
-            return (isOpen ? "\(app.name) is open." : "I asked your Mac to open \(app.name). Have a look.", isOpen)
-        }
-    }
-
-    private func menuCommand(for request: String) async -> Quick? {
-        guard mode() == .withMe, let application = sourceApplication, let command = await menu(request, application) else { return nil }
-        let choose = chooseMenu, name = "\u{201C}\(command.title)\u{201D}"
-        return Quick(label: "Choosing \(name)", asks: command.asks ? command.title : nil) {
-            let worked = try await choose(command, application)
-            return (worked ? "" : "I chose \(name) in the menu. Have a look.", worked)
-        }
-    }
-
-    /// Quick and quiet: what is done is seen, so nothing has to be said about it.
-    private func perform(_ quick: Quick, for request: String, operation: UUID) async throws {
-        #if DEBUG
-        diagnosticTrace?.event("routing", ["route": "instant", "what": quick.label])
-        #endif
-        deadline?.cancel()
-        phase = .acting
-        status = quick.label
-        let result = try await quick.run()
-        try Task.checkCancellation()
-        guard operationID == operation else { return }
-        finish(result, for: request)
-    }
-    private func finish(_ result: (response: String, worked: Bool), for request: String) {
-        response = result.response
-        history = Array((history + [.init(request: request, response: response, artifact: "", outcome: result.worked ? "Done." : "Sent, not checked.")]).suffix(4))
-        (phase, outcome) = (.ready, result.worked ? .worked : .unchecked)
-        status = result.worked ? (result.response.isEmpty || result.response.count > 40 ? "Done" : result.response) : "Have a look"
-        scheduleHide()
-        #if DEBUG
-        diagnosticTrace?.finish("instant")
-        #endif
-    }
-
-    // MARK: While you still speak
-
-    /// What was heard and done before the key was let go.
-    private var early: (words: String, turn: UUID, work: Task<(response: String, worked: Bool), Error>)?
-    private var lastHeard = ""
-
-    /// Heard twice the same is a pause. A command that can be undone then needs no waiting for the key.
-    func receivePartial(_ text: String, sessionID: UUID) {
-        guard recordingTurnID == sessionID, phase == .listening, early == nil, question == nil else { return }
-        let text = CoworkerInstantCommand.withoutName(text)
-        defer { lastHeard = text }
-        guard !text.isEmpty, text == lastHeard, OrbitMove.named(text) != nil || CoworkerInstantCommand.opening(text) != nil else { return }
-        Task { [weak self] in
-            guard let self, let quick = await quick(for: text, early: true), recordingTurnID == sessionID, phase == .listening, early == nil else { return }
-            #if DEBUG
-            diagnosticTrace?.event("early.started", ["what": quick.label])
-            #endif
-            heard = text
-            early = (text, sessionID, Task { try await quick.run() })
-        }
-    }
-
-    /// True if the whole request was already done. What was said after it is left for the usual way.
-    private func settleEarly(_ text: String, sessionID: UUID) -> Bool {
-        guard let done = early, done.turn == sessionID else { return false }
-        early = nil
-        let first = CoworkerInstantCommand.folded(done.words), all = CoworkerInstantCommand.folded(text)
-        if all == first {
-            interrupt()
-            heard = text; lastRequest = text; pending = nil
-            phase = .acting
-            let operation = operationID
-            task = Task { [weak self] in
-                let result: Result<(response: String, worked: Bool), Error>
-                do { result = .success(try await done.work.value) } catch { result = .failure(error) }
-                guard let self, operationID == operation, !Task.isCancelled else { return }
-                switch result {
-                case .success(let value): finish(value, for: text)
-                case .failure(let error):
-                    (phase, outcome, status, response, expanded, waitingForInput) = (.ready, .failed, "That didn\u{2019}t work", error.localizedDescription, true, true)
-                }
-            }
-            return true
-        }
-        // The rest belongs to what is in front now.
-        let rest = Self.rest(of: text, after: done.words)
-        Task { [weak self] in
-            _ = try? await done.work.value
-            guard let self, phase == .transcribing || phase == .listening else { return }
-            if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier { sourceApplication = front }
-            context = nil
-            submit(rest)
-        }
-        return true
-    }
-    /// "Open YouTube, and search for cats" after "Open YouTube" is "search for cats".
-    static func rest(of text: String, after done: String) -> String {
-        let count = done.split(whereSeparator: \.isWhitespace).count, words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard words.count > count, CoworkerInstantCommand.folded(words.prefix(count).joined()) == CoworkerInstantCommand.folded(done) else { return text }
-        var rest = Array(words.dropFirst(count))
-        while let first = rest.first, ["and", "then", "und", "dann"].contains(CoworkerInstantCommand.folded(first)) { rest.removeFirst() }
-        return rest.isEmpty ? text : rest.joined(separator: " ")
     }
 
     /// Cold tokenizer/grammar preparation is distinct from deciding an action. Once
@@ -1257,7 +1045,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         expanded = false
     }
 
-    private func interrupt(goesOn: Bool = false) {
+    func interrupt(goesOn: Bool = false) {
         if finding != nil { finding = nil }
         task?.cancel(); deadline?.cancel(); hideTask?.cancel()
         task = nil; deadline = nil; hideTask = nil
@@ -1270,7 +1058,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private(set) var isPointing = false
     private func goHome() { flight.goHome(); spot.hide() }
 
-    private func scheduleHide() {
+    func scheduleHide() {
         hideTask?.cancel()
         guard !expanded else { return }
         let delay: Duration = phase == .stopped ? .seconds(1.8) : (waitingForInput ? .seconds(8) : .seconds(3))
@@ -1288,7 +1076,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     }
 
     /// It appears where you are and stays there: only clemii's own pointer travels.
-    private func show() {
+    func show() {
         if panel == nil {
             let panel = CompanionPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.setUpAsOrbit()
@@ -1334,7 +1122,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     }
 
     /// clemii's pointer flies from the ring to what it is about to touch. Yours stays yours.
-    private func point(at frame: CGRect) {
+    func point(at frame: CGRect) {
         guard let target = onScreen(frame), let pill = pointer?.frame else { return }
         spot.light(target, dims: false)
         flight.fly(from: NSPoint(x: pill.minX + 36, y: pill.midY), to: target)
@@ -1381,110 +1169,4 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         (captured.textTarget as? CoworkerMailDraftTarget)?.diagnosticTrace = trace
     }
     #endif
-}
-
-// A concrete host avoids a Swift 6.3 optimizer crash in the synthesized deinit
-// of a generic NSHostingView subclass, while preserving inactive-app clicks.
-private final class CompanionHostingView: NSHostingView<AnyView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-private final class CompanionPanel: NSPanel {
-    var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-    override func cancelOperation(_ sender: Any?) { onEscape?() }
-}
-
-/// AppKit first-click behavior is explicit: Escape must work while Safari/Notes
-/// keeps keyboard focus, including when SwiftUI's host application is inactive.
-private struct CompanionEscapeButton: NSViewRepresentable {
-    let action: () -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(action) }
-    func makeNSView(context: Context) -> FirstClickButton {
-        let button = FirstClickButton(title: "esc", target: context.coordinator, action: #selector(Coordinator.press))
-        button.isBordered = false
-        button.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
-        button.contentTintColor = .secondaryLabelColor
-        button.focusRingType = .none
-        button.refusesFirstResponder = true
-        button.sendAction(on: .leftMouseDown)
-        button.setAccessibilityIdentifier("clemii.companion.stop")
-        button.setAccessibilityLabel("Stop clemii")
-        return button
-    }
-    func updateNSView(_ view: FirstClickButton, context: Context) { context.coordinator.action = action }
-    final class Coordinator: NSObject {
-        var action: () -> Void
-        init(_ action: @escaping () -> Void) { self.action = action }
-        @objc func press() { action() }
-    }
-    final class FirstClickButton: NSButton {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override var acceptsFirstResponder: Bool { false }
-    }
-}
-
-private struct CompanionPill: View {
-    @ObservedObject var controller: AssistantCompanionController
-    var body: some View {
-        // Only the seconds need a clock.
-        TimelineView(.periodic(from: .now, by: 1)) { time in
-            OrbitPill(look: controller.look(at: time.date), talk: { controller.onMicrophone?() }, sources: controller.sources, skip: controller.finding == nil ? nil : { controller.skipFinding() }) {
-                CompanionEscapeButton { controller.stop() }.frame(width: 30, height: 22).background(.primary.opacity(0.07), in: .rect(cornerRadius: 6, style: .continuous))
-                    .help("Stop clemii; press again to dismiss")
-            }
-        }
-        .padding(10).frame(width: 430, height: 72, alignment: .leading)
-        .contextMenu {
-            if !controller.response.isEmpty { Button("Read last reply") { controller.expanded.toggle() } }
-            Button(controller.voiceEnabled ? "Mute spoken replies" : "Enable spoken replies") { controller.toggleVoice() }
-            Button("New conversation") { controller.newConversation() }
-            Divider()
-            Button("Orbit Settings\u{2026}") { controller.onSettings?() }
-            Button("Dismiss clemii") { controller.dismiss() }
-        }
-    }
-}
-
-private struct CompanionCard: View {
-    @ObservedObject var controller: AssistantCompanionController
-    private var steps: [String] {
-        guard controller.expanded, let pending = controller.pending, pending.action == .diagram else { return [] }
-        return pending.content.split(separator: "\n").prefix(6).map(String.init)
-    }
-    var body: some View {
-        OrbitCard(speech: controller.spokenText, answer: controller.waitingForInput || controller.expanded ? controller.response : "", steps: steps, notice: controller.notice,
-                  hint: "Hold \(ClemiiShortcuts.chord(.assistant).displayName) to answer. Press Esc to stop.",
-                  answers: controller.question == nil ? nil : { controller.answer($0) })
-    }
-}
-
-enum CoworkerCalendarDraft {
-    static func contents(_ reply: CoworkerReply, id: UUID = UUID(), now: Date = Date()) throws -> String {
-        guard let start = ISO8601DateFormatter().date(from: reply.start), reply.minutes > 0, reply.minutes <= 480 else {
-            throw CoworkerError.invalidResponse
-        }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        let title = reply.content.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: ";", with: "\\;").replacingOccurrences(of: ",", with: "\\,")
-        return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Clemii//Calendar Draft//EN", "BEGIN:VEVENT",
-                "UID:\(id.uuidString)@hush.local", "DTSTAMP:\(formatter.string(from: now))",
-                "DTSTART:\(formatter.string(from: start))", "DTEND:\(formatter.string(from: start.addingTimeInterval(Double(reply.minutes * 60))))",
-                "SUMMARY:\(title)", "DESCRIPTION:Prepared by clemii. Review before adding. No invitations sent.",
-                "END:VEVENT", "END:VCALENDAR", ""].joined(separator: "\r\n")
-    }
-
-    @MainActor static func open(_ reply: CoworkerReply) throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hush-calendar-drafts", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent("Meeting-\(UUID().uuidString).ics")
-        try contents(reply).write(to: file, atomically: true, encoding: .utf8)
-        guard NSWorkspace.shared.open(file) else { try? FileManager.default.removeItem(at: file); throw CoworkerError.invalidResponse }
-        // Calendar needs time to consume the file; only this temporary draft is removed.
-        Task { try? await Task.sleep(for: .seconds(300)); try? FileManager.default.removeItem(at: file) }
-    }
 }

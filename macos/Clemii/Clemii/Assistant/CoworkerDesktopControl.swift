@@ -520,8 +520,18 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return field
     }
 
+    /// Also the box that looks like a field and only offers a list: it takes no text.
+    private static func isMenu(_ control: AXUIElement) -> Bool {
+        switch CoworkerAX.string(kAXRoleAttribute, control) {
+        case kAXPopUpButtonRole: return true
+        case kAXComboBoxRole:
+            var settable = DarwinBoolean(false)
+            return AXUIElementIsAttributeSettable(control, kAXValueAttribute as CFString, &settable) == .success && !settable.boolValue
+        default: return false
+        }
+    }
     private func boundMenu(_ id: Int) -> (element: AXUIElement, label: String)? {
-        guard let menu = targets[id], let label = labels[id], CoworkerAX.string(kAXRoleAttribute, menu) == kAXPopUpButtonRole,
+        guard let menu = targets[id], let label = labels[id], Self.isMenu(menu),
               CoworkerCaution.isStill(label, now: CoworkerAX.label(menu)), CoworkerAX.attribute(kAXEnabledAttribute, menu) as? Bool != false else { return nil }
         return (menu, label)
     }

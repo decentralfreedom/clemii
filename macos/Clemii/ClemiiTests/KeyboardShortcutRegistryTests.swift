@@ -197,7 +197,7 @@ struct KeyboardShortcutRegistryTests {
             "VerifiedMessages/ClemiiSelectionEditor.swift": .composerClose,
             "ControlCenter/KeyboardShortcutsSheet.swift": .cancelDialog,
             "HUD/PersonaWheelController.swift": .closePanel,
-            "Assistant/AssistantCompanionController.swift": .closePanel,
+            "Assistant/AssistantCompanionViews.swift": .closePanel,
             "Assistant/AssistantWindowController.swift": .closePanel,
         ]),
         ("keyDown override", #"override func keyDown"#, [
