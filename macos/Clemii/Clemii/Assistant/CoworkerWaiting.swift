@@ -25,6 +25,16 @@ nonisolated enum CoworkerWaiting {
         isOpening && goal.range(of: #"^\W*(?:hey clemii\W+)?(?:please |bitte )?(?:open|show|press|click|expand|öffne|zeig|drück|klick)"#, options: [.regularExpression, .caseInsensitive]) == nil
     }
 
+    /// One wish, and it verifiably stands there now. Another look costs time and only gives a model the chance to doubt it.
+    /// Anything that could be a second condition, such as a number that was not set, means going on.
+    static func isWhole(_ goal: String, set outcome: String) -> Bool {
+        func numbers(_ text: String) -> Set<Int> { Set(text.matches(of: /\d+/).compactMap { Int($0.output) }) }
+        let words = goal.split(whereSeparator: \.isWhitespace)
+        return outcome.hasPrefix("Set ") && words.count <= 12 && !goal.contains(",")
+            && goal.range(of: #"\b(?:and|then|with|under|below|over|above|without|only|und|dann|mit|unter|über|ohne|nur|bis|max\w*|min\w*)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
+            && numbers(goal).isSubset(of: numbers(outcome))
+    }
+
     /// People want to know where they are now, not which buttons led there.
     static func result(before: String, after: String) -> String {
         after.isEmpty || after == before ? "The page has changed. Have a look." : "\u{201C}\(after.prefix(80))\u{201D} is open. Have a look."

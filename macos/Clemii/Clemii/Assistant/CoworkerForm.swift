@@ -110,6 +110,11 @@ extension CoworkerForm {
     static let choosing = "Which option of a menu does the user mean? The languages may differ. Return its number, or 0 when none of them is meant."
     static let choosingSchema = #"{"type":"object","properties":{"number":{"type":"integer"}},"required":["number"],"additionalProperties":false}"#
 
+    /// What was chosen is the value of the box now, or stands at the end of its name: "Ticket type. One way".
+    static func stands(_ chosen: String, in shown: [String]) -> Bool {
+        let wanted = CoworkerInstantCommand.folded(chosen)
+        return !wanted.isEmpty && (CoworkerInstantCommand.folded(shown.first ?? "") == wanted || shown.dropFirst().contains { CoworkerInstantCommand.folded($0).hasSuffix(wanted) })
+    }
     /// First by the words, then by the meaning: "günstigste zuerst" is "Price: low to high".
     @MainActor static func choose(_ wanted: String, among options: [String]) async -> Int? {
         if let index = option(wanted, among: options) { return index }

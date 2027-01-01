@@ -367,6 +367,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 do { isFilled = try await fillPageField(field, text: reply.content) } catch let error where !(error is CancellationError) {
                     // Nothing was sent. Some boxes look like a field and only offer a list, and no page says so beforehand.
                     guard try await openList(of: field) else { throw error }
+                    if let result = try await pick(reply.content, for: field, name: labels[reply.target] ?? "the field") { return result }
                     return .init(message: "\u{201C}\(labels[reply.target] ?? "The field")\u{201D} takes no text. Its list is open now: press the option that fits.", verification: .changed)
                 }
                 guard isFilled else {
@@ -573,6 +574,35 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         guard let menu = targets[id], let label = labels[id], CoworkerAX.string(kAXRoleAttribute, menu) == kAXPopUpButtonRole,
               CoworkerCaution.isStill(label, now: CoworkerAX.label(menu)), CoworkerAX.attribute(kAXEnabledAttribute, menu) as? Bool != false else { return nil }
         return (menu, label)
+    }
+
+    /// The list of a box that takes no text is open and the keyboard stands in it. Nil when it has no entry that fits.
+    private func pick(_ wanted: String, for field: AXUIElement, name: String) async throws -> CoworkerActionResult? {
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        var entries: [(node: AXUIElement, name: String)] = []
+        for _ in 0..<8 where entries.isEmpty {
+            var above = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
+            for _ in 0..<5 {
+                guard let node = above, CoworkerAX.string(kAXRoleAttribute, node) != "AXWebArea" else { break }
+                if [kAXListRole, kAXMenuRole].contains(CoworkerAX.string(kAXRoleAttribute, node) ?? "") {
+                    entries = (CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] ?? []).prefix(60).map { ($0, CoworkerAX.name($0)) }
+                    break
+                }
+                above = CoworkerAX.element(kAXParentAttribute, node)
+            }
+            if entries.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        guard entries.count > 1, let index = await CoworkerForm.choose(wanted, among: entries.map(\.name)) else { return nil }
+        let (entry, chosen) = entries[index]
+        try Task.checkCancellation()
+        guard !CoworkerCaution.asks(chosen), CoworkerCaution.isStill(chosen, now: CoworkerAX.name(entry)),
+              AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { return nil }
+        // Once it was pressed there is no second try: it stands there now, or that is said.
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .milliseconds(100))
+            if CoworkerForm.stands(chosen, in: [CoworkerAX.string(kAXValueAttribute, field) ?? "", CoworkerAX.label(field)]) { return .init(message: "Set \u{201C}\(name)\u{201D} to \(chosen).", verification: .verified) }
+        }
+        return .init(message: "I chose \(chosen) for \u{201C}\(name)\u{201D}.", verification: .changed)
     }
 
     /// Opens a menu, takes the option that was meant and closes it again in any case.

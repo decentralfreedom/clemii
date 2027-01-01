@@ -886,7 +886,9 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
                 // model says. One more look decides. What the person just said yes to is the end of it.
                 if proposal.action == .fill, !isCertain { isPlanHeld = true }
-                let goesOn = verified && (isThereMore(after: proposal, on: bound.observation, saidYes: saidYes, isCertain: isCertain)
+                let isWhole = isCertain && !proposal.more && planned.steps.isEmpty && progress?.checkpoints.isEmpty == true && proposal.action == .fill
+                    && !CoworkerCaution.wantsAnswer(progress?.goal ?? lastRequest) && CoworkerWaiting.isWhole(progress?.goal ?? lastRequest, set: outcome)
+                let goesOn = verified && !isWhole && (isThereMore(after: proposal, on: bound.observation, saidYes: saidYes, isCertain: isCertain)
                     || CoworkerWaiting.isOnlyTheWay(isOpening, for: progress?.goal ?? lastRequest))
                 if !verified || (!isCertain && !goesOn) { waitingForInput = true }
                 if goesOn { spot.hide() } else { goHome() }

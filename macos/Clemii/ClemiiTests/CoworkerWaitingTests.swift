@@ -14,6 +14,13 @@ import Testing
         #expect(CoworkerWaiting.isDialog(role: "AXGroup", subrole: "AXApplicationDialog") && CoworkerWaiting.isDialog(role: "AXSheet", subrole: nil) && !CoworkerWaiting.isDialog(role: "AXGroup", subrole: nil))
         #expect(CoworkerWaiting.hasDialog(["dialog|Dates"], since: []) && !CoworkerWaiting.hasDialog(["dialog|Dates"], since: ["dialog|Dates"]))
     }
+    @Test func oneWishThatStandsThereIsDone() {
+        let set = "Set \u{201C}Ticket type\u{201D} to One way."
+        #expect(CoworkerWaiting.isWhole("Change the ticket type to one way", set: set) && CoworkerWaiting.isWhole("Stell die Ankunft auf den 3. Januar", set: "Set \u{201C}Ankunft\u{201D} to 2027-01-03."))
+        #expect(!CoworkerWaiting.isWhole("One way and two passengers", set: set) && !CoworkerWaiting.isWhole("One way under 100 euros", set: set))
+        #expect(!CoworkerWaiting.isWhole("One way for 2 people", set: set), "The 2 was not set yet")
+        #expect(!CoworkerWaiting.isWhole("Change the ticket type to one way", set: "I chose One way."), "Not seen there, so it is looked at")
+    }
     @Test func openingAPanelIsNotTheEnd() {
         #expect(CoworkerWaiting.isOnlyTheWay(true, for: "Change the arrival to Saturday") && CoworkerWaiting.isOnlyTheWay(true, for: "Nur Direktflüge"))
         #expect(!CoworkerWaiting.isOnlyTheWay(true, for: "Open the menu") && !CoworkerWaiting.isOnlyTheWay(true, for: "Bitte öffne die Einstellungen") && !CoworkerWaiting.isOnlyTheWay(false, for: "Change it"))

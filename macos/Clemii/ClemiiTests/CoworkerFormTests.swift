@@ -13,6 +13,10 @@ import Testing
         return .init(text: text, observation: page, history: [], now: Date(), timeZone: .current)
     }
 
+    @Test func seesWhatABoxShowsNow() {
+        #expect(CoworkerForm.stands("One way", in: ["One way", "Change ticket type. One way"]) && CoworkerForm.stands("One way", in: ["", "Change ticket type. One way"]))
+        #expect(!CoworkerForm.stands("One way", in: ["Round trip", "Change ticket type. Round trip"]) && !CoworkerForm.stands("", in: [""]))
+    }
     @Test func setsEverythingThatWasSaid() {
         let steps = CoworkerForm.steps(in: #"{"values":[{"number":1,"value":"Ben"},{"number":3,"value":"3"},{"number":4,"value":"on"},{"number":2,"value":"Kiel"},{"number":5,"value":"Best rating"}]}"#,
                                        for: request("Ben from Kiel, three guests, vegetarian, best rating first"))
