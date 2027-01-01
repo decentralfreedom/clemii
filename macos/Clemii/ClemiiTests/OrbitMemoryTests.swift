@@ -35,6 +35,37 @@ import Testing
         #expect(learn("Open the newest stories", "show", isVerified: true) == nil, "Another page than the one asked for")
         #expect(learn("Open my invoices", "Invoices", isVerified: true) != nil)
     }
+    // MARK: Straight to the result
+
+    private func address(_ end: String, _ blanks: [Int: String] = [0: "lentil soup"], options: [String] = []) -> String? { OrbitAddress.learn(from: end, in: "food.example", blanks: blanks, options: options) }
+
+    @Test func goesStraightToTheResultNextTime() throws {
+        let way = try #require(OrbitMemory.learn("Search for lentil soup", search, in: "food.example")).leading(to: "https://food.example/search?q=lentil+soup&sort=newest&utm_source=x", search)
+        #expect(way.address == "https://food.example/search?q=%7B0%7D&sort=newest")
+        let next = try #require(way.destination(for: "search for C++ & tea"))
+        #expect(next.url.absoluteString == "https://food.example/search?q=C%2B%2B%20%26%20tea&sort=newest" && next.words == ["C++ & tea"])
+        #expect(!String(decoding: try JSONEncoder().encode(way), as: UTF8.self).contains("lentil"))
+    }
+    @Test func neverLosesAConditionOnTheWay() {
+        #expect(address("https://food.example/search?q=lentil+soup", [0: "lentil soup", 1: "Bremen"]) == nil, "One of two words is not in the address")
+        #expect(address("https://food.example/search?q=lentil+soup", options: ["Vegan"]) == nil, "A chosen option is not in the address")
+        #expect(address("https://food.example/search?q=lentil+soup&diet=vegan", options: ["Vegan"]) != nil)
+        let filter = [search[0], Taken(action: .press, role: "AXButton", label: "Free shipping", content: "")]
+        #expect(OrbitMemory.learn("search for lentil soup, free shipping", filter, in: "food.example")?.leading(to: "https://food.example/search?q=lentil+soup", filter).address == nil)
+    }
+    @Test(arguments: [
+        "https://food.example/search?q=lentil+soup&date=2026-12-31", "https://food.example/search?q=lentil+soup&sid=aGVsbG8gd29ybGQtdG9rZW4", "https://food.example/search?q=lentil+soup&tfs=CBwQAxoO",
+        "https://food.example/user/4711/search?q=lentil+soup", "https://food.example/cart/delete?q=lentil+soup", "https://food.example/search?q=lentil+soup#page", "http://food.example/search?q=lentil+soup",
+        "https://evil.example/search?q=lentil+soup", "https://anna@food.example/search?q=lentil+soup", "https://food.example/search",
+    ])
+    func keepsNoAddressItDoesNotUnderstand(end: String) { #expect(address(end) == nil) }
+
+    @Test func aWayFromBeforeStillReads() throws {
+        let old = #"{"place":"food.example","words":"search for {0}","steps":[{"action":"fill","label":"Search","blank":0}],"used":0}"#
+        let way = try JSONDecoder().decode(OrbitMemory.self, from: Data(old.utf8))
+        #expect(way.address == nil && way.destination(for: "search for pie") == nil && way.steps(for: "search for pie")?.count == 1)
+    }
+
     @Test func canBeForgotten() throws {
         let name = "OrbitMemoryTests.\(UUID())", defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -42,6 +73,10 @@ import Testing
         memories.keep(memory); memories.keep(memory)
         #expect(memories.all.count == 1 && memories.recall("Search for pie", in: "food.example")?.steps.count == 2)
         #expect(memories.recall("Search for pie", in: "evil.example") == nil)
+        memories.keep(memory.leading(to: "https://food.example/?q=lentil+soup", search))
+        #expect(memories.recall("Search for pie", in: "food.example")?.destination?.url.absoluteString == "https://food.example/?q=pie")
+        memories.forgetAddress(memory.id)
+        #expect(memories.recall("Search for pie", in: "food.example")?.destination == nil && memories.all.count == 1)
         memories.forget(memory.id)
         #expect(memories.all.isEmpty && defaults.data(forKey: "assistant.learnedWays") == nil)
     }

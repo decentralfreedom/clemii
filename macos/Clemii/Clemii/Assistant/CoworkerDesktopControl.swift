@@ -459,9 +459,9 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let answer = await answered(to: before)
             if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
             // Opening a menu changes nothing yet. On a slow page it is found with the next look, and a step without effect is not taken twice.
-            if (try? await openList(of: target)) == true { return .init(message: "Opened \u{201C}\(label)\u{201D}.", verification: .changed) }
-            if sent, [kAXComboBoxRole, kAXPopUpButtonRole, kAXMenuButtonRole].contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
-                return .init(message: "I pressed \u{201C}\(label)\u{201D} to open it.", verification: .changed)
+            if Self.opening.contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
+                guard try await openList(of: target, wasPressed: true, since: before) else { throw DesktopError.notPressed(label, "did not open") }
+                return .init(message: "Opened \u{201C}\(label)\u{201D}.", verification: .changed)
             }
             return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
 
@@ -527,13 +527,25 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return field
     }
 
-    private func openList(of field: AXUIElement) async throws -> Bool {
+    private static let opening = [kAXComboBoxRole, kAXPopUpButtonRole, kAXMenuButtonRole]
+    /// Three ways to open the same list, the gentlest first. Opening sends nothing, so here another try is allowed.
+    private func openList(of field: AXUIElement, wasPressed: Bool = false, since before: Set<String>? = nil) async throws -> Bool {
+        let role = CoworkerAX.string(kAXRoleAttribute, field) ?? "", label = CoworkerAX.label(field)
         func isOpen() -> Bool { CoworkerAX.attribute(kAXExpandedAttribute, field) as? Bool == true }
-        guard CoworkerAX.string(kAXRoleAttribute, field) == kAXComboBoxRole else { return false }
+        guard Self.opening.contains(role) else { return false }
         try validate()
         // Some pages take no notice of a press from outside. The down arrow opens a list too, and changes no text.
-        for way in 0..<3 {
-            if way == 1 { AXUIElementPerformAction(field, kAXPressAction as CFString) }
+        for way in 0..<4 {
+            if way == 1 { if wasPressed { continue }; AXUIElementPerformAction(field, kAXPressAction as CFString) }
+            if way == 2, role != kAXComboBoxRole { continue }
+            if way == 3 {
+                // Looked at once more, so that a list that opened slowly is not closed again.
+                if let before, await signature().symmetricDifference(before).count > 1 { return true }
+                try Task.checkCancellation()
+                try validate()
+                guard !CoworkerCaution.asks(label), CoworkerCaution.isStill(label, now: CoworkerAX.label(field)),
+                      await CoworkerPointer.click(field, in: application, window: window) else { return false }
+            }
             if way == 2 {
                 AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                 try await Task.sleep(for: .milliseconds(100))
@@ -546,7 +558,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 try await Task.sleep(for: .milliseconds(100))
             }
         }
-        return false
+        guard let before else { return false }
+        return await signature().symmetricDifference(before).count > 1
     }
     private func boundMenu(_ id: Int) -> (element: AXUIElement, label: String)? {
         guard let menu = targets[id], let label = labels[id], CoworkerAX.string(kAXRoleAttribute, menu) == kAXPopUpButtonRole,

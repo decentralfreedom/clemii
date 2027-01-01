@@ -20,6 +20,8 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
 
     let place: String, words: String, steps: [Step]
     var used: Date
+    /// Where the result is, with the same blanks. Only where the website writes all of it into the address.
+    var address: String?
     var id: String { place + "\n" + words }
 
     // MARK: Learning
@@ -63,10 +65,28 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
         return .init(place: place, words: words, steps: steps.compactMap { $0 }, used: now)
     }
 
+    /// The same way, and the place it led to. A button that is a wish of its own, "Only free shipping", has to be walked.
+    func leading(to end: String?, _ taken: [Taken]) -> OrbitMemory {
+        let blanks = Dictionary(uniqueKeysWithValues: steps.indices.compactMap { index in steps[index].blank.map { ($0, taken[index].content) } })
+        let isOnlySearching = zip(steps, taken).allSatisfy { step, done in
+            step.action == .fill || (done.role == kAXButtonRole && step.label.range(of: #"^(?:search|go|find|submit|suchen?|suche starten|finden|los)$"#, options: [.regularExpression, .caseInsensitive]) != nil)
+        }
+        var way = self
+        way.address = isOnlySearching ? OrbitAddress.learn(from: end, in: place, blanks: blanks, options: steps.compactMap(\.option)) : nil
+        return way
+    }
+
     // MARK: Taking it again
 
     /// The steps with the new words in the blanks, or nil when this is another kind of request.
     func steps(for request: String) -> [CoworkerReply.Next]? {
+        values(in: request).map { values in steps.map { .init(action: $0.action, label: $0.label, content: $0.blank.flatMap { values[$0] } ?? $0.option ?? "") } }
+    }
+    func destination(for request: String) -> (url: URL, words: [String])? {
+        guard let address, let values = values(in: request), let url = OrbitAddress.fill(address, with: values) else { return nil }
+        return (url, Array(values.values))
+    }
+    private func values(in request: String) -> [Int: String]? {
         let said = plain(request), blanks = steps.compactMap(\.blank)
         var pattern = NSRegularExpression.escapedPattern(for: words)
         for blank in blanks { pattern = pattern.replacingOccurrences(of: "\\{\(blank)\\}", with: "(?<b\(blank)>.{1,80}?)") }
@@ -77,7 +97,7 @@ nonisolated struct OrbitMemory: Codable, Equatable, Identifiable {
             guard let range = Range(match.range(withName: "b\(blank)"), in: said), said[range].range(of: #"[{},;]|\b(?:and|then|und|dann|not|nicht|under|unter|before|vor)\b"#, options: .regularExpression) == nil else { return nil }
             values[blank] = Self.original(String(said[range]), in: request)
         }
-        return steps.map { .init(action: $0.action, label: $0.label, content: $0.blank.flatMap { values[$0] } ?? $0.option ?? "") }
+        return values
     }
     private static func original(_ value: String, in request: String) -> String {
         request.range(of: value, options: [.caseInsensitive]).map { String(request[$0]) } ?? value
@@ -112,8 +132,9 @@ final class OrbitMemories {
     func keep(_ memory: OrbitMemory) { all = Array(([memory] + all.filter { $0.id != memory.id }).prefix(100)) }
     func forget(_ id: String) { all.removeAll { $0.id == id } }
     func forgetAll() { all = [] }
-    func recall(_ request: String, in place: String) -> (id: String, steps: [CoworkerReply.Next])? {
-        for memory in all where memory.place == place { if let steps = memory.steps(for: request) { return (memory.id, steps) } }
+    func forgetAddress(_ id: String) { all = all.map { var way = $0; if way.id == id { way.address = nil }; return way } }
+    func recall(_ request: String, in place: String) -> (id: String, steps: [CoworkerReply.Next], destination: (url: URL, words: [String])?)? {
+        for memory in all where memory.place == place { if let steps = memory.steps(for: request) { return (memory.id, steps, memory.destination(for: request)) } }
         return nil
     }
 }

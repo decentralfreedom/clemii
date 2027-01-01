@@ -31,6 +31,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     @Published var question: Question?
     var questionTimer: Task<Void, Never>?
     private var recoveries = 0, refills = 0, detours = 0
+    /// Straight to a result that was found before, and the steps in case it is not there any more.
+    private var jump: (id: String, steps: [CoworkerReply.Next], destination: (url: URL, words: [String]), more: Bool)?
     /// Steps the last answer already named, and whether more is left after them.
     var planned: (steps: [CoworkerReply.Next], more: Bool) = ([], false)
     /// A list of suggestions is open. The rest of the plan waits until one is chosen.
@@ -339,6 +341,13 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         guard !mode().isYours(.press), detours == 0, recoveries == 0, let progress, !progress.hasReplanned, progress.facts == nil, progress.recalled == nil, let way = progress.way,
               let memory = OrbitMemory.learn(progress.goal, way.steps, in: way.place) else { return }
         memories.keep(memory)
+        guard memory.steps.contains(where: { $0.blank != nil }), memory.place.contains(".") else { return }
+        let application = sourceApplication, operation = operationID
+        Task { [weak self] in
+            guard let self, let end = await contextCapture(application).observation.pageURL, operationID == operation else { return }
+            let way = memory.leading(to: end, way.steps)
+            if way.address != nil { memories.keep(way) }
+        }
     }
 
     func say(_ answer: String, to request: String, operation: UUID) async throws {
@@ -396,10 +405,11 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 let typed = continuing || !input.observation.editable ? nil : OrbitMove.typing(request).map { CoworkerReply(message: "", action: .write, content: $0, target: 0, start: "", minutes: 0) }
                 if !continuing {
-                    planned.steps = CoworkerCaution.clicks(in: request); halfway = nil
+                    planned.steps = CoworkerCaution.clicks(in: request); halfway = nil; jump = nil
                     // The same kind of request worked here before: the same way again, each step looked up and checked.
                     if planned.steps.isEmpty, typed == nil, !mode().isYours(.press), let place = OrbitMemory.place(of: input.observation), let way = memories.recall(request, in: place) {
-                        planned = (way.steps, CoworkerCaution.wantsAnswer(request))
+                        let more = CoworkerCaution.wantsAnswer(request)
+                        if let destination = way.destination { jump = (way.id, way.steps, destination, more) } else { planned = (way.steps, more) }
                         progress?.recalled = way.id
                     }
                 }
@@ -413,7 +423,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 input.diagnosticTrace = trace
                 #endif
                 let trip = foreseen == nil ? OrbitSkills.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
-                let candidate = trip ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let straight = continuing ? nil : jump.map { CoworkerReply(message: "", action: .navigate, content: $0.destination.url.absoluteString, target: 0, start: "", minutes: 0, more: $0.more) }
+                let candidate = trip ?? straight ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
                     ?? (continuing ? nil : CoworkerItem.named(in: request, on: input.observation).map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
@@ -828,6 +839,20 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     outcome = ""
                 }
                 guard operationID == operation else { return }
+                if let straight = jump {
+                    jump = nil
+                    let page = verified ? await contextCapture(nextApplication) : nil
+                    guard operationID == operation else { return }
+                    if proposal.action == .navigate, page.map({ OrbitAddress.shows(straight.destination.words, on: $0.observation) }) != true, !Task.isCancelled {
+                        // The website has changed. The steps are still known.
+                        memories.forgetAddress(straight.id)
+                        planned = (straight.steps, straight.more)
+                        (phase, status) = (.thinking, "Checking the next step")
+                        context = await contextCapture(nextApplication)
+                        guard operationID == operation else { return }
+                        return submit(progress?.goal ?? lastRequest, continuing: true)
+                    }
+                }
                 // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
                 // model says. One more look decides. What the person just said yes to is the end of it.
                 if proposal.action == .fill, !isCertain { isPlanHeld = true }
