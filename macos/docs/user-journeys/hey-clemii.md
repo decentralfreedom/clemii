@@ -229,7 +229,11 @@ Where a website writes the whole search into its address, the address of the che
 
 An ordinary button is pressed once and never a second time. A menu or a list box that does not open is tried in other ways, last with a real click: only when nothing covers it, and the pointer goes back to where it was. A menu that still did not open counts as failed and is never reported as opened.
 
-Chrome, browsers related to it and apps built on them show the content of a page only after being asked. Orbit asks once for each start of the browser and waits for the page, up to about four seconds.
+Every app is read as the same list of controls: kind, name, value, state and what it can do. Nothing above that list knows which app or browser it is; differences are handled where the list is made. Apps with the Chromium engine inside show their content only after being asked. Orbit recognizes the engine, not the name of the app, asks once for each start and waits up to about four seconds. Apps that draw everything themselves and name nothing can only be used through their menu bar.
+
+A cookie notice is declined when it has one plain "no" next to its "yes". Nothing is ever accepted; without a plain "no" the notice stays for the person. A question that only needs reading leaves it alone, and so does Show Me.
+
+A panel, a list or a dialog that opened is never the end of a task, unless opening it was the wish. When the request was one single setting and it verifiably stands there, the task ends without another look. A day without a year is the next one. At the end Orbit names what was set and what is open now, not the buttons that led there.
 
 A step that failed on a page is not tried again there; another way is looked for instead. Sliders are moved to the wanted value and never past a limit. A box that takes no text is opened, and the entry is picked from its list.
 
@@ -251,7 +255,10 @@ Stop conditions: paying, booking, sending, publishing, deleting and AutoFill alw
 | What failed is not tried again | `CoworkerReaderTests.whatFailedHereIsNotTriedAgainHere` |
 | A web search with something from this Mac | `OrbitGuardTests.asksBeforeSearchingTheWebForWhatStandsOnThisMac` |
 | Remembered ways and result addresses | `OrbitMemoryTests` |
-| Reading pages in Chrome and its relatives | `CoworkerWebAccessTests` |
+| Going straight to a known result, and back to the steps | `OrbitJumpTests` |
+| One list of controls for every app | `CoworkerWebAccessTests` |
+| Cookie notices | `OrbitBannerTests` |
+| When a step or a task is over, and what is said then | `CoworkerWaitingTests` |
 
 These tests use fixed pages. Whether a real website is worked correctly is checked by hand with the scenario list, outside this repository. It buys, books and sends nothing.
 
