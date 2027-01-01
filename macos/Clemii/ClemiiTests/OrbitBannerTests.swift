@@ -10,6 +10,9 @@ import Testing
     }
     @Test(arguments: [["Accept all", "Reject all"], ["Alle akzeptieren", "Nur notwendige Cookies"], ["Zustimmen", "Ablehnen"], ["Allow all cookies", "Use necessary cookies only"]])
     func declines(labels: [String]) { #expect(OrbitBanner.refusal(on: page("We use cookies", labels)) == 2) }
+    @Test func mayBePressedWithoutAsking() {
+        for label in ["Reject all", "Decline", "Alle ablehnen", "Nur notwendige Cookies"] { #expect(!CoworkerCaution.asks(label), "\(label)") }
+    }
     @Test func neverAcceptsAndNeverGuesses() {
         #expect(OrbitBanner.refusal(on: page("We use cookies", ["Accept all", "Settings"])) == nil, "No plain no: it stays for the person")
         #expect(OrbitBanner.refusal(on: page("We use cookies", ["Accept all", "Reject and subscribe"])) == nil)

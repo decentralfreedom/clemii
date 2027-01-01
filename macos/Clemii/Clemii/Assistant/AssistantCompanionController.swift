@@ -446,13 +446,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 // A notice about cookies lies over what has to be done. Only reading the page works without touching it.
                 if direct == nil, continuing || !CoworkerReader.isQuestion(request) || CoworkerCaution.steps(in: request).count > 1, !mode().isYours(.press), declined < 2,
-                   let id = OrbitBanner.refusal(on: input.observation), let desktop = observation.desktop {
+                   OrbitBanner.refusal(on: input.observation) != nil {
                     declined += 1
                     status = "Declining cookies"
                     mutationInFlight = true
-                    _ = try? await desktop.perform(.init(message: "", action: .press, content: "", target: id, start: "", minutes: 0), request: request)
+                    let cleared = await decline(on: observation)
                     mutationInFlight = false
-                    let cleared = await contextCapture(observation.application)
                     try Task.checkCancellation()
                     guard operationID == operation else { return }
                     (observation, context) = (cleared, cleared)
@@ -675,6 +674,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
     }
 
+    /// The page without its cookie notice, or as it is when that did not work.
+    private func decline(on shown: CoworkerContext) async -> CoworkerContext {
+        func press(_ page: CoworkerContext) -> CoworkerReply? { OrbitBanner.refusal(on: page.observation).map { .init(message: "", action: .press, content: "", target: $0, start: "", minutes: 0) } }
+        var page = shown
+        // On a small window the buttons lie further down.
+        if let reply = press(page), page.observation.elements.first(where: { $0.id == reply.target })?.offscreen == true, await page.desktop?.show(reply) == true { page = await contextCapture(page.application) }
+        guard !Task.isCancelled, let reply = press(page), let desktop = page.desktop else { return page }
+        do { _ = try await desktop.perform(reply, request: "") } catch {
+            #if DEBUG
+            diagnosticTrace?.failure("banner.failed", error)
+            #endif
+        }
+        return await contextCapture(page.application)
+    }
+
     private func isThereMore(after proposal: CoworkerReply, on page: CoworkerObservation, saidYes: Bool, isCertain: Bool) -> Bool {
         let role = page.elements.first { $0.id == proposal.target }?.role ?? "", goal = progress?.goal ?? lastRequest
         // Named clicks are over with the last one.
@@ -770,7 +784,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #if DEBUG
                 trace?.event("action.started", ["action": proposal.action.rawValue])
                 #endif
-                let outcome: String; var seen: String?
+                let outcome: String; var seen: String?, isOpening = false
                 var verified = true, isCertain = true
                 var nextApplication = bound.application
                 switch proposal.action {
@@ -809,7 +823,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                         guard let self, self.operationID == operation, !Task.isCancelled else { return }
                         self.status = CoworkerStage.checkingResult.label
                     })
-                    outcome = result.message; seen = result.seen
+                    outcome = result.message; (seen, isOpening) = (result.seen, result.isOpening)
                     #if DEBUG
                     trace?.event("browser.verification", result.diagnostics)
                     #endif
@@ -872,7 +886,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 // A filled field, a chosen suggestion or a step in the middle is rarely the whole request, whatever the
                 // model says. One more look decides. What the person just said yes to is the end of it.
                 if proposal.action == .fill, !isCertain { isPlanHeld = true }
-                let goesOn = verified && isThereMore(after: proposal, on: bound.observation, saidYes: saidYes, isCertain: isCertain)
+                let goesOn = verified && (isThereMore(after: proposal, on: bound.observation, saidYes: saidYes, isCertain: isCertain)
+                    || CoworkerWaiting.isOnlyTheWay(isOpening, for: progress?.goal ?? lastRequest))
                 if !verified || (!isCertain && !goesOn) { waitingForInput = true }
                 if goesOn { spot.hide() } else { goHome() }
                 self.outcome = verified && isCertain ? .worked : .unchecked
@@ -884,7 +899,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #endif
                 phase = Task.isCancelled ? .stopped : .ready
                 if conversationID == conversation {
-                    progress?.record(proposal.action, result: outcome, verified: verified)
+                    progress?.record(proposal.action, result: outcome, verified: verified, seen: seen)
                     progress?.took(proposal, on: bound.observation, askedFirst: saidYes, isVerified: isCertain)
                     if !goesOn, verified { remember() }
                     if let previous = history.popLast() {

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Clemii
 
@@ -13,6 +14,13 @@ import Testing
         #expect(day("2027-01-05") == [2027, 1, 5] && day("Donnerstag, 31.12.2026") == [2026, 12, 31])
         #expect(day("2027-02-30") == nil && day("tomorrow") == nil && time("15:01") == [15, 1] && time("25:00") == nil && time("ab 8") == nil)
         #expect(CoworkerDateField.part("Tag") == .day && CoworkerDateField.part("month") == .month && CoworkerDateField.part("Price") == nil)
+    }
+    @Test func aDayWithoutAYearIsTheNextOne() throws {
+        let now = try #require(Calendar(identifier: .gregorian).date(from: .init(year: 2027, month: 1, day: 1, hour: 12)))
+        func coming(_ text: String, _ said: String, _ field: String = "Arrival date") -> String { CoworkerDateField.coming(text, role: CoworkerDateField.date, field: field, said: said, now: now) }
+        #expect(coming("2026-01-03", "Set the arrival to January 3") == "2027-01-03" && coming("2026-12-30", "30 December") == "2027-12-30")
+        #expect(coming("2026-01-03", "Set it to January 3, 2026") == "2026-01-03" && coming("1990-05-02", "2 May", "Date of birth") == "1990-05-02")
+        #expect(coming("2027-01-01", "today") == "2027-01-01" && coming("2024-02-29", "29 February") == "2028-02-29" && coming("soon", "soon") == "soon")
     }
     /// A field that turns over into the next month, and one where every number stands alone.
     @Test(arguments: [true, false]) func arrivesInBothKinds(turnsOver: Bool) {

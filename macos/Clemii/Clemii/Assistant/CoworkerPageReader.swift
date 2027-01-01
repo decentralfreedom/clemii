@@ -94,7 +94,7 @@ nonisolated enum CoworkerPageReader {
                 }
             }
             if role == kAXIncrementorRole, !isPrivate, let day = CoworkerDateField.group(around: node), !found.contains(where: { CFEqual($0.node, day.node) && $0.element.role == day.role }) {
-                found.append(.init(node: day.node, path: stop.path, label: day.label, frame: CoworkerAX.frame(day.node), element: .init(id: 0, role: day.role, label: String(day.label.prefix(160)), url: nil, value: day.value, offscreen: stop.isBelow ? true : nil)))
+                found.append(.init(node: day.node, path: stop.path, label: day.label, frame: CoworkerAX.frame(day.node), element: .init(id: 0, role: day.role, label: String(day.label.prefix(160)), url: nil, value: day.value, offscreen: stop.isBelow || CoworkerAX.isCut(frame) ? true : nil)))
             }
             if role == kAXTextFieldRole, page == nil, !isPrivate, let kind = CoworkerItem.read(node, name: value) {
                 found.append(.init(node: node, path: stop.path, label: value, frame: frame, element: .init(id: 0, role: CoworkerItem.role, label: String(value.prefix(160)), url: nil, value: kind.rawValue)))
@@ -102,7 +102,7 @@ nonisolated enum CoworkerPageReader {
             }
             if role == kAXSliderRole, !isPrivate, let state = CoworkerSlider.state(node), !stop.isBelow || frame.map({ $0.width > 1 }) == true {
                 let name = title.isEmpty ? "Slider" : title
-                found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: role, label: String(name.prefix(160)), url: nil, value: CoworkerSlider.shown(state), offscreen: stop.isBelow ? true : nil)))
+                found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: role, label: String(name.prefix(160)), url: nil, value: CoworkerSlider.shown(state), offscreen: stop.isBelow || CoworkerAX.isCut(frame) ? true : nil)))
             }
             let name = CoworkerAX.name(role: role, label: title, value: value)
             let isOption = role == kAXStaticTextRole && !name.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
@@ -111,7 +111,7 @@ nonisolated enum CoworkerPageReader {
                 let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
                 found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(name.prefix(160)), url: url,
                     value: isPrivate ? CoworkerPrivacy.hidden : [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
-                    subrole: part.subrole, offscreen: stop.isBelow ? true : nil)))
+                    subrole: part.subrole, offscreen: stop.isBelow || CoworkerAX.isCut(frame) ? true : nil)))
             }
             // A page repeats the words of a field below it.
             let children = isPrivate ? [] : part.children

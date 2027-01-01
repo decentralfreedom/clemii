@@ -34,6 +34,8 @@ nonisolated enum CoworkerAX {
     static func name(_ element: AXUIElement) -> String {
         name(role: string(kAXRoleAttribute, element) ?? "", label: label(element), value: string(kAXValueAttribute, element) ?? "")
     }
+    /// Scrolled out of view: some apps then report the place with no height left, instead of one outside of the window.
+    static func isCut(_ frame: CGRect?) -> Bool { frame.map { ($0.height == 0) != ($0.width == 0) } ?? false }
     /// A suggestion in a list: plain text to the Mac, but it can be pressed.
     static func isOption(_ node: AXUIElement, role: String) -> Bool {
         guard role == kAXStaticTextRole else { return false }

@@ -37,6 +37,16 @@ nonisolated enum CoworkerDateField {
         else if let found = text.firstMatch(of: /(\d{1,2})\. ?(\d{1,2})\. ?(\d{4})/) { day = [found.3, found.2, found.1].compactMap { Int($0) } }
         return day.flatMap { isDay($0) ? $0 : nil }
     }
+    /// "January 3" without a year is the next one. A model often writes the year it learned most about.
+    static func coming(_ content: String, role: String, field: String, said request: String, now: Date) -> String {
+        guard role == date, let wanted = numbers(content, role: role), !request.contains(String(wanted[0])),
+              field.range(of: #"birth|born|geburt|geboren"#, options: [.regularExpression, .caseInsensitive]) == nil else { return content }
+        let today = calendar.dateComponents([.year, .month, .day], from: now), first = [today.year ?? 0, today.month ?? 0, today.day ?? 0]
+        guard wanted.lexicographicallyPrecedes(first) else { return content }
+        // 29 February waits for the next leap year.
+        for year in first[0]...(first[0] + 8) { let day = [year, wanted[1], wanted[2]]; if isDay(day), !day.lexicographicallyPrecedes(first) { return text(day) } }
+        return content
+    }
     static func text(_ numbers: [Int]) -> String {
         numbers.count == 3 ? String(format: "%04d-%02d-%02d", numbers[0], numbers[1], numbers[2]) : String(format: "%02d:%02d", numbers[0], numbers[1])
     }

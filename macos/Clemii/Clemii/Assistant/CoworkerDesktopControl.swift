@@ -348,7 +348,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if reply.action == .fill, let node = targets[reply.target], let role = dates[reply.target] {
                 let name = labels[reply.target] ?? "the date"
                 guard CoworkerDateField.group(node, role: role)?.label == name, CoworkerBrowserState.insidePage(node, window: window) else { throw DesktopError.unavailableControl }
-                guard let set = try await CoworkerDateField.set(node, role: role, to: reply.content, type: { part, digits in
+                guard let set = try await CoworkerDateField.set(node, role: role, to: CoworkerDateField.coming(reply.content, role: role, field: name, said: request, now: Date()), type: { part, digits in
                     try await self.focusField(part)
                     for digit in digits { try Self.key(0, flags: [], to: self.application.processIdentifier, writing: digit) }
                     try await Task.sleep(for: .milliseconds(50))
@@ -461,13 +461,15 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             // A control that is gone afterwards, such as a suggestion in a list, was taken.
             let answer = await answered(to: before)
             if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { 
+                let now = await signature()
                 return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed,
-                             seen: CoworkerWaiting.result(before: title, after: CoworkerAX.string(kAXTitleAttribute, window) ?? ""))
+                             seen: CoworkerWaiting.result(before: title, after: CoworkerAX.string(kAXTitleAttribute, window) ?? ""),
+                             isOpening: CoworkerAX.attribute(kAXExpandedAttribute, target) as? Bool == true || CoworkerWaiting.hasDialog(now, since: before))
             }
             // Opening a menu changes nothing yet. On a slow page it is found with the next look, and a step without effect is not taken twice.
             if Self.opening.contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
                 guard try await openList(of: target, wasPressed: true, since: before) else { throw DesktopError.notPressed(label, "did not open") }
-                return .init(message: "Opened \u{201C}\(label)\u{201D}.", verification: .changed)
+                return .init(message: "Opened \u{201C}\(label)\u{201D}.", verification: .changed, isOpening: true)
             }
             return .init(message: sent ? "I pressed \u{201C}\(label)\u{201D}. Have a look." : "I tried to press \u{201C}\(label)\u{201D}, but can't tell whether it worked. Have a look.", verification: .unverified)
 
@@ -590,10 +592,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             if items.isEmpty {
                 // Some of these buttons open a panel instead of a menu: on the page, or as a window of its own like a calendar. The next look finds it.
                 @MainActor func hasPanel() async -> Bool { if openMenu != nil { return true }; return await signature().symmetricDifference(before).count > 1 }
-                if await hasPanel() { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
+                if await hasPanel() { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed, isOpening: true) }
                 guard try await openList(of: menu, wasPressed: true, since: before) else { throw DesktopError.notPressed(name, "did not open") }
                 await look()
-                if items.isEmpty { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
+                if items.isEmpty { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed, isOpening: true) }
             }
             let names = items.map { CoworkerAX.name($0) }
             guard let index = await CoworkerForm.choose(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
@@ -605,7 +607,13 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             Task.detached { AXUIElementPerformAction(item, kAXPressAction as CFString) }
             for _ in 0..<30 {
                 try? await Task.sleep(for: .milliseconds(50))
-                if CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded, openMenu == nil {
+                if CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded {
+                    // Some menus stay on the screen although the choice has been taken. It counts when it still stands there without them.
+                    if openMenu != nil {
+                        try? await Task.sleep(for: .milliseconds(200))
+                        await close(menu)
+                        guard CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, menu) ?? "") == folded else { continue }
+                    }
                     return .init(message: "Set \u{201C}\(name)\u{201D} to \(chosen).", verification: .verified)
                 }
             }
@@ -758,6 +766,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         while let node = stack.popLast(), visited.count < 700, ContinuousClock.now < deadline {
             guard visited.insert(CFHash(node)).inserted else { continue }
             guard let part = CoworkerAX.node(node) else { continue }
+            if CoworkerWaiting.isDialog(role: part.role, subrole: part.subrole) { found.insert("dialog|" + part.label.prefix(80)) }
             let value = part.value.isEmpty ? CoworkerAX.isOn(node).map(String.init) ?? "" : part.value
             if !part.label.isEmpty || !value.isEmpty { found.insert([part.role, String(part.label.prefix(80)), String(value.prefix(80))].joined(separator: "|")) }
             stack.append(contentsOf: part.children.prefix(350).reversed())

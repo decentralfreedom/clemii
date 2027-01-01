@@ -18,6 +18,10 @@ import Testing
         #expect(CoworkerAX.name(role: "AXStaticText", label: "", value: " One way ") == "One way")
         #expect(CoworkerAX.name(role: "AXTextField", label: "", value: "anna@example.com").isEmpty, "What was typed is not the name of a field")
     }
+    @Test func knowsWhatIsScrolledAway() {
+        #expect(CoworkerAX.isCut(.init(x: 347, y: 960, width: 271, height: 0)) && !CoworkerAX.isCut(.init(x: 347, y: 720, width: 271, height: 40)))
+        #expect(!CoworkerAX.isCut(nil) && !CoworkerAX.isCut(.zero), "No place at all says nothing")
+    }
     @Test func believesWhatChromeDoesNotWhatItAnswers() {
         var on = Set<String>(), asked: [String] = []
         func ask() -> Bool { CoworkerWebAccess.ask(isOn: { on.contains($0) }, turnOn: { asked.append($0); if $0 == "AXEnhancedUserInterface" { on.insert($0) }; return false }) }

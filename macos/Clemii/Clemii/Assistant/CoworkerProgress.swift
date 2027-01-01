@@ -26,6 +26,9 @@ struct CoworkerProgress: Sendable {
         let action: CoworkerReply.Action
         let result: String
         var verified: Bool = true
+        /// What the person is told instead, when it was the last step. The model reads the result.
+        var seen: String?
+        private enum CodingKeys: CodingKey { case action, result, verified }
     }
 
     let goal: String
@@ -62,7 +65,11 @@ struct CoworkerProgress: Sendable {
         last = data
     }
     /// What was really done, in the words of each step. Never what a model says about it.
-    var receipt: String { checkpoints.suffix(6).map(\.result).filter { !$0.isEmpty }.joined(separator: " ") }
+    /// Nobody wants to hear which buttons led there: what was set is named, and where it ended.
+    var receipt: String {
+        let recent = Array(checkpoints.suffix(6))
+        return recent.enumerated().compactMap { $1.seen == nil ? $1.result : $0 == recent.count - 1 ? $1.seen : nil }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
     /// Stuck once: another way is looked for. Stuck again: then it stops.
     private(set) var hasReplanned = false
     mutating func replan() { hasReplanned = true }
@@ -80,8 +87,8 @@ struct CoworkerProgress: Sendable {
     /// The step was not carried out, so it may be proposed again.
     mutating func takeBack() { last.map { _ = proposals.remove($0) }; last = nil }
 
-    mutating func record(_ action: CoworkerReply.Action, result: String, verified: Bool = true) {
-        checkpoints.append(.init(action: action, result: String(result.prefix(600)), verified: verified))
+    mutating func record(_ action: CoworkerReply.Action, result: String, verified: Bool = true, seen: String? = nil) {
+        checkpoints.append(.init(action: action, result: String(result.prefix(600)), verified: verified, seen: seen))
     }
 
     /// The way so far, all in one place. Nil once a step was of another kind, elsewhere, private or asked about.
@@ -124,6 +131,8 @@ struct CoworkerActionResult: Sendable, Equatable {
     var applicationPID: Int32? = nil
     /// For the person, when it is the last step: what there is now. The message is for the next step.
     var seen: String? = nil
+    /// Only something to choose from was opened by it.
+    var isOpening = false
     #if DEBUG
     var diagnostics: [String: String] = [:]
     #endif

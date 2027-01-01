@@ -14,6 +14,17 @@ nonisolated enum CoworkerWaiting {
         return !label.isEmpty && shows(now) && !shows(before)
     }
 
+    /// In pages and in Mac apps alike: a dialog or a sheet.
+    static func isDialog(role: String, subrole: String?) -> Bool {
+        role == "AXSheet" || ["AXApplicationDialog", "AXApplicationAlertDialog", "AXDialog", "AXSystemDialog"].contains(subrole ?? "")
+    }
+    static func hasDialog(_ now: Set<String>, since before: Set<String>) -> Bool { now.subtracting(before).contains { $0.hasPrefix("dialog|") } }
+
+    /// A list or a panel that opened is the way to something, unless opening it was the wish.
+    static func isOnlyTheWay(_ isOpening: Bool, for goal: String) -> Bool {
+        isOpening && goal.range(of: #"^\W*(?:hey clemii\W+)?(?:please |bitte )?(?:open|show|press|click|expand|öffne|zeig|drück|klick)"#, options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
     /// People want to know where they are now, not which buttons led there.
     static func result(before: String, after: String) -> String {
         after.isEmpty || after == before ? "The page has changed. Have a look." : "\u{201C}\(after.prefix(80))\u{201D} is open. Have a look."
