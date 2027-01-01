@@ -42,6 +42,17 @@ nonisolated enum CoworkerAX {
         var names: CFArray?
         return AXUIElementCopyActionNames(node, &names) == .success && (names as? [String])?.contains(kAXPressAction) == true
     }
+    /// Such a suggestion inside a list, not any text that can be pressed.
+    static func isListEntry(_ node: AXUIElement) -> Bool {
+        guard isOption(node, role: string(kAXRoleAttribute, node) ?? "") else { return false }
+        var above = element(kAXParentAttribute, node)
+        for _ in 0..<4 {
+            guard let now = above else { return false }
+            if string(kAXRoleAttribute, now) == kAXListRole { return true }
+            above = element(kAXParentAttribute, now)
+        }
+        return false
+    }
     /// Everything about one element in one question to the app, instead of one question for each part.
     struct Node {
         var role = "", subrole: String?, label = "", value = "", isHidden = false, frame: CGRect?, children: [AXUIElement] = []

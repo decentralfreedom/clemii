@@ -355,6 +355,13 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 }) else { return .init(message: "I couldn\u{2019}t set \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
                 return .init(message: "Set \u{201C}\(name)\u{201D} to \(set).", verification: .verified)
             }
+            // "Fill" a box with "true" means to tick it. The press keeps all its own checks.
+            if reply.action == .fill, let node = targets[reply.target], CoworkerAX.string(kAXRoleAttribute, node) == kAXCheckBoxRole {
+                let name = labels[reply.target] ?? "the box"
+                guard let isOn = CoworkerAX.isOn(node), let wanted = CoworkerForm.ticks(reply.content) else { throw DesktopError.notPressed(name, "can only be on or off") }
+                if isOn == wanted { return .init(message: "\u{201C}\(name)\u{201D} is already \(wanted ? "on" : "off").", verification: .verified) }
+                return try await perform(.init(message: reply.message, action: .press, content: "", target: reply.target, start: "", minutes: 0), request: request, onVerification: onVerification)
+            }
             if reply.action == .fill, let node = targets[reply.target], CoworkerAX.string(kAXRoleAttribute, node) == kAXSliderRole {
                 let name = labels[reply.target] ?? "the slider"
                 guard let state = CoworkerSlider.state(node), let wanted = CoworkerSlider.wanted(reply.content, in: state) else { throw DesktopError.notPressed(name, "does not go to \(reply.content)") }
@@ -443,8 +450,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let isChoice = CoworkerAX.string(kAXRoleAttribute, target) == kAXRadioButtonRole
             if isChoice, wasOn == true { return .init(message: "\u{201C}\(label)\u{201D} is already chosen.", verification: .verified) }
             // Even an error may come after the press went through, so it is never sent twice.
-            let sent = AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
+            let isEntry = CoworkerAX.isListEntry(target)
+            let sent = isEntry ? await take(target, named: label) : AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
             onVerification()
+            if isEntry, !sent { return .init(message: "\u{201C}\(label)\u{201D} is still in the list. It took no notice of me.", verification: .unverified) }
             if let url = urls[reply.target] { return await verifyPage { CoworkerLinkPolicy.arrived(at: url, actual: $0) } }
             if let searchQuery {
                 return await verifyPage { CoworkerSiteSearch.arrived(from: self.sourcePage, query: searchQuery, at: $0) }
@@ -596,7 +605,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         let (entry, chosen) = entries[index]
         try Task.checkCancellation()
         guard !CoworkerCaution.asks(chosen), CoworkerCaution.isStill(chosen, now: CoworkerAX.name(entry)),
-              AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { return nil }
+              await take(entry, named: chosen) else { return nil }
         // Once it was pressed there is no second try: it stands there now, or that is said.
         for _ in 0..<15 {
             try? await Task.sleep(for: .milliseconds(100))
@@ -730,14 +739,22 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     /// nothing has happened, so getting ready is repeated until the page stands still. The text is sent only once.
     private func fillPageField(_ field: AXUIElement, text: String) async throws -> Bool {
         for attempt in 0..<5 {
-            do { return try await fillOnce(field, text: text) } catch let error where !(error is CancellationError) {
+            do { return try await fillOnce(field, text: text) || hasMoved(field, text: text) } catch let error where !(error is CancellationError) {
                 // The user went somewhere else: that is not the page being slow.
                 try validate()
+                if hasMoved(field, text: text) { return true }
                 // After the last try the page is read again. Some put a new field in place of the one that was clicked.
                 if attempt < 4 { try await Task.sleep(for: .milliseconds(200)) }
             }
         }
         throw changed("13")
+    }
+
+    /// The page put another field in place of this one while it was typed into, and the text stands there. Typing again would double it.
+    private func hasMoved(_ field: AXUIElement, text: String) -> Bool {
+        guard let now = CoworkerAX.element(kAXFocusedUIElementAttribute, AXUIElementCreateApplication(application.processIdentifier)), !CFEqual(now, field) else { return false }
+        return [kAXTextFieldRole, kAXComboBoxRole].contains(CoworkerAX.string(kAXRoleAttribute, now) ?? "") && CoworkerAX.string(kAXValueAttribute, now) == text
+            && CoworkerAX.string(kAXSubroleAttribute, now) != kAXSecureTextFieldSubrole && CoworkerBrowserState.insidePage(now, window: window)
     }
 
     /// Throws only before anything was sent.
@@ -836,7 +853,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             let started = ContinuousClock.now
             var last = before, changed = false, quiet = 0, isLoading = false
             while started.duration(to: .now) < (changed || isLoading ? .seconds(12) : .seconds(3)) {
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: .milliseconds(150))
                 // A reply or a panel comes in a window of its own.
                 if let front = CoworkerAX.element(kAXFocusedWindowAttribute, AXUIElementCreateApplication(application.processIdentifier)), !CFEqual(front, window) {
                     try? await Task.sleep(for: .milliseconds(500))
@@ -849,7 +866,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 isLoading = isStill ? await isBusy() : isLoading
                 quiet = isStill && !isLoading ? quiet + 1 : 0
                 last = now
-                if changed, quiet >= 4 { return true }
+                // Still for about a third of a second and nothing loading: that is what crawlers wait for too.
+                if changed, quiet >= 2 { return true }
                 if let expected, !isLoading, CoworkerWaiting.hasAppeared(expected, in: now, since: before) { return true }
             }
             return changed
@@ -870,14 +888,70 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return false
     }
 
+    /// Takes an entry of an open list. Some lists take no notice of a press from outside. What they all have to follow is the
+    /// keyboard: the arrow down to the entry, then Return. Return is sent only while the keyboard stands on exactly this entry.
+    private func take(_ entry: AXUIElement, named name: String) async -> Bool {
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        func focused() -> AXUIElement? { CoworkerAX.element(kAXFocusedUIElementAttribute, app) }
+        // Some lists draw themselves anew with every key. The entry is the one with this name that stands there now.
+        func standing() -> AXUIElement? {
+            func isIt(_ node: AXUIElement) -> Bool { CoworkerAX.string(kAXRoleAttribute, node) != nil && !CoworkerAX.isCut(CoworkerAX.frame(node)) && CoworkerAX.name(node) == name }
+            if isIt(entry) { return entry }
+            return focused().flatMap { focus in isIt(focus) ? focus : Self.entries(near: focus).first { $0.label == name }?.element }
+        }
+        func isGone(within tries: Int) async -> Bool {
+            for _ in 0..<tries { if standing() == nil { return true }; try? await Task.sleep(for: .milliseconds(100)) }
+            return standing() == nil
+        }
+        let isEntry = CoworkerAX.isListEntry(entry)
+        let sent = AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success
+        if await isGone(within: 6) { return true }
+        // Lists that stay open after a choice are not for the keyboard: a second time could take it back.
+        guard isEntry else { return sent }
+        for _ in 0..<12 {
+            guard !Task.isCancelled, (try? validate()) != nil, standing() != nil, (try? Self.key(125, flags: [], to: application.processIdentifier)) != nil else { return false }
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let now = focused(), let wanted = standing(), CFEqual(now, wanted) else { continue }
+            guard !Task.isCancelled, (try? validate()) != nil, (try? Self.key(36, flags: [], to: application.processIdentifier)) != nil else { return false }
+            return await isGone(within: 15)
+        }
+        return false
+    }
+
     /// The suggestions of a list that is open below a field.
-    private func suggestions() -> [(label: String, element: AXUIElement)] {
+    private func suggestions(near field: AXUIElement) -> [(label: String, element: AXUIElement)] {
         guard let page = CoworkerBrowserState.read(window).page else { return [] }
-        var stack = [(page, false)], found: [(String, AXUIElement)] = [], count = 0
-        while let (node, inList) = stack.popLast(), count < 700, found.count < 20 {
+        // The list belongs to its field, so it is looked for there first. On a long page that is also faster.
+        let near = Self.entries(near: field)
+        return near.isEmpty ? Self.entries(in: page, limit: 1_500) : near
+    }
+    private static func entries(near field: AXUIElement) -> [(label: String, element: AXUIElement)] {
+        var above = CoworkerAX.element(kAXParentAttribute, field)
+        for _ in 0..<6 {
+            guard let now = above, CoworkerAX.string(kAXRoleAttribute, now) != "AXWebArea" else { break }
+            let found = entries(in: now, limit: 200)
+            if !found.isEmpty { return found }
+            above = CoworkerAX.element(kAXParentAttribute, now)
+        }
+        return []
+    }
+    /// The fields with a list that stand on the page now. The one that was typed into may have been replaced.
+    private func fields() -> [AXUIElement] {
+        guard let page = CoworkerBrowserState.read(window).page else { return [] }
+        var stack = [page], found: [AXUIElement] = [], count = 0
+        while let node = stack.popLast(), count < 1_500, found.count < 20 {
+            count += 1
+            if CoworkerAX.string(kAXRoleAttribute, node) == kAXComboBoxRole { found.append(node); continue }
+            if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed()) }
+        }
+        return found
+    }
+    private static func entries(in root: AXUIElement, limit: Int) -> [(label: String, element: AXUIElement)] {
+        var stack = [(root, false)], found: [(String, AXUIElement)] = [], count = 0
+        while let (node, inList) = stack.popLast(), count < limit, found.count < 20 {
             count += 1
             let role = CoworkerAX.string(kAXRoleAttribute, node) ?? ""
-            if inList, CoworkerAX.isOption(node, role: role) { found.append((CoworkerAX.label(node), node)); continue }
+            if inList, CoworkerAX.isOption(node, role: role) { found.append((CoworkerAX.name(node), node)); continue }
             if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed().map { ($0, inList || role == kAXListRole) }) }
         }
         return found
@@ -885,29 +959,46 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
     /// A field with suggestions counts as filled once one of them is taken, like a station or an address.
     private func chooseSuggestion(for field: AXUIElement, text: String, name: String) async -> CoworkerActionResult {
-        func isOpen() -> Bool { CoworkerAX.attribute(kAXExpandedAttribute, field) as? Bool == true }
+        let app = AXUIElementCreateApplication(application.processIdentifier)
+        // Some pages put another field in place of the one that was typed into. The keyboard is in it then.
+        func current() -> AXUIElement {
+            guard CoworkerAX.string(kAXRoleAttribute, field) == nil || CoworkerAX.attribute(kAXExpandedAttribute, field) as? Bool != true,
+                  let now = CoworkerAX.element(kAXFocusedUIElementAttribute, app), CoworkerAX.string(kAXRoleAttribute, now) == kAXComboBoxRole,
+                  CoworkerAX.string(kAXValueAttribute, now) == text else { return field }
+            return now
+        }
+        func isOpen() -> Bool { CoworkerAX.attribute(kAXExpandedAttribute, current()) as? Bool == true }
         let plain = CoworkerActionResult(message: "Filled \u{201C}\(name)\u{201D} with \(text).", verification: .verified)
         return await Task { @MainActor in
-            for _ in 0..<5 where !isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
+            // A field made for a list gets more time: the browser reports the open list a moment after the text.
+            let tries = CoworkerAX.string(kAXRoleAttribute, field) == kAXTextFieldRole ? 5 : 15
+            for _ in 0..<tries where !isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
             guard isOpen() else { return plain }
             let wanted = CoworkerInstantCommand.folded(text)
             var fitting: [(label: String, element: AXUIElement)] = [], exact: (label: String, element: AXUIElement)?
             // The list fills while it is open. Only one that stays the same for a moment is all there.
             var last: [String] = [], quiet = 0
             for _ in 0..<25 {
-                fitting = suggestions().filter { CoworkerInstantCommand.folded($0.label).hasPrefix(wanted) }
+                fitting = suggestions(near: current()).filter { CoworkerInstantCommand.folded($0.label).hasPrefix(wanted) }
                 quiet = !fitting.isEmpty && fitting.map(\.label) == last ? quiet + 1 : 0
                 last = fitting.map(\.label)
                 if quiet >= 2 { break }
                 try? await Task.sleep(for: .milliseconds(100))
             }
             exact = CoworkerSuggestion.pick(text, from: last).map { fitting[$0] }
-            guard let exact, (try? validate()) != nil, !Task.isCancelled, AXUIElementPerformAction(exact.element, kAXPressAction as CFString) == .success else {
+            let before = await signature()
+            guard let exact, (try? validate()) != nil, !Task.isCancelled, !CoworkerCaution.asks(exact.label), await take(exact.element, named: exact.label) else {
                 return fitting.isEmpty ? plain : .init(message: "Typed \(text) into \u{201C}\(name)\u{201D}. Its suggestions are open: press the right one next.", verification: .changed)
             }
             for _ in 0..<15 where isOpen() { try? await Task.sleep(for: .milliseconds(100)) }
+            // Taking an entry can open another page. The next look must not meet it half loaded.
+            _ = await answered(to: before)
             let chosen = exact.label.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-            let holds = CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, field) ?? "").hasPrefix(wanted)
+            var holds = false
+            for _ in 0..<8 where !holds {
+                holds = !isOpen() && ([field] + fields()).contains { CoworkerInstantCommand.folded(CoworkerAX.string(kAXValueAttribute, $0) ?? "").hasPrefix(wanted) }
+                if !holds { try? await Task.sleep(for: .milliseconds(100)) }
+            }
             return .init(message: holds ? "Chose \(chosen) for \u{201C}\(name)\u{201D}." : "I chose \(chosen) for \u{201C}\(name)\u{201D}, but can't see it there.", verification: holds ? .verified : .unverified)
         }.value
     }

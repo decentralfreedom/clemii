@@ -231,6 +231,8 @@ An ordinary button is pressed once and never a second time. A menu or a list box
 
 Every app is read as the same list of controls: kind, name, value, state and what it can do. Nothing above that list knows which app or browser it is; differences are handled where the list is made. Apps with the Chromium engine inside show their content only after being asked. Orbit recognizes the engine, not the name of the app, asks once for each start and waits up to about four seconds. Apps that draw everything themselves and name nothing can only be used through their menu bar.
 
+A suggestion in an open list is pressed first. If the list takes no notice, Orbit goes there with the arrow down and takes it with Return, as a person without a mouse would. Return is sent only while the keyboard stands on exactly that entry, and an entry counts as taken only when the list is closed and the field shows it. A page may replace the field while it is typed into; Orbit then goes on with the new one. Entries a browser does not report as pressable are not found: Orbit then says that it filled the field, not that it chose something.
+
 A cookie notice is declined when it has one plain "no" next to its "yes". Nothing is ever accepted; without a plain "no" the notice stays for the person. A question that only needs reading leaves it alone, and so does Show Me.
 
 A panel, a list or a dialog that opened is never the end of a task, unless opening it was the wish. When the request was one single setting and it verifiably stands there, the task ends without another look. A day without a year is the next one. At the end Orbit names what was set and what is open now, not the buttons that led there.

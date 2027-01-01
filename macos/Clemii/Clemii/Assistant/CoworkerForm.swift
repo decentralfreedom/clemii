@@ -110,6 +110,22 @@ extension CoworkerForm {
     static let choosing = "Which option of a menu does the user mean? The languages may differ. Return its number, or 0 when none of them is meant."
     static let choosingSchema = #"{"type":"object","properties":{"number":{"type":"integer"}},"required":["number"],"additionalProperties":false}"#
 
+    /// What a word means for a box that is only on or off. Nil when it is neither.
+    static func ticks(_ content: String) -> Bool? {
+        let word = CoworkerInstantCommand.folded(content)
+        if ["true", "yes", "on", "checked", "chosen", "selected", "1", "ja", "an", "ausgewahlt"].contains(word) { return true }
+        if ["false", "no", "off", "unchecked", "notchosen", "0", "nein", "aus"].contains(word) { return false }
+        return nil
+    }
+    /// The one field whose name stands in the request. Nil when none or several do: that is never guessed.
+    static func named(in request: String, on page: CoworkerObservation) -> Int? {
+        let words = CoworkerInstantCommand.folded(request)
+        let fields = page.elements.filter { element in
+            let name = CoworkerInstantCommand.folded(element.label).filter { $0.isLetter || $0.isNumber }
+            return ["AXTextField", "AXTextArea", "AXComboBox"].contains(element.role) && name.count >= 4 && words.filter { $0.isLetter || $0.isNumber }.contains(name)
+        }
+        return fields.count == 1 ? fields[0].id : nil
+    }
     /// What was chosen is the value of the box now, or stands at the end of its name: "Ticket type. One way".
     static func stands(_ chosen: String, in shown: [String]) -> Bool {
         let wanted = CoworkerInstantCommand.folded(chosen)

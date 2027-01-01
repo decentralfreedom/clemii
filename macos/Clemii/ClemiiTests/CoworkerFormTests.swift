@@ -3,6 +3,18 @@ import Testing
 @testable import Clemii
 
 @MainActor struct CoworkerFormTests {
+    @Test(arguments: [("true", true), ("Yes", true), ("an", true), ("false", false), ("nein", false), ("not chosen", false), ("blue", nil), ("", nil)] as [(String, Bool?)])
+    func knowsOnFromOff(word: String, isOn: Bool?) { #expect(CoworkerForm.ticks(word) == isOn) }
+    @Test func aFieldTheModelForgotIsTakenFromTheWords() {
+        func page(_ names: [String]) -> CoworkerObservation {
+            .init(application: "Browser", window: "", selectedText: "", visibleText: "", elements: names.enumerated().map { .init(id: $0.offset + 1, role: "AXComboBox", label: $0.element, url: nil) }, editable: false, limitation: nil)
+        }
+        #expect(CoworkerForm.named(in: "Fill Where to with Europe", on: page(["Where from?", "Where to?"])) == 2)
+        #expect(CoworkerForm.named(in: "Fill it with Europe", on: page(["Where from?", "Where to?"])) == nil)
+        #expect(CoworkerForm.named(in: "City Berlin", on: page(["City", "City"])) == nil, "Two with the same name are not guessed")
+        #expect(CoworkerForm.named(in: "Set it to 5", on: page(["To", ""])) == nil)
+    }
+
     private func request(_ text: String) -> CoworkerRequest {
         let page = CoworkerObservation(application: "Any", window: "", selectedText: "", visibleText: "", elements: [
             .init(id: 1, role: "AXTextField", label: "First name", url: nil), .init(id: 2, role: "AXTextField", label: "City", url: nil),

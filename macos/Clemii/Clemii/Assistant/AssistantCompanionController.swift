@@ -502,6 +502,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 try Task.checkCancellation()
                 guard operationID == operation else { return }
+                // Small models forget which field they mean. The person's own words may name it.
+                if reply.action == .fill, reply.target == 0, let named = CoworkerForm.named(in: progress?.goal ?? request, on: observation.observation) { reply = reply.aimed(at: named) }
                 // What lies further down is shown first. Then everything after this, also a question, is about what the person sees.
                 if [.press, .fill, .submitSearch, .searchPage].contains(reply.action), observation.observation.elements.first(where: { $0.id == reply.target })?.offscreen == true,
                    await observation.desktop?.show(reply) == true {
