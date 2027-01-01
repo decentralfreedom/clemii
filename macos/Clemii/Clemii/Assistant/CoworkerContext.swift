@@ -26,6 +26,14 @@ nonisolated enum CoworkerAX {
         }
         return ""
     }
+    /// What an entry of a menu or a list is called. Some apps write it into the title, others into the value.
+    /// Everything above this layer only ever sees the name.
+    static func name(role: String, label: String, value: String) -> String {
+        label.isEmpty && [kAXMenuItemRole, kAXStaticTextRole].contains(role) ? value.trimmingCharacters(in: .whitespacesAndNewlines) : label
+    }
+    static func name(_ element: AXUIElement) -> String {
+        name(role: string(kAXRoleAttribute, element) ?? "", label: label(element), value: string(kAXValueAttribute, element) ?? "")
+    }
     /// A suggestion in a list: plain text to the Mac, but it can be pressed.
     static func isOption(_ node: AXUIElement, role: String) -> Bool {
         guard role == kAXStaticTextRole else { return false }
@@ -105,8 +113,8 @@ final class CoworkerContext {
                 elements: [], editable: false, limitation: "This app is private.", privacy: .app))
         }
         let pid = application.processIdentifier
-        let bundle = (application.bundleIdentifier, application.bundleURL)
-        let isWaking = await CoworkerAX.offMain { CoworkerWebAccess.isNeeded(bundleIdentifier: bundle.0, bundleURL: bundle.1) && CoworkerWebAccess.ask(pid) }
+        let bundle = application.bundleURL
+        let isWaking = await CoworkerAX.offMain { CoworkerWebAccess.isNeeded(in: bundle) && CoworkerWebAccess.ask(pid) }
         var read = await CoworkerAX.offMain { CoworkerPageReader.read(pid) }
         // Once for each start of the browser, and mostly while the person is still speaking.
         if isWaking {

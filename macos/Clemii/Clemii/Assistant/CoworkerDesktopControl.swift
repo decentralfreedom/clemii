@@ -9,6 +9,8 @@ protocol CoworkerDesktopControlling {
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult
     /// The person said yes to this one control.
     func confirm(_ reply: CoworkerReply)
+    /// What comes next, so that the wait ends as soon as it is there.
+    func expect(_ next: CoworkerReply.Next?)
     /// The text of the card a control stands in, like a fare with its price.
     func surroundings(of reply: CoworkerReply) -> String?
     /// Scrolls until the control is in view.
@@ -26,6 +28,7 @@ extension CoworkerDesktopControlling {
     func perform(_ reply: CoworkerReply, request: String, onVerification: @escaping @MainActor () -> Void) async throws -> CoworkerActionResult {
         try await perform(reply, request: request)
     }
+    func expect(_ next: CoworkerReply.Next?) { }
 }
 
 /// Exact voice commands do not need model inference or a preview/confirmation UI.
@@ -416,7 +419,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             #endif
             // The question was asked before. This is the lock behind it.
             guard confirmed == reply.target || !CoworkerCaution.asks(label) else { throw DesktopError.notPressed(label, "needs your yes first") }
-            guard CoworkerCaution.isStill(label, now: CoworkerAX.label(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
+            guard CoworkerCaution.isStill(label, now: CoworkerAX.name(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
             guard CoworkerAX.attribute(kAXEnabledAttribute, target) as? Bool != false else { throw DesktopError.notPressed(label, "is greyed out") }
             guard let frame = CoworkerAX.frame(target), frame.intersects(windowFrame) else { throw DesktopError.notPressed(label, "is not in the window") }
             try await activate(application)
@@ -430,11 +433,11 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             var actions: CFArray?
             guard AXUIElementCopyActionNames(target, &actions) == .success,
                   (actions as? [String])?.contains(kAXPressAction) == true else { throw DesktopError.notPressed(label, "can't be pressed") }
-            let before = await signature()
+            let before = await signature(), title = CoworkerAX.string(kAXTitleAttribute, window) ?? ""
             // Looking took a moment. The window, the control and the wish must still be the same.
             try Task.checkCancellation()
             try validate()
-            guard CoworkerCaution.isStill(label, now: CoworkerAX.label(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
+            guard CoworkerCaution.isStill(label, now: CoworkerAX.name(target)) else { throw DesktopError.notPressed(label, "is no longer there") }
             let wasOn = CoworkerAX.isOn(target)
             let isChoice = CoworkerAX.string(kAXRoleAttribute, target) == kAXRadioButtonRole
             if isChoice, wasOn == true { return .init(message: "\u{201C}\(label)\u{201D} is already chosen.", verification: .verified) }
@@ -457,7 +460,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             }
             // A control that is gone afterwards, such as a suggestion in a list, was taken.
             let answer = await answered(to: before)
-            if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed) }
+            if answer || (sent && CoworkerAX.string(kAXRoleAttribute, target) == nil) { 
+                return .init(message: "I pressed \u{201C}\(label)\u{201D} and the page went on. Have a look.", verification: .changed,
+                             seen: CoworkerWaiting.result(before: title, after: CoworkerAX.string(kAXTitleAttribute, window) ?? ""))
+            }
             // Opening a menu changes nothing yet. On a slow page it is found with the next look, and a step without effect is not taken twice.
             if Self.opening.contains(CoworkerAX.string(kAXRoleAttribute, target) ?? "") {
                 guard try await openList(of: target, wasPressed: true, since: before) else { throw DesktopError.notPressed(label, "did not open") }
@@ -570,16 +576,26 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     /// Opens a menu, takes the option that was meant and closes it again in any case.
     private func choose(_ wanted: String, in menu: AXUIElement, name: String) async throws -> CoworkerActionResult {
         // While a menu is open its app answers no press. So the press must not hold up the screen.
+        let before = await signature()
         Task.detached { AXUIElementPerformAction(menu, kAXPressAction as CFString) }
-        return await Task { @MainActor in
+        return try await Task { @MainActor in
             var items: [AXUIElement] = []
-            for _ in 0..<30 where items.isEmpty {
-                try? await Task.sleep(for: .milliseconds(50))
-                items = openItems(of: menu)
+            @MainActor func look() async {
+                for _ in 0..<30 where items.isEmpty {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    items = openItems(of: menu)
+                }
             }
-            // Some of these buttons open a panel instead of a menu. It is on the page now, and the next look finds it.
-            if items.isEmpty, openMenu == nil { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
-            let names = items.map { CoworkerAX.label($0) }
+            await look()
+            if items.isEmpty {
+                // Some of these buttons open a panel instead of a menu: on the page, or as a window of its own like a calendar. The next look finds it.
+                @MainActor func hasPanel() async -> Bool { if openMenu != nil { return true }; return await signature().symmetricDifference(before).count > 1 }
+                if await hasPanel() { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
+                guard try await openList(of: menu, wasPressed: true, since: before) else { throw DesktopError.notPressed(name, "did not open") }
+                await look()
+                if items.isEmpty { return .init(message: "Opened \u{201C}\(name)\u{201D}.", verification: .changed) }
+            }
+            let names = items.map { CoworkerAX.name($0) }
             guard let index = await CoworkerForm.choose(wanted, among: names), !CoworkerCaution.asks(names[index]) else {
                 await close(menu)
                 let offered = names.filter { !$0.isEmpty }.prefix(12).joined(separator: ", ")
@@ -731,6 +747,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         }.value
     }
 
+    private var expected: String?
+
     /// What can be read and pressed right now, so that an answer of the page can be noticed.
     private func signature() async -> Set<String> { let window = window; return await CoworkerAX.offMain { Self.signature(of: window) } }
     private nonisolated static func signature(of window: AXUIElement) -> Set<String> {
@@ -773,6 +791,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
     /// True once the page did something about the press. It then waits until the page is quiet, so the
     /// next look does not meet a half-loaded one. That is no proof that the right thing happened.
+    func expect(_ next: CoworkerReply.Next?) { expected = next?.label }
     private func answered(to before: Set<String>) async -> Bool {
         await Task { @MainActor in
             let started = ContinuousClock.now
@@ -792,6 +811,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 quiet = isStill && !isLoading ? quiet + 1 : 0
                 last = now
                 if changed, quiet >= 4 { return true }
+                if let expected, !isLoading, CoworkerWaiting.hasAppeared(expected, in: now, since: before) { return true }
             }
             return changed
         }.value

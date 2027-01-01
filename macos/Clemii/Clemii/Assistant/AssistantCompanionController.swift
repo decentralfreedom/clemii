@@ -30,7 +30,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     struct Question { let reply: CoworkerReply, context: CoworkerContext, choice: String?, around: String?, quick: Quick?, asked = ContinuousClock.now }
     @Published var question: Question?
     var questionTimer: Task<Void, Never>?
-    private var recoveries = 0, refills = 0, detours = 0
+    private var recoveries = 0, refills = 0, detours = 0, declined = 0
     /// Straight to a result that was found before, and the steps in case it is not there any more.
     private var jump: (id: String, steps: [CoworkerReply.Next], destination: (url: URL, words: [String]), more: Bool)?
     /// Steps the last answer already named, and whether more is left after them.
@@ -245,7 +245,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         }
         interrupt(goesOn: continuing)
         if !continuing || feedback != nil { planned = ([], false); isPlanHeld = false }
-        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; refills = 0; detours = 0; chosen = nil; agreed = [] }
+        if !continuing { progress = CoworkerProgress(goal: request, conversation: history); heard = request; recoveries = 0; refills = 0; detours = 0; declined = 0; chosen = nil; agreed = [] }
         outcome = nil
         lastRequest = request
         lastInteraction = Date()
@@ -443,6 +443,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     guard operationID == operation else { return }
                     input.known = facts.known
                     if let answer = facts.answer { return try await say(answer, to: request, operation: operation) }
+                }
+                // A notice about cookies lies over what has to be done. Only reading the page works without touching it.
+                if direct == nil, continuing || !CoworkerReader.isQuestion(request) || CoworkerCaution.steps(in: request).count > 1, !mode().isYours(.press), declined < 2,
+                   let id = OrbitBanner.refusal(on: input.observation), let desktop = observation.desktop {
+                    declined += 1
+                    status = "Declining cookies"
+                    mutationInFlight = true
+                    _ = try? await desktop.perform(.init(message: "", action: .press, content: "", target: id, start: "", minutes: 0), request: request)
+                    mutationInFlight = false
+                    let cleared = await contextCapture(observation.application)
+                    try Task.checkCancellation()
+                    guard operationID == operation else { return }
+                    (observation, context) = (cleared, cleared)
+                    input = input.on(cleared.observation)
+                    status = "Thinking"
                 }
                 let need: CoworkerScreenObserver.Need = direct != nil || !generator.supportsImages ? .none
                     : CoworkerScreenObserver.need(request: request, observation: input.observation, isLocal: CoworkerModelSettings.provider != .chatGPT, isStuck: feedback != nil)
@@ -755,7 +770,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #if DEBUG
                 trace?.event("action.started", ["action": proposal.action.rawValue])
                 #endif
-                let outcome: String
+                let outcome: String; var seen: String?
                 var verified = true, isCertain = true
                 var nextApplication = bound.application
                 switch proposal.action {
@@ -789,11 +804,12 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 case .newTab, .press, .clickHere, .navigate, .fill, .submitSearch, .openPage, .searchPage:
                     guard let desktop = bound.desktop else { throw CoworkerError.missingContext }
                     mutationInFlight = true
+                    desktop.expect(planned.steps.first)
                     let result = try await desktop.perform(proposal, request: lastRequest, onVerification: { [weak self] in
                         guard let self, self.operationID == operation, !Task.isCancelled else { return }
                         self.status = CoworkerStage.checkingResult.label
                     })
-                    outcome = result.message
+                    outcome = result.message; seen = result.seen
                     #if DEBUG
                     trace?.event("browser.verification", result.diagnostics)
                     #endif
@@ -862,7 +878,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 self.outcome = verified && isCertain ? .worked : .unchecked
                 let completionStatus = waitingForInput ? "Have a look" : ([.write, .revise].contains(proposal.action) ? "Draft updated" : "Done")
                 status = Task.isCancelled ? "Stopped" : completionStatus
-                response = outcome
+                response = goesOn ? outcome : seen ?? outcome
                 #if DEBUG
                 trace?.event("action.completed", ["outcome": outcome, "verified": String(verified), "more": String(goesOn)])
                 #endif
@@ -894,7 +910,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 }
                 if voiceEnabled, !Task.isCancelled {
                     phase = .speaking
-                    do { try await voice.speak(outcome) }
+                    do { try await voice.speak(response) }
                     catch is CancellationError { }
                     catch {
                         voiceStatus = error.localizedDescription; expanded = true

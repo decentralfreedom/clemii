@@ -104,11 +104,12 @@ nonisolated enum CoworkerPageReader {
                 let name = title.isEmpty ? "Slider" : title
                 found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: role, label: String(name.prefix(160)), url: nil, value: CoworkerSlider.shown(state), offscreen: stop.isBelow ? true : nil)))
             }
-            let isOption = role == kAXStaticTextRole && !title.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
+            let name = CoworkerAX.name(role: role, label: title, value: value)
+            let isOption = role == kAXStaticTextRole && !name.isEmpty && CoworkerAX.element(kAXParentAttribute, node).flatMap { CoworkerAX.string(kAXRoleAttribute, $0) } == kAXListRole && CoworkerAX.isOption(node, role: role)
             if isOption || ["AXLink", kAXButtonRole, kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(role),
                !stop.isBelow || frame.map({ $0.width > 1 && $0.height > 1 }) == true {
                 let url = role == "AXLink" ? (CoworkerAX.attribute(kAXURLAttribute, node) as? URL)?.absoluteString : nil
-                found.append(.init(node: node, path: stop.path, label: title, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(title.prefix(160)), url: url,
+                found.append(.init(node: node, path: stop.path, label: name, frame: frame, element: .init(id: 0, role: isOption ? "AXOption" : role, label: String(name.prefix(160)), url: url,
                     value: isPrivate ? CoworkerPrivacy.hidden : [kAXTextFieldRole, kAXComboBoxRole, kAXPopUpButtonRole].contains(role) ? String(value.prefix(250)) : CoworkerAX.isOn(node).map { $0 ? CoworkerReply.chosen : CoworkerReply.notChosen },
                     subrole: part.subrole, offscreen: stop.isBelow ? true : nil)))
             }

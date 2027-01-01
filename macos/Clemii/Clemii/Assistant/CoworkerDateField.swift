@@ -8,8 +8,12 @@ nonisolated enum CoworkerDateField {
     static let roles: Set = [date, time]
     enum Part: Int, CaseIterable { case year, month, day, hour, minute }
 
+    /// "Day" in Safari, "Day Arrival" in Chrome, where the name of the whole field follows.
     static func part(_ label: String) -> Part? {
-        switch CoworkerInstantCommand.folded(label) {
+        label.split(whereSeparator: \.isWhitespace).first.flatMap { named(CoworkerInstantCommand.folded(String($0))) }
+    }
+    private static func named(_ word: String) -> Part? {
+        switch word {
         case "year", "years", "jahr", "yyyy", "jjjj": .year
         case "month", "months", "monat", "mm": .month
         case "day", "days", "tag", "dd", "tt": .day

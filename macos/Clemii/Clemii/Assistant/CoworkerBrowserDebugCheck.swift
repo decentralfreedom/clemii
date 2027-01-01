@@ -32,7 +32,8 @@ enum CoworkerBrowserDebugCheck {
             var report: [String: Any] = ["accessibility": AXIsProcessTrusted()]
             let started = ContinuousClock.now
             do {
-                guard AXIsProcessTrusted(), let safari = NSRunningApplication.runningApplications(withBundleIdentifier: ProcessInfo.processInfo.environment["CLEMII_TARGET_APP"] ?? "com.apple.Safari").first else {
+                guard AXIsProcessTrusted(), let safari = ProcessInfo.processInfo.environment["CLEMII_TARGET_PID"].map({ Int32($0).flatMap(NSRunningApplication.init(processIdentifier:)) })
+                        ?? NSRunningApplication.runningApplications(withBundleIdentifier: ProcessInfo.processInfo.environment["CLEMII_TARGET_APP"] ?? "com.apple.Safari").first else {
                     throw CoworkerError.missingContext
                 }
                 let app = AXUIElementCreateApplication(safari.processIdentifier)

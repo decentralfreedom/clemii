@@ -3,10 +3,20 @@ import Testing
 @testable import Clemii
 
 @MainActor struct CoworkerWebAccessTests {
-    @Test func asksOnlyWhereItIsNeeded() {
-        #expect(CoworkerWebAccess.isNeeded(bundleIdentifier: "com.google.Chrome", bundleURL: nil))
-        #expect(!CoworkerWebAccess.isNeeded(bundleIdentifier: "com.apple.Safari", bundleURL: URL(fileURLWithPath: "/Applications/Safari.app")))
-        #expect(!CoworkerWebAccess.isNeeded(bundleIdentifier: nil, bundleURL: nil))
+    @Test func knowsTheEngineNotTheNameOfTheApp() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Anything.app"), engine = app.appendingPathComponent("Contents/Frameworks/Some Engine.framework/Resources")
+        try FileManager.default.createDirectory(at: engine, withIntermediateDirectories: true)
+        #expect(!CoworkerWebAccess.isNeeded(in: app) && !CoworkerWebAccess.isNeeded(in: nil))
+        try Data().write(to: engine.appendingPathComponent("icudtl.dat"))
+        #expect(CoworkerWebAccess.isNeeded(in: app))
+    }
+    @Test func everyAppIsReadAsTheSameList() {
+        // Safari writes an entry into the title, Chrome and Google's own menus into the value.
+        #expect(CoworkerAX.name(role: "AXMenuItem", label: "Price: low to high", value: "") == CoworkerAX.name(role: "AXMenuItem", label: "", value: "Price: low to high"))
+        #expect(CoworkerAX.name(role: "AXStaticText", label: "", value: " One way ") == "One way")
+        #expect(CoworkerAX.name(role: "AXTextField", label: "", value: "anna@example.com").isEmpty, "What was typed is not the name of a field")
     }
     @Test func believesWhatChromeDoesNotWhatItAnswers() {
         var on = Set<String>(), asked: [String] = []

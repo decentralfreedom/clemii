@@ -122,6 +122,8 @@ struct CoworkerActionResult: Sendable, Equatable {
     let message: String
     let verification: Verification
     var applicationPID: Int32? = nil
+    /// For the person, when it is the last step: what there is now. The message is for the next step.
+    var seen: String? = nil
     #if DEBUG
     var diagnostics: [String: String] = [:]
     #endif

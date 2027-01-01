@@ -2,6 +2,11 @@ import Testing
 @testable import Clemii
 
 @MainActor struct CoworkerDateFieldTests {
+    @Test func knowsTheNumbersInSafariAndInChrome() {
+        #expect(CoworkerDateField.part("Day") == .day && CoworkerDateField.part("Day Arrival") == .day)
+        #expect(CoworkerDateField.part("Jahr Anreise") == .year && CoworkerDateField.part("Minutes Time") == .minute)
+        #expect(CoworkerDateField.part("Arrival") == nil && CoworkerDateField.part("Guests per day") == nil)
+    }
     @Test func readsDaysAndTimes() {
         func day(_ text: String) -> [Int]? { CoworkerDateField.numbers(text, role: CoworkerDateField.date) }
         func time(_ text: String) -> [Int]? { CoworkerDateField.numbers(text, role: CoworkerDateField.time) }
