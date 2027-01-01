@@ -105,7 +105,16 @@ final class CoworkerContext {
                 elements: [], editable: false, limitation: "This app is private.", privacy: .app))
         }
         let pid = application.processIdentifier
+        let bundle = (application.bundleIdentifier, application.bundleURL)
+        let isWaking = await CoworkerAX.offMain { CoworkerWebAccess.isNeeded(bundleIdentifier: bundle.0, bundleURL: bundle.1) && CoworkerWebAccess.ask(pid) }
         var read = await CoworkerAX.offMain { CoworkerPageReader.read(pid) }
+        // Once for each start of the browser, and mostly while the person is still speaking.
+        if isWaking {
+            for _ in 0..<20 where read?.browser.url == nil && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                read = await CoworkerAX.offMain { CoworkerPageReader.read(pid) } ?? read
+            }
+        }
         // A page that is busy right now answers with almost nothing. That is not what stands there.
         for _ in 0..<5 {
             guard let seen = read, seen.isPartial, seen.elements.count < 4, !Task.isCancelled else { break }

@@ -225,6 +225,12 @@ One way for every task, in a browser and in a Mac app. There is no code for sing
 4. **Compare and answer.** Lists of the whole page are compared in code, not by the model. Every listed item has to be readable, otherwise nothing is claimed. Numbers in the answer have to stand on the page.
 5. **Remember the way.** Only checked successes are kept, with blanks instead of personal details. A remembered way never skips a question. Remembered ways can be viewed and deleted under Orbit.
 
+Where a website writes the whole search into its address, the address of the checked result is remembered too, with the same blanks, and the next request of that kind opens the result directly. An address is not kept when a condition is missing in it, or when it holds a date, a number, an account or anything that could be a session key. When the page that opens does not show what was asked for, the address is dropped and the remembered steps are taken instead.
+
+An ordinary button is pressed once and never a second time. A menu or a list box that does not open is tried in other ways, last with a real click: only when nothing covers it, and the pointer goes back to where it was. A menu that still did not open counts as failed and is never reported as opened.
+
+Chrome, browsers related to it and apps built on them show the content of a page only after being asked. Orbit asks once for each start of the browser and waits for the page, up to about four seconds.
+
 A step that failed on a page is not tried again there; another way is looked for instead. Sliders are moved to the wanted value and never past a limit. A box that takes no text is opened, and the entry is picked from its list.
 
 Folders and plain documents open by name. Apps, scripts, installers, archives and web files ask first, because opening them could run something.
@@ -244,7 +250,8 @@ Stop conditions: paying, booking, sending, publishing, deleting and AutoFill alw
 | Sliders | `CoworkerSliderTests` |
 | What failed is not tried again | `CoworkerReaderTests.whatFailedHereIsNotTriedAgainHere` |
 | A web search with something from this Mac | `OrbitGuardTests.asksBeforeSearchingTheWebForWhatStandsOnThisMac` |
-| Remembered ways | `OrbitMemoryTests` |
+| Remembered ways and result addresses | `OrbitMemoryTests` |
+| Reading pages in Chrome and its relatives | `CoworkerWebAccessTests` |
 
 These tests use fixed pages. Whether a real website is worked correctly is checked by hand with the scenario list, outside this repository. It buys, books and sends nothing.
 
