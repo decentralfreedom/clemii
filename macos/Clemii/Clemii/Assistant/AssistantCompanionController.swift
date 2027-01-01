@@ -323,6 +323,19 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         armDecisionDeadline(operation, seconds: 120)
         return facts
     }
+    /// Nil when it was skipped or nobody could say. Then the search opens in the browser.
+    private func lookUp(_ request: String, words: String, operation: UUID) async throws -> OrbitLookup? {
+        deadline?.cancel()
+        isSkipped = false
+        finding = .init(title: "Looking that up", detail: "Searching the web")
+        defer { if operationID == operation { (finding, research) = (nil, nil) } }
+        let question = OrbitLookup.question(request, words: words, now: Date(), calendar: .current), generator = generator
+        let found = try await patiently { try await generator.lookUp(question) }
+        #if DEBUG
+        diagnosticTrace?.event("lookup", ["found": String(found != nil), "sources": String(found?.sources.count ?? 0), "skipped": String(isSkipped)])
+        #endif
+        return found
+    }
     /// Nil when it was skipped, failed or took too long. Stopping everything still stops everything.
     private func patiently<T: Sendable>(_ work: @escaping @MainActor () async throws -> T?) async throws -> T? {
         let task = Task { try await work() }
@@ -528,6 +541,14 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.encoded(.reply, reply)
                 trace?.event("reply.accepted", ["action": reply.action.rawValue, "target": String(reply.target)])
                 #endif
+                // A question, and the model wants to search the web for it. That needs no window, so the page stays.
+                if direct == nil, !continuing, OrbitLookup.isWanted(reply, for: request), CoworkerCaution.judge(reply, on: input.observation, goal: request, around: nil, agreed: agreed) == .go,
+                   let found = try await lookUp(request, words: reply.content, operation: operation) {
+                    guard operationID == operation else { return }
+                    progress?.facts = .init(sources: found.sources)
+                    return try await say(found.answer, to: request, operation: operation)
+                }
+                guard operationID == operation else { return }
                 deadline?.cancel()
                 response = reply.message
                 notice = CoworkerModelSettings.fallbackNotice
@@ -778,6 +799,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         let conversation = conversationID
         task = Task { [weak self] in
             guard let self else { return }
+            var isSent = false
             do {
                 // A visible pre-action cue gives Escape a chance to cancel before mutation.
                 try await Task.sleep(for: .milliseconds(350))
@@ -822,6 +844,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     mutationInFlight = true
                     desktop.expect(planned.steps.first)
                     let result = try await desktop.perform(proposal, request: lastRequest, onVerification: { [weak self] in
+                        isSent = true
                         guard let self, self.operationID == operation, !Task.isCancelled else { return }
                         self.status = CoworkerStage.checkingResult.label
                     })
@@ -964,6 +987,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                     context = await contextCapture(bound.application)
                     guard operationID == operation else { return }
                     return submit(progress?.goal ?? lastRequest, continuing: true)
+                }
+                // Result pages often change their own address a moment after they open. Nothing was pressed yet, so one more look decides anew.
+                if case CoworkerError.changedContext = error, proposal.action == .press, !isSent, !saidYes, !Task.isCancelled, refills < 2,
+                   let element = bound.observation.elements.first(where: { $0.id == proposal.target }), !["AXPopUpButton", "AXMenuButton", "AXComboBox"].contains(element.role) {
+                    let now = await contextCapture(bound.application)
+                    guard operationID == operation else { return }
+                    func site(_ page: CoworkerObservation) -> String? { page.pageURL.flatMap(URL.init(string:))?.host }
+                    if let here = site(bound.observation), site(now.observation) == here {
+                        refills += 1
+                        mutationInFlight = false
+                        progress?.takeBack()
+                        planned = ([], false)
+                        (phase, status, context) = (.thinking, "Checking the page", now)
+                        return submit(progress?.goal ?? lastRequest, continuing: true)
+                    }
                 }
                 // Nothing was sent yet: look again, say why, and let another way be found.
                 if error is DesktopError, !Task.isCancelled, recoveries < 2, let progress, CoworkerDirectCommand.reply(to: progress.goal) == nil {

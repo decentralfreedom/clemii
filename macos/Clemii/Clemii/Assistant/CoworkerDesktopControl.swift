@@ -306,6 +306,17 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 
         case .navigate, .search:
             guard Self.browsers.contains(application.bundleIdentifier?.lowercased() ?? "") else { throw DesktopError.browserUnavailable }
+            // A search never takes the place of the page the person has open.
+            if reply.action == .search, let sourcePage, sourcePage.scheme?.hasPrefix("http") == true, !CoworkerLinkPolicy.isWebSearch(sourcePage) {
+                let tab = try await perform(.init(message: "", action: .newTab, content: "", target: 0, start: "", minutes: 0), request: request)
+                guard tab.canContinue else { return tab }
+                try Task.checkCancellation()
+                let app = AXUIElementCreateApplication(application.processIdentifier)
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier,
+                      let current = CoworkerAX.element(kAXFocusedWindowAttribute, app), CFEqual(current, window) else { throw changed("6") }
+                let read = await CoworkerAX.offMain { CoworkerPageReader.address(of: current) }
+                return try await CoworkerDesktopControl(application: application, read: read, pointer: pointer).perform(reply, request: request, onVerification: onVerification)
+            }
             let url: URL
             if reply.action == .search {
                 var components = URLComponents(string: "https://www.google.com/search")!

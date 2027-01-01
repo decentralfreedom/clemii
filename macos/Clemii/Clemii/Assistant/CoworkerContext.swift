@@ -416,6 +416,8 @@ enum CoworkerLinkPolicy {
         return redirected.url.map { equivalent($0, actual) } == true
     }
 
+    /// Results of a web search, which the next search may take the place of.
+    static func isWebSearch(_ url: URL) -> Bool { ["google.com", "www.google.com"].contains(url.host?.lowercased() ?? "") && url.path == "/search" }
     /// The web-search tool owns this endpoint and query. Safari may add client
     /// metadata and encode spaces as '+'. Do not relax arbitrary link matching.
     static func arrivedAtWebSearch(query: String, actual: URL) -> Bool {
