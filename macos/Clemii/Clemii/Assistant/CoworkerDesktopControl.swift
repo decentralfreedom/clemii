@@ -403,10 +403,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 guard let set = try await CoworkerSlider.set(node, to: wanted) else { return .init(message: "I couldn\u{2019}t move \u{201C}\(name)\u{201D} to \(reply.content).", verification: .unverified) }
                 return .init(message: "Set \u{201C}\(name)\u{201D} to \(CoworkerSlider.text(set)).", verification: .verified)
             }
-            let field = try boundField(reply.target)
+            var field = try boundField(reply.target)
             if reply.action == .fill {
                 let isFilled: Bool
-                do { isFilled = try await fillPageField(field, text: reply.content) } catch let error where !(error is CancellationError) {
+                do { isFilled = try await fillPageField(field, named: labels[reply.target] ?? "", text: reply.content) } catch let error where !(error is CancellationError) {
                     // Nothing was sent. Some boxes look like a field and only offer a list, and no page says so beforehand.
                     guard try await openList(of: field) else { throw error }
                     if let result = try await pick(reply.content, for: field, name: labels[reply.target] ?? "the field") { return result }
@@ -424,10 +424,11 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 }
                 return await chooseSuggestion(for: field, text: reply.content, name: labels[reply.target] ?? "the field")
             }
+            let name = labels[reply.target] ?? ""
             guard isSearchField(field, id: reply.target), CoworkerBrowserState.insidePage(field, window: window) else { throw DesktopError.unavailableControl }
             let value: String
             if reply.action == .searchPage {
-                guard try await fillPageField(field, text: reply.content) else {
+                guard try await fillPageField(field, named: name, text: reply.content) else {
                     return .init(message: "I couldn't verify the search text, so I haven't submitted it.", verification: .unverified)
                 }
                 try Task.checkCancellation()
@@ -435,6 +436,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 // stop the bundle before Return can submit a different destination.
                 try validate()
                 value = reply.content
+                field = successor(of: field, named: name, holding: value)
             } else {
                 guard let original = values[reply.target] else { throw DesktopError.unavailableControl }
                 value = original
@@ -774,8 +776,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
     /// native paste transaction up front, never as a retry after an uncertain write.
     /// A page may put a new field in place of the old one the moment it gets the cursor. Until the text is sent
     /// nothing has happened, so getting ready is repeated until the page stands still. The text is sent only once.
-    private func fillPageField(_ field: AXUIElement, text: String) async throws -> Bool {
+    private func fillPageField(_ first: AXUIElement, named name: String, text: String) async throws -> Bool {
+        var field = first
         for attempt in 0..<5 {
+            field = successor(of: field, named: name)
             do { return try await fillOnce(field, text: text) || hasMoved(field, text: text) } catch let error where !(error is CancellationError) {
                 // The user went somewhere else: that is not the page being slow.
                 try validate()
@@ -785,6 +789,15 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             }
         }
         throw changed("13")
+    }
+
+    /// Many pages build their search field anew as soon as it is clicked. The new one counts only when the old one is gone
+    /// and exactly one field on the page has its name.
+    private func successor(of field: AXUIElement, named name: String, holding text: String? = nil) -> AXUIElement {
+        guard CoworkerAX.string(kAXRoleAttribute, field) == nil || (text != nil && CoworkerAX.string(kAXValueAttribute, field) != text), !name.isEmpty else { return field }
+        let wanted = CoworkerInstantCommand.folded(name)
+        let same = fields([kAXComboBoxRole, kAXTextFieldRole]).filter { CoworkerInstantCommand.folded(CoworkerAX.name($0)) == wanted && (text == nil || CoworkerAX.string(kAXValueAttribute, $0) == text) }
+        return same.count == 1 ? same[0] : field
     }
 
     /// The page put another field in place of this one while it was typed into, and the text stands there. Typing again would double it.
@@ -973,12 +986,12 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         return []
     }
     /// The fields with a list that stand on the page now. The one that was typed into may have been replaced.
-    private func fields() -> [AXUIElement] {
+    private func fields(_ roles: Set<String> = [kAXComboBoxRole]) -> [AXUIElement] {
         guard let page = CoworkerBrowserState.read(window).page else { return [] }
         var stack = [page], found: [AXUIElement] = [], count = 0
         while let node = stack.popLast(), count < 1_500, found.count < 20 {
             count += 1
-            if CoworkerAX.string(kAXRoleAttribute, node) == kAXComboBoxRole { found.append(node); continue }
+            if let role = CoworkerAX.string(kAXRoleAttribute, node), roles.contains(role) { found.append(node); continue }
             if let children = CoworkerAX.attribute(kAXChildrenAttribute, node) as? [AXUIElement] { stack.append(contentsOf: children.prefix(350).reversed()) }
         }
         return found
