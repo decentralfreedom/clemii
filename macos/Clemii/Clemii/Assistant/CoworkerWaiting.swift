@@ -30,7 +30,11 @@ nonisolated enum CoworkerWaiting {
     static func isWhole(_ goal: String, set outcome: String) -> Bool {
         func numbers(_ text: String) -> Set<Int> { Set(text.matches(of: /\d+/).compactMap { Int($0.output) }) }
         let words = goal.split(whereSeparator: \.isWhitespace)
-        return outcome.hasPrefix("Set ") && words.count <= 12 && !goal.contains(",")
+        // A setting nobody spoke of is not the wish, however surely it stands there now.
+        func spoken(_ text: String) -> Set<String> {
+            Set(text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 2 || Int($0) != nil }).subtracting(["set", "the", "and", "for", "from"])
+        }
+        return !spoken(goal).isDisjoint(with: spoken(outcome)) && outcome.hasPrefix("Set ") && words.count <= 12 && !goal.contains(",")
             && goal.range(of: #"\b(?:and|then|with|under|below|over|above|without|only|und|dann|mit|unter|über|ohne|nur|bis|max\w*|min\w*)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
             && numbers(goal).isSubset(of: numbers(outcome))
     }

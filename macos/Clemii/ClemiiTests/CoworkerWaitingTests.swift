@@ -3,6 +3,11 @@ import Testing
 @testable import Clemii
 
 @MainActor struct CoworkerWaitingTests {
+    @Test func aSettingNobodySpokeOfIsNotTheWish() {
+        #expect(!CoworkerWaiting.isWhole("Buy the Aria One", set: "Set \u{201C}Sort by\u{201D} to Price: low to high."))
+        #expect(CoworkerWaiting.isWhole("Change the ticket type to one way", set: "Set \u{201C}Change ticket type. Round trip\u{201D} to One way."))
+    }
+
     @Test func goesOnWhenTheNextControlAppears() {
         let before: Set = ["url|https://a.example/", "AXButton|Filters|"]
         #expect(CoworkerWaiting.hasAppeared("Apply", in: before.union(["AXButton|Apply|"]), since: before))
