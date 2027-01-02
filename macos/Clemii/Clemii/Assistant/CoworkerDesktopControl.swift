@@ -33,6 +33,21 @@ extension CoworkerDesktopControlling {
 
 /// Exact voice commands do not need model inference or a preview/confirmation UI.
 enum CoworkerDirectCommand {
+    /// "Search for David Guetta" on a page with one search field: typed and sent in one go, without a model.
+    /// Anything longer, or with a condition in it, is understood first.
+    static func search(_ request: String, on page: CoworkerObservation) -> CoworkerReply? {
+        let pattern = #"(?i)^\s*(?:hey\s+clemii[,!]?\s*)?(?:(?:please|can you|could you|bitte|kannst du)\s+)?(?:search(?:\s+here)?\s+for|such(?:e|st)?(?:\s+(?:hier|mal|bitte|mir))*\s+nach)\s+([^,;:?]+?)\s*(?:\s+(?:please|bitte))?[.!?]?\s*$"#
+        guard page.pageURL?.hasPrefix("http") == true, page.availableActions?.contains(.fill) == true,
+              let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: request, range: NSRange(request.startIndex..., in: request)),
+              let range = Range(match.range(at: 1), in: request) else { return nil }
+        let query = String(request[range])
+        let holds = #"(?i)\b(?:and|then|from|to|under|over|with|without|in|on|this|here|current|tomorrow|today|und|dann|von|nach|unter|über|mit|ohne|auf|bei|diese\w*|hier|morgen|heute)\b"#
+        guard query.split(whereSeparator: \.isWhitespace).count <= 5, query.range(of: holds, options: .regularExpression) == nil,
+              CoworkerReader.direction(query) == nil, let field = page.only(page.elements.filter(CoworkerSiteSearch.isField)) else { return nil }
+        return .init(message: "", action: .searchPage, content: query, target: field.id, start: "", minutes: 0)
+    }
+
     static func reply(to request: String) -> CoworkerReply? {
         // Only an explicit web provider is an unambiguous shortcut. Generic
         // 'search for ... on this tab' needs the current page and conversation.
@@ -426,6 +441,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             }
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   CoworkerAX.string(kAXValueAttribute, field) == value else { throw changed("8") }
+            if CoworkerSiteSearch.shows(value, at: sourcePage) { return CoworkerSiteSearch.open(value) }
             try await focusField(field)
             let app = AXUIElementCreateApplication(application.processIdentifier)
             guard Self.isFocused(field, in: app) else { throw changed("9") }
@@ -458,6 +474,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             // A search button and Return in its field have the same postcondition.
             // Bind the query before dispatch; never send a second event as a retry.
             let searchQuery = queryForSearchButton(target, label: label)
+            if let searchQuery, CoworkerSiteSearch.shows(searchQuery, at: sourcePage) { return CoworkerSiteSearch.open(searchQuery) }
             var actions: CFArray?
             guard AXUIElementCopyActionNames(target, &actions) == .success,
                   (actions as? [String])?.contains(kAXPressAction) == true else { throw DesktopError.notPressed(label, "can't be pressed") }
@@ -1060,7 +1077,10 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                                      requiresContentChange: state.url != sourcePage) {
                     // The address is right before the results are there. A sign that never goes away does not hold the step up.
                     let isLate = started.duration(to: .now) > .seconds(8), isLoading = isLate ? false : await isBusy()
-                    if !isLoading { return .init(message: "The requested page is open in this tab.", verification: .verified) }
+                    if !isLoading {
+                        return .init(message: "The requested page is open in this tab.", verification: .verified,
+                                     seen: title.isEmpty ? "The page is open." : "\u{201C}\(title.prefix(80))\u{201D} is open.")
+                    }
                 }
             }
             if let url = lastState?.url, url != sourcePage, lastState?.documentReady == true, reason == "deadline" {
@@ -1095,6 +1115,20 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
 }
 
 enum CoworkerSiteSearch {
+    private static let words: Set<String> = ["search", "suche", "suchen"]
+    static func isField(_ element: CoworkerObservation.Element) -> Bool {
+        [kAXTextFieldRole, kAXComboBoxRole, "AXSearchField"].contains(element.role)
+            && (element.subrole == "AXSearchField" || !Set(element.label.lowercased().components(separatedBy: CharacterSet.letters.inverted)).isDisjoint(with: words))
+    }
+    /// The results of exactly this search are open already. Sending it again changes nothing that could be waited for.
+    static func shows(_ query: String, at url: URL?) -> Bool {
+        guard let url, var form = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        form.percentEncodedQuery = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
+        let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !wanted.isEmpty && (form.queryItems ?? []).contains { $0.value?.caseInsensitiveCompare(wanted) == .orderedSame }
+    }
+    static func open(_ query: String) -> CoworkerActionResult { .init(message: "The results for \u{201C}\(query)\u{201D} are open.", verification: .verified) }
+
     static func isSubmitButton(role: String, label: String) -> Bool {
         role == kAXButtonRole && ["search", "suche", "suchen"].contains(label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }

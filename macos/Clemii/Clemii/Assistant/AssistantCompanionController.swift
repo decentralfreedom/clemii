@@ -437,19 +437,21 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 #endif
                 let trip = foreseen == nil ? OrbitSkills.next(for: progress?.goal ?? request, on: input.observation, now: input.now, calendar: .current) : nil
                 let straight = continuing ? nil : jump.map { CoworkerReply(message: "", action: .navigate, content: $0.destination.url.absoluteString, target: 0, start: "", minutes: 0, more: $0.more) }
-                let candidate = trip ?? straight ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerInstantCommand.pressing(request)
+                let candidate = trip ?? straight ?? (continuing || foreseen != nil ? foreseen?.reply : typed ?? CoworkerDirectCommand.reply(to: request) ?? CoworkerDirectCommand.search(request, on: input.observation) ?? CoworkerInstantCommand.pressing(request)
                     .flatMap { CoworkerInstantCommand.control(named: $0, on: input.observation) }
                     .map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
                     ?? (continuing ? nil : CoworkerItem.named(in: request, on: input.observation).map { .init(message: "", action: .press, content: "", target: $0.id, start: "", minutes: 0) })
                 let direct = candidate.flatMap { reply in
-                    input.observation.availableActions.map { $0.contains(reply.action) ? reply : nil } ?? reply
+                    input.observation.availableActions.map { $0.contains(reply.action) || (reply.action == .searchPage && $0.contains(.fill)) ? reply : nil } ?? reply
                 }
                 if direct == nil, input.observation.privacy == .app { throw CoworkerCautionError.yours(CoworkerCaution.privateApp(input.observation.application, german: CoworkerCaution.isGerman(request))) }
                 // It all stands here already: read it and calculate, instead of setting filters first.
                 // That nothing here fits is no answer yet: nobody has searched.
-                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current), let best = try await generator.compare(for: input), !CoworkerReader.isNothing(best) {
+                if direct == nil, !continuing, CoworkerReader.canCompare(request, on: input.observation, now: input.now, calendar: .current) {
+                    let best = try await generator.compare(for: input)
                     guard operationID == operation else { return }
-                    return try await say(best, to: request, operation: operation)
+                    if let best, !CoworkerReader.isNothing(best) { return try await say(best, to: request, operation: operation) }
+                    input.isCompared = best == nil
                 }
                 // Something that decides where to look is missing. It is found out once, before the first step.
                 if direct == nil, !continuing, let facts = try await findOut(for: request, on: input.observation, operation: operation) {

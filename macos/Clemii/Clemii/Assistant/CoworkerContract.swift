@@ -21,6 +21,8 @@ struct CoworkerRequest: Sendable {
     var checkpoints: [CoworkerProgress.Checkpoint] = []
     /// What was looked up before the first step, see `OrbitResearch`.
     var known: [String] = []
+    /// The things on this very page were compared already, without a result.
+    var isCompared = false
     var onStage: (@MainActor @Sendable (CoworkerStage) -> Void)? = nil
     #if DEBUG
     var diagnosticTrace: CoworkerTrace? = nil
@@ -35,7 +37,7 @@ struct CoworkerRequest: Sendable {
     func on(_ observation: CoworkerObservation) -> Self {
         var request = self
         request.observation = observation
-        (request.screenshot, request.validationFeedback) = (nil, nil)
+        (request.screenshot, request.validationFeedback, request.isCompared) = (nil, nil, false)
         return request
     }
 
@@ -152,6 +154,11 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         if action == .submitSearch, let field = page.elements.first(where: { $0.id == target }),
            Set(field.label.lowercased().components(separatedBy: CharacterSet.letters.inverted)).isDisjoint(with: ["search", "suche", "suchen"]), let button = Self.searchButton(on: page) {
             return .init(message: message, action: .press, content: "", target: button, start: "", minutes: 0, more: more)
+        }
+        // Typing and the search button belong together: one step, and no list of suggestions in between.
+        if action == .fill, !content.isEmpty, then.count == 1, then[0].action == .press, CoworkerSiteSearch.isSubmitButton(role: kAXButtonRole, label: then[0].label),
+           let field = page.elements.first(where: { $0.id == target }), CoworkerSiteSearch.isField(field) {
+            return .init(message: message, action: .searchPage, content: content, target: target, start: "", minutes: 0, more: more)
         }
         if let meant = named(on: page) {
             return aimed(at: meant)

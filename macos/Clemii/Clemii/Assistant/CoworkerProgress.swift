@@ -141,6 +141,12 @@ struct CoworkerActionResult: Sendable, Equatable {
 
 extension CoworkerGenerating {
     /// All model adapters cross the same shape and content checks before native execution.
+    private func readAgain(_ reply: CoworkerReply, for input: CoworkerRequest) async throws -> String? {
+        let isTrusted = CoworkerModelSettings.provider == .chatGPT && CoworkerModelSettings.fallbackNotice == nil
+        guard isTrusted, !reply.isPromise, CoworkerCaution.isRead(reply.message, from: input.observation) else { return try await read(for: input) }
+        return CoworkerReader.direction(input.text) == nil || input.isCompared ? nil : try await compare(for: input)
+    }
+
     func validatedResponse(to request: CoworkerRequest) async throws -> CoworkerReply {
         var input = request
         for attempt in 0...1 {
@@ -179,7 +185,9 @@ extension CoworkerGenerating {
             // Asked for by itself, "press Cheapest" may well find it chosen. Within a task it leads nowhere.
             if feedback == nil, attempt == 0, !input.checkpoints.isEmpty { feedback = reply.chosenAlready(on: input.observation) }
             // What the page says is read by itself, and the best of several is calculated.
-            if attempt == 0, reply.action == .answer, CoworkerReader.isQuestion(input.text), reply.isPromise || !reply.message.contains("?"), let words = try await read(for: input) {
+            if attempt == 0, reply.action == .answer, CoworkerReader.isQuestion(input.text), reply.isPromise || !reply.message.contains("?"),
+               // ChatGPT's answer that stands on the page is not read a second time. The best of several is still calculated.
+               let words = try await readAgain(reply, for: input) {
                 return .init(message: words, action: .answer, content: "", target: 0, start: "", minutes: 0)
             }
             if reply.isPromise {
