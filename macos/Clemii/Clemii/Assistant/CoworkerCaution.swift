@@ -163,7 +163,7 @@ nonisolated enum CoworkerCaution: Equatable {
         return names.count > 1 && names.count == steps.count ? names.map { .init(action: .press, label: $0, content: "") } : []
     }
     static func wantsAnswer(_ request: String) -> Bool {
-        plain(request).range(of: "^(?:hey clemii )?(?:please |bitte )?(?:what|which|who|when|where|how|was|welche[rsnm]?|wer|wann|wo|wie|tell me|sag mir|nenne?|compare|vergleiche?)\\b|\\b(?:cheapest|lowest|günstigste[rsnm]?|billigste[rsnm]?|niedrigste[rsnm]?|how much|wie viel)\\b", options: .regularExpression) != nil
+        plain(request).range(of: "^(?:hey clemii )?(?:(?:now|so|and|but|okay|ok|well|no|und|aber|also|jetzt|ja|nein|please|bitte) )*(?:what|which|who|when|where|how|was|welche[rsnm]?|wer|wann|wo|wie|tell me|sag mir|nenne?|compare|vergleiche?)\\b|\\b(?:cheapest|lowest|günstigste[rsnm]?|billigste[rsnm]?|niedrigste[rsnm]?|how much|wie viel)\\b", options: .regularExpression) != nil
     }
 
     /// Every price on the page. Between question and yes none may change.

@@ -33,15 +33,23 @@ nonisolated struct OrbitLookup: Equatable, Sendable {
     static func read(_ raw: String) -> OrbitLookup? {
         struct Answer: Decodable { struct Source: Decodable { let title: String, address: String }; let answer: String, sources: [Source] }
         guard let found = try? JSONDecoder().decode(Answer.self, from: Data(raw.utf8)) else { return nil }
-        let text = found.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Web answers like to carry their links along. They are not read aloud, and the sources stand beside it anyway.
+        let text = found.answer.replacingOccurrences(of: #"\[([^\]]*)\]\(https?://[^)\s]*\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*\(?https?://[^\s)]+\)?"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let sources = found.sources.prefix(3).compactMap { source -> OrbitResearch.Source? in
             guard let url = URL(string: source.address), url.scheme == "https", let host = url.host, host.contains("."), url.user == nil else { return nil }
             return .init(name: source.title.isEmpty ? host : String(source.title.prefix(90)), detail: host + ", found by ChatGPT")
         }
-        guard !text.isEmpty, text.count <= 700, !text.contains("http"), !sources.isEmpty else { return nil }
+        guard !text.isEmpty, text.count <= 700, !sources.isEmpty else { return nil }
         return .init(answer: text, sources: sources)
     }
 }
+
+#if DEBUG
+/// For the recording of a test: what came back when no answer could be made of it.
+@MainActor enum OrbitLookupLog { static var unread: String? }
+#endif
 
 extension LLMRuntime {
     /// Nil when nobody can look on the web. Then the search opens in the browser.
@@ -50,8 +58,15 @@ extension LLMRuntime {
         let instructions = OrbitLookup.instructions + "\nReply with exactly one JSON object that matches this schema, no other text:\n" + OrbitLookup.schema
         do {
             let raw = try await ChatGPTAccount.shared.write(instructions: instructions, input: [.init(role: "user", content: question)], searchesWeb: true)
-            return ChatGPTResponses.jsonObject(in: raw).flatMap(OrbitLookup.read)
+            let found = ChatGPTResponses.jsonObject(in: raw).flatMap(OrbitLookup.read)
+            #if DEBUG
+            OrbitLookupLog.unread = found == nil ? String(raw.prefix(900)) : nil
+            #endif
+            return found
         } catch {
+            #if DEBUG
+            OrbitLookupLog.unread = String(describing: error)
+            #endif
             try Task.checkCancellation()
             return nil
         }

@@ -55,11 +55,15 @@ enum CoworkerInstantCommand {
                    ("Google Maps", "maps.google.com"), ("Google Calendar", "calendar.google.com"), ("Google Kalender", "calendar.google.com"), ("GitHub", "github.com"), ("ChatGPT", "chatgpt.com"), ("Claude", "claude.ai"),
                    ("Wikipedia", "www.wikipedia.org"), ("Reddit", "www.reddit.com"), ("LinkedIn", "www.linkedin.com"), ("Instagram", "www.instagram.com"), ("Facebook", "www.facebook.com"), ("TikTok", "www.tiktok.com"),
                    ("WhatsApp Web", "web.whatsapp.com"), ("Twitter", "x.com"), ("Netflix", "www.netflix.com"), ("Amazon", "www.amazon.de"), ("eBay", "www.ebay.de"), ("Spotify", "open.spotify.com"),
-                   ("Notion", "www.notion.so"), ("Figma", "www.figma.com"), ("Product Hunt", "www.producthunt.com"), ("Hacker News", "news.ycombinator.com"), ("Deutsche Bahn", "www.bahn.de"), ("Bahn", "www.bahn.de"), ("DB", "www.bahn.de"), ("clemii", "clemii.com")]
+                   ("Notion", "www.notion.so"), ("Figma", "www.figma.com"), ("Product Hunt", "www.producthunt.com"), ("Hacker News", "news.ycombinator.com"), ("Deutsche Bahn", "www.bahn.de"), ("Bahn", "www.bahn.de"), ("DB", "www.bahn.de"), ("clemii", "clemii.com"),
+                   ("Kiwi", "www.kiwi.com"), ("Skyscanner", "www.skyscanner.de"), ("Google Flights", "www.google.com/travel/flights")]
         return Dictionary(all.map { (folded($0.0), (name: $0.0, address: $0.1)) }, uniquingKeysWith: { first, _ in first })
     }()
 
-    nonisolated static let knownHosts = Set(sites.values.map { $0.address.hasPrefix("www.") ? String($0.address.dropFirst(4)) : $0.address })
+    nonisolated static let knownHosts = Set(sites.values.map { site in
+        let host = String(site.address.prefix { $0 != "/" })
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    })
 
     /// "YouTube", "clemii.com", "heise Punkt de"
     nonisolated static func site(named name: String) -> App? {
@@ -125,11 +129,19 @@ enum CoworkerInstantCommand {
         read = Date()
         names = Task.detached(priority: .userInitiated) { installed() }
     }
+    /// "Kiwi in Safari" is Kiwi when Safari opens it anyway. Any other browser is a wish of its own.
+    nonisolated static func withoutBrowser(_ name: String, browser: String?) -> String {
+        guard let match = name.firstMatch(of: /(?i)^(.+?) (?:in|im|on)(?: the| my| dem| meinem)? (.+)$/) else { return name }
+        let place = folded(String(match.2)), own = browser.map(folded) ?? ""
+        return place == "browser" || place == "safaribrowser" && own == "safari" || !own.isEmpty && place == own ? String(match.1) : name
+    }
+
     /// To open is said about apps and websites, to click about what is on the page. So a word that
     /// also stands in the window does not get in the way. An app comes before a website of its name.
     @MainActor static func app(for request: String) async -> App? {
-        guard let name = opening(request) else { return nil }
+        guard let said = opening(request) else { return nil }
         prepare()
+        let name = withoutBrowser(said, browser: NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://clemii.com")!)?.deletingPathExtension().lastPathComponent)
         let all = await names?.value ?? [:]
         if let app = app(named: name, among: all) { return app }
         // Two apps with this name: that is a question, not a website.

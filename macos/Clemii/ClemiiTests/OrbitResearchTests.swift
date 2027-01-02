@@ -8,7 +8,7 @@ import Testing
     private func need(_ text: String) -> OrbitResearch.Need? { OrbitResearch.need(for: text, now: now, calendar: calendar) }
 
     @Test(arguments: ["fastest train tomorrow from Bremen to Kempten before 18:00", "Where can I buy a warm jacket?", "open YouTube", "find the cheapest flight from Hamburg to Palma tomorrow",
-                      "How warm is it in Bremen?", "Find something warm to wear", "Which file is the largest?", "Schreib Anna, dass es warm wird"])
+                      "Find something warm to wear", "Which file is the largest?", "Schreib Anna, dass es warm wird"])
     func looksNothingUpWhenNothingIsMissing(text: String) { #expect(need(text) == nil) }
 
     @Test func knowsWhatIsMissing() {
@@ -31,6 +31,7 @@ import Testing
     private struct Sky: OrbitForecast {
         var isDown = false, slow = false
         func now(for places: [OrbitResearch.Airport]) async throws -> [Double] { places.map { $0.code == "LPA" ? 17.8 : 4 } }
+        func weather(at place: OrbitResearch.Airport) async throws -> (degrees: Double, code: Int)? { place.city == "Hamburg" ? (1.6, 61) : nil }
         func highs(for places: [OrbitResearch.Airport], on days: [Date], calendar: Calendar) async throws -> [[Double]] {
             if isDown { throw URLError(.notConnectedToInternet) }
             if slow { try await Task.sleep(for: .seconds(30)) }
@@ -45,6 +46,19 @@ import Testing
         #expect(need("Where in Europe is it above 15 degrees tomorrow?")?.isNow == false)
         #expect(try OpenMeteo.readNow(Data(#"[{"current":{"temperature_2m":17.8}},{"current":{"temperature_2m":12.5}}]"#.utf8)) == [17.8, 12.5])
     }
+    @Test(arguments: ["Now how is the weather in Hamburg?", "Wie ist gerade das Wetter in Hamburg?", "How warm is it in Hamburg right now", "How warm is it in Hamburg?"])
+    func theWeatherInACity(request: String) async throws {
+        let found = try await OrbitResearch.find(try #require(need(request)), with: Sky(), calendar: calendar)
+        #expect(found.answer == "Right now in Hamburg: 2 \u{00B0}C, rain.")
+    }
+    @Test(arguments: ["Where is it at the moment the warmest in Europe?", "Wo ist es gerade in Europa am wärmsten?"])
+    func theWarmestPlace(request: String) async throws {
+        let found = try await OrbitResearch.find(try #require(need(request)), with: Sky(), calendar: calendar)
+        #expect(found.answer?.hasPrefix("Right now it\u{2019}s warmest in Gran Canaria, 18 \u{00B0}C") == true)
+    }
+    @Test(arguments: ["How is the weather in Hamburg tomorrow?", "How was the weather in Hamburg yesterday?", "Find a flight to the warmest city in Europe", "How is the weather in Narnia?", "How is the rest on Hamburg?"])
+    func otherQuestionsAreNotGuessed(request: String) { #expect(need(request)?.isWeather != true) }
+
     @Test(arguments: [("Kannst du mir was raussuchen, Google Flight, Sky Scanner und Kiwi", true), ("find a cheap flight on kiwi", true), ("find the cheapest flight to somewhere warm", false), ("finde günstige Kopfhörer", false)])
     func aNamedPlaceIsNotLookedUp(request: String, isNamed: Bool) { #expect(OrbitBriefing.namesPlace(request) == isNamed) }
     @Test func aPlaceEndsBeforeTheNextWord() { #expect(need("fliegen von Bremen und 150 Kilometer Radius, irgendwo wo es warm ist")?.place == "bremen") }

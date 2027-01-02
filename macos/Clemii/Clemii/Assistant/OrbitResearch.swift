@@ -23,8 +23,13 @@ nonisolated enum OrbitResearch {
         var place: String?, km: Int?
         /// The question itself, not a step on the way.
         var isAll = false
-        var title: String { "Finding out where it\u{2019}s warm" }
-        var detail: String { "Checking the forecast" }
+        /// "Where in Europe is it warmest?"
+        var isWarmest = false
+        /// "How is the weather in Hamburg?"
+        var city: Airport?
+        var isWeather: Bool { warmth != nil || isWarmest || city != nil }
+        var title: String { city == nil ? "Finding out where it\u{2019}s warm" : "Checking the weather" }
+        var detail: String { isNow ? "Reading the temperatures right now" : "Checking the forecast" }
     }
 
     // MARK: What is missing
@@ -46,11 +51,24 @@ nonisolated enum OrbitResearch {
             need.isNow = groups(#"\b(?:now|currently|at the moment|gerade|jetzt|momentan|aktuell|im moment)\b"#) != nil
             need.isAll = groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|hotel|train|zug|trip|reise|book|buch\w*|find|finde|such\w*|open|öffne)\b"#) == nil
         }
+        let isTask = groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|hotel|train|zug|trip|reise|book|buch\w*|find|finde|such\w*|open|öffne)\b"#) != nil
+        // Without a day the question is about this moment. With one it is another question.
+        let namesDay = said(aDayIn: text, now: now, calendar: calendar)
+        if need.warmth == nil, !isTask, !namesDay {
+            if groups(#"\b(?:warmest|hottest|wärmsten?|heißesten?)\b"#) != nil, groups(#"\b(?:europe|europa)\b"#) != nil { (need.isWarmest, need.isNow, need.isAll) = (true, true, true) }
+            else if let asked = groups(#"\b(?:weather|temperature|how (?:warm|cold|hot) is it|wetter|temperatur|wie (?:warm|kalt|heiß) ist es)\b.{0,24}?\bin ([a-zäöüß]+(?: [a-zäöüß]+){0,3})"#)?[1], let city = city(in: asked) {
+                (need.city, need.isNow, need.isAll) = (city, true, true)
+            }
+        }
         if let found = groups(#"(\d{2,3}) ?(?:km|kilometers?|kilometer|kilometres?)\b"#), let km = Int(found[1]), km <= 400,
            let place = groups(#"\b(?:from|near|around|von|ab|bei|um|aus)\s+([a-zäöüß]{3,}(?:[ -](?:am main|(?!(?:und|and|oder|or|in|im|mit|with|to|nach|for|für)\b)[a-zäöüß]+))?)"#)?[1], groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|airport\w*|flughäfen|flughafen)\b"#) != nil {
             (need.place, need.km) = (place, km)
         }
-        return need.warmth == nil && need.place == nil ? nil : need
+        return !need.isWeather && need.place == nil ? nil : need
+    }
+    private static func said(aDayIn text: String, now: Date, calendar: Calendar) -> Bool {
+        OrbitConditions.read(text, now: now, calendar: calendar).day != nil
+            || text.range(of: #"\b(?:today|tonight|tomorrow|week\w*|next|later|heute|morgen|übermorgen|abend|nächste\w*|später|gestern|yesterday|was|war|average|durchschnitt\w*|summer|winter|sommer|january|february|march|april|may|june|july|august|september|october|november|december|januar|februar|märz|mai|juni|juli|oktober|dezember)\b"#, options: .regularExpression) != nil
     }
     private static func days(in text: String, now: Date, calendar: Calendar) -> [Date] {
         let today = calendar.startOfDay(for: now), said = OrbitConditions.read(text, now: now, calendar: calendar)
@@ -71,6 +89,15 @@ nonisolated enum OrbitResearch {
     static let airports: [Airport] = Bundle.main.url(forResource: "Airports", withExtension: "json")
         .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([Airport].self, from: $0) } ?? []
     private static let german = ["munchen": "munich", "koln": "cologne", "hannover": "hanover", "nurnberg": "nuremberg", "wien": "vienna", "genf": "geneva", "kopenhagen": "copenhagen", "mailand": "milan", "brussel": "brussels", "prag": "prague", "warschau": "warsaw"]
+
+    /// "hamburg right now" is Hamburg, "frankfurt am main" all of it. The longest name that is known counts.
+    private static func city(in words: String) -> Airport? {
+        let words = words.split(separator: " ").map(String.init)
+        return stride(from: words.count, to: 0, by: -1).lazy.compactMap { count -> Airport? in
+            let name = CoworkerInstantCommand.folded(words.prefix(count).joined()), wanted = german[name] ?? name
+            return airports.first { CoworkerInstantCommand.folded($0.city) == wanted }
+        }.first
+    }
 
     /// Nearest first, with whole kilometres as the crow flies.
     static func airports(near place: String, within km: Int) -> [(airport: Airport, km: Int)] {
@@ -99,8 +126,22 @@ nonisolated enum OrbitResearch {
                 facts.sources.append(.init(name: "Airports within \(km) km of \(place.capitalized)", detail: "List inside clemii, nothing sent"))
             }
         }
-        guard let warmth = need.warmth else { return facts }
+        if let city = need.city {
+            guard let now = try await forecast.weather(at: city) else { throw URLError(.cannotParseResponse) }
+            facts.sources.append(.init(name: "Weather right now", detail: "Open-Meteo.com"))
+            facts.answer = "Right now in \(city.city): \(Int(now.degrees.rounded())) \u{00B0}C" + (sky(now.code).map { ", \($0)." } ?? ".")
+            return facts
+        }
         let places = airports.filter(\.south)
+        if need.isWarmest {
+            let now = try await forecast.now(for: places)
+            guard now.count == places.count, let best = zip(places, now).max(by: { $0.1 < $1.1 }) else { throw URLError(.cannotParseResponse) }
+            let next = zip(places, now).sorted { $0.1 > $1.1 }.dropFirst().prefix(2).map { "\($0.0.city) \(Int($0.1.rounded())) \u{00B0}C" }
+            facts.sources.append(.init(name: "Temperature right now", detail: "Open-Meteo.com, \(places.count) places in southern Europe"))
+            facts.answer = "Right now it\u{2019}s warmest in \(best.0.city), \(Int(best.1.rounded())) \u{00B0}C, of the \(places.count) places I checked in southern Europe. Next: \(next.joined(separator: " and "))."
+            return facts
+        }
+        guard let warmth = need.warmth else { return facts }
         if need.isNow, need.isAll {
             let now = try await forecast.now(for: places)
             guard now.count == places.count else { throw URLError(.cannotParseResponse) }
@@ -128,12 +169,34 @@ nonisolated enum OrbitResearch {
     }
 }
 
+nonisolated extension OrbitResearch {
+    /// The international code for what the sky does. Unknown ones are left out.
+    static func sky(_ code: Int) -> String? {
+        switch code {
+        case 0, 1: "clear"
+        case 2: "partly cloudy"
+        case 3: "cloudy"
+        case 45, 48: "fog"
+        case 51...57: "drizzle"
+        case 61...67, 80...82: "rain"
+        case 71...77, 85, 86: "snow"
+        case 95...99: "thunderstorm"
+        default: nil
+        }
+    }
+}
+
 /// Where the weather comes from. One small seam, so that the service can be changed.
 nonisolated protocol OrbitForecast: Sendable {
     /// The highest temperature for each place and day.
     func highs(for places: [OrbitResearch.Airport], on days: [Date], calendar: Calendar) async throws -> [[Double]]
     /// The temperature at this moment. Never kept.
     func now(for places: [OrbitResearch.Airport]) async throws -> [Double]
+    /// One place at this moment. Never kept.
+    func weather(at place: OrbitResearch.Airport) async throws -> (degrees: Double, code: Int)?
+}
+nonisolated extension OrbitForecast {
+    func weather(at place: OrbitResearch.Airport) async throws -> (degrees: Double, code: Int)? { nil }
 }
 
 /// Free without a key for non-commercial use, data under CC BY 4.0: it is named wherever it is shown.
@@ -167,6 +230,11 @@ actor OpenMeteo: OrbitForecast {
         address.queryItems = [.init(name: "latitude", value: places.map { "\($0.lat)" }.joined(separator: ",")), .init(name: "longitude", value: places.map { "\($0.lon)" }.joined(separator: ",")),
                               .init(name: "current", value: "temperature_2m")]
         return try Self.readNow(try await load(address.url!))
+    }
+    func weather(at place: OrbitResearch.Airport) async throws -> (degrees: Double, code: Int)? {
+        struct Place: Decodable { struct Now: Decodable { let temperature_2m: Double, weather_code: Int }; let current: Now }
+        let now = try JSONDecoder().decode(Place.self, from: try await load(URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(place.lat)&longitude=\(place.lon)&current=temperature_2m,weather_code")!)).current
+        return (now.temperature_2m, now.weather_code)
     }
     static func readNow(_ data: Data) throws -> [Double] {
         struct Place: Decodable { struct Now: Decodable { let temperature_2m: Double }; let current: Now }

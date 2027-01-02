@@ -235,6 +235,8 @@ A question about the world that the open window does not answer is looked up in 
 
 "Search for lofi music" on a page with exactly one search field is typed and sent in one step, without a model. With a condition in it ("under 100 euros", "and open the first") it is understood first. Results of the same search that are already open are not searched again. Things on a page are compared once for each look at it.
 
+The weather of this moment in a known city, and the warmest place in Europe, are answered at once from the weather service, without a model; only the coordinates of airports are sent. With a day in the question it is another question.
+
 Ways are remembered, facts are not. "Right now" is asked for anew each time; a forecast is kept for half an hour at most, only while clemii runs. A website the person names is not looked for first. When a page shows its conditions as readable parameters in its address, all of them are set there at once. A form without a search field is sent with the page's own search button. A page that is loaded, still and somewhere new counts as open after two seconds, even when it rewrote its address.
 
 A suggestion in an open list is pressed first. If the list takes no notice, Orbit goes there with the arrow down and takes it with Return, as a person without a mouse would. Return is sent only while the keyboard stands on exactly that entry, and an entry counts as taken only when the list is closed and the field shows it. A page may replace the field while it is typed into; Orbit then goes on with the new one. Entries a browser does not report as pressable are not found: Orbit then says that it filled the field, not that it chose something.

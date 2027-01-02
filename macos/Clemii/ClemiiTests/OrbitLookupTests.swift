@@ -4,6 +4,17 @@ import Testing
 
 /// A question about the world is answered in the background, and the open page stays.
 @MainActor @Suite(.serialized) struct OrbitLookupTests {
+    @Test func linksInAnAnswerAreLeftOut() {
+        let found = OrbitLookup.read(#"{"answer":"It is 21 °C in Seville ([DWD](https://dwd.de/x)). See https://a.example/b","sources":[{"title":"DWD","address":"https://dwd.de/x"}]}"#)
+        #expect(found?.answer.contains("http") == false && found?.answer.hasPrefix("It is 21") == true)
+    }
+    @Test func aBrowserThatOpensItAnywayIsNoPartOfTheName() {
+        #expect(CoworkerInstantCommand.withoutBrowser("kiwi in Safari", browser: "Safari") == "kiwi")
+        #expect(CoworkerInstantCommand.withoutBrowser("kiwi in the browser", browser: "Safari") == "kiwi")
+        #expect(CoworkerInstantCommand.withoutBrowser("kiwi in Chrome", browser: "Safari") == "kiwi in Chrome")
+        #expect(CoworkerInstantCommand.site(named: "kiwi")?.url.absoluteString == "https://www.kiwi.com")
+    }
+
     private func run(_ world: World, _ request: String) async throws {
         let controller = AssistantCompanionController(generator: world, capture: { _ in CoworkerContext(application: nil, observation: world.page, desktop: world) }, voiceEnabled: false, mode: { .withMe })
         defer { controller.dismiss() }

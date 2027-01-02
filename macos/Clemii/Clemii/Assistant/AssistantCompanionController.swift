@@ -294,15 +294,15 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         isSkipped = false
 
         if let need {
-            show(need.warmth == nil ? "Finding the places around" : need.title, need.detail)
+            show(!need.isWeather ? "Finding the places around" : need.title, need.detail)
             let forecast = forecast
             if let found = try await patiently({ try await OrbitResearch.find(need, with: forecast, calendar: .current) }) { facts = found }
-            else if need.warmth != nil {
+            else if need.isWeather {
                 // Skipped, or nobody could say. It goes on, and says what it did not know.
-                var local = need; local.warmth = nil
+                var local = need; (local.warmth, local.isWarmest, local.city) = (nil, false, nil)
                 facts = try await OrbitResearch.find(local, with: forecast, calendar: .current)
                 facts.assumed = ["I didn\u{2019}t check the weather."]
-                if need.isAll { facts.answer = "I couldn\u{2019}t get the forecast just now." }
+                if need.isAll { facts.answer = "I couldn\u{2019}t get the weather just now." }
             }
             guard operationID == operation else { return nil }
         }
@@ -332,7 +332,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
         let question = OrbitLookup.question(request, words: words, now: Date(), calendar: .current), generator = generator
         let found = try await patiently { try await generator.lookUp(question) }
         #if DEBUG
-        diagnosticTrace?.event("lookup", ["found": String(found != nil), "sources": String(found?.sources.count ?? 0), "skipped": String(isSkipped)])
+        diagnosticTrace?.event("lookup", ["found": String(found != nil), "sources": String(found?.sources.count ?? 0), "skipped": String(isSkipped), "unread": OrbitLookupLog.unread ?? ""])
         #endif
         return found
     }
