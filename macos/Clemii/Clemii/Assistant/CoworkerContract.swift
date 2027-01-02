@@ -135,7 +135,24 @@ struct CoworkerReply: Codable, Sendable, Equatable {
     }
 
     /// A search that names a field of this page is meant for this page, and the web is not asked.
+    /// "Fill the date with nothing" means to open it, such as a calendar.
+    private var opening: CoworkerReply {
+        guard action == .fill, content.isEmpty, target > 0 else { return self }
+        var reply = CoworkerReply(message: message, action: .press, content: "", target: target, start: "", minutes: 0, more: more)
+        reply.then = then
+        return reply
+    }
+    /// The one button or link on the page that starts its search. Nil when there are several.
+    private static func searchButton(on page: CoworkerObservation) -> Int? {
+        let found = page.elements.filter { [kAXButtonRole, "AXLink"].contains($0.role) && ["search", "suche", "suchen"].contains($0.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+        return found.count == 1 ? found[0].id : nil
+    }
     func onPage(_ page: CoworkerObservation) -> CoworkerReply {
+        // Return in a date or a place field sends nothing on many pages. Where the page has its own search button, that is the way.
+        if action == .submitSearch, let field = page.elements.first(where: { $0.id == target }),
+           Set(field.label.lowercased().components(separatedBy: CharacterSet.letters.inverted)).isDisjoint(with: ["search", "suche", "suchen"]), let button = Self.searchButton(on: page) {
+            return .init(message: message, action: .press, content: "", target: button, start: "", minutes: 0, more: more)
+        }
         if let meant = named(on: page) {
             return aimed(at: meant)
         }
@@ -203,7 +220,7 @@ struct CoworkerReply: Codable, Sendable, Equatable {
         guard raw.utf8.count < 20_000, let data = raw.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).subtracting(["content", "start", "minutes", "subject", "more", "then"]) == ["message", "action", "target"],
-              let reply = (try? JSONDecoder().decode(Self.self, from: data))?.trimmed,
+              let reply = (try? JSONDecoder().decode(Self.self, from: data))?.trimmed.opening,
               !reply.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               reply.then.allSatisfy({ $0.label.count <= 200 && $0.content.count <= 500 }), reply.content.count <= 6_000, reply.subject.count <= 300,
               !reply.subject.contains(where: \.isNewline),
@@ -291,6 +308,10 @@ requested website. Use that website's observed field with fill and submitSearch 
 content is the search query, not a claimed search result.
 newTab: open an empty tab only when the user explicitly requests a new tab.
 navigate: open an HTTP(S) URL in the current browser tab. content is the URL.
+When screen_context.pageURL already shows the kind of conditions the user gave as readable
+parameters, such as outboundDate=2027-01-17&destination=europe, set ALL of them at once with
+ONE navigate to that same address in which only those values are changed. This is far faster
+than field by field. Keep everything else, add no parameter you do not see there, and leave codes alone.
 For a website named by the user, use its known homepage with target=0. You do not need
 a visible link or a spelled-out URL. Ask if the site's address is unknown or ambiguous.
 For a link selected from the page, set target to its element id and leave content empty.

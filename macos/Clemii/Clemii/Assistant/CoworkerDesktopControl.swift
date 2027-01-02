@@ -1033,6 +1033,7 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
             var reason = "deadline"
             var lastState: CoworkerBrowserState?
             var lastContent: [String] = []
+            var resting: (url: URL?, title: String, since: ContinuousClock.Instant)?
             while ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(100))
                 let app = AXUIElementCreateApplication(application.processIdentifier)
@@ -1044,6 +1045,14 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                 let state = await CoworkerAX.offMain { CoworkerBrowserState.read(bound) }
                 lastState = state
                 let matches = state.url.map(predicate) ?? false
+                // Many pages rewrite the address they were opened with. Loaded, still and somewhere new is open. Loaded, still and
+                // unchanged for much longer means that nothing came of it. Neither gets better by waiting to the end.
+                let title = CoworkerAX.string(kAXTitleAttribute, window) ?? ""
+                if matches || !state.documentReady || state.loaded == false { resting = nil }
+                else if resting?.url != state.url || resting?.title != title { resting = (state.url, title, .now) }
+                else if let since = resting?.since, since.duration(to: .now) > (state.url != sourcePage ? .seconds(2) : .seconds(6)) {
+                    if await isBusy() { resting = nil } else { break }
+                }
                 // Search suggestions and updated page titles are not new results.
                 lastContent = matches && state.documentReady ? await CoworkerAX.offMain { state.contentFingerprint() } : []
                 if readiness.observe(documentReady: state.documentReady, urlMatches: matches,

@@ -56,6 +56,14 @@ nonisolated struct OrbitBriefing: Decodable, Equatable, Sendable {
         return thing.map { !shown.contains($0.count > 5 ? String($0.prefix($0.count - 1)) : $0) } ?? false
     }
 
+    /// The person already said where: "look at Kiwi". Then nobody has to find out where to look.
+    static func namesPlace(_ request: String) -> Bool {
+        let words = request.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+        let said = Set(words + zip(words, words.dropFirst()).map { $0 + $1 })
+        return !said.isDisjoint(with: ["googleflights", "googleflight", "skyscanner", "kiwi"])
+            || CoworkerInstantCommand.knownHosts.contains { host in host.split(separator: ".").dropLast().last.map { $0.count > 3 && said.contains(String($0)) } ?? false }
+    }
+
     /// Only what may be believed: a real address, and nothing that sounds like a result.
     static func read(_ raw: String, for request: String) -> OrbitBriefing? {
         guard var briefing = try? JSONDecoder().decode(OrbitBriefing.self, from: Data(raw.utf8)) else { return nil }

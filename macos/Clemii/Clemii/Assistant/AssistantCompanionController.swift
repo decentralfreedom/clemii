@@ -277,7 +277,7 @@ final class AssistantCompanionController: NSObject, ObservableObject {
     private func findOut(for request: String, on page: CoworkerObservation, operation: UUID) async throws -> OrbitResearch.Facts? {
         let now = Date(), need = OrbitResearch.need(for: request, now: now, calendar: .current)
         // Something left open always needs to know where many options are shown at once, also on a page that fits.
-        let wantsBriefing = need?.isAll == false || need == nil && OrbitBriefing.isWanted(for: request, on: page, now: now, calendar: .current)
+        let wantsBriefing = !OrbitBriefing.namesPlace(request) && (need?.isAll == false || need == nil && OrbitBriefing.isWanted(for: request, on: page, now: now, calendar: .current))
         guard need != nil || wantsBriefing else { return nil }
         deadline?.cancel()
         var facts = OrbitResearch.Facts()
@@ -542,8 +542,8 @@ final class AssistantCompanionController: NSObject, ObservableObject {
                 trace?.event("reply.accepted", ["action": reply.action.rawValue, "target": String(reply.target)])
                 #endif
                 // A question, and the model wants to search the web for it. That needs no window, so the page stays.
-                if direct == nil, !continuing, OrbitLookup.isWanted(reply, for: request), CoworkerCaution.judge(reply, on: input.observation, goal: request, around: nil, agreed: agreed) == .go,
-                   let found = try await lookUp(request, words: reply.content, operation: operation) {
+                if direct == nil, !continuing, OrbitLookup.isWanted(reply, for: request, on: input.observation), CoworkerCaution.judge(reply, on: input.observation, goal: request, around: nil, agreed: agreed) == .go,
+                   let found = try await lookUp(request, words: [.navigate, .openPage].contains(reply.action) ? "" : reply.content, operation: operation) {
                     guard operationID == operation else { return }
                     progress?.facts = .init(sources: found.sources)
                     return try await say(found.answer, to: request, operation: operation)

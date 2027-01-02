@@ -8,8 +8,11 @@ nonisolated struct OrbitLookup: Equatable, Sendable {
     let answer: String
     var sources: [OrbitResearch.Source] = []
 
-    static func isWanted(_ reply: CoworkerReply, for request: String) -> Bool {
-        guard reply.action == .search, CoworkerCaution.steps(in: request).count < 2, CoworkerReader.direction(request) == nil else { return false }
+    static func isWanted(_ reply: CoworkerReply, for request: String, on page: CoworkerObservation) -> Bool {
+        // With the results of an earlier search open, a model types into that page or opens the next one. That is the same wish.
+        let isOnSearch = page.pageURL.flatMap(URL.init(string:)).map(CoworkerLinkPolicy.isWebSearch) == true
+        let isSearch = reply.action == .search || (CoworkerCaution.wantsAnswer(request) && ([.navigate, .openPage].contains(reply.action) && reply.target == 0 || isOnSearch && [.fill, .searchPage].contains(reply.action)))
+        guard isSearch, CoworkerCaution.steps(in: request).count < 2, CoworkerReader.direction(request) == nil else { return false }
         return request.range(of: #"(?i)\b(?:flights?|fly|flug|flüge|fliegen|hotels?|book|buch(?:e|en)|buy|kauf\w*|find|finde|search|such(?:e|en)?|google|googel\w*|open|öffne|show|zeig\w*|website|webseite|videos?|youtube|price|prices|preis\w*|costs?|kostet|kosten)\b"#, options: .regularExpression) == nil
     }
 

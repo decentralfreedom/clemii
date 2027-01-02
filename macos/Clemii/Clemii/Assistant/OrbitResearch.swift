@@ -18,6 +18,8 @@ nonisolated enum OrbitResearch {
     struct Need: Equatable {
         var warmth: Int?, isGuess = false
         var days: [Date] = []
+        /// "Right now" is not a day: then the temperature of this moment counts.
+        var isNow = false
         var place: String?, km: Int?
         /// The question itself, not a step on the way.
         var isAll = false
@@ -41,10 +43,11 @@ nonisolated enum OrbitResearch {
             need.warmth = said ?? 15
             need.isGuess = said == nil
             need.days = days(in: text, now: now, calendar: calendar)
+            need.isNow = groups(#"\b(?:now|currently|at the moment|gerade|jetzt|momentan|aktuell|im moment)\b"#) != nil
             need.isAll = groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|hotel|train|zug|trip|reise|book|buch\w*|find|finde|such\w*|open|öffne)\b"#) == nil
         }
         if let found = groups(#"(\d{2,3}) ?(?:km|kilometers?|kilometer|kilometres?)\b"#), let km = Int(found[1]), km <= 400,
-           let place = groups(#"\b(?:from|near|around|von|ab|bei|um|aus)\s+([a-zäöüß]{3,}(?:[ -](?:am main|[a-zäöüß]+))?)"#)?[1], groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|airport\w*|flughäfen|flughafen)\b"#) != nil {
+           let place = groups(#"\b(?:from|near|around|von|ab|bei|um|aus)\s+([a-zäöüß]{3,}(?:[ -](?:am main|(?!(?:und|and|oder|or|in|im|mit|with|to|nach|for|für)\b)[a-zäöüß]+))?)"#)?[1], groups(#"\b(?:flight|flights|fly|flug|flüge|fliegen|airport\w*|flughäfen|flughafen)\b"#) != nil {
             (need.place, need.km) = (place, km)
         }
         return need.warmth == nil && need.place == nil ? nil : need
@@ -98,6 +101,15 @@ nonisolated enum OrbitResearch {
         }
         guard let warmth = need.warmth else { return facts }
         let places = airports.filter(\.south)
+        if need.isNow, need.isAll {
+            let now = try await forecast.now(for: places)
+            guard now.count == places.count else { throw URLError(.cannotParseResponse) }
+            let warm = zip(places, now).filter { $0.1 >= Double(warmth) }.sorted { $0.1 > $1.1 }
+            facts.sources.append(.init(name: "Temperature right now", detail: "Open-Meteo.com, \(places.count) places in southern Europe"))
+            facts.answer = warm.isEmpty ? "Right now it has \(warmth) \u{00B0}C in none of the \(places.count) places I checked in southern Europe."
+                : "Right now: " + warm.prefix(5).map { "\($0.0.city) \(Int($0.1.rounded(.down))) \u{00B0}C" }.joined(separator: ", ") + (warm.count > 5 ? ", and \(warm.count - 5) more." : ".")
+            return facts
+        }
         let highs = try await forecast.highs(for: places, on: need.days, calendar: calendar)
         guard highs.count == places.count else { throw URLError(.cannotParseResponse) }
         // Warm on each of the days, whichever is taken in the end.
@@ -120,6 +132,8 @@ nonisolated enum OrbitResearch {
 nonisolated protocol OrbitForecast: Sendable {
     /// The highest temperature for each place and day.
     func highs(for places: [OrbitResearch.Airport], on days: [Date], calendar: Calendar) async throws -> [[Double]]
+    /// The temperature at this moment. Never kept.
+    func now(for places: [OrbitResearch.Airport]) async throws -> [Double]
 }
 
 /// Free without a key for non-commercial use, data under CC BY 4.0: it is named wherever it is shown.
@@ -138,19 +152,33 @@ actor OpenMeteo: OrbitForecast {
         guard let first = days.min(), let end = days.max(), !places.isEmpty else { return [] }
         let style = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
         let key = "\(places.count) \(first.formatted(style)) \(end.formatted(style))"
-        if let last, last.key == key, Date().timeIntervalSince(last.at) < 10_800 { return last.highs }
+        if let last, last.key == key, Date().timeIntervalSince(last.at) < 1_800 { return last.highs }
         var address = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         address.queryItems = [.init(name: "latitude", value: places.map { "\($0.lat)" }.joined(separator: ",")), .init(name: "longitude", value: places.map { "\($0.lon)" }.joined(separator: ",")),
                               .init(name: "daily", value: "temperature_2m_max"), .init(name: "timezone", value: "auto"),
                               .init(name: "start_date", value: first.formatted(style)), .init(name: "end_date", value: end.formatted(style))]
-        // Now and then one connection hangs, and the next one answers at once.
-        let (data, response): (Data, URLResponse)
-        do { (data, response) = try await session.data(from: address.url!) }
-        catch let error as URLError where error.code != .cancelled { (data, response) = try await session.data(from: address.url!) }
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 1_000_000 else { throw URLError(.badServerResponse) }
-        let highs = try Self.read(data, days: days.map { $0.formatted(style) })
+        let highs = try Self.read(try await load(address.url!), days: days.map { $0.formatted(style) })
         last = (key, Date(), highs)
         return highs
+    }
+    func now(for places: [OrbitResearch.Airport]) async throws -> [Double] {
+        guard !places.isEmpty else { return [] }
+        var address = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        address.queryItems = [.init(name: "latitude", value: places.map { "\($0.lat)" }.joined(separator: ",")), .init(name: "longitude", value: places.map { "\($0.lon)" }.joined(separator: ",")),
+                              .init(name: "current", value: "temperature_2m")]
+        return try Self.readNow(try await load(address.url!))
+    }
+    static func readNow(_ data: Data) throws -> [Double] {
+        struct Place: Decodable { struct Now: Decodable { let temperature_2m: Double }; let current: Now }
+        return try JSONDecoder().decode([Place].self, from: data).map(\.current.temperature_2m)
+    }
+    private func load(_ url: URL) async throws -> Data {
+        // Now and then one connection hangs, and the next one answers at once.
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await session.data(from: url) }
+        catch let error as URLError where error.code != .cancelled { (data, response) = try await session.data(from: url) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 1_000_000 else { throw URLError(.badServerResponse) }
+        return data
     }
     static func read(_ data: Data, days: [String]) throws -> [[Double]] {
         struct Place: Decodable { struct Daily: Decodable { let time: [String], temperature_2m_max: [Double?] }; let daily: Daily }

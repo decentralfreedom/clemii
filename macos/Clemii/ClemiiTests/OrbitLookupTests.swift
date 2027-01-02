@@ -32,7 +32,27 @@ import Testing
     }
     @Test(arguments: ["Find a flight to somewhere sunny", "Google sunny places", "Suche nach warmen Orten", "What does a flight to Malta cost?", "What is the cheapest city in Europe?"])
     func whatThePersonWantsToSeeStaysInTheBrowser(request: String) {
-        #expect(!OrbitLookup.isWanted(World.search, for: request))
+        #expect(!OrbitLookup.isWanted(World.search, for: request, on: World().page))
+    }
+    @Test func aQuestionOnAnOldSearchIsStillAQuestion() {
+        var results = World().page
+        results.pageURL = "https://www.google.com/search?q=warm"
+        let typing = CoworkerReply(message: "I\u{2019}ll look.", action: .fill, content: "unter null Grad", target: 7, start: "", minutes: 0)
+        #expect(OrbitLookup.isWanted(typing, for: "Wo ist es gerade unter null Grad in Europa?", on: results))
+        #expect(!OrbitLookup.isWanted(typing, for: "Wo ist es gerade unter null Grad in Europa?", on: World().page), "Any other field is filled as asked")
+        #expect(!OrbitLookup.isWanted(typing, for: "Type unter null Grad", on: results))
+    }
+    @Test func aFormIsSentWithItsOwnButton() throws {
+        func page(_ button: [String]) -> CoworkerObservation {
+            .init(application: "Browser", window: "", selectedText: "", visibleText: "", elements: [.init(id: 1, role: "AXTextField", label: "Departure", url: nil), .init(id: 2, role: "AXTextField", label: "Search recipes", url: nil)]
+                + button.enumerated().map { .init(id: $0.offset + 3, role: "AXLink", label: $0.element, url: nil) }, editable: false, limitation: nil)
+        }
+        func submit(_ id: Int) -> CoworkerReply { .init(message: "I\u{2019}ll search.", action: .submitSearch, content: "", target: id, start: "", minutes: 0) }
+        #expect(submit(1).onPage(page(["Search"])).action == .press && submit(1).onPage(page(["Search"])).target == 3)
+        #expect(submit(2).onPage(page(["Search"])).action == .submitSearch, "A search field is sent with Return")
+        #expect(submit(1).onPage(page(["Search", "Search"])).action == .submitSearch, "Two are not guessed")
+        let opened = try CoworkerReply.decode(#"{"message":"I\u2019ll open the calendar.","action":"fill","target":10,"content":""}"#)
+        #expect(opened.action == .press && opened.target == 10)
     }
     @Test func onlyAnAnswerWithASourceCounts() {
         #expect(OrbitLookup.read(#"{"answer":"21 degrees in Tenerife.","sources":[{"title":"Weather","address":"https://weather.example/x"}]}"#)?.sources == [.init(name: "Weather", detail: "weather.example, found by ChatGPT")])

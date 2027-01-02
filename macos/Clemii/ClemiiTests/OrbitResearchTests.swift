@@ -30,12 +30,24 @@ import Testing
 
     private struct Sky: OrbitForecast {
         var isDown = false, slow = false
+        func now(for places: [OrbitResearch.Airport]) async throws -> [Double] { places.map { $0.code == "LPA" ? 17.8 : 4 } }
         func highs(for places: [OrbitResearch.Airport], on days: [Date], calendar: Calendar) async throws -> [[Double]] {
             if isDown { throw URLError(.notConnectedToInternet) }
             if slow { try await Task.sleep(for: .seconds(30)) }
             return places.map { place in days.indices.map { place.code == "TFS" ? 20.9 : place.code == "CTA" ? ($0 == 0 ? 18 : 12) : 9 } }
         }
     }
+    @Test func rightNowIsNotTomorrow() async throws {
+        let now = try #require(need("Wo ist es gerade in Europa über 15 Grad?"))
+        #expect(now.isNow && now.isAll)
+        let facts = try await OrbitResearch.find(now, with: Sky(), calendar: calendar)
+        #expect(facts.answer == "Right now: Gran Canaria 17 \u{00B0}C.")
+        #expect(need("Where in Europe is it above 15 degrees tomorrow?")?.isNow == false)
+        #expect(try OpenMeteo.readNow(Data(#"[{"current":{"temperature_2m":17.8}},{"current":{"temperature_2m":12.5}}]"#.utf8)) == [17.8, 12.5])
+    }
+    @Test(arguments: [("Kannst du mir was raussuchen, Google Flight, Sky Scanner und Kiwi", true), ("find a cheap flight on kiwi", true), ("find the cheapest flight to somewhere warm", false), ("finde günstige Kopfhörer", false)])
+    func aNamedPlaceIsNotLookedUp(request: String, isNamed: Bool) { #expect(OrbitBriefing.namesPlace(request) == isNamed) }
+    @Test func aPlaceEndsBeforeTheNextWord() { #expect(need("fliegen von Bremen und 150 Kilometer Radius, irgendwo wo es warm ist")?.place == "bremen") }
     @Test func isWarmOnEveryDay() async throws {
         let facts = try await OrbitResearch.find(need("cheapest flight from Bremen 150 km around to somewhere warm tomorrow or the day after")!, with: Sky(), calendar: calendar)
         #expect(facts.known.count == 2 && facts.known[1].contains("Tenerife (TFS) 20") && !facts.known[1].contains("Catania"))

@@ -73,7 +73,8 @@ struct OrbitScanTests {
     @Test func anAnswerMayLeaveOutWhatIsEmpty() throws {
         let reply = try CoworkerReply.decode(#"{"action":"press","target":3,"message":"I will press it.","more":false}"#)
         #expect(reply.target == 3 && reply.content.isEmpty && reply.minutes == 0)
-        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"fill","target":3,"message":"I will fill it.","more":false}"#) }
+        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"fill","message":"I will fill it.","target":0,"more":false}"#) }
+        #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"navigate","message":"I will open it.","target":0,"more":false}"#) }
         #expect(throws: (any Error).self) { try CoworkerReply.decode(#"{"action":"press","message":"I will press it.","more":false}"#) }
     }
 
