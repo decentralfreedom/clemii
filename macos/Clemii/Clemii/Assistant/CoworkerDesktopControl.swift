@@ -235,7 +235,8 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
         guard pid == application.processIdentifier || pid == ProcessInfo.processInfo.processIdentifier else {
             throw changed("3")
         }
-        if let sourcePage, CoworkerBrowserState.read(window).url != sourcePage { throw changed("4") }
+        // The start page of an empty tab changes its own address while it is built. There is nothing on it to mix up.
+        if let sourcePage, ["http", "https", "file"].contains(sourcePage.scheme?.lowercased() ?? ""), CoworkerBrowserState.read(window).url != sourcePage { throw changed("4") }
     }
 
     private func activate(_ app: NSRunningApplication) async throws {
@@ -298,6 +299,14 @@ final class CoworkerDesktopControl: CoworkerDesktopControlling {
                        let beforeWindow, CFEqual(current, beforeWindow),
                        // A window with a single tab shows no bar, so it reports none.
                        CoworkerBrowserState.read(current).tabCount == (beforeTabs ?? 1) + 1 {
+                        // The tab is there before its address field is. What is typed until then gets lost.
+                        var still = 0
+                        for _ in 0..<20 where still < 3 {
+                            try? await Task.sleep(for: .milliseconds(100))
+                            let field = CoworkerAX.element(kAXFocusedUIElementAttribute, app)
+                            let isReady = field.map { [kAXTextFieldRole, kAXComboBoxRole].contains(CoworkerAX.string(kAXRoleAttribute, $0) ?? "") && !CoworkerBrowserState.insidePage($0, window: current) } ?? false
+                            still = isReady ? still + 1 : 0
+                        }
                         return CoworkerActionResult(message: "Opened a new tab in \(browser.localizedName ?? "your browser").", verification: .verified, applicationPID: browser.processIdentifier)
                     }
                 }
